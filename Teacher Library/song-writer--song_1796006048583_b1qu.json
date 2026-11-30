@@ -1,0 +1,1305 @@
+{
+  "format": "evm-item",
+  "formatVersion": 1,
+  "app": "song-writer",
+  "kind": "song",
+  "id": "song_1796006048583_b1qu",
+  "title": "Over the River and Through the Woods",
+  "createdAt": 1796006048586,
+  "updatedAt": 1796006806148,
+  "book": "More songs",
+  "data": {
+    "score": {
+      "v": 2,
+      "key": "C",
+      "meter": "6/8",
+      "chart": [
+        {
+          "id": "k1",
+          "chord": "I",
+          "place": "f"
+        },
+        {
+          "id": "k2",
+          "chord": "IV",
+          "place": "s"
+        },
+        {
+          "id": "k3",
+          "chord": "V",
+          "place": "d",
+          "voice": [
+            [
+              -3,
+              -5
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              7
+            ],
+            [
+              6,
+              11
+            ]
+          ]
+        },
+        {
+          "id": "k4",
+          "chord": "vi",
+          "place": "a"
+        }
+      ],
+      "track": [
+        {
+          "from": 1,
+          "to": 16,
+          "chords": [
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "IV",
+              "place": "s",
+              "k": "k2",
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 2
+            },
+            {
+              "chord": "IV",
+              "place": "s",
+              "k": "k2",
+              "beats": 1
+            },
+            {
+              "chord": "IV",
+              "place": "s",
+              "k": "k2",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "IV",
+              "place": "s",
+              "k": "k2",
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 2
+            },
+            {
+              "chord": "IV",
+              "place": "s",
+              "k": "k2",
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 1
+            },
+            {
+              "chord": "vi",
+              "place": "a",
+              "k": "k4",
+              "beats": 1
+            },
+            {
+              "chord": "IV",
+              "place": "s",
+              "k": "k2",
+              "beats": 1
+            },
+            {
+              "chord": "V",
+              "place": "d",
+              "k": "k3",
+              "voice": [
+                [
+                  -3,
+                  -5
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  3,
+                  5
+                ],
+                [
+                  4,
+                  7
+                ],
+                [
+                  6,
+                  11
+                ]
+              ],
+              "beats": 1
+            },
+            {
+              "chord": "I",
+              "place": "f",
+              "k": "k1",
+              "beats": 2
+            }
+          ]
+        }
+      ],
+      "lines": [
+        {
+          "label": "A",
+          "syllables": [
+            {
+              "text": "O",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "ver",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "riv",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "er",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "and",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "through",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "woods",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "To",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "Grand",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "moth",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "er’s",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "house",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "ti"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "we",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "la"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "go.",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q.",
+                  "tie": true
+                },
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "The",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "horse",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "knows",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "way",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "to",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "car",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "ry",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "sleigh",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "Through",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "s"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "s"
+                }
+              ]
+            },
+            {
+              "text": "wide",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "re"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "and",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "re"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "drift",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "re"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "ed",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "snow.",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "re"
+                    }
+                  ],
+                  "v": "q."
+                },
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "",
+          "syllables": [
+            {
+              "text": "O",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "ver",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "riv",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "er",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "and",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "through",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "woods,",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "Oh",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "how",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "wind",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "ti"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "does",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "la"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "blow!",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q.",
+                  "tie": true
+                },
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "It",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "stings",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do-high"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "toes",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "ti"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "and",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "la"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "bites",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "so"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "nose,",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "As",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "re"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "o",
+              "hy": true,
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "ver",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "the",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "fa"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "ground",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "mi"
+                    }
+                  ],
+                  "v": "q"
+                }
+              ]
+            },
+            {
+              "text": "we",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "re"
+                    }
+                  ],
+                  "v": "e"
+                }
+              ]
+            },
+            {
+              "text": "go.",
+              "cols": [
+                {
+                  "notes": [
+                    {
+                      "n": "do"
+                    }
+                  ],
+                  "v": "h."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "v": 1,
+      "notes": null,
+      "accidentals": true,
+      "rests": true,
+      "harmony": true,
+      "connected": true,
+      "chords": null,
+      "values": null,
+      "keys": null,
+      "scaleMorph": true,
+      "chordBend": true,
+      "show": {
+        "sectionTitles": true,
+        "keycaps": true,
+        "barNumbers": true
+      },
+      "locked": false
+    }
+  }
+}
