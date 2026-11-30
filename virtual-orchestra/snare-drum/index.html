@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Snare Drum</title>
+  <!-- The picture in the browser tab (icon.svg), and on a tablet's home screen (icon-180.png). -->
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <!--
+    VIRTUAL SNARE DRUM: a concert snare drum on its stand, turned so the lever that switches the snares on and off
+    faces you, with a second picture of the wires underneath. The drum can be set four ways (snares on or off, how
+    tight the wires are, how tight the head is, a cloth to mute it) and struck six ways; the ten rhythms (five in
+    4/4, five in 6/8, each one bar) show these off.
+    This page is only the frame. snare-drum.js is the instrument (its picture, its sound, its settings, its rhythms);
+    orchestra-percussion.js and .css are shared with the orchestra's other percussion
+    (their master copies are in virtual-orchestra/_tools/: edit those, then run _tools/sync.mjs).
+  -->
+  <style>
+    /* this instrument's colours: the rest of the look is in orchestra-percussion.css */
+    :root { --accent: #3b5b92; --accent-ink: #24406e; --accent-soft: #e8eef8; }
+  </style>
+  <link rel="stylesheet" href="orchestra-percussion.css">
+  <style>
+    /* (after the shared look, so these win) */
+    /* the drum and, beside it, the wires seen from underneath: a much wider picture than the small percussion */
+    .perc-col, .perc-side { width: 580px; }
+    #instrument { width: 580px; height: 340px; }
+    .tall .perc-col { width: 592px; flex-direction: column; gap: 0; }
+    .tall #instrument { width: 592px; height: 347px; }
+    .tall .perc-side { flex: none; width: 592px; }
+    #instrument [data-lever] { touch-action: manipulation; }
+    /* under the picture: how the drum is set (sticks or brushes, snares, their tension, the head, the mute) */
+    .drum-row { display: grid; grid-template-columns: 126px 86px 1fr 1fr 86px; gap: 10px; width: 100%; box-sizing: border-box; margin-top: 9px; padding: 8px 10px 7px; border: 1.5px solid #e5e7eb; border-radius: 12px; background: #fafbfc; }
+    .dr-cell { min-width: 0; display: flex; flex-direction: column; }
+    .dr-label { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; height: 16px; font: 700 12px/16px system-ui, -apple-system, sans-serif; color: #374151; white-space: nowrap; }
+    .dr-ends b { font-weight: 700; color: var(--accent-ink); white-space: nowrap; }
+    .dr-label kbd { font: 11px ui-monospace, Menlo, monospace; color: #6b7280; opacity: .8; }
+    .drum-row .seg { margin-top: 5px; }
+    .drum-row .seg button { padding: 5px 2px; font-size: 12.5px; }
+    .drum-row input[type="range"] { width: 100%; height: 18px; margin: 6px 0 0; accent-color: var(--accent); }
+    .dr-ends { display: flex; justify-content: space-between; gap: 4px; font: 600 10.5px/1.2 system-ui, -apple-system, sans-serif; color: #9ca3af; }
+    @media (hover: none) and (pointer: coarse) { .dr-label kbd { display: none; } }
+  </style>
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#74B9FF}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<!-- Google Font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<!-- Header -->
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 9999; background-color: #3b5b92; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1 style="font-family: 'Lobster', cursive; margin: 0; font-size: clamp(16px, 5vw, 24px); white-space: nowrap; font-weight: normal;">
+          Virtual Snare Drum
+        </h1>
+    </a>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="scaling-wrapper" id="scaling-wrapper">
+        <div class="perc-col">
+          <div class="perc-art">
+            <div class="tech-tag" id="techTag" aria-live="polite"></div>
+            <svg id="instrument" viewBox="14 6 580 340" role="img" aria-label="A snare drum on its stand, and its snares seen from underneath"></svg>
+          </div>
+          <div class="perc-side">
+            <div class="pad-row" id="padRow"></div>
+            <div class="tip-area" id="tipArea" aria-live="polite"></div>
+            <div class="perc-controls" id="percControls"></div>
+          </div>
+        </div>
+        <div class="rhythm-pad" id="rhythmPad"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings"></aside>
+  <script src="orchestra-percussion.js"></script>
+  <script src="snare-drum.js"></script>
+</body>
+</html>

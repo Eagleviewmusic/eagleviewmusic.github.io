@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Bass</title>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: sans-serif;
+      background: white;
+    }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .app-center-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .scaling-outer {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+    .scaling-wrapper {
+      display: flex;
+      align-items: flex-start;
+      gap: 18px;
+      height: 640px;
+    }
+    .scaling-wrapper > * { flex: none; }
+
+    /* ----- the stage: the bass standing on its endpin, the bow across its strings ----- */
+    .stage {
+      position: relative;
+      width: 520px;
+      height: 640px;
+      border-radius: 18px;
+      background: radial-gradient(ellipse at 62% 45%, #fffdf8 0%, #f5efe4 62%, #ebe2d2 100%);
+      box-shadow: inset 0 0 0 1px #e4d9c6;
+      overflow: hidden;
+    }
+    /* the bow is longer than the stage is wide: it fades out at the edges instead of being cut off */
+    #stage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    }
+    #stageGlow, #stageMarks, #stageSparks, #bow, #closeGlow, #closeMarks { pointer-events: none; }
+    #bow { filter: drop-shadow(1.2px 2.6px 1.6px rgba(0, 0, 0, 0.38)); }
+    #lens { fill: rgba(43, 63, 110, 0.06); stroke: #2b3f6e; stroke-width: 1.1; stroke-dasharray: 4 3; }
+    .hide-lens #lens { display: none; }
+    /* a sounding string: the part between the finger and the bridge blurs as it swings */
+    @keyframes vib { from { transform: scaleX(1); opacity: 0.5; } to { transform: scaleX(0.22); opacity: 0.85; } }
+    .vib { transform-box: fill-box; transform-origin: center; animation: vib 0.065s linear infinite alternate; }
+    @media (prefers-reduced-motion: reduce) { .vib { animation: none; opacity: 0.6; } }
+
+    /* what is being played: its name, the note on the staff, which string and which finger */
+    .info-card {
+      position: absolute;
+      top: 14px;
+      max-width: 252px;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.86);
+      box-shadow: 0 1px 0 #fff inset, 0 2px 10px rgba(80, 50, 20, 0.14);
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: #374151;
+    }
+    .info-card .hint { color: #8b8f98; }
+    .ic-top { display: flex; align-items: center; gap: 10px; }
+    .ic-staff { width: 76px; height: 113px; flex: none; }
+    .ic-string { font-size: 17px; font-weight: 800; color: #1f2937; }
+    .ic-finger { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 14px; font-weight: 700; color: #1f2937; }
+    .ic-num {
+      width: 26px; height: 26px; flex: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+      font-size: 15px; font-weight: 800;
+    }
+    .ic-tip { margin-top: 7px; }
+    /* down bow or up bow, beside the bow while a note sounds */
+    .bow-chip {
+      position: absolute;
+      top: 330px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px 4px 8px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 1px 6px rgba(80, 50, 20, 0.18);
+      font: 700 12px/1 sans-serif;
+      color: #4b2a16;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .bow-chip.on { opacity: 1; }
+    .bow-chip svg { width: 14px; height: 14px; }
+
+    /* ----- the close-up of the fingerboard ----- */
+    .closeup-col {
+      width: 270px;
+      height: 640px;
+      box-sizing: border-box;
+      border-radius: 18px;
+      background: linear-gradient(180deg, #fffdf8, #f3ecdf);
+      box-shadow: inset 0 0 0 1px #e4d9c6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .closeup-col[hidden] { display: none; }
+    .closeup-title {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 9px 12px 2px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font: 800 12px/1.2 sans-serif;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #1e2c4f;
+    }
+    .closeup-title small { font-weight: 600; letter-spacing: 0; text-transform: none; color: #8b8f98; }
+    #closeup { width: 270px; height: 584px; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #closeup .spot { cursor: pointer; }
+    #closeup .spot:hover circle { fill-opacity: 0.6; }
+    .closeup-foot { font-size: 11.5px; color: #8b8f98; padding-bottom: 6px; }
+
+    /* ----- the notes, laid out like a piano standing on its end: low E at the bottom ----- */
+    .note-pad {
+      position: relative;
+      width: 154px;
+      height: 640px;
+    }
+    .note-btn {
+      position: absolute;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 7px 0 9px;
+      border: 1px solid rgba(0, 0, 0, 0.28);
+      border-radius: 7px;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      transition: transform 0.08s ease, filter 0.08s ease;
+    }
+    .note-btn.natural { left: 0; width: 82px; height: 33px; font-size: 19px; }
+    .note-btn.sharp { left: 90px; width: 64px; height: 28px; padding-left: 7px; }
+    .note-btn .names { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
+    .note-btn.sharp .names b { font-size: 14px; }
+    .note-btn.sharp .names small { font-size: 10px; opacity: 0.8; margin-top: 1px; }
+    .note-btn .acc { margin-left: -0.12em; }
+    .note-btn .key { font: 11px monospace; opacity: 0.6; text-transform: uppercase; }
+    .note-btn.selected { outline: 3px solid #1f2937; outline-offset: 1px; z-index: 1; }
+    .note-btn.active { transform: scale(1.08); filter: brightness(1.12); z-index: 2; }
+    .note-btn:focus { outline: none; }
+    .note-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+    .note-btn.selected:focus-visible { outline-color: #1f2937; }
+    @media (hover: none) and (pointer: coarse) { .note-btn .key { display: none; } }
+    .note-pad.first, .note-pad.scale { width: 124px; }
+    .note-btn.scale-note { left: 0; width: 124px; height: 52px; font-size: 24px; padding: 0 10px 0 14px; }
+    .note-btn.scale-note.narrow { font-size: 18px; }
+
+    /* ----- the 3D picture: the same stage, with a bass you can turn round (strings-3d.bundle.js) ----- */
+    #stage3d {
+      position: absolute;
+      inset: 0;
+      display: none;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    }
+    .stage.d3 #stage3d { display: block; }
+    .stage.d3 #stage { display: none; }
+    .view-bar {
+      position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%);
+      display: none; gap: 2px; padding: 3px;
+      border-radius: 9999px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 6px rgba(80, 50, 20, 0.2);
+      white-space: nowrap;
+    }
+    .stage.d3 .view-bar { display: flex; }
+    .view-bar button {
+      border: 0; background: none; padding: 6px 10px; border-radius: 9999px;
+      font: 600 12px/1 system-ui, -apple-system, sans-serif; color: #374151; cursor: pointer;
+    }
+    .view-bar button:hover { background: rgba(43, 63, 110, 0.12); }
+    .view-bar button[aria-pressed="true"] { background: #2b3f6e; color: #ffffff; }
+    .view-bar .sep { width: 1px; margin: 3px 2px; background: #d1d5db; }
+    .d3-hint {
+      position: absolute; right: 14px; top: 12px; width: 112px;
+      display: none; font-size: 11.5px; line-height: 1.4; color: #8b8f98; pointer-events: none; transition: opacity 0.6s;
+    }
+    .stage.d3 .d3-hint { display: block; }
+    .d3-hint.used { opacity: 0; }
+
+    /* ----- header buttons ----- */
+    /* 3D on/off: lit = the bass you can turn round, dark = the flat drawing (also in Settings → The picture) */
+    .d3-btn {
+      position: absolute; top: 50%; right: 164px; transform: translateY(-50%);
+      height: 34px; min-width: 52px; padding: 0 12px;
+      border-radius: 9999px; border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88); color: #f1f5f9;
+      font: 600 13px/1 Montserrat, system-ui, -apple-system, sans-serif;
+      cursor: pointer; transition: background 0.2s, color 0.2s;
+    }
+    .d3-btn:hover { background: #334155; color: #74B9FF; }
+    .d3-btn[aria-pressed="true"] { background: #74B9FF; border-color: #74B9FF; color: #0f172a; }
+    .d3-btn[aria-pressed="true"]:hover { background: #9ccbff; color: #0f172a; }
+    .d3-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    /* narrower, the title needs the middle: 3D moves to the left, beside the back button */
+    @media (max-width: 700px) { .d3-btn { right: auto; left: 172px; } }
+    @media (max-width: 640px) { .d3-btn { left: 56px; } }   /* the back button is just the arrow now */
+    @media (max-width: 360px) { .d3-btn { min-width: 44px; padding: 0 8px; } }
+    #app-header { box-sizing: border-box; }
+    .gear-btn {
+      position: absolute; top: 50%; right: 10px; transform: translateY(-50%);
+      width: 34px; height: 34px; padding: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 9999px; border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88); color: #f1f5f9; cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .gear-btn:hover, .gear-btn[aria-expanded="true"] { background: #334155; color: #74B9FF; }
+    .gear-btn svg { width: 19px; height: 19px; }
+    .zoom-btn {
+      position: absolute; top: 50%; right: 52px; transform: translateY(-50%);
+      height: 34px; padding: 0 14px 0 11px;
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: 9999px; border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88); color: #f1f5f9;
+      font: 600 13px/1 Montserrat, system-ui, -apple-system, sans-serif;
+      cursor: pointer; transition: background 0.2s, color 0.2s;
+    }
+    .zoom-btn svg { width: 16px; height: 16px; }
+    .zoom-btn:hover { background: #334155; color: #74B9FF; }
+    .zoom-btn[aria-pressed="true"] { background: #f1f5f9; color: #1e2c4f; }
+    @media (max-width: 480px) { .zoom-btn span { display: none; } .zoom-btn { padding: 0 9px; } }
+
+    /* ----- settings ----- */
+    .settings-panel {
+      position: fixed; top: 44px; right: 0; bottom: 0; width: min(360px, 100vw); z-index: 9998;
+      box-sizing: border-box; padding: 12px 16px 28px; overflow-y: auto;
+      background: #ffffff; border-left: 1px solid #e5e7eb; box-shadow: -6px 0 24px rgba(0, 0, 0, 0.15);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif; color: #1f2937;
+      visibility: hidden; transform: translateX(105%);
+      transition: transform 0.2s ease, visibility 0s 0.2s;
+    }
+    .settings-panel.open { visibility: visible; transform: none; transition: transform 0.2s ease; }
+    .sp-head { display: flex; align-items: center; justify-content: space-between; }
+    .sp-head h2 { margin: 0; font: normal 24px 'Lobster', cursive; color: #2b3f6e; }
+    .sp-close { border: 0; background: none; padding: 2px 6px; font-size: 28px; line-height: 1; color: #6b7280; cursor: pointer; }
+    .sp-section { margin-top: 16px; }
+    .sp-section h3 { margin: 0 0 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #6b7280; }
+    .view-choice { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .view-choice button {
+      padding: 10px; border: 2px solid #e5e7eb; border-radius: 10px; background: #ffffff;
+      font: inherit; text-align: left; color: inherit; cursor: pointer;
+    }
+    .view-choice button b { display: block; font-size: 15px; }
+    .view-choice button small { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; }
+    .view-choice button[aria-checked="true"] { border-color: #2b3f6e; background: #e8edf6; }
+    .sp-row { margin: 12px 0; }
+    .sp-label { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13.5px; }
+    .sp-value { font-weight: 600; color: #1e2c4f; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sp-row input[type="range"] { width: 100%; margin: 6px 0 1px; accent-color: #2b3f6e; }
+    .sp-ends { display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af; }
+    .sp-hint { margin-top: 3px; font-size: 11.5px; color: #6b7280; }
+    .seg { display: flex; margin-top: 6px; border: 1.5px solid #d1d5db; border-radius: 9px; overflow: hidden; }
+    .seg button {
+      flex: 1; padding: 7px 4px; border: 0; border-left: 1px solid #e5e7eb; background: #ffffff;
+      font: 600 13px system-ui, -apple-system, sans-serif; color: #374151; cursor: pointer;
+    }
+    .seg button:first-child { border-left: 0; }
+    .seg button[aria-checked="true"] { background: #2b3f6e; color: #ffffff; }
+    .bow-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .bow-choice button {
+      padding: 6px 8px 8px; border: 2px solid #e5e7eb; border-radius: 10px; background: #ffffff;
+      font: inherit; text-align: center; color: inherit; cursor: pointer;
+    }
+    .bow-choice button b { display: block; font-size: 14px; }
+    .bow-choice button small { display: block; margin-top: 1px; font-size: 11.5px; color: #6b7280; }
+    .bow-choice button[aria-checked="true"] { border-color: #2b3f6e; background: #e8edf6; }
+    .bow-choice svg { display: block; width: 100%; height: auto; margin-bottom: 4px; border-radius: 6px; background: #f5efe4; }
+    .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .sp-btn {
+      padding: 7px 13px; border-radius: 9999px; border: 1.5px solid #2b3f6e; background: #e8edf6;
+      font: 700 13px system-ui, -apple-system, sans-serif; color: #1e2c4f; cursor: pointer;
+    }
+    .sp-btn:hover { background: #d5deee; }
+    .sp-btn.primary { background: #2b3f6e; color: #ffffff; }
+    .sp-btn.primary:hover { background: #243560; }
+  </style>
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#74B9FF}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 9999; background-color: #2b3f6e; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1 style="font-family: 'Lobster', cursive; margin: 0; font-size: clamp(16px, 5vw, 24px); white-space: nowrap; font-weight: normal;">
+          Virtual Bass
+        </h1>
+    </a>
+    <button type="button" class="d3-btn" id="d3Btn" aria-pressed="true" aria-label="3D bass" title="3D on: the bass you can turn round. Off: the flat drawing">3D</button>
+    <button type="button" class="zoom-btn" id="zoomBtn" title="Show or hide the close-up of the fingerboard" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.8v5.4M7.8 10.5h5.4"/></svg><span>Close-up</span>
+    </button>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="scaling-wrapper" id="scaling-wrapper">
+        <div class="closeup-col" id="closeupCol">
+          <div class="closeup-title"><span>Fingerboard close-up</span><small>to 3rd position</small></div>
+          <svg id="closeup" viewBox="0 0 270 584" role="img" aria-label="Close-up of the fingerboard: every finger spot in half, first and third position"></svg>
+          <div class="closeup-foot">Press a spot to play it.</div>
+        </div>
+        <div class="stage" id="stageBox">
+          <svg id="stage" role="img" aria-label="Bass"></svg>
+          <div class="info-card" id="infoCard" aria-live="polite"></div>
+          <div id="stage3d"></div>
+          <div class="bow-chip" id="bowChip"></div>
+          <div class="d3-hint" id="d3Hint">Drag to turn the bass. Scroll or pinch to zoom. Double-click to put it back.</div>
+          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the bass from">
+            <button type="button" data-look="front">Front</button><button type="button" data-look="angle">Angle</button><button type="button" data-look="side">Side</button><button type="button" data-look="back">Back</button><span class="sep"></span><button type="button" data-look="fingers" title="Close to the left hand: the fingerboard">Fingers</button><button type="button" data-look="bow" title="Close to the bow and the bridge">Bow</button>
+          </div>
+        </div>
+        <div class="note-pad" id="notePad"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings">
+    <div class="sp-head">
+      <h2>Settings</h2>
+      <button type="button" class="sp-close" id="settingsClose" aria-label="Close settings">×</button>
+    </div>
+    <div class="sp-section" id="keyScaleSection"></div>
+    <div class="sp-section">
+      <h3>Notes to show</h3>
+      <div class="view-choice" role="radiogroup" aria-label="Notes to show">
+        <button type="button" role="radio" data-view="first"><b>First notes</b><small>D major on the D and G strings, keys 1 to 8</small></button>
+        <button type="button" role="radio" data-view="scale"><b>The scale</b><small id="scaleViewHint">The notes of the key and scale above, low to high</small></button>
+        <button type="button" role="radio" data-view="chromatic"><b>Every note</b><small>Low E to high D, with every sharp and flat</small></button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>The picture</h3>
+      <div class="sp-row">
+        <div class="sp-label">Bass picture</div>
+        <div class="seg" role="radiogroup" aria-label="Bass picture">
+          <button type="button" role="radio" data-picture="3d">3D: turn it round</button>
+          <button type="button" role="radio" data-picture="drawing">Flat drawing</button>
+        </div>
+      </div>
+      <div class="sp-row">
+        <div class="sp-label">Fingerboard close-up</div>
+        <div class="seg" role="radiogroup" aria-label="Fingerboard close-up">
+          <button type="button" role="radio" data-closeup="1">Show</button>
+          <button type="button" role="radio" data-closeup="0">Hide</button>
+        </div>
+      </div>
+      <div class="sp-row">
+        <div class="sp-label">Bow</div>
+        <div class="bow-choice" role="radiogroup" aria-label="Bow">
+          <button type="button" role="radio" data-bow="french"><svg viewBox="-104 -68 166 80" aria-hidden="true"></svg><b>French</b><small>Held from above</small></button>
+          <button type="button" role="radio" data-bow="german"><svg viewBox="-104 -68 166 80" aria-hidden="true"></svg><b>German</b><small>Held from the side</small></button>
+        </div>
+        <div class="sp-hint">Two kinds of bass bow: the frog (the end you hold) is what differs.</div>
+      </div>
+      <div class="sp-row">
+        <div class="sp-label">Finger tapes</div>
+        <div class="seg" role="radiogroup" aria-label="Finger tapes">
+          <button type="button" role="radio" data-tapes="1">On</button>
+          <button type="button" role="radio" data-tapes="0">Off</button>
+        </div>
+        <div class="sp-hint">The strips a teacher sticks across the fingerboard: fingers 1 and 4 in first position, and again in third position.</div>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Sound</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn primary" id="tuneBtn">▶ Try it: Twinkle, Twinkle</button>
+        <button type="button" class="sp-btn" id="resetSoundBtn">Reset sound</button>
+      </div>
+      <div class="sp-hint" id="soundStatus"></div>
+      <div id="soundControls"></div>
+    </div>
+  </aside>
+
+  <!-- The recorded strings are the Virtual Keyboard's: its notes are loaded from its folder, never copied
+       (lib/audio.js and lib/samples.js are copies of the keyboard's audio.js and samples.js). -->
+  <script src="../../virtual-keyboard/samples/manifest.js"></script>
+  <script src="lib/audio.js"></script>
+  <script src="lib/samples.js" data-base="../../virtual-keyboard/samples/"></script>
+  <script src="orchestra-keys.js"></script>
+  <script src="bass-art.js"></script>
+  <script>
+    // ----- the bass: four strings a FOURTH apart (the others are in fifths), half and first position on each,
+    // and third position on the G string, where the first scales finish -----
+    // A "place" is one spot on the fingerboard: { s: which string (0 = E … 3 = G), n: semitones above the open string }.
+    const A = BassArt, M = A.M;
+    const STRINGS = [{ name: 'E', midi: 28 }, { name: 'A', midi: 33 }, { name: 'D', midi: 38 }, { name: 'G', midi: 43 }];
+    const TOP_SPOT = 7;   // the fourth finger in third position, on the G string only
+    const topSpot = s => s === STRINGS.length - 1 ? TOP_SPOT : 4;   // the lower strings stop at the fourth finger in first position
+    const LOW = STRINGS[0].midi, HIGH = STRINGS[3].midi + TOP_SPOT;
+    const WRITTEN_UP = 7;   // bass music is written an octave above its sound: seven steps up the staff
+
+    // What each spot is called and how to find it. The notes are so far apart on a bass that the hand covers only a
+    // whole step: fingers 1, 2 and 4, a half step apart (the third finger goes down beside the fourth to help it).
+    const SPOTS = [
+      { num: 0, label: 'Open string', tip: 'No fingers down: just bow the string.' },
+      { num: 1, label: 'Low 1', tip: 'Half position: the hand slides back so the first finger is close to the nut.' },
+      { num: 1, label: '1st finger', tip: 'First finger, a whole step above the open string.' },
+      { num: 2, label: '2nd finger', tip: 'Second finger, a half step above the first.' },
+      { num: 4, label: '4th finger', tip: 'Fourth finger, a half step above the second. The third finger goes down beside it to help.' },
+      { num: 1, label: '1st finger', tip: 'Third position: slide the hand up the G string. First finger.' },
+      { num: 2, label: '2nd finger', tip: 'Third position: second finger, a half step above the first.' },
+      { num: 4, label: '4th finger', tip: 'Third position: fourth finger, with the third finger down beside it to help.' },
+    ];
+    const ROW_LABELS = ['Open', 'Low 1', '1', '2', '4', '1', '2', '4'];
+    const spotOf = (note, place) => SPOTS[place.n];
+
+    const LETTER_COLORS = {
+      C: '#FF3B30', D: '#FF8A00', E: '#FFF200', F: '#34C759',
+      G: '#30C0C6', A: '#007AFF', B: '#AF52DE'
+    };
+    const LETTERS = 'CDEFGAB';
+    // Sharps and flats: the name most songs use first, then the other name
+    const ACCIDENTAL_NAMES = {
+      C: ['C♯', 'D♭'], D: ['E♭', 'D♯'], F: ['F♯', 'G♭'], G: ['G♯', 'A♭'], A: ['B♭', 'A♯']
+    };
+
+    const notes = [];
+    for (let midi = LOW; midi <= HIGH; midi++) {
+      const pitch = OrchestraKeys.midiToPitch(midi);
+      const letter = pitch[0], sharp = pitch[1] === '#';
+      const upper = LETTERS[(LETTERS.indexOf(letter) + 1) % 7];
+      const name = sharp ? ACCIDENTAL_NAMES[letter][0] : letter;
+      // Where it is played. Every note has one place: the next string up starts a half step above the fourth finger.
+      const places = [];
+      for (let s = STRINGS.length - 1; s >= 0; s--) {
+        const n = midi - STRINGS[s].midi;
+        if (n >= 0 && n <= topSpot(s)) places.push({ s, n });
+      }
+      notes.push({
+        midi, pitch, sharp, places,
+        name, otherName: sharp ? ACCIDENTAL_NAMES[letter][1] : '',
+        step: (Number(pitch.slice(-1)) - 4) * 7 + LETTERS.indexOf(name[0]),   // on the staff, in steps from C4
+        accidental: name[1] || '',
+        color: LETTER_COLORS[letter],
+        upperColor: sharp ? LETTER_COLORS[upper] : LETTER_COLORS[letter],   // a sharp's colour runs from the letter below to the letter above
+      });
+    }
+    const notesByPitch = Object.fromEntries(notes.map(n => [n.pitch, n]));
+    const notesByMidi = Object.fromEntries(notes.map(n => [n.midi, n]));
+
+    // First notes: D major from the open D string up the D and G strings (the last two notes are in third position),
+    // on the number keys. They are the Virtual Cello's first notes an octave lower, on the same keys: a class can play together.
+    const FIRST_NOTES = ['D2', 'E2', 'F#2', 'G2', 'A2', 'B2', 'C#3', 'D3'];
+    const FIRST_KEYS = '12345678';
+    // Every note on its own key, laid out like a piano: Z X C V B N M , . / are low E up to G, the keys above and
+    // between them the sharps; then Q W E R are A to high D with their sharps on the number row.
+    const CHROMATIC_KEYS = {
+      KeyZ: 28, KeyX: 29, KeyD: 30, KeyC: 31, KeyF: 32, KeyV: 33, KeyG: 34, KeyB: 35, KeyN: 36, KeyJ: 37, KeyM: 38, KeyK: 39,
+      Comma: 40, Period: 41, Semicolon: 42, Slash: 43,
+      Digit1: 44, KeyQ: 45, Digit2: 46, KeyW: 47, KeyE: 48, Digit4: 49, KeyR: 50,
+    };
+    const keyCap = code => ({ Comma: ',', Period: '.', Semicolon: ';', Slash: '/' })[code] || code.replace(/^(Key|Digit)/, '').toLowerCase();
+    const chromaticLabel = Object.fromEntries(Object.entries(CHROMATIC_KEYS).map(([code, midi]) => [midi, keyCap(code)]));
+
+    // ----- saved settings (this browser only) -----
+    const STORE_KEY = 'virtual-bass-settings';
+    function loadSettings() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+    }
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, closeup: closeupOn, picture, tapes: tapesOn, bow: bowKind, sound: soundSettings, keyScale: keyScale.state() }));
+      } catch (e) { /* private window */ }
+    }
+    const saved = loadSettings();
+    let view = ['first', 'scale'].includes(saved.view) ? saved.view : 'chromatic';
+    let closeupOn = saved.closeup !== false;
+    let tapesOn = saved.tapes !== false;
+    let picture = saved.picture === 'drawing' ? 'drawing' : '3d';   // the 3D bass you can turn, or the flat drawing
+    let player = null;                                              // the 3D bass, once it has started (see "the 3D picture")
+    let bowKind = saved.bow === 'german' ? 'german' : 'french';
+
+    // Settings → Key and scale (orchestra-keys.js, shared by the orchestra's instruments)
+    const keyScale = OrchestraKeys.create({
+      mount: document.getElementById('keyScaleSection'),
+      low: LOW, high: HIGH,
+      saved: saved.keyScale,
+      defaults: { key: 2, scale: 'major', keys: 'flex' },   // D major, like the first notes
+      instrument: 'the bass', firstNotes: 'First notes', firstKeys: '1 to 8',
+      colors: LETTER_COLORS, accent: '#2b3f6e',
+      onChange: keyScaleChanged,
+    });
+    keyScale.respell(notes);
+    const flexKeys = () => view !== 'first' && keyScale.flex;   // the first notes keep their own keys, 1 to 8
+
+    // ----- colours -----
+    function hexToRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    function rgbToHex(rgb) { return '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); }
+    function mix(a, b, t) { const ra = hexToRgb(a), rb = hexToRgb(b); return rgbToHex(ra.map((v, i) => v + (rb[i] - v) * t)); }
+    function darken(hex, amount) { return rgbToHex(hexToRgb(hex).map(v => v * (1 - amount))); }
+    function luminance(hex) {
+      const [r, g, b] = hexToRgb(hex).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const textColorOn = hex => luminance(hex) > 0.3 ? '#1f2937' : '#ffffff';
+    const noteMid = note => note.sharp ? mix(note.color, note.upperColor, 0.5) : note.color;
+    const noteFill = note => note.sharp ? `url(#ng${note.midi})` : note.color;   // a sharp: the two colours, blended (gradients in the stage's defs)
+    const tight = t => t.replace(/([♭♯])/g, '<tspan dx="-1" font-size="0.88em">$1</tspan>');
+
+    // ----- what is sounding, and what is shown -----
+    const held = new Map();        // pitch -> { note, place, voice }: one note a string, like the real thing
+    let shown = null;              // { note, place }: stays lit after the note is let go, until something else is pressed
+    const placeOf = note => note.places[0];
+    // where a place is on the bass, in its millimetres (an open string is marked on the nut)
+    function placeXY(place) {
+      const y = place.n ? A.fingerY(place.n) : M.nut;
+      return [A.stringX(place.s, y), place.n ? y : M.nut - 5.2];
+    }
+
+    // ----- the pictures -----
+    const stage = document.getElementById('stage');
+    const stageBox = document.getElementById('stageBox');
+    const closeSvg = document.getElementById('closeup');
+    const closeupCol = document.getElementById('closeupCol');
+    const infoCard = document.getElementById('infoCard');
+    const bowChip = document.getElementById('bowChip');
+    // The whole bass is drawn 640 px tall: PX is how many px a millimetre is there, U how many millimetres a px.
+    const DESIGN_H = 640, VIEW_TOP = -30, VIEW_H = M.bottom + 60, PX = DESIGN_H / VIEW_H, U = 1 / PX;
+    const CLOSE = { zoom: 1.5, cx: 160, above: 15, below: 365, top: 6 };
+    let closeMap = null;   // the close-up's at(x, y)
+
+    function buildStage() {
+      const grads = notes.filter(n => n.sharp).map(n =>
+        `<linearGradient id="ng${n.midi}" x1="0" y1="1" x2="0" y2="0"><stop offset="0.15" stop-color="${n.color}" /><stop offset="0.85" stop-color="${n.upperColor}" /></linearGradient>`).join('');
+      stage.innerHTML = `<defs>${A.defs()}${grads}
+          <filter id="stGlow" filterUnits="userSpaceOnUse" x="-300" y="${M.nut - 60}" width="600" height="${M.fret - M.nut + 120}"><feGaussianBlur stdDeviation="${(2.4 * U).toFixed(2)}" /></filter>
+          <filter id="stHalo" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${(2.6 * U).toFixed(2)}" /></filter>
+        </defs>
+        <g id="bassStatic"></g>
+        <rect id="lens" x="-45" y="${M.nut - CLOSE.above}" width="90" height="${CLOSE.above + CLOSE.below}" rx="${(6 * U).toFixed(1)}" />
+        <g id="stageGlow"></g><g id="stageMarks"></g>
+        <g id="bow">${A.bow(bowKind)}</g>
+        <g id="stageSparks"></g>`;
+      drawBass();
+    }
+    function drawBass() {
+      document.getElementById('bassStatic').innerHTML = A.bass({ tapes: tapesOn });
+    }
+    // The close-up: the fingerboard, the name of each row of spots, and every spot as a faint coloured dot with its note's name
+    function buildCloseup() {
+      const cu = A.closeup(Object.assign({ tapes: tapesOn }, CLOSE));
+      closeMap = cu.at;
+      let labels = '', spots = '';
+      const rowY = n => closeMap(0, n ? A.fingerY(n) : M.nut - 5.2)[1];
+      for (let n = 0; n <= TOP_SPOT; n++) {
+        const y = rowY(n), mm = n ? A.fingerY(n) : M.nut;
+        labels += `<text x="96" y="${(y + 4.3).toFixed(1)}" text-anchor="end" font-size="${n === 0 ? 11.5 : 12.5}" font-weight="700" fill="#6b7280" data-row="${n}">${ROW_LABELS[n]}</text>`;
+        // the strings are close together at the nut: a spot is as big as the gap between two strings lets it be
+        const r = Math.min(9.3, (A.stringX(1, mm) - A.stringX(0, mm)) * CLOSE.zoom / 2 - 0.3), k = r / 9.3;
+        STRINGS.forEach((str, s) => {
+          if (n > topSpot(s)) return;
+          const note = notesByMidi[str.midi + n], [x, yy] = closeMap(...placeXY({ s, n }));
+          const mid = noteMid(note), two = note.name.length > 1;
+          spots += `<g class="spot" data-s="${s}" data-n="${n}" transform="translate(${x.toFixed(1)} ${yy.toFixed(1)})">
+            <title>${note.name}${n ? ` on the ${str.name} string: ${spotOf(note, { s, n }).label}${n > 4 ? ', third position' : ''}` : ': the open string'}</title>
+            <circle r="${r.toFixed(1)}" fill="${noteFill(note)}" fill-opacity="0.34" stroke="${mid}" stroke-width="1.4" />
+            <text y="${((two ? 3.3 : 3.8) * k).toFixed(1)}" text-anchor="middle" font-size="${((two ? 9.2 : 10.8) * k).toFixed(1)}" font-weight="700" fill="#ffffff">${tight(note.name)}</text></g>`;
+        });
+      }
+      // which position each row of spots belongs to, down the left edge
+      [[2, 4, '1st position'], [5, 7, '3rd position · G string']].forEach(([from, to, name]) => {
+        const y1 = rowY(from) - 9, y2 = rowY(to) + 9, ym = (y1 + y2) / 2;
+        labels += `<path d="M52,${y1.toFixed(1)} H47 V${y2.toFixed(1)} H52" fill="none" stroke="#b6bcc6" stroke-width="1.4" />
+          <text transform="translate(38 ${ym.toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="10.5" font-weight="700" fill="#8b8f98">${name}</text>`;
+      });
+      closeSvg.innerHTML = `<defs>
+          <filter id="clGlow" filterUnits="userSpaceOnUse" x="0" y="-20" width="270" height="640"><feGaussianBlur stdDeviation="5" /></filter>
+          <filter id="clHalo" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.8" /></filter>
+          <clipPath id="clClip"><rect x="0" y="0" width="270" height="${cu.bottom.toFixed(1)}" /></clipPath>
+          <linearGradient id="clFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ecdf" stop-opacity="0" /><stop offset="1" stop-color="#f3ecdf" /></linearGradient>
+        </defs>
+        <g font-family="Arial, Helvetica, sans-serif">
+          <g clip-path="url(#clClip)">${cu.markup}<g id="closeGlow"></g></g>
+          <rect x="0" y="${(cu.bottom - 26).toFixed(1)}" width="270" height="27" fill="url(#clFade)" pointer-events="none" />
+          ${labels}${spots}
+          <g id="closeMarks"></g>
+        </g>`;
+    }
+
+    /* What is lit, drawn for one picture. `at` turns the bass's millimetres into that picture's units;
+       `z` is how many of its units a millimetre is, and sets how big the marks are. */
+    function litMarkup(entry, at, o) {
+      const { note, place, sounding } = entry, s = place.s;
+      const mid = noteMid(note), spot = spotOf(note, place);
+      const [x, y] = at(...placeXY(place));
+      let glow = '';
+      if (sounding) {
+        // the whole string glows the note's colour; from the finger to the bridge it swings
+        const top = at(A.stringX(s, M.nut), M.nut - 9), nut = at(A.stringX(s, M.nut), M.nut);
+        const bridge = at(A.stringX(s, M.bridge), M.bridge), tail = at(A.spread(s) * M.fretSpan, A.stringEnd(s));
+        const d = `M${top}L${nut}L${bridge}L${tail}`;
+        const from = at(A.stringX(s, place.n ? A.fingerY(place.n) : M.nut), place.n ? A.fingerY(place.n) : M.nut);
+        const len = Math.hypot(bridge[0] - from[0], bridge[1] - from[1]);
+        const turn = Math.atan2(-(bridge[0] - from[0]), bridge[1] - from[1]) * 180 / Math.PI;
+        glow = `<path d="${d}" fill="none" stroke="${mid}" stroke-width="${o.glow}" stroke-linecap="round" filter="url(#${o.filter})" />
+          <path d="${d}" fill="none" stroke="${mid}" stroke-width="${o.glow * 0.55}" stroke-linecap="round" opacity="0.9" />
+          <g transform="translate(${from[0].toFixed(1)} ${from[1].toFixed(1)}) rotate(${turn.toFixed(2)})">
+            <path class="vib" d="M0,0 Q${o.swing},${(len / 2).toFixed(1)} 0,${len.toFixed(1)} Q${-o.swing},${(len / 2).toFixed(1)} 0,0 Z" fill="${mix(mid, '#ffffff', 0.35)}" />
+          </g>
+          <path d="${d}" fill="none" stroke="${mix(mid, '#ffffff', 0.6)}" stroke-width="${A.STRING_WIDTH[s] * o.z * o.core}" stroke-linecap="round" />`;
+      }
+      const ink = textColorOn(mid);
+      let mark = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        ${sounding ? `<circle r="${o.r * 1.55}" fill="${mid}" opacity="0.8" filter="url(#${o.halo})" />` : ''}
+        <circle r="${o.r + o.ring}" fill="rgba(0,0,0,0.55)" />
+        <circle r="${o.r}" fill="${noteFill(note)}" stroke="#ffffff" stroke-width="${o.ring}" />
+        <text y="${o.font * 0.355}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${o.font}" font-weight="800" fill="${ink}">${spot.num}</text></g>`;
+      if (o.tag) {
+        // beside the fingerboard: the note's name, level with its spot
+        mark += `<g transform="translate(248 ${y.toFixed(1)})"><rect x="-19" y="-11.5" width="38" height="23" rx="7" fill="${noteFill(note)}" stroke="${darken(mid, 0.55)}" stroke-width="1" />
+          <text y="4.6" text-anchor="middle" font-size="13.5" font-weight="800" fill="${ink}">${tight(note.name)}</text></g>`;
+      }
+      return { glow, mark };
+    }
+    // the stage's marks are sized in px and turned into the bass's millimetres
+    const STAGE_LOOK = { z: 1, r: 6.9 * U, ring: 1.1 * U, font: 10.2 * U, glow: 4.4 * U, swing: 2.4 * U, core: 1.3, filter: 'stGlow', halo: 'stHalo' };
+    const CLOSE_LOOK = { z: CLOSE.zoom, r: 11, ring: 2, font: 14.6, glow: 9, swing: 6.5, core: 0.62, filter: 'clGlow', halo: 'clHalo', tag: true };
+
+    function drawLit() {
+      const lit = [...held.values()].map(h => ({ note: h.note, place: h.place, sounding: true }));
+      if (shown && !held.has(shown.note.pitch) && !lit.some(e => e.place.s === shown.place.s)) lit.push({ note: shown.note, place: shown.place, sounding: false });
+      if (player) player.setLit(lit.map(lit3d));
+      const on = lit.map(e => litMarkup(e, (x, y) => [x, y], STAGE_LOOK));
+      document.getElementById('stageGlow').innerHTML = on.map(m => m.glow).join('');
+      document.getElementById('stageMarks').innerHTML = on.map(m => m.mark).join('');
+      // where the hair meets each sounding string
+      document.getElementById('stageSparks').innerHTML = lit.filter(e => e.sounding).map(e => {
+        const x = A.stringX(e.place.s, M.bow).toFixed(1), mid = noteMid(e.note);
+        return `<ellipse cx="${x}" cy="${M.bow}" rx="${(5 * U).toFixed(1)}" ry="${(3.4 * U).toFixed(1)}" fill="${mid}" opacity="0.9" filter="url(#stHalo)" /><ellipse cx="${x}" cy="${M.bow}" rx="${(2 * U).toFixed(1)}" ry="${(1.4 * U).toFixed(1)}" fill="#ffffff" />`;
+      }).join('');
+      if (closeupOn) {
+        const near = lit.map(e => litMarkup(e, closeMap, CLOSE_LOOK));
+        document.getElementById('closeGlow').innerHTML = near.map(m => m.glow).join('');
+        document.getElementById('closeMarks').innerHTML = near.map(m => m.mark).join('');
+        closeSvg.querySelectorAll('[data-row]').forEach(t => {
+          const here = lit.some(e => e.place.n === Number(t.dataset.row));
+          t.setAttribute('fill', here ? '#1f2937' : '#6b7280');
+        });
+      }
+    }
+
+    // ----- the card: the note on the staff, its string and its finger -----
+    // Leland music glyphs (SIL Open Font Licence), 360 units to a staff space: the same as the other virtual instruments
+    const GLYPHS = {
+      noteheadBlack: 'M 0 60 C 0 122 45 192 161 192 C 311 192 468 69 468 -58 C 468 -143 396 -190 307 -190 C 167 -190 0 -72 0 60 Z',
+      sharp: 'M 336 -151 C 344 -153 351 -163 351 -171 L 351 -256 C 351 -268 343 -276 331 -276 C 330 -276 330 -276 328 -276 L 281 -266 L 281 -481 L 240 -481 L 240 -258 L 112 -232 L 112 -435 L 72 -435 L 72 -223 L 16 -212 C 7 -210 0 -200 0 -192 L 0 -189 L 0 -105 L 0 -108 C 0 -96 9 -88 20 -88 C 22 -88 23 -88 24 -88 L 72 -98 L 72 140 L 16 151 C 7 153 0 163 0 171 L 0 255 C 0 266 9 275 20 275 C 22 275 23 275 24 275 L 72 265 L 72 480 L 112 480 L 112 256 L 240 230 L 240 433 L 281 433 L 281 222 L 336 212 C 344 210 351 200 351 192 L 351 107 C 351 95 343 86 331 86 C 330 86 330 86 328 86 L 281 96 L 281 -141 Z M 112 -107 L 240 -132 L 240 105 L 112 132 Z',
+      flat: 'M 289 -114 C 281 -170 246 -223 173 -223 C 101 -223 59 -179 52 -170 L 58 -632 C 58 -644 49 -652 37 -652 L 20 -652 C 9 -652 0 -644 0 -632 L 7 233 C 7 245 16 253 27 253 C 30 253 36 252 39 251 C 45 248 138 202 216 114 C 271 52 292 -19 292 -78 C 292 -91 291 -102 289 -114 Z M 190 -58 C 190 -36 184 30 148 85 C 124 122 75 161 48 183 L 52 -98 C 55 -111 76 -153 134 -153 C 186 -153 190 -104 190 -73 C 190 -66 190 -62 190 -58 Z',
+    };
+    // The bass clef (Leland, like the note and the sharp and flat above): its two dots sit either side of the F line
+    GLYPHS.fClef = 'M 366 -361 C 256 -361 168 -298 167 -298 C 84 -236 50 -163 37 -112 C 30 -86 27 -60 27 -36 C 27 -1 33 30 46 58 C 63 96 96 124 140 138 C 157 144 176 147 194 147 C 226 147 259 138 287 122 C 331 98 359 46 359 -10 C 359 -60 333 -107 289 -134 C 259 -154 230 -160 206 -160 C 189 -160 173 -157 160 -153 C 145 -147 121 -132 109 -122 C 114 -150 131 -192 147 -215 C 163 -238 194 -266 219 -279 C 255 -300 301 -308 351 -308 C 498 -308 570 -190 570 52 C 570 186 520 314 477 399 C 429 494 366 585 310 635 C 160 772 19 837 17 837 C 17 837 0 847 0 864 C 0 867 1 868 1 871 C 6 886 19 888 27 888 C 29 888 33 887 35 887 C 36 887 200 819 331 717 C 405 664 471 606 528 544 C 580 488 625 428 661 367 C 724 259 760 147 760 50 C 760 -69 729 -168 670 -239 C 602 -320 500 -361 366 -361 Z M 818 -179 C 818 -138 850 -107 887 -107 C 924 -107 956 -138 956 -179 C 956 -219 924 -252 887 -252 C 850 -252 818 -219 818 -179 Z M 818 177 C 818 217 850 251 887 251 C 924 251 956 217 956 177 C 956 137 924 104 887 104 C 850 104 818 137 818 177 Z';
+    const BOTTOM_LINE = -10;   // the staff's bottom line is the G an octave and a fourth below middle C: ten steps under C4
+    // (a bass note is drawn WRITTEN_UP steps above its sound: low E is written on the line under the staff)
+    // The note on a small staff, 70 wide: the clef, the note with its sharp or flat and any ledger lines
+    function miniStaff(note) {
+      const ss = 7, gs = ss / 360, bottom = 66, left = 3, right = 67, x = 48;
+      const step = note.step + WRITTEN_UP, y = bottom - (step - BOTTOM_LINE) * (ss / 2), headW = 468 * gs;
+      let out = '<g stroke="#1f2937" stroke-width="0.8">';
+      for (let i = 0; i < 5; i++) out += `<line x1="${left}" y1="${bottom - i * ss}" x2="${right}" y2="${bottom - i * ss}" />`;
+      const ledger = s => `<line x1="${x - headW / 2 - 4}" y1="${bottom - (s - BOTTOM_LINE) * (ss / 2)}" x2="${x + headW / 2 + 4}" y2="${bottom - (s - BOTTOM_LINE) * (ss / 2)}" />`;
+      for (let s = BOTTOM_LINE + 10; s <= step; s += 2) out += ledger(s);   // above the staff: middle C
+      for (let s = BOTTOM_LINE - 2; s >= step; s -= 2) out += ledger(s);    // below it: low E
+      out += '</g>';
+      out += `<path fill="#1f2937" transform="translate(${left + 3} ${bottom - 3 * ss}) scale(${gs})" d="${GLYPHS.fClef}" />`;
+      const stemUp = step < BOTTOM_LINE + 4, stemX = stemUp ? x + headW / 2 - 0.5 : x - headW / 2 + 0.5;
+      out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? y - 3.5 * ss : y + 3.5 * ss}" stroke="#1f2937" stroke-width="1" />`;
+      out += `<path fill="#1f2937" transform="translate(${x - headW / 2} ${y}) scale(${gs})" d="${GLYPHS.noteheadBlack}" />`;
+      if (note.accidental) {
+        const g = note.accidental === '♯' ? 'sharp' : 'flat';
+        out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - (g === 'sharp' ? 351 : 292) * gs - 3} ${y}) scale(${gs})" d="${GLYPHS[g]}" />`;
+      }
+      return out;
+    }
+    function showInfo() {
+      if (!shown) {
+        infoCard.innerHTML = '<span class="hint">Press a note to see where it is on the bass: which string, which finger, and the bow across it. A bass sounds an octave lower than its music is written.</span>';
+        return;
+      }
+      const { note, place } = shown, spot = spotOf(note, place), mid = noteMid(note), str = STRINGS[place.s];
+      const label = note.sharp ? `${tight(note.name)} · ${tight(note.otherName)}` : note.name, bw = note.sharp ? 58 : 26;
+      const badge = `<rect x="6" y="3" width="${bw}" height="17" rx="5" fill="${mid}" stroke="${darken(mid, 0.62)}" stroke-width="1" />
+        <text x="${6 + bw / 2}" y="16" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>`;
+      const bg = note.sharp ? `linear-gradient(to top, ${note.color}, ${note.upperColor})` : note.color;
+      const html = `<div class="ic-top">
+          <svg class="ic-staff" viewBox="0 0 70 104" aria-hidden="true">${badge}<g transform="translate(0 14)">${miniStaff(note)}</g></svg>
+          <div><div class="ic-string">${str.name} string</div>
+            <div class="ic-finger"><span class="ic-num" style="background:${bg};color:${textColorOn(mid)}">${spot.num}</span>${spot.label}</div></div>
+        </div>
+        <div class="ic-tip">${spot.tip}</div>`;
+      infoCard.innerHTML = html;
+    }
+    function refresh() {
+      drawLit();
+      showInfo();
+      document.querySelectorAll('.note-btn.selected').forEach(b => b.classList.remove('selected'));
+      if (shown) buttonFor(shown.note.pitch)?.classList.add('selected');
+      stage.setAttribute('aria-label', shown ? `${shown.note.name} on the ${STRINGS[shown.place.s].name} string, ${spotOf(shown.note, shown.place).label.toLowerCase()}` : 'Bass');
+    }
+    function showNote(note) {
+      shown = note ? { note, place: placeOf(note) } : null;
+      refresh();
+    }
+
+    // ----- the bow -----
+    // It lies across the strings between the fingerboard and the bridge with the frog on the LEFT: you are facing the
+    // bassist, whose bow hand is on your left. A down bow pulls it to the left (frog to tip), an up bow pushes it back.
+    // `at` is how far along the hair the strings are, from the frog (0) to the tip (1); it plays in the lower half,
+    // where the frog stays in the picture.
+    const BOW_FROM = 0.1, BOW_TO = 0.62, BOW_SPEED = 0.34;   // of the hair a second: a whole stroke takes about a second and a half
+    const bow = { at: 0.12, dir: -1, frame: 0, last: 0 };
+    const bowEl = () => document.getElementById('bow');
+    function placeBow() {
+      bowEl().setAttribute('transform', `translate(${(-M.hair * bow.at).toFixed(1)} ${M.bow})`);
+      if (player) player.setBow(bow.at);
+    }
+    function bowSign() {
+      const down = bow.dir > 0;
+      bowChip.innerHTML = (down
+        ? '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M2.5 12.5V3h9v9.5" stroke-width="1.4"/><path d="M2 3h10" stroke-width="3"/></svg>← Down bow'
+        : '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2 7 12.5 11.5 2"/></svg>Up bow →');
+    }
+    function bowFrame(now) {
+      const dt = Math.min(0.05, (now - bow.last) / 1000);
+      bow.last = now;
+      bow.at += bow.dir * BOW_SPEED * dt;
+      // out of bow: change direction without lifting, as a player does on a long note
+      if (bow.at >= BOW_TO) { bow.at = BOW_TO; bow.dir = -1; bowSign(); }
+      if (bow.at <= BOW_FROM) { bow.at = BOW_FROM; bow.dir = 1; bowSign(); }
+      placeBow();
+      bow.frame = held.size ? requestAnimationFrame(bowFrame) : 0;
+    }
+    // A new note: a new bow stroke the other way, unless it is slurred from a note still sounding
+    function bowStart(slurred) {
+      if (!slurred) bow.dir = -bow.dir;
+      bowSign();
+      bowChip.classList.add('on');
+      if (!bow.frame) { bow.last = performance.now(); bow.frame = requestAnimationFrame(bowFrame); }
+    }
+    function bowRest() { if (!held.size) bowChip.classList.remove('on'); }
+
+    // ----- sound -----
+    // The Virtual Keyboard's recorded Double Bass (lib/samples.js loads its notes; lib/audio.js plays them and bends
+    // the nearest recording to each pitch). Where that instrument is missing (an older copy of the keyboard's samples),
+    // its recorded Violas stand in, played much lower. If neither can be found, a synth string sound plays.
+    const SAMPLED = ['double-bass', 'violas'].find(id => window.Samples && Samples.isSampled(id));
+    const RECORDED = !!SAMPLED, OWN_SOUND = SAMPLED === 'double-bass';
+    const VOICE = SAMPLED || 'strings';
+    const SOUND_DEFAULTS = { volume: 0.9, room: 0.45, attack: 0.02, release: 0.4 };
+    const pct = v => Math.round(v * 100) + '%';
+    const ms = v => Math.round(v * 1000) + ' ms';
+    const SOUND_SLIDERS = [
+      { key: 'volume', label: 'Volume', min: 0, max: 1.2, step: 0.05, show: pct },
+      { key: 'room', label: 'Room', min: 0, max: 1, step: 0.01, show: pct, ends: ['Dry', 'Big room'] },
+      { key: 'attack', label: 'Bow start', min: 0.005, max: 0.3, step: 0.005, show: ms, ends: ['Crisp', 'Gentle'],
+        hint: 'How quickly a note speaks when the bow starts.' },
+      { key: 'release', label: 'Note ending', min: 0.05, max: 1.2, step: 0.05, show: ms, ends: ['Short', 'Ringing'] },
+    ];
+    const soundSettings = Object.assign({}, SOUND_DEFAULTS);
+    SOUND_SLIDERS.forEach(s => {
+      const v = (saved.sound || {})[s.key];
+      if (typeof v === 'number' && v >= s.min && v <= s.max) soundSettings[s.key] = v;
+    });
+    let soundSet = false;   // the level and the room need the sound switched on, which waits for the first press
+    function applySound() {
+      const P = Audio.PRESETS[VOICE];
+      if (RECORDED) { P.attack = soundSettings.attack; P.release = soundSettings.release; }
+      Audio.setLevel('bass', soundSettings.volume);
+      Audio.setReverb(soundSettings.room);
+      soundSet = true;
+    }
+    const soundStatus = document.getElementById('soundStatus');
+    function tellSound() {
+      if (!RECORDED) { soundStatus.textContent = 'No recorded strings could be found, so a synth string sound is playing.'; return; }
+      const st = Samples.status(SAMPLED);
+      const what = OWN_SOUND ? 'the recorded bass' : 'the recorded Violas';
+      soundStatus.textContent = st.state === 'ready' ? (OWN_SOUND ? 'Recorded bass (the Virtual Keyboard’s Double Bass).' : 'The Virtual Keyboard’s recorded Violas, played much lower: a stand-in, because the recorded bass could not be found.')
+        : st.state === 'failed' ? `${what[0].toUpperCase() + what.slice(1)} did not load, so a synth string sound is playing.`
+        : `Loading ${what}… ${st.total ? Math.round(100 * st.got / st.total) : 0}%`;
+    }
+    if (RECORDED) { Samples.onChange(tellSound); Samples.want(SAMPLED); }
+    tellSound();
+
+    const freqOf = midi => 440 * Math.pow(2, (midi - 69) / 12);
+
+    function press(note) {
+      if (held.has(note.pitch)) return;
+      place = placeOf(note);
+      const slurred = held.size > 0;
+      // one note a string: a new finger on a sounding string takes the string over
+      [...held.values()].filter(h => h.place.s === place.s).forEach(h => letGo(h.note.pitch));
+      if (!soundSet) applySound();
+      held.set(note.pitch, { note, place, voice: Audio.play('bass', [freqOf(note.midi)], VOICE) });
+      shown = { note, place };
+      bowStart(slurred);
+      refresh();
+      buttonFor(note.pitch)?.classList.add('active');
+    }
+    function letGo(pitch) {
+      const h = held.get(pitch);
+      if (!h) return;
+      Audio.stop(h.voice);
+      held.delete(pitch);
+      buttonFor(pitch)?.classList.remove('active');
+    }
+    function release(note) {
+      if (!held.has(note.pitch)) return;
+      letGo(note.pitch);
+      bowRest();
+      refresh();
+    }
+
+    // ----- the note buttons -----
+    const notePad = document.getElementById('notePad');
+    const accidentalHtml = name => `${name[0]}<span class="acc">${name[1]}</span>`;
+    const ROW = 37.5;        // one letter's height, gap included
+    const BIG_ROW = 58;      // one big button's height, gap included
+    const PAD_HEIGHT = 640;
+    let keyMap = {};         // e.code -> note, for the first notes
+
+    function buttonFor(pitch) {
+      return notePad.querySelector(`.note-btn[data-pitch='${pitch}']`);
+    }
+    function addNoteButton(note, key, kind, top) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'note-btn ' + kind;
+      btn.dataset.pitch = note.pitch;
+      btn.style.top = top + 'px';
+      const both = note.sharp && kind === 'sharp';
+      btn.setAttribute('aria-label', note.sharp
+        ? `${note.name}${both ? ' / ' + note.otherName : ''} (${note.pitch.replace('#', '♯')})`
+        : note.pitch);
+      const what = both ? note.name + ' / ' + note.otherName : note.name;
+      btn.title = key ? `Press ${key.toUpperCase()} to play ${what}` : what;
+      if (note.sharp) {
+        btn.style.background = `linear-gradient(to top, ${note.color}, ${note.upperColor})`;
+        btn.style.color = textColorOn(noteMid(note));
+      } else {
+        btn.style.background = note.color;
+        btn.style.color = textColorOn(note.color);
+      }
+      const names = both
+        ? `<b>${accidentalHtml(note.name)}</b><small>${accidentalHtml(note.otherName)}</small>`
+        : note.sharp ? `<span>${accidentalHtml(note.name)}</span>` : note.name;
+      btn.innerHTML = `<span class="names">${names}</span>` + (key ? `<span class="key">${key}</span>` : '');
+      btn.addEventListener('pointerdown', e => { e.preventDefault(); press(note); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => btn.addEventListener(type, () => release(note)));
+      // Enter or Space on a focused button plays a short note
+      btn.addEventListener('click', e => {
+        if (e.detail !== 0) return;
+        press(note);
+        setTimeout(() => release(note), 500);
+      });
+      btn.addEventListener('contextmenu', e => e.preventDefault());
+      notePad.appendChild(btn);
+    }
+    // A button's key: its Flex key (none when the note is not in the scale), or its own one
+    const padLabel = note => flexKeys() ? keyScale.labelFor(note.midi) : chromaticLabel[note.midi];
+
+    function buildNotePad() {
+      notePad.innerHTML = '';
+      notePad.className = 'note-pad ' + view;
+      keyMap = {};
+      if (view === 'first' || view === 'scale') {
+        // big buttons in one column, low at the bottom: as many as the column holds, shorter when there are many
+        const list = view === 'first' ? FIRST_NOTES.map(p => notesByPitch[p]) : keyScale.scaleMidis().map(m => notesByMidi[m]).filter(Boolean);
+        const row = Math.min(BIG_ROW, Math.floor(PAD_HEIGHT / list.length));
+        const top0 = (PAD_HEIGHT - row * list.length + 6) / 2;
+        list.forEach((note, i) => {
+          const key = view === 'first' ? FIRST_KEYS[i] : padLabel(note);
+          addNoteButton(note, key, 'scale-note' + (row < 44 ? ' narrow' : ''), top0 + (list.length - 1 - i) * row);
+          notePad.lastChild.style.height = (row - 6) + 'px';
+          if (view === 'first') keyMap['Digit' + FIRST_KEYS[i]] = note;
+        });
+        return;
+      }
+      const naturalCount = notes.filter(n => !n.sharp).length;
+      // centred in the column; when the top note is a flat it sits above the top letter, and needs the room
+      const PAD_TOP = Math.max(notes[notes.length - 1].sharp ? 26 : 0, Math.floor((PAD_HEIGHT - naturalCount * ROW + 4.5) / 2));
+      let naturalIndex = -1;
+      notes.forEach(note => {
+        if (note.sharp) {
+          // sits on the line between the letter below and the letter above
+          const lineY = PAD_TOP + (naturalCount - 1 - naturalIndex) * ROW - 2;
+          addNoteButton(note, padLabel(note), 'sharp', lineY - 14);
+        } else {
+          naturalIndex++;
+          addNoteButton(note, padLabel(note), 'natural', PAD_TOP + (naturalCount - 1 - naturalIndex) * ROW);
+        }
+      });
+    }
+
+    // ----- pressing a spot on the close-up -----
+    const pointerNotes = new Map();   // pointer -> the note it started
+    closeSvg.addEventListener('pointerdown', e => {
+      const g = e.target.closest('.spot');
+      if (!g) return;
+      e.preventDefault();
+      const place = { s: Number(g.dataset.s), n: Number(g.dataset.n) };
+      const note = notesByMidi[STRINGS[place.s].midi + place.n];
+      const before = pointerNotes.get(e.pointerId);
+      if (before) release(before);
+      pointerNotes.set(e.pointerId, note);
+      press(note);
+    });
+    ['pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, e => {
+      const note = pointerNotes.get(e.pointerId);
+      if (!note) return;
+      pointerNotes.delete(e.pointerId);
+      release(note);
+    }));
+    closeSvg.addEventListener('contextmenu', e => e.preventDefault());
+
+    // ----- computer keys -----
+    // By e.code (where the key is, whatever the keyboard's layout). Each key lets go of the note it started.
+    const codesDown = {};
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') return closeSettings();
+      if (e.target.closest && e.target.closest('select, input')) return;
+      let note;
+      if (view === 'first') note = keyMap[e.code];
+      else if (keyScale.flex) {
+        const midi = keyScale.midiForCode(e.code, e.shiftKey);
+        note = midi == null ? null : notesByMidi[midi];
+      } else note = notesByMidi[CHROMATIC_KEYS[e.code]];
+      if (!note) return;
+      codesDown[e.code] = note;
+      press(note);
+    });
+    window.addEventListener('keyup', e => {
+      const note = codesDown[e.code];
+      if (!note) return;
+      delete codesDown[e.code];
+      release(note);
+    });
+    function releaseAll() {
+      Object.keys(codesDown).forEach(c => delete codesDown[c]);
+      pointerNotes.clear();
+      [...held.keys()].forEach(letGo);
+      bowRest();
+      refresh();
+    }
+    window.addEventListener('blur', releaseAll);
+
+    // Clicking anywhere else clears the picture (and closes the settings)
+    document.body.addEventListener('pointerdown', e => {
+      if (e.target.closest('.settings-panel, #app-header')) return;
+      if (!e.target.closest('.note-btn')) closeSettings();
+      if (!e.target.closest('.note-btn, .info-card, .closeup-col, #stage3d, .view-bar')) showNote(null);   // (turning the 3D picture keeps the note)
+    });
+
+    // ----- the settings panel -----
+    const settingsPanel = document.getElementById('settingsPanel');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const soundControls = document.getElementById('soundControls');
+    const zoomBtn = document.getElementById('zoomBtn');
+
+    function openSettings() { settingsPanel.classList.add('open'); settingsBtn.setAttribute('aria-expanded', 'true'); }
+    function closeSettings() { settingsPanel.classList.remove('open'); settingsBtn.setAttribute('aria-expanded', 'false'); }
+    settingsBtn.addEventListener('click', () => settingsPanel.classList.contains('open') ? closeSettings() : openSettings());
+    document.getElementById('settingsClose').addEventListener('click', closeSettings);
+
+    function setView(v) {
+      if (v === view) return;
+      releaseAll();
+      view = v;
+      saveSettings();
+      buildNotePad();
+      showNote(shown && buttonFor(shown.note.pitch) ? shown.note : null);
+      refreshChoices();
+      layout();
+    }
+    function refreshChoices() {
+      settingsPanel.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === view)));
+      settingsPanel.querySelectorAll('[data-closeup]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.closeup === '1') === closeupOn)));
+      settingsPanel.querySelectorAll('[data-tapes]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.tapes === '1') === tapesOn)));
+      settingsPanel.querySelectorAll('[data-bow]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.bow === bowKind)));
+      document.getElementById('scaleViewHint').textContent = `The notes of ${keyScale.title()}, low to high`;
+      zoomBtn.setAttribute('aria-pressed', String(closeupOn));
+    }
+    // A new key, scale or computer keys (Settings → Key and scale)
+    function keyScaleChanged() {
+      releaseAll();
+      keyScale.respell(notes);
+      saveSettings();
+      buildNotePad();
+      buildCloseup();   // its spots carry the notes' names
+      showNote(shown && buttonFor(shown.note.pitch) ? shown.note : null);
+      refreshChoices();
+      layout();
+    }
+    settingsPanel.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
+    function setCloseup(on) {
+      closeupOn = on;
+      closeupCol.hidden = !on;
+      stageBox.classList.toggle('hide-lens', !on);
+      saveSettings();
+      refreshChoices();
+      layout();
+      drawLit();
+    }
+    zoomBtn.addEventListener('click', () => setCloseup(!closeupOn));
+    settingsPanel.querySelectorAll('[data-closeup]').forEach(b => b.addEventListener('click', () => setCloseup(b.dataset.closeup === '1')));
+    settingsPanel.querySelectorAll('[data-tapes]').forEach(b => b.addEventListener('click', () => {
+      tapesOn = b.dataset.tapes === '1';
+      if (player) player.setTapes(tapesOn ? TAPES_3D : null);
+      saveSettings();
+      drawBass();
+      buildCloseup();
+      refreshChoices();
+      drawLit();
+    }));
+
+    // French or German bow: each button carries a picture of its frog, drawn by the same code as the bow on the stage
+    settingsPanel.querySelectorAll('[data-bow]').forEach(b => {
+      b.querySelector('svg').innerHTML = A.bow(b.dataset.bow);
+      b.addEventListener('click', () => {
+        bowKind = b.dataset.bow;
+        saveSettings();
+        bowEl().innerHTML = A.bow(bowKind);
+        if (player) player.setBowKind(bowKind);
+        refreshChoices();
+      });
+    });
+
+    function setSound(key, value) {
+      soundSettings[key] = value;
+      saveSettings();
+      applySound();
+      refreshSoundControls();
+    }
+    function buildSoundControls() {
+      soundControls.innerHTML = SOUND_SLIDERS.map(s => `<div class="sp-row">
+          <label class="sp-label" for="sl-${s.key}">${s.label}<span class="sp-value" data-value="${s.key}"></span></label>
+          <input type="range" id="sl-${s.key}" data-slider="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}">` +
+          (s.ends ? `<div class="sp-ends"><span>${s.ends[0]}</span><span>${s.ends[1]}</span></div>` : '') +
+          (s.hint ? `<div class="sp-hint">${s.hint}</div>` : '') + '</div>').join('');
+      soundControls.querySelectorAll('[data-slider]').forEach(input => input.addEventListener('input', () =>
+        setSound(input.dataset.slider, Number(input.value))));
+    }
+    function refreshSoundControls() {
+      SOUND_SLIDERS.forEach(s => {
+        soundControls.querySelector(`[data-slider="${s.key}"]`).value = soundSettings[s.key];
+        soundControls.querySelector(`[data-value="${s.key}"]`).textContent = s.show(soundSettings[s.key]);
+      });
+    }
+    document.getElementById('resetSoundBtn').addEventListener('click', () => {
+      Object.assign(soundSettings, SOUND_DEFAULTS);
+      saveSettings();
+      applySound();
+      refreshSoundControls();
+    });
+
+    // A short tune to hear the settings and watch the bow: Twinkle, Twinkle in D, in beats
+    const TEST_TUNE = [
+      ['D2', 1], ['D2', 1], ['A2', 1], ['A2', 1], ['B2', 1], ['B2', 1], ['A2', 2],
+      ['G2', 1], ['G2', 1], ['F#2', 1], ['F#2', 1], ['E2', 1], ['E2', 1], ['D2', 2],
+    ];
+    const BEAT = 0.5;   // seconds
+    const tuneBtn = document.getElementById('tuneBtn');
+    const tuneLabel = tuneBtn.textContent;
+    let tuneTimers = [];
+    function stopTune() {
+      tuneTimers.forEach(clearTimeout);
+      tuneTimers = [];
+      releaseAll();
+      tuneBtn.textContent = tuneLabel;
+    }
+    function playTune() {
+      stopTune();
+      tuneBtn.textContent = '■ Stop';
+      let at = 0;
+      TEST_TUNE.forEach(([pitch, beats]) => {
+        const note = notesByPitch[pitch];
+        const start = at * BEAT * 1000, end = (at + beats * 0.88) * BEAT * 1000;   // a little gap: each note its own bow
+        tuneTimers.push(setTimeout(() => press(note), start), setTimeout(() => release(note), end));
+        at += beats;
+      });
+      tuneTimers.push(setTimeout(stopTune, at * BEAT * 1000 + 100));
+    }
+    tuneBtn.addEventListener('click', () => tuneTimers.length ? stopTune() : playTune());
+
+    // ----- fitting the window -----
+    // Everything is drawn 640 px tall and scaled to the window. The stage takes the width left over, between its
+    // limits: on a wide screen the whole stroke of the bow is in the picture, on a narrow one its tip runs off the side.
+    const CENTRE = 0.62;                // the bass stands right of the middle: the frog's side of the bow needs the room
+    const STAGE_MIN = 430, STAGE_MAX = 820, GAP = 18;
+    bowChip.style.top = Math.round((M.bow - VIEW_TOP) * PX - 46) + 'px';
+    function layout() {
+      const header = document.getElementById('app-header');
+      const headerHeight = header ? header.offsetHeight : 0;
+      document.querySelector('.app-center-container').style.paddingTop = headerHeight + 'px';
+      settingsPanel.style.top = headerHeight + 'px';
+
+      const fixed = notePad.offsetWidth + GAP + (closeupOn ? closeupCol.offsetWidth + GAP : 0);
+      const availableHeight = window.innerHeight - headerHeight - 20;
+      const availableWidth = window.innerWidth - 20;
+      const byHeight = availableHeight / DESIGN_H;
+      const stageW = Math.round(Math.max(STAGE_MIN, Math.min(STAGE_MAX, availableWidth / byHeight - fixed)));
+      stageBox.style.width = stageW + 'px';
+      stage.setAttribute('viewBox', `${(-CENTRE * stageW / PX).toFixed(1)} ${VIEW_TOP} ${(stageW / PX).toFixed(1)} ${VIEW_H}`);
+      infoCard.style.right = Math.round((1 - CENTRE) * stageW + 44) + 'px';   // the card sits left of the neck
+      infoCard.style.maxWidth = Math.round(Math.min(252, CENTRE * stageW - 56)) + 'px';
+      bowChip.style.right = Math.round((1 - CENTRE) * stageW + 64) + 'px';
+      const scale = Math.max(0.1, Math.min(byHeight, availableWidth / (fixed + stageW)));
+      document.getElementById('scaling-outer').style.transform = `scale(${scale})`;
+      if (player) { player.setScale(scale); player.resize(); }
+    }
+
+    // ----- the 3D picture -----
+    // strings-3d.bundle.js draws the whole bass in 3D: the wood, the fittings, the strings and the bow (the code of the
+    // "Strings in 3D" workbench and three.js in ONE ordinary script, so it also runs from a double-clicked page; it is
+    // only fetched when 3D is on). This page tells it what is lit and where the bow is; it lights the string, puts the
+    // finger's mark on the fingerboard and rocks the bow onto the sounding string. If it cannot start (no WebGL), the
+    // flat drawing takes its place.
+    const stage3d = document.getElementById('stage3d'), viewBar = document.getElementById('viewBar'), d3Btn = document.getElementById('d3Btn');
+    const TAPES_3D = [2, 4, 5, 7];   // the finger tapes, in semitones above the open string (as bass-art.js draws them)
+    const lit3d = e => ({ s: e.place.s, n: e.place.n, color: e.note.color, color2: e.note.sharp ? e.note.upperColor : null, num: spotOf(e.note, e.place).num, sounding: e.sounding });
+    let failed3d = false, loading3d = null;
+    function markLook(name) {
+      viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
+    }
+    function start3d() {
+      if (player || failed3d || loading3d) return;
+      loading3d = new Promise((resolve, reject) => {
+        if (window.Strings3D && Strings3D.createPlayer) return resolve();
+        const s = document.createElement('script');
+        s.src = 'strings-3d.bundle.js';
+        s.onload = () => (window.Strings3D && Strings3D.createPlayer ? resolve() : reject(new Error('strings-3d.bundle.js loaded without createPlayer')));
+        s.onerror = () => reject(new Error('strings-3d.bundle.js could not be loaded'));
+        document.head.appendChild(s);
+      }).then(() => {
+        player = Strings3D.createPlayer(stage3d, 'bass', { frog: 'left', centre: CENTRE, tapes: tapesOn ? TAPES_3D : null, bow: bowKind });
+        player.onViewChange(name => { markLook(name || null); document.getElementById('d3Hint').classList.add('used'); });
+        markLook(player.home);
+        window.player3d = player;
+        layout();
+        placeBow();
+        drawLit();
+      }).catch(err => {
+        console.warn('[Virtual Bass] the 3D bass could not start:', err);
+        failed3d = true;
+        setPicture('drawing', true);
+      });
+    }
+    // Bass picture: 3D or the flat drawing (the 3D button at the top, or Settings → The picture)
+    function setPicture(p, quiet) {
+      picture = p === 'drawing' || failed3d ? 'drawing' : '3d';
+      stageBox.classList.toggle('d3', picture === '3d');
+      d3Btn.setAttribute('aria-pressed', String(picture === '3d'));
+      d3Btn.disabled = failed3d;
+      d3Btn.title = failed3d ? 'The 3D bass cannot start on this computer, so the flat drawing is shown'
+        : picture === '3d' ? '3D is on: click for the flat drawing' : '3D is off: click for the bass you can turn round';
+      settingsPanel.querySelectorAll('[data-picture]').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.picture === picture));
+        if (b.dataset.picture === '3d') b.disabled = failed3d;
+      });
+      if (!quiet) saveSettings();
+      if (picture === '3d') {
+        start3d();
+        if (player) { player.resize(); placeBow(); drawLit(); }
+      }
+    }
+    d3Btn.addEventListener('click', () => setPicture(picture === '3d' ? 'drawing' : '3d'));
+    settingsPanel.querySelectorAll('[data-picture]').forEach(b => b.addEventListener('click', () => setPicture(b.dataset.picture)));
+    viewBar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !player) return;
+      player.setView(b.dataset.look);
+      markLook(b.dataset.look);
+    });
+
+    buildStage();
+    buildCloseup();
+    closeupCol.hidden = !closeupOn;
+    stageBox.classList.toggle('hide-lens', !closeupOn);
+    placeBow();
+    buildSoundControls();
+    refreshSoundControls();
+    refreshChoices();
+    buildNotePad();
+    showNote(null);
+    window.addEventListener('resize', layout);
+    window.addEventListener('load', layout);
+    layout();
+    setPicture(picture, true);   // the 3D picture (or the drawing)
+  </script>
+</body>
+</html>

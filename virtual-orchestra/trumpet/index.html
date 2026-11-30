@@ -71,7 +71,8 @@
       margin-left: 23px;
     }
 
-    /* The trumpet: a 3D model you can turn (trumpet-3d.js) */
+    /* The trumpet: a 3D model you can turn (trumpet-3d.js), or the flat drawing (trumpet-2d.js; the 3D button,
+       Settings → Trumpet picture). updateScale gives the box whatever height the window has to spare. */
     #trumpetBox {
       position: relative;
       width: 1100px;
@@ -82,6 +83,10 @@
       -webkit-user-select: none;
     }
     #trumpet { position: absolute; inset: 0; }
+    #trumpet2d { position: absolute; inset: 0; }
+    #trumpetBox.drawing { touch-action: auto; }
+    #trumpetBox.drawing #trumpet, #trumpetBox.drawing .view-bar, #trumpetBox.drawing .t-hint, #trumpetBox.drawing .t-note { display: none; }
+    #trumpetBox:not(.drawing) #trumpet2d { display: none; }
     .t-note {
       position: absolute;
       inset: 0;
@@ -304,6 +309,15 @@
     /* Opens the whole fingering chart */
     .chart-btn { right: 136px; min-width: 64px; }
     @media (max-width: 560px) { .chart-btn { display: none; } }   /* it is in Settings too */
+    /* 3D on/off: lit = the turnable 3D trumpet, dark = the flat drawing (also in Settings → Trumpet picture) */
+    .d3-btn { right: 208px; min-width: 52px; padding: 0 12px; }
+    .d3-btn[aria-pressed="true"] { background: #74B9FF; border-color: #74B9FF; color: #0f172a; }
+    .d3-btn[aria-pressed="true"]:hover { background: #9ccbff; color: #0f172a; }
+    .d3-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    /* a narrow window: beside the back button, since the centred title needs the middle */
+    @media (max-width: 660px) { .d3-btn { right: auto; left: 172px; } }
+    @media (max-width: 640px) { .d3-btn { left: 56px; } }   /* the back button is just the arrow now */
+    @media (max-width: 360px) { .d3-btn { min-width: 44px; padding: 0 8px; } }
 
     /* ----- the whole fingering chart, the page a band book prints ----- */
     .chart-sheet {
@@ -495,6 +509,7 @@
           Virtual Trumpet
         </h1>
     </a>
+    <button type="button" class="labels-btn d3-btn" id="d3Btn" aria-pressed="true" aria-label="3D trumpet" title="3D on: the trumpet you can turn round. Off: the flat drawing">3D</button>
     <button type="button" class="labels-btn chart-btn" id="chartBtn" title="The whole fingering chart">Chart</button>
     <button type="button" class="labels-btn" id="labelsBtn" aria-label="Trumpet labels: Plain">Plain</button>
     <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
@@ -511,6 +526,7 @@
         </div>
         <div id="trumpetBox">
           <div id="trumpet" role="img" aria-label="A trumpet you can turn around"></div>
+          <div id="trumpet2d" role="img" aria-label="A drawing of a trumpet"></div>
           <div class="t-note" id="trumpetNote">Loading the trumpet…</div>
           <div class="t-hint" id="trumpetHint">Drag to turn the trumpet · scroll or pinch to zoom · double-click to put it back</div>
           <div class="view-bar" id="viewBar" role="group" aria-label="Look at the trumpet from">
@@ -547,6 +563,13 @@
       </div>
     </div>
     <div class="sp-section">
+      <h3>Trumpet picture</h3>
+      <div class="seg" role="radiogroup" aria-label="Trumpet picture" id="pictureSeg">
+        <button type="button" role="radio" data-picture="3d">3D: turn it round</button>
+        <button type="button" role="radio" data-picture="drawing">Flat drawing</button>
+      </div>
+    </div>
+    <div class="sp-section">
       <h3>Fingering chart</h3>
       <div class="sp-actions">
         <button type="button" class="sp-btn" id="chartBtn2">Open the whole chart</button>
@@ -579,6 +602,7 @@
   </div>
   <script src="orchestra-keys.js"></script>
   <script src="trumpet-synth.js"></script>
+  <script src="trumpet-2d.js"></script>
   <script>
     // Fingerings for the B♭ trumpet, written pitch, low F♯ to high C: the chart in every band book.
     // Each one reads as the valves that go down: '0' is open (no valves), '13' is first and third.
@@ -694,11 +718,12 @@
       try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
     }
     function saveSettings() {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, picture, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
     }
     const saved = loadSettings();
     let view = ['first', 'scale'].includes(saved.view) ? saved.view : 'chromatic';
     let labelView = ['fingers', 'parts'].includes(saved.labels) ? saved.labels : 'plain';   // what the trumpet says
+    let picture = saved.picture === 'drawing' ? 'drawing' : '3d';   // the 3D trumpet, or the flat drawing
     let keyMap = {};   // e.code -> pitch, for the view on screen
 
     // Settings → Key and scale (orchestra-keys.js, shared by the orchestra's instruments): a key, a scale and the
@@ -847,23 +872,31 @@
     }
 
     // ----- the trumpet -----
-    // trumpet-3d.js draws a whole B♭ trumpet in 3D (three.js, kept in lib/ so nothing loads from another site).
-    // This page only tells it which valves are down, how far the third valve slide is out, and what to label.
+    // trumpet-3d.js draws a whole B♭ trumpet in 3D (three.js, kept in lib/ so nothing loads from another site);
+    // trumpet-2d.js draws the same trumpet flat (an SVG), and lights up the same way. This page only tells them which
+    // valves are down, how far the third valve slide is out, and what to label.
     const trumpetBox = document.getElementById('trumpetBox');
     const trumpetNote = document.getElementById('trumpetNote');
     const viewBar = document.getElementById('viewBar');
     const spinBtn = document.getElementById('spinBtn');
     const LABEL_MODES = { plain: 'off', fingers: 'fingers', parts: 'parts' };
-    let trumpet3d = null;
+    let trumpet3d = null, trumpet3dFailed = false, loading3d = null;
     let spinning = false;
+    const trumpet2d = window.Trumpet2D
+      ? Trumpet2D.createTrumpet(document.getElementById('trumpet2d'), { labels: LABEL_MODES[labelView] })
+      : null;
+    window.trumpet2d = trumpet2d;
 
     function markLook(name) {
       viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
     }
     function drawTrumpet(note, fingering) {
-      if (!trumpet3d) return;
-      trumpet3d.setValves(fingering ? fingering.valves : [false, false, false], note ? noteMid(note) : null);
-      trumpet3d.setSlides({ third: fingering ? fingering.slide : 0, first: 0 });
+      // both pictures follow every note, so switching between them never loses the one on show
+      for (const t of [trumpet3d, trumpet2d]) {
+        if (!t) continue;
+        t.setValves(fingering ? fingering.valves : [false, false, false], note ? noteMid(note) : null);
+        t.setSlides({ third: fingering ? fingering.slide : 0, first: 0 });
+      }
     }
     // Two ways in. On a web address the page loads trumpet-3d.js itself (an ES module). A page opened
     // by double-click (file://) is not allowed to load modules, so there, and anywhere the module fails,
@@ -879,23 +912,32 @@
         document.head.appendChild(s);
       });
     }
-    const load3d = location.protocol === 'file:' ? loadBundle() : import('./trumpet-3d.js').catch(loadBundle);
-    load3d.then(m => {
-      trumpet3d = m.createTrumpet(document.getElementById('trumpet'), { labels: LABEL_MODES[labelView], view: 'side' });
-      trumpetNote.remove();
-      if (trumpet3d.onViewChange) trumpet3d.onViewChange(() => {
-        markLook(null);
-        document.getElementById('trumpetHint').classList.add('used');
+    // The 3D trumpet is only loaded once it is wanted: someone who keeps the flat drawing never downloads three.js.
+    function start3d() {
+      if (trumpet3d || trumpet3dFailed || loading3d) return;
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./trumpet-3d.js').catch(loadBundle)).then(m => {
+        trumpet3d = m.createTrumpet(document.getElementById('trumpet'), { labels: LABEL_MODES[labelView], view: 'side' });
+        trumpetNote.remove();
+        if (trumpet3d.onViewChange) trumpet3d.onViewChange(() => {
+          markLook(null);
+          document.getElementById('trumpetHint').classList.add('used');
+        });
+        if (spinning) trumpet3d.setAutoRotate(picture === '3d');
+        window.trumpet3d = trumpet3d;
+        updateScale();
+        drawTrumpet(shownNote, shownNote ? shownNote.fingerings[chosenFingering[shownNote.pitch] || 0] : null);
+      }).catch(err => {
+        // no WebGL (or the files would not load): the flat drawing takes over, and the 3D button is greyed out
+        console.warn('[Virtual Trumpet] the 3D trumpet could not start:', err);
+        trumpet3dFailed = true;
+        if (trumpet2d) setPicture('drawing', true);
+        else {
+          trumpetNote.textContent = 'The 3D trumpet could not start in this browser. The fingering chart above still works.';
+          viewBar.hidden = true;
+          document.getElementById('trumpetHint').hidden = true;
+        }
       });
-      window.trumpet3d = trumpet3d;
-      updateScale();
-      drawTrumpet(shownNote, shownNote ? shownNote.fingerings[chosenFingering[shownNote.pitch] || 0] : null);
-    }).catch(err => {
-      console.warn('[Virtual Trumpet] the 3D trumpet could not start:', err);
-      trumpetNote.textContent = 'The 3D trumpet could not start in this browser. The fingering chart above still works.';
-      viewBar.hidden = true;
-      document.getElementById('trumpetHint').hidden = true;
-    });
+    }
 
     viewBar.addEventListener('click', e => {
       const b = e.target.closest('button');
@@ -911,7 +953,7 @@
       markLook(b.dataset.look);
     });
     // Double-click on the trumpet puts it back to the side view (trumpet-3d.js does the move)
-    trumpetBox.addEventListener('dblclick', e => { if (!e.target.closest('.view-bar')) markLook('side'); });
+    trumpetBox.addEventListener('dblclick', e => { if (picture === '3d' && !e.target.closest('.view-bar')) markLook('side'); });
 
     // ----- drawing the chart -----
     // The symbol a band book prints: three circles for the three valves, first valve at the left (nearest the
@@ -1229,6 +1271,8 @@
       showLabelButton();
       saveSettings();
       if (trumpet3d) trumpet3d.setLabels(LABEL_MODES[labelView]);
+      if (trumpet2d) trumpet2d.setLabels(LABEL_MODES[labelView]);
+      if (picture === 'drawing') updateScale();   // the name tags need room above and below the drawing
     });
     showLabelButton();
 
@@ -1344,6 +1388,29 @@
     settingsPanel.querySelectorAll('[data-view]').forEach(b =>
       b.addEventListener('click', () => setView(b.dataset.view)));
 
+    // Trumpet picture: the 3D trumpet or the flat drawing (the 3D button at the top, or Settings → Trumpet picture)
+    const d3Btn = document.getElementById('d3Btn');
+    function setPicture(p, quiet) {
+      picture = p === 'drawing' && trumpet2d ? 'drawing' : '3d';
+      if (picture === '3d' && trumpet3dFailed && trumpet2d) picture = 'drawing';
+      trumpetBox.classList.toggle('drawing', picture === 'drawing');
+      settingsPanel.querySelectorAll('[data-picture]').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.picture === picture));
+        if (b.dataset.picture === '3d') b.disabled = trumpet3dFailed;
+      });
+      d3Btn.setAttribute('aria-pressed', String(picture === '3d'));
+      d3Btn.disabled = trumpet3dFailed || !trumpet2d;
+      d3Btn.title = trumpet3dFailed ? 'The 3D trumpet cannot start on this computer, so the flat drawing is shown'
+        : picture === '3d' ? '3D is on: click for the flat drawing' : '3D is off: click for the trumpet you can turn round';
+      if (!quiet) saveSettings();
+      if (picture === '3d') start3d();
+      if (spinning && trumpet3d) trumpet3d.setAutoRotate(picture === '3d');   // no turning while nobody can see it
+      updateScale();
+    }
+    settingsPanel.querySelectorAll('[data-picture]').forEach(b =>
+      b.addEventListener('click', () => setPicture(b.dataset.picture)));
+    d3Btn.addEventListener('click', () => setPicture(picture === '3d' ? 'drawing' : '3d'));
+
     function setSound(key, value) {
       soundSettings[key] = value;
       saveSettings();
@@ -1439,7 +1506,8 @@
     showNote(null);
 
     // Responsive scaling: shrink (or grow) the whole app proportionally to fit the window. The staff, the notes
-    // and the tips keep their size; the trumpet's box takes whatever height is left, between T_MIN and T_MAX.
+    // and the tips keep their size; the trumpet's box takes whatever height is left, between T_MIN and tMax.
+    // The flat drawing never needs more than the height that shows it across the whole width.
     const ROW_GAP = 6, T_MIN = 300;
     function updateScale() {
       const outer = document.getElementById('scaling-outer');
@@ -1456,7 +1524,9 @@
       const designWidth = wrapper.offsetWidth || 1100;
       const availableHeight = window.innerHeight - headerHeight - 14;
       const availableWidth = window.innerWidth - 16;
-      const tMax = window.innerHeight > window.innerWidth ? 1100 : 620;   // a tall window gets a tall box to turn it in
+      const tMax = picture === 'drawing' && trumpet2d
+        ? Math.max(T_MIN, Math.round(trumpet2d.idealHeight(1060)))
+        : window.innerHeight > window.innerWidth ? 1100 : 620;   // a tall window gets a tall box to turn it in
       const widthScale = availableWidth / designWidth;
       const room = availableHeight / widthScale - (baseHeight - T_MIN);   // what the trumpet could have at full width
       let scale = widthScale, height = Math.min(room, tMax);
@@ -1467,7 +1537,7 @@
     }
     window.addEventListener('resize', updateScale);
     window.addEventListener('load', updateScale);
-    updateScale();
+    setPicture(picture, true);   // the 3D trumpet (or the drawing), then the first layout
   </script>
 </body>
 </html>

@@ -197,6 +197,7 @@ window.OrchestraKeys = (() => {
        defaults    { key: 0–11, scale: id, keys: 'flex' | 'chromatic' }
        instrument  'the flute': for "keys past the flute's range"
        firstNotes  what the page's own small view is called ('First notes', 'G major'), for the note
+       firstKeys   the keys that view uses, when they are not '1 to 0' (the viola: '1 to 9')
        concert     () => ({ offset, on }) for a transposing instrument ('on a B♭ trumpet'), else nothing
        colors      the page's LETTER_COLORS
        accent      the page's colour
@@ -384,7 +385,7 @@ window.OrchestraKeys = (() => {
       mount.querySelectorAll('[data-keys]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.keys === keys)));
       map.hidden = keys !== 'flex';
       if (keys === 'flex') drawMap();
-      const own = opts.firstNotes ? ` ${opts.firstNotes} keeps its own keys, 1 to 0.` : '';
+      const own = opts.firstNotes ? ` ${opts.firstNotes} keeps its own keys, ${opts.firstKeys || '1 to 0'}.` : '';
       noteText.textContent = keys === 'flex'
         ? `Each row climbs the scale from the tonic (the ringed keys): Z low, A an octave higher, then Q and 1. ` +
           `Hold Shift and the Z row plays an octave lower, the 1 row an octave higher. The same keys work in every ` +

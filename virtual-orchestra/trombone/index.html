@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Trombone</title>
+  <!-- The picture in the browser tab (icon.svg), and on a tablet's home screen (icon-180.png). -->
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: sans-serif;
+      background: #f4f1ea;
+      width: 100vw;
+      min-height: 100vh;
+    }
+    body {
+      min-height: 100vh;
+      min-width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .app-center-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      min-width: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .scaling-outer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+    /* Four rows, as on the Virtual Trumpet: the staff beside the position chart's symbol, the trombone, the notes,
+       the tips. updateScale gives the trombone the height its drawing needs at full width, when the window has it. */
+    .scaling-wrapper {
+      width: 1100px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .top-row {
+      width: 1100px;
+      height: 170px;
+      display: flex;
+      align-items: flex-start;
+    }
+    #staff {
+      width: 260px;
+      height: 170px;
+      display: block;
+      margin-left: 288px;
+      overflow: visible;   /* the lowest pedal note hangs a hair under the box */
+    }
+    /* The chart shares the staff's lines: the position stands between the top line and the bottom line */
+    #chart {
+      width: 250px;
+      height: 170px;
+      display: block;
+      margin-left: 23px;
+    }
+
+    /* The trombone: a flat drawing (trombone-2d.js), as wide as the page; or, with the 3D button, a model you can
+       turn round (trombone-3d.js): the same metals, the same slide positions, the same light when a note plays. */
+    #tromboneBox {
+      position: relative;
+      width: 1100px;
+      height: 200px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #trombone { position: absolute; inset: 0; }
+    #trombone3d { position: absolute; inset: 0; }
+    #tromboneBox.d3 { touch-action: none; border-radius: 14px; }
+    #tromboneBox.d3 #trombone { display: none; }
+    #tromboneBox:not(.d3) #trombone3d, #tromboneBox:not(.d3) .view-bar, #tromboneBox:not(.d3) .t-hint, #tromboneBox:not(.d3) #trombone3dNote { display: none; }
+    .t-hint {
+      position: absolute;
+      top: 6px;
+      left: 10px;
+      font-size: 12px;
+      color: #8a8272;
+      pointer-events: none;
+      transition: opacity 0.6s;
+    }
+    .t-hint.used, .parts .t-hint { opacity: 0; }   /* the name tags' top row stands where the hint is */
+    .view-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 5px;
+      padding: 3px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    .view-bar button {
+      height: 24px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font: 600 12px/1 system-ui, -apple-system, sans-serif;
+      color: #4b5563;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .view-bar button:hover { background: rgba(143, 76, 23, 0.12); }
+    .view-bar button[aria-pressed="true"] { background: #8f4c17; color: #ffffff; }
+    .view-bar .sep { width: 1px; margin: 3px 2px; background: #d6d0c2; }
+    .view-bar[hidden], .t-hint[hidden] { display: none; }
+    .t-note {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      color: #6b7280;
+      pointer-events: none;
+    }
+    .t-note[hidden] { display: none; }
+
+    /* The notes, laid out like a piano: low C at the left, sharps and flats on top between the letters */
+    .note-pad {
+      position: relative;
+      width: 1028px;
+      height: 98px;
+      margin-top: 4px;
+    }
+    .note-btn {
+      position: absolute;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 0;
+      border: 1px solid rgba(0, 0, 0, 0.28);
+      border-radius: 7px;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      transition: transform 0.08s ease, filter 0.08s ease;
+    }
+    .note-btn.natural {
+      top: 32px;
+      width: 54px;
+      height: 66px;
+      font-size: 20px;
+      justify-content: flex-end;
+      padding-bottom: 5px;
+    }
+    .note-btn.sharp {
+      top: 0;
+      width: 42px;
+      height: 46px;
+      z-index: 1;
+    }
+    .note-btn .names {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+    }
+    .note-btn.sharp .names b { font-size: 14px; }
+    .note-btn.sharp .names small { font-size: 10px; opacity: 0.8; margin-top: 1px; }
+    .note-btn .acc { margin-left: -0.1em; }
+    .note-btn .key {
+      font: 10.5px monospace;
+      opacity: 0.6;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .note-btn.natural .key { margin-top: 2px; }
+    .note-btn.selected {
+      outline: 3px solid #1f2937;
+      outline-offset: 1px;
+      z-index: 2;
+    }
+    .note-btn.active {
+      transform: scale(1.08);
+      filter: brightness(1.12);
+      z-index: 3;
+    }
+    .note-btn:focus { outline: none; }
+    .note-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+    .note-btn.selected:focus-visible { outline-color: #1f2937; }
+    @media (hover: none) and (pointer: coarse) {
+      .note-btn .key { display: none; }
+    }
+
+    /* The whole range: the same piano, narrower, with one dashed place for the notes a tenor trombone does not have */
+    .note-pad.whole .note-btn.natural { font-size: 16px; }
+    .note-pad.whole .note-btn.sharp .names b { font-size: 11px; }
+    .note-pad.whole .note-btn.sharp .names small { font-size: 8.5px; }
+    .note-pad.whole .note-btn .key { font-size: 9px; }
+    .pad-gap {
+      position: absolute;
+      top: 32px;
+      height: 66px;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px dashed #c4bca9;
+      border-radius: 7px;
+      color: #8a8272;
+      font-size: 10.5px;
+      line-height: 1;
+      writing-mode: vertical-rl;
+      cursor: help;
+    }
+
+    /* First notes: eleven big buttons in one row */
+    .note-pad.first {
+      width: 1012px;
+      height: 70px;
+    }
+    .note-btn.scale-note {
+      top: 0;
+      width: 86px;
+      height: 70px;
+      font-size: 24px;
+      justify-content: center;
+      padding-bottom: 0;
+    }
+    .note-btn.scale-note .names b { font-size: 22px; }
+    .note-btn.scale-note .names small { font-size: 12px; }
+    /* The scale (Settings → Key and scale): every note of it the trombone plays, in one row, narrower when there are many */
+    .note-pad.scale { width: 1012px; height: 70px; }
+    .note-btn.scale-note.narrow { font-size: 18px; }
+    .note-btn.scale-note.narrow .names b { font-size: 16px; }
+    .note-btn.scale-note.narrow .names small { font-size: 10px; }
+
+    /* Under the notes: the other-position button always in the same place, the tips beside it */
+    .tip-area {
+      position: relative;
+      width: 1028px;
+      height: 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: #374151;
+    }
+    .tip-area .hint { color: #8a8272; }
+    .tip-area .tips { max-width: 640px; }
+    .alt-btn {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      font: 700 12px/1 sans-serif;
+      padding: 7px 12px;
+      border-radius: 9999px;
+      border: 1.5px solid #8f4c17;
+      background: #fbeede;
+      color: #6b350b;
+      cursor: pointer;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .alt-btn:hover { background: #f5dcc2; }
+    .alt-btn[hidden] { display: none; }
+
+    /* ----- settings ----- */
+    #app-header { box-sizing: border-box; }
+    .gear-btn {
+      position: absolute;
+      top: 50%;
+      right: 10px;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88);
+      color: #f1f5f9;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .gear-btn:hover, .gear-btn[aria-expanded="true"] { background: #334155; color: #fcd34d; }
+    /* Cycles what the trombone says: Plain (nothing), Positions, Parts */
+    .labels-btn {
+      position: absolute;
+      top: 50%;
+      right: 52px;
+      transform: translateY(-50%);
+      min-width: 76px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88);
+      color: #f1f5f9;
+      font: 600 13px/1 Montserrat, system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .labels-btn:hover { background: #334155; color: #fcd34d; }
+    #labelsBtn { min-width: 92px; }
+    @media (max-width: 360px) { .labels-btn { min-width: 62px; padding: 0 8px; right: 48px; } #labelsBtn { min-width: 76px; } }
+    /* a phone: the title steps left so the Plain / Positions / Parts button never covers it */
+    @media (max-width: 440px) { #labelsBtn { min-width: 0; padding: 0 10px; } #app-header > a[rel] { margin-right: 72px; } }
+    .gear-btn svg { width: 19px; height: 19px; }
+    /* Opens the whole position chart */
+    .chart-btn { right: 152px; min-width: 64px; }
+    @media (max-width: 560px) { .chart-btn { display: none; } }   /* it is in Settings too */
+    /* 3D on/off: lit = the 3D trombone you can turn round, dark = the flat drawing (also in Settings → Trombone picture) */
+    .d3-btn { right: 224px; min-width: 52px; padding: 0 12px; }
+    .d3-btn[aria-pressed="true"] { background: #74B9FF; border-color: #74B9FF; color: #0f172a; }
+    .d3-btn[aria-pressed="true"]:hover { background: #9ccbff; color: #0f172a; }
+    .d3-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    /* a narrow window: beside the back button, since the centred title needs the middle */
+    @media (max-width: 700px) { .d3-btn { right: auto; left: 172px; } }
+    @media (max-width: 640px) { .d3-btn { left: 56px; } }   /* the back button is just the arrow now */
+    @media (max-width: 440px) { .d3-btn { display: none; } }   /* a phone: no room beside the title; it is in Settings too */
+
+    /* ----- the whole position chart, the page a band book prints ----- */
+    .chart-sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 10001;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 56px 12px 16px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      background: rgba(31, 41, 55, 0.55);
+    }
+    .chart-sheet.open { display: flex; }
+    .chart-card {
+      width: min(1120px, 100%);
+      box-sizing: border-box;
+      padding: 14px 18px 18px;
+      border-radius: 14px;
+      background: #ffffff;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+    }
+    .chart-head { display: flex; align-items: center; gap: 10px; }
+    .chart-head h2 { margin: 0; flex: 1; font: normal 26px 'Lobster', cursive; color: #8f4c17; }
+    .chart-key { margin: 2px 0 10px; font-size: 12.5px; color: #4b5563; }
+    .chart-key svg { vertical-align: -3px; }
+    .chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+    .chart-cell {
+      padding: 4px 2px 6px;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      background: #ffffff;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      break-inside: avoid;
+    }
+    .chart-cell:hover, .chart-cell:focus-visible { border-color: #8f4c17; background: #fdf4ea; outline: none; }
+    .chart-cell svg { display: block; width: 100%; height: auto; }
+    .chart-group { grid-column: 1 / -1; margin-top: 8px; font-size: 12.5px; color: #4b5563; break-after: avoid; }
+    .chart-group:first-child { margin-top: 0; }
+    .chart-group b { margin-right: 6px; font-size: 14px; color: #6b350b; }
+    @media print {
+      body > *:not(.chart-sheet) { display: none !important; }
+      html, body { background: #fff; overflow: visible; height: auto; display: block; }
+      .chart-sheet { position: static; display: block; padding: 0; background: none; overflow: visible; }
+      .chart-card { width: 100%; box-shadow: none; padding: 0; }
+      .chart-head button { display: none; }
+      .chart-grid { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+    }
+
+    .settings-panel {
+      position: fixed;
+      top: 44px;
+      right: 0;
+      bottom: 0;
+      width: min(360px, 100vw);
+      z-index: 9998;
+      box-sizing: border-box;
+      padding: 12px 16px 28px;
+      overflow-y: auto;
+      background: #ffffff;
+      border-left: 1px solid #e5e7eb;
+      box-shadow: -6px 0 24px rgba(0, 0, 0, 0.15);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+      visibility: hidden;
+      transform: translateX(105%);
+      transition: transform 0.2s ease, visibility 0s 0.2s;
+    }
+    .settings-panel.open {
+      visibility: visible;
+      transform: none;
+      transition: transform 0.2s ease;
+    }
+    .sp-head { display: flex; align-items: center; justify-content: space-between; }
+    .sp-head h2 { margin: 0; font: normal 24px 'Lobster', cursive; color: #8f4c17; }
+    .sp-close { border: 0; background: none; padding: 2px 6px; font-size: 28px; line-height: 1; color: #6b7280; cursor: pointer; }
+    .sp-section { margin-top: 16px; }
+    .sp-section h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #6b7280;
+    }
+    .sp-group {
+      margin: 18px 0 4px;
+      padding-top: 10px;
+      border-top: 1px solid #f3f4f6;
+      font-weight: 800;
+      font-size: 13px;
+      color: #6b350b;
+    }
+    .view-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .view-choice.three { grid-template-columns: 1fr; }
+    .view-choice button {
+      padding: 10px;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      background: #ffffff;
+      font: inherit;
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+    }
+    .view-choice button b { display: block; font-size: 15px; }
+    .view-choice button small { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; }
+    .view-choice button[aria-checked="true"] { border-color: #8f4c17; background: #fbeede; }
+    .sp-row { margin: 12px 0; }
+    .sp-row.off { opacity: 0.45; }
+    .sp-label { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13.5px; }
+    .sp-value { font-weight: 600; color: #6b350b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sp-row input[type="range"] { width: 100%; margin: 6px 0 1px; accent-color: #8f4c17; }
+    .sp-ends { display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af; }
+    .sp-hint { margin-top: 3px; font-size: 11.5px; color: #6b7280; }
+    .seg { display: flex; margin-top: 6px; border: 1.5px solid #d1d5db; border-radius: 9px; overflow: hidden; }
+    .seg button {
+      flex: 1;
+      padding: 7px 4px;
+      border: 0;
+      border-left: 1px solid #e5e7eb;
+      background: #ffffff;
+      font: 600 13px system-ui, -apple-system, sans-serif;
+      color: #374151;
+      cursor: pointer;
+    }
+    .seg button:first-child { border-left: 0; }
+    .seg button[aria-checked="true"] { background: #8f4c17; color: #ffffff; }
+    .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .sp-btn {
+      padding: 7px 13px;
+      border-radius: 9999px;
+      border: 1.5px solid #8f4c17;
+      background: #fbeede;
+      font: 700 13px system-ui, -apple-system, sans-serif;
+      color: #6b350b;
+      cursor: pointer;
+    }
+    .sp-btn:hover { background: #f5dcc2; }
+    .sp-btn.primary { background: #8f4c17; color: #ffffff; }
+    .sp-btn.primary:hover { background: #763d11; }
+  </style>
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#74B9FF}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 9999; background-color: #8f4c17; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1 style="font-family: 'Lobster', cursive; margin: 0; font-size: clamp(16px, 5vw, 24px); white-space: nowrap; font-weight: normal;">
+          Virtual Trombone
+        </h1>
+    </a>
+    <button type="button" class="labels-btn d3-btn" id="d3Btn" aria-pressed="false" aria-label="3D trombone" title="3D off: the flat drawing. On: the trombone you can turn round">3D</button>
+    <button type="button" class="labels-btn chart-btn" id="chartBtn" title="The whole position chart">Chart</button>
+    <button type="button" class="labels-btn" id="labelsBtn" aria-label="Trombone labels: Plain">Plain</button>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="scaling-wrapper" id="scaling-wrapper">
+        <div class="top-row">
+          <svg id="staff" viewBox="0 0 260 170" role="img" aria-label="Staff"></svg>
+          <svg id="chart" viewBox="0 0 250 170" role="img" aria-label="Position chart"></svg>
+        </div>
+        <div id="tromboneBox">
+          <div id="trombone" role="img" aria-label="A drawing of a tenor trombone"></div>
+          <div id="trombone3d" role="img" aria-label="A tenor trombone you can turn round"></div>
+          <div class="t-note" id="trombone3dNote" hidden>Loading the 3D trombone…</div>
+          <div class="t-hint" id="tromboneHint">Drag to turn the trombone · scroll or pinch to zoom · double-click to put it back</div>
+          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the trombone from">
+            <button type="button" data-look="side" aria-pressed="true" title="From the player's right: the drawing's view">Side</button>
+            <button type="button" data-look="angle" aria-pressed="false">Angle</button>
+            <button type="button" data-look="player" aria-pressed="false">Player's view</button>
+            <button type="button" data-look="bell" aria-pressed="false">Bell</button>
+            <button type="button" data-look="top" aria-pressed="false">Top</button>
+            <button type="button" data-look="back" aria-pressed="false">Other side</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" id="spinBtn" aria-pressed="false" title="Turn slowly by itself">⟳ Spin</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" id="holdBtn" aria-pressed="false" title="Off: the bell as close to the slide as the catalogue photo has it. On: the bell turned further out, the way most players set it">As played</button>
+          </div>
+          <div class="t-note" id="tromboneNote" hidden>The drawing of the trombone could not load. The position chart above still works.</div>
+        </div>
+        <div class="note-pad" id="notePad"></div>
+        <div class="tip-area" id="tipArea">
+          <button type="button" class="alt-btn" id="altBtn" hidden></button>
+          <div class="tips" id="tips" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings">
+    <div class="sp-head">
+      <h2>Settings</h2>
+      <button type="button" class="sp-close" id="settingsClose" aria-label="Close settings">×</button>
+    </div>
+    <div class="sp-section" id="keyScaleSection"></div>
+    <div class="sp-section">
+      <h3>Notes to show</h3>
+      <div class="view-choice three" role="radiogroup" aria-label="Notes to show">
+        <button type="button" role="radio" data-view="first"><b>First notes</b><small>B♭ up to E♭, keys 1 to 0 and −</small></button>
+        <button type="button" role="radio" data-view="scale"><b>The scale</b><small id="scaleViewHint">The notes of the key and scale above, low to high</small></button>
+        <button type="button" role="radio" data-view="chromatic"><b>Every note</b><small>Low E to high B♭, with every sharp and flat</small></button>
+        <button type="button" role="radio" data-view="whole"><b>The whole range</b><small>Pedal notes at the bottom, and up to the F above high B♭</small></button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Trombone picture</h3>
+      <div class="seg" role="radiogroup" aria-label="Trombone picture" id="pictureSeg">
+        <button type="button" role="radio" data-picture="drawing">Flat drawing</button>
+        <button type="button" role="radio" data-picture="3d">3D: turn it round</button>
+      </div>
+      <div class="sp-hint">Both show the slide’s position and light up in the note’s colour. The 3D one can be turned round.</div>
+    </div>
+    <div class="sp-section">
+      <h3>Light up</h3>
+      <div class="seg" role="radiogroup" aria-label="Light up" id="lightSeg">
+        <button type="button" role="radio" data-light="all">All the tubing</button>
+        <button type="button" role="radio" data-light="moving">Only the slide</button>
+      </div>
+      <div class="sp-hint" id="lightHint"></div>
+    </div>
+    <div class="sp-section">
+      <h3>Position chart</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn" id="chartBtn2">Open the whole chart</button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Sound</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn primary" id="tuneBtn">▶ Try it: Hot Cross Buns</button>
+        <button type="button" class="sp-btn" id="resetSoundBtn">Reset sound</button>
+      </div>
+      <div id="soundControls"></div>
+    </div>
+  </aside>
+  <div class="chart-sheet" id="chartSheet" role="dialog" aria-label="Trombone position chart">
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Trombone Position Chart</h2>
+        <button type="button" class="sp-btn" id="chartPrint">Print</button>
+        <button type="button" class="sp-close" id="chartClose" aria-label="Close the chart">×</button>
+      </div>
+      <div class="chart-key">
+        <svg width="50" height="16" viewBox="0 0 50 16"><circle cx="8" cy="8" r="6.6" fill="#fff" stroke="#1f2937" stroke-width="1.6"/><text x="8" y="11.4" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#1f2937">4</text><circle cx="30" cy="8" r="6.6" fill="#fff" stroke="#1f2937" stroke-width="1.6"/><text x="30" y="11.2" font-family="Arial, Helvetica, sans-serif" font-size="8" font-weight="bold" text-anchor="middle" fill="#1f2937">♯2</text></svg>
+        The number is the slide position: 1 is all the way in, 7 is all the way out. <b>♯2</b> is a short 2nd: the slide about an
+        inch closer in than 2nd, for a note whose overtone is flat. “or” shows another position for the same note.
+        For B♭ tenor trombone, in concert pitch. Press a note to hear it and see it on the trombone.
+      </div>
+      <div class="chart-grid" id="chartGrid"></div>
+    </div>
+  </div>
+  <script src="orchestra-keys.js"></script>
+  <script src="trombone-synth.js"></script>
+  <script src="trombone-2d.js"></script>
+  <script>
+    // Slide positions for the B♭ tenor trombone, the plain ("straight") tenor: no valve, no trigger, one slide.
+    // '1' to '7' are the slide's seven positions: 1 all the way in, each one a half step lower. In each position the
+    // trombone plays that length of tube's overtones: in 1st, B♭2 · F3 · B♭3 · D4 · F4 · (A♭4, flat) · B♭4 · C5 · D5 · F5,
+    // over the pedal B♭1. A second position is an alternate: the same note found on another overtone.
+    // '#2' is a short ("sharp") 2nd: the 7th overtone is 31 cents flat, so the G and G♭ above the staff are played
+    // with the slide about an inch closer in than 2nd and 3rd.
+    // The trombone reads concert pitch in bass clef: what is written is what sounds.
+    const CHART = [
+      // Pedal notes: each position's lowest note (its fundamental). Above them a tenor trombone has NO notes until low
+      // E: B1, C2, C♯2, D2 and E♭2 need more tubing than seven positions give (that gap is what an F attachment fills).
+      ['E1',  '7'],
+      ['F1',  '6'],
+      ['F#1', '5'],
+      ['G1',  '4'],
+      ['G#1', '3'],
+      ['A1',  '2'],
+      ['A#1', '1'],
+      // The range: low E (7th position) to high B♭
+      ['E2',  '7'],
+      ['F2',  '6'],
+      ['F#2', '5'],
+      ['G2',  '4'],
+      ['G#2', '3'],
+      ['A2',  '2'],
+      ['A#2', '1'],
+      ['B2',  '7'],
+      ['C3',  '6'],
+      ['C#3', '5'],
+      ['D3',  '4'],
+      ['D#3', '3'],
+      ['E3',  '2', '7'],
+      ['F3',  '1', '6'],
+      ['F#3', '5'],
+      ['G3',  '4'],
+      ['G#3', '3', '7'],
+      ['A3',  '2', '6'],
+      ['A#3', '1', '5'],
+      ['B3',  '4', '7'],
+      ['C4',  '3', '6'],
+      ['C#4', '2', '5'],
+      ['D4',  '1', '4'],
+      ['D#4', '3'],
+      ['E4',  '2'],
+      ['F4',  '1', '#4'],
+      ['F#4', '#3', '5'],
+      ['G4',  '#2', '4'],
+      ['G#4', '3'],
+      ['A4',  '2', '4'],
+      ['A#4', '1', '3'],
+      // Above high B♭: for strong players
+      ['B4',  '2'],
+      ['C5',  '1', '3'],
+      ['C#5', '2'],
+      ['D5',  '1'],
+      ['D#5', '3'],
+      ['E5',  '2'],
+      ['F5',  '1'],
+    ];
+    const MAIN_LOW = 40, MAIN_HIGH = 70;   // low E to high B♭ (MIDI): the range band and orchestra parts are written in
+    const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
+    // Where the right hand is (on the outer slide brace), the way teachers say it
+    const POSITION_WORDS = {
+      1: 'the slide all the way in.', 2: 'the slide out about three inches.', 3: 'your hand just before the bell.',
+      4: 'your hand just past the bell.', 5: 'a hand’s width past 4th.', 6: 'your arm nearly straight.',
+      7: 'your arm stretched right out. Keep hold: the slide is near the end of its tubes.',
+    };
+
+    // Computer keys (by position, so they work on any keyboard layout): the bottom row plays the octave from the C
+    // under middle C, the top row middle C up, and Shift moves either row DOWN an octave (that is how low E to B are
+    // reached). The pedal notes have no key of their own here: press their buttons, or use the Flex keys.
+    const KEY_CODES = {
+      KeyA: 'B2',
+      KeyZ: 'C3', KeyS: 'C#3', KeyX: 'D3', KeyD: 'D#3', KeyC: 'E3', KeyV: 'F3', KeyG: 'F#3',
+      KeyB: 'G3', KeyH: 'G#3', KeyN: 'A3', KeyJ: 'A#3', KeyM: 'B3',
+      KeyQ: 'C4', Digit2: 'C#4', KeyW: 'D4', Digit3: 'D#4', KeyE: 'E4', KeyR: 'F4', Digit5: 'F#4',
+      KeyT: 'G4', Digit6: 'G#4', KeyY: 'A4', Digit7: 'A#4',
+      KeyU: 'B4', KeyI: 'C5', Digit9: 'C#5', KeyO: 'D5', Digit0: 'D#5', KeyP: 'E5', BracketLeft: 'F5',
+      Comma: 'C4', KeyL: 'C#4', Period: 'D4', Semicolon: 'D#4', Slash: 'E4',   // the bottom row carries on too
+    };
+    const KEY_LABELS = {
+      KeyA: 'a', KeyZ: 'z', KeyS: 's', KeyX: 'x', KeyD: 'd', KeyC: 'c', KeyV: 'v', KeyG: 'g', KeyB: 'b', KeyH: 'h',
+      KeyN: 'n', KeyJ: 'j', KeyM: 'm', Comma: ',', KeyL: 'l', Period: '.', Semicolon: ';', Slash: '/',
+      KeyQ: 'q', Digit2: '2', KeyW: 'w', Digit3: '3', KeyE: 'e', KeyR: 'r', Digit5: '5', KeyT: 't', Digit6: '6',
+      KeyY: 'y', Digit7: '7', KeyU: 'u', KeyI: 'i', Digit9: '9', KeyO: 'o', Digit0: '0', KeyP: 'p', BracketLeft: '[',
+    };
+
+    const LETTER_COLORS = {
+      C: '#FF3B30', D: '#FF8A00', E: '#FFF200', F: '#34C759',
+      G: '#30C0C6', A: '#007AFF', B: '#AF52DE'
+    };
+    const LETTERS = 'CDEFGAB';
+    // Sharps and flats: the name band music uses first (trombone music is mostly in flat keys), then the other name
+    const ACCIDENTAL_NAMES = {
+      C: ['C♯', 'D♭'], D: ['E♭', 'D♯'], F: ['F♯', 'G♭'], G: ['A♭', 'G♯'], A: ['B♭', 'A♯']
+    };
+
+    // How far the slide goes out for each position (mm): the drawing works it out (trombone-2d.js)
+    const slideFor = window.Trombone2D ? Trombone2D.slideFor
+      : (n, raised) => 1375 * (Math.pow(2, (n - 1 - (raised ? 0.312 : 0)) / 12) - 1);
+    const POS_MM = [1, 2, 3, 4, 5, 6, 7].map(n => slideFor(n));
+    function parsePosition(code) {
+      const raised = code[0] === '#', n = Number(raised ? code.slice(1) : code);
+      return { code, raised, n, slide: slideFor(n, raised) };
+    }
+    function positionName(p, short) {
+      if (short) return (p.raised ? '♯' : '') + p.n;
+      return p.raised ? `Short ${ORDINAL[p.n - 1]} position (♯${p.n})` : `${ORDINAL[p.n - 1]} position`;
+    }
+
+    const notes = CHART.map(([pitch, ...positions]) => {
+      const letter = pitch[0];
+      const sharp = pitch[1] === '#';
+      const octave = Number(pitch.slice(-1));
+      const upper = LETTERS[(LETTERS.indexOf(letter) + 1) % 7];
+      const name = sharp ? ACCIDENTAL_NAMES[letter][0] : letter;
+      const midi = OrchestraKeys.pitchToMidi(pitch);
+      return {
+        pitch, midi, positions: positions.map(parsePosition), sharp, octave,
+        // pedal notes, the range itself (low E to high B♭), and the notes above it
+        zone: midi < MAIN_LOW ? 'pedal' : midi > MAIN_HIGH ? 'high' : 'main',
+        name, otherName: sharp ? ACCIDENTAL_NAMES[letter][1] : '',
+        // Where it sits on the staff: the letter of its first name (E♭ on E's line), in steps from C4
+        step: (octave - 4) * 7 + LETTERS.indexOf(name[0]),
+        accidental: name[1] || '',
+        // A sharp's colour runs from the letter below it to the letter above it
+        color: LETTER_COLORS[letter],
+        upperColor: sharp ? LETTER_COLORS[upper] : LETTER_COLORS[letter],
+      };
+    });
+    const notesByPitch = Object.fromEntries(notes.map(n => [n.pitch, n]));
+
+    // Every note one position plays, low to high: one length of tube, one ladder of notes (its overtones)
+    const LADDERS = {};
+    notes.forEach(n => n.positions.forEach(p => (LADDERS[p.code] = LADDERS[p.code] || []).push(n)));
+
+    // The first-notes view: the first B♭ scale and a little past it, on the number keys
+    const FIRST = ['A#2', 'C3', 'D3', 'D#3', 'F3', 'G3', 'A3', 'A#3', 'C4', 'D4', 'D#4'];
+    const FIRST_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus'];
+    const FIRST_LABELS = '1234567890-';
+
+    // ----- saved settings (this browser only) -----
+    const STORE_KEY = 'virtual-trombone-settings';
+    function loadSettings() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+    }
+    function saveSettings() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, light, picture, hold, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
+    }
+    const saved = loadSettings();
+    let view = ['first', 'scale', 'whole'].includes(saved.view) ? saved.view : 'chromatic';
+    // Which notes a view plays: every view but "The whole range" keeps to low E … high B♭
+    const playable = pitch => !!notesByPitch[pitch] && (view === 'whole' || notesByPitch[pitch].zone === 'main');
+    const rangeFor = v => v === 'whole' ? [notes[0].midi, notes[notes.length - 1].midi] : [MAIN_LOW, MAIN_HIGH];
+    let labelView = ['positions', 'parts'].includes(saved.labels) ? saved.labels : 'plain';   // what the trombone says
+    let light = saved.light === 'moving' ? 'moving' : 'all';   // what lights up when a note plays
+    let picture = saved.picture === '3d' ? '3d' : 'drawing';   // the flat drawing, or the 3D trombone
+    let hold = saved.hold === 'played' ? 'played' : 'picture'; // 3D: how far the bell is turned from the slide
+    let keyMap = {};   // e.code -> pitch, for the view on screen
+
+    // Settings → Key and scale (orchestra-keys.js, shared by the orchestra's instruments): a key, a scale and the
+    // Virtual Keyboard's Flex computer keys, which play only the scale's notes, the same keys in every key.
+    const keyScale = OrchestraKeys.create({
+      mount: document.getElementById('keyScaleSection'),
+      low: rangeFor(view)[0],
+      high: rangeFor(view)[1],
+      saved: saved.keyScale,
+      defaults: { key: 10, scale: 'major', keys: 'flex' },   // B♭ major, the First notes' scale
+      instrument: 'the trombone', firstNotes: 'First notes', firstKeys: '1 to 0 and −',
+      colors: LETTER_COLORS, accent: '#8f4c17',
+      onChange: keyScaleChanged,
+    });
+    keyScale.respell(notes);
+    const flexKeys = () => view !== 'first' && keyScale.flex;   // First notes keeps its own keys, 1 to 0
+
+    // Which position each note shows, when it has more than one (kept while the page is open)
+    const chosenPosition = {};
+    let shownNote = null;
+
+    // ----- colours -----
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function rgbToHex(rgb) {
+      return '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    }
+    function mix(a, b, t) {
+      const ra = hexToRgb(a), rb = hexToRgb(b);
+      return rgbToHex(ra.map((v, i) => v + (rb[i] - v) * t));
+    }
+    function darken(hex, amount) {
+      return rgbToHex(hexToRgb(hex).map(v => v * (1 - amount)));
+    }
+    function luminance(hex) {
+      const [r, g, b] = hexToRgb(hex).map(v => {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    function textColorOn(hex) {
+      return luminance(hex) > 0.3 ? '#1f2937' : '#ffffff';
+    }
+    function noteMid(note) {
+      return note.sharp ? mix(note.color, note.upperColor, 0.5) : note.color;
+    }
+
+    // ----- the note buttons -----
+    const notePad = document.getElementById('notePad');
+
+    // Pulls ♯ / ♭ in against the letter (their fallback font leaves a gap)
+    function accidentalHtml(name) {
+      return `${name[0]}<span class="acc">${name[1]}</span>`;
+    }
+    const PAD_LEFT = 6;
+
+    function addNoteButton(note, label, kind, left, width) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'note-btn ' + kind;
+      btn.dataset.pitch = note.pitch;
+      btn.style.left = left + 'px';
+      if (width) btn.style.width = width + 'px';
+      btn.setAttribute('aria-label', note.sharp
+        ? `${note.name} / ${note.otherName} (${note.pitch.replace('#', '♯')})`
+        : note.pitch);
+      btn.title = label ? `Press ${label.toUpperCase()} to play ${note.sharp ? note.name + ' / ' + note.otherName : note.name}` : note.name;
+      if (note.sharp) {
+        btn.style.background = `linear-gradient(to right, ${note.color}, ${note.upperColor})`;
+        btn.style.color = textColorOn(noteMid(note));
+      } else {
+        btn.style.background = note.color;
+        btn.style.color = textColorOn(note.color);
+      }
+      const names = note.sharp
+        ? `<b>${accidentalHtml(note.name)}</b><small>${accidentalHtml(note.otherName)}</small>`
+        : note.name;
+      btn.innerHTML = `<span class="names">${names}</span>` + (label ? `<span class="key">${label}</span>` : '');
+
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        press(note);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(type =>
+        btn.addEventListener(type, () => release(note)));
+      // Enter or Space on a focused button plays a short note
+      btn.addEventListener('click', e => {
+        if (e.detail !== 0) return;
+        press(note);
+        setTimeout(() => release(note), 400);
+      });
+      btn.addEventListener('contextmenu', e => e.preventDefault());
+      notePad.appendChild(btn);
+    }
+
+    // The label shown on a note's button: its own key, or ⇧ plus the key an octave above
+    function chromaticLabel(pitch) {
+      const code = Object.keys(KEY_CODES).find(c => KEY_CODES[c] === pitch);
+      if (code) return KEY_LABELS[code];
+      const above = pitch.slice(0, -1) + (Number(pitch.slice(-1)) + 1);
+      const upper = Object.keys(KEY_CODES).find(c => KEY_CODES[c] === above);
+      return upper ? '⇧' + KEY_LABELS[upper] : '';   // (no key at all for the pedal notes)
+    }
+
+    // A button's key: its Flex key (none when the note is not in the scale), or its Chromatic one
+    function padLabel(pitch) {
+      return flexKeys() ? keyScale.labelFor(OrchestraKeys.pitchToMidi(pitch)) : chromaticLabel(pitch);
+    }
+
+    function buildNotePad() {
+      notePad.innerHTML = '';
+      notePad.className = 'note-pad ' + view;
+      keyMap = {};
+      if (view === 'first') {
+        FIRST.forEach((pitch, i) => {
+          addNoteButton(notesByPitch[pitch], FIRST_LABELS[i], 'scale-note', i * 92);
+          keyMap[FIRST_CODES[i]] = pitch;
+        });
+      } else if (view === 'scale') {
+        // First notes' buttons, as many as fit: the row stays 1012 px however many notes the scale has
+        const pitches = keyScale.scaleMidis().map(OrchestraKeys.midiToPitch).filter(playable);
+        const col = Math.min(92, Math.floor(1012 / pitches.length));
+        pitches.forEach((pitch, i) => {
+          addNoteButton(notesByPitch[pitch], padLabel(pitch), 'scale-note' + (col < 60 ? ' narrow' : ''), i * col);
+          notePad.lastChild.style.width = (col - 6) + 'px';
+        });
+        Object.assign(keyMap, KEY_CODES);
+      } else {
+        // Like a piano. The whole range is the same piano, narrower: the pedal notes, one dashed place where a tenor
+        // trombone has no notes, then low E up to high F.
+        const whole = view === 'whole';
+        const col = whole ? 36 : 55, sharpW = whole ? 30 : 42;   // one letter's width (gap included); a sharp's
+        let index = -1, last = null;
+        notes.filter(n => playable(n.pitch)).forEach(note => {
+          if (last && note.midi - last.midi > 1) {
+            index++;
+            const gap = document.createElement('div');
+            gap.className = 'pad-gap';
+            gap.style.left = (PAD_LEFT + index * col) + 'px';
+            gap.style.width = (col - 2) + 'px';
+            gap.textContent = 'no notes';
+            gap.title = 'A tenor trombone has no notes here: B, C, C♯, D and E♭ below low E need an F attachment.';
+            notePad.appendChild(gap);
+          }
+          if (note.sharp) {
+            // Sits over the line between the letter below and the letter above
+            addNoteButton(note, padLabel(note.pitch), 'sharp', PAD_LEFT + (index + 1) * col - sharpW / 2 - 1, sharpW);
+          } else {
+            index++;
+            addNoteButton(note, padLabel(note.pitch), 'natural', PAD_LEFT + index * col, col - 2);
+          }
+          last = note;
+        });
+        Object.assign(keyMap, KEY_CODES);
+      }
+    }
+
+    // ----- the trombone -----
+    // trombone-2d.js draws a B♭ tenor trombone flat, as an SVG. This page only tells it how far the slide goes out,
+    // the note's colour, and what to label.
+    const LABEL_MODES = { plain: 'off', positions: 'positions', parts: 'parts' };
+    const trombone2d = window.Trombone2D
+      ? Trombone2D.createTrombone(document.getElementById('trombone'), { labels: LABEL_MODES[labelView], light })
+      : null;
+    window.trombone2d = trombone2d;
+    if (!trombone2d) document.getElementById('tromboneNote').hidden = false;
+
+    // trombone-3d.js builds the same trombone in 3D from the drawing's measurements (three.js, kept in lib/ so nothing
+    // loads from another site). It is only loaded once it is wanted: the 3D button, or Settings → Trombone picture.
+    const tromboneBox = document.getElementById('tromboneBox');
+    const viewBar = document.getElementById('viewBar');
+    const spinBtn = document.getElementById('spinBtn'), holdBtn = document.getElementById('holdBtn');
+    const note3d = document.getElementById('trombone3dNote');
+    let trombone3d = null, trombone3dFailed = false, loading3d = null, spinning = false, lastDrawn = null;
+
+    function drawTrombone(note, position) {
+      // both pictures follow every note, so switching between them never loses the one on show
+      lastDrawn = note && position ? {
+        slide: position.slide, color: noteMid(note), mark: { n: position.n, raised: position.raised },
+      } : null;
+      if (trombone2d) trombone2d.setNote(lastDrawn);
+      if (trombone3d) trombone3d.setNote(lastDrawn);
+    }
+    function markLook(name) {
+      viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
+    }
+    // Two ways in. On a web address the page loads trombone-3d.js itself (an ES module). A page opened by double-click
+    // (file://) is not allowed to load modules, so there, and anywhere the module fails, it loads
+    // trombone-3d.bundle.js: the same code and three.js as ONE ordinary script.
+    // The bundle is built by _tools/build-bundle.sh: run it after every edit of trombone-3d.js.
+    function loadBundle() {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'trombone-3d.bundle.js';
+        s.onload = () => (window.Trombone3D && window.Trombone3D.createTrombone)
+          ? resolve(window.Trombone3D) : reject(new Error('trombone-3d.bundle.js loaded without createTrombone'));
+        s.onerror = () => reject(new Error('trombone-3d.bundle.js could not be loaded'));
+        document.head.appendChild(s);
+      });
+    }
+    function start3d() {
+      if (trombone3d || trombone3dFailed || loading3d) return;
+      note3d.hidden = false;
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./trombone-3d.js').catch(loadBundle)).then(m => {
+        trombone3d = m.createTrombone(document.getElementById('trombone3d'), { labels: LABEL_MODES[labelView], view: 'side', hold, light });
+        note3d.hidden = true;
+        trombone3d.onViewChange(() => {
+          markLook(null);
+          document.getElementById('tromboneHint').classList.add('used');
+        });
+        window.trombone3d = trombone3d;
+        updateScale();
+        trombone3d.setNote(lastDrawn);
+        trombone3d.settle();
+      }).catch(err => {
+        // no WebGL (or the files would not load): the flat drawing stays, and the 3D button is greyed out
+        console.warn('[Virtual Trombone] the 3D trombone could not start:', err);
+        trombone3dFailed = true;
+        note3d.hidden = true;
+        setPicture('drawing', true);
+      });
+    }
+    viewBar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !trombone3d) return;
+      if (b === spinBtn) {
+        spinning = !spinning;
+        spinBtn.setAttribute('aria-pressed', String(spinning));
+        trombone3d.setAutoRotate(spinning);
+        if (spinning) markLook(null);
+        return;
+      }
+      if (b === holdBtn) {
+        hold = hold === 'played' ? 'picture' : 'played';
+        holdBtn.setAttribute('aria-pressed', String(hold === 'played'));
+        trombone3d.setHold(hold);
+        saveSettings();
+        return;
+      }
+      trombone3d.setView(b.dataset.look);
+      markLook(b.dataset.look);
+    });
+    holdBtn.setAttribute('aria-pressed', String(hold === 'played'));
+    // Double-click on the trombone puts it back to the side view (trombone-3d.js does the move)
+    tromboneBox.addEventListener('dblclick', e => { if (picture === '3d' && !e.target.closest('.view-bar')) markLook('side'); });
+
+    // ----- drawing the chart -----
+    // What a band book prints under a note: the slide position. Here it is a circle with its number, between the
+    // staff's top and bottom lines; beside it, the slide's seven stops drawn to scale, with the slide's end at this
+    // note's stop (a short position stops a little before its number).
+    const SS = 12;                       // one staff space
+    const BOTTOM_LINE = 112;             // the staff's bottom line
+    const TOP_LINE = BOTTOM_LINE - 4 * SS;
+    const CIRCLE_R = (BOTTOM_LINE - TOP_LINE) / 2 - 1.6;
+    const POS_X = 36, RULE_X0 = 96, RULE_X1 = 234;
+    function drawChart(note, position) {
+      const cy = (TOP_LINE + BOTTOM_LINE) / 2;
+      const font = 'font-family="Arial, Helvetica, sans-serif" font-weight="bold" text-anchor="middle"';
+      let out = '';
+      out += `<circle cx="${POS_X}" cy="${cy}" r="${CIRCLE_R}" fill="#fff" stroke="${position ? '#1f2937' : '#9ca3af'}" stroke-width="3.2" />
+        <text x="${POS_X}" y="${cy + (position && position.raised ? 8 : 10)}" ${font} font-size="${position && position.raised ? 23 : 29}" fill="#1f2937">${position ? positionName(position, true) : ''}</text>
+        <text x="${POS_X}" y="${BOTTOM_LINE + 21}" ${font} font-size="12" fill="${position ? '#1f2937' : '#9ca3af'}">Position</text>`;
+      // the slide's stops, to scale (they spread out as the slide goes further: each half step needs a longer move)
+      const span = POS_MM[6], sx = mm => RULE_X0 + (RULE_X1 - RULE_X0) * mm / span;
+      out += `<line x1="${RULE_X0 - 4}" y1="${cy}" x2="${RULE_X1 + 4}" y2="${cy}" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" />`;
+      POS_MM.forEach((mm, k) => {
+        const on = position && !position.raised && position.n === k + 1;
+        out += `<line x1="${sx(mm)}" y1="${cy - 6}" x2="${sx(mm)}" y2="${cy + 6}" stroke="${on ? '#1f2937' : '#9ca3af'}" stroke-width="${on ? 2.6 : 1.6}" />
+          <text x="${sx(mm)}" y="${cy + 20}" ${font} font-size="11" fill="${on ? '#1f2937' : '#9ca3af'}">${k + 1}</text>`;
+      });
+      if (position) {
+        // the slide's end (its crook) at this note's stop
+        const x = sx(position.slide);
+        out += `<path d="M ${x - 16} ${cy - 18} H ${x - 7} A 8 8 0 0 1 ${x - 7} ${cy - 2} H ${x - 16}" fill="none" stroke="#1f2937" stroke-width="3.2" stroke-linecap="round" />`;
+        if (position.raised) out += `<line x1="${x}" y1="${cy - 6}" x2="${x}" y2="${cy + 6}" stroke="#1f2937" stroke-width="2.6" />
+          <text x="${x + 2}" y="${cy - 25}" ${font} font-size="11" fill="#1f2937">♯${position.n}</text>`;
+        out += `<text x="${(POS_X + RULE_X1) / 2}" y="${BOTTOM_LINE + 44}" ${font} font-size="13" fill="#374151">${positionName(position)}</text>`;
+      }
+      const svg = document.getElementById('chart');
+      svg.innerHTML = out;
+      svg.setAttribute('aria-label', note && position ? `Position chart for ${note.name}: ${positionName(position)}` : 'Position chart');
+    }
+
+    // ----- drawing the staff -----
+    // Leland music glyphs (SIL Open Font Licence), 360 units to a staff space
+    const GLYPHS = {
+      fClef: 'M 366 -361 C 256 -361 168 -298 167 -298 C 84 -236 50 -163 37 -112 C 30 -86 27 -60 27 -36 C 27 -1 33 30 46 58 C 63 96 96 124 140 138 C 157 144 176 147 194 147 C 226 147 259 138 287 122 C 331 98 359 46 359 -10 C 359 -60 333 -107 289 -134 C 259 -154 230 -160 206 -160 C 189 -160 173 -157 160 -153 C 145 -147 121 -132 109 -122 C 114 -150 131 -192 147 -215 C 163 -238 194 -266 219 -279 C 255 -300 301 -308 351 -308 C 498 -308 570 -190 570 52 C 570 186 520 314 477 399 C 429 494 366 585 310 635 C 160 772 19 837 17 837 C 17 837 0 847 0 864 C 0 867 1 868 1 871 C 6 886 19 888 27 888 C 29 888 33 887 35 887 C 36 887 200 819 331 717 C 405 664 471 606 528 544 C 580 488 625 428 661 367 C 724 259 760 147 760 50 C 760 -69 729 -168 670 -239 C 602 -320 500 -361 366 -361 Z M 818 -179 C 818 -138 850 -107 887 -107 C 924 -107 956 -138 956 -179 C 956 -219 924 -252 887 -252 C 850 -252 818 -219 818 -179 Z M 818 177 C 818 217 850 251 887 251 C 924 251 956 217 956 177 C 956 137 924 104 887 104 C 850 104 818 137 818 177 Z',
+      noteheadBlack: 'M 0 60 C 0 122 45 192 161 192 C 311 192 468 69 468 -58 C 468 -143 396 -190 307 -190 C 167 -190 0 -72 0 60 Z',
+      sharp: 'M 336 -151 C 344 -153 351 -163 351 -171 L 351 -256 C 351 -268 343 -276 331 -276 C 330 -276 330 -276 328 -276 L 281 -266 L 281 -481 L 240 -481 L 240 -258 L 112 -232 L 112 -435 L 72 -435 L 72 -223 L 16 -212 C 7 -210 0 -200 0 -192 L 0 -189 L 0 -105 L 0 -108 C 0 -96 9 -88 20 -88 C 22 -88 23 -88 24 -88 L 72 -98 L 72 140 L 16 151 C 7 153 0 163 0 171 L 0 255 C 0 266 9 275 20 275 C 22 275 23 275 24 275 L 72 265 L 72 480 L 112 480 L 112 256 L 240 230 L 240 433 L 281 433 L 281 222 L 336 212 C 344 210 351 200 351 192 L 351 107 C 351 95 343 86 331 86 C 330 86 330 86 328 86 L 281 96 L 281 -141 Z M 112 -107 L 240 -132 L 240 105 L 112 132 Z',
+      flat: 'M 289 -114 C 281 -170 246 -223 173 -223 C 101 -223 59 -179 52 -170 L 58 -632 C 58 -644 49 -652 37 -652 L 20 -652 C 9 -652 0 -644 0 -632 L 7 233 C 7 245 16 253 27 253 C 30 253 36 252 39 251 C 45 248 138 202 216 114 C 271 52 292 -19 292 -78 C 292 -91 291 -102 289 -114 Z M 190 -58 C 190 -36 184 30 148 85 C 124 122 75 161 48 183 L 52 -98 C 55 -111 76 -153 134 -153 C 186 -153 190 -104 190 -73 C 190 -66 190 -62 190 -58 Z',
+    };
+    /* The tenor clef, for the notes above high B♭ (high trombone parts are written in it): a C clef whose middle,
+       where the two curls meet, sits on the line that is middle C, the fourth line up. The Leland glyphs above have no
+       C clef, so it is drawn here (the Virtual Viola's), in hundredths of a staff space from its left edge on that line. */
+    const C_CLEF = (() => {
+      const curl = [
+        'M76,-5 C104,-11 121,-34 129,-71 L142,-58 C131,-32 113,-9 76,5 Z',
+        'M133,-67 C150,-41 170,-29 192,-29 C240,-29 272,-64 272,-113 C272,-165 238,-200 190,-200 ' +
+          'C160,-200 138,-186 128,-162 L158,-168 C166,-180 178,-187 190,-187 C210,-187 216,-150 216,-113 ' +
+          'C216,-75 208,-43 188,-43 C166,-43 150,-53 133,-67 Z',
+        'M126,-152 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0 Z',
+      ].map(d => `<path d="${d}" />`).join('');
+      return `<path d="M0,-200 H44 V200 H0 Z M62,-200 H76 V200 H62 Z" />${curl}<g transform="scale(1 -1)">${curl}</g>`;
+    })();
+    const GS = SS / 360;                 // glyph units -> px
+    const STAFF_LEFT = 4, STAFF_RIGHT = 256;
+    const NOTE_X = STAFF_LEFT + 100;
+    // Bass clef: G2 (step −10 from C4) on the bottom line, A3 on the top line, middle C one ledger line above.
+    // Tenor clef (the notes above high B♭): D3 (step −6) on the bottom line, middle C on the fourth line.
+    const bottomStepOf = note => note.zone === 'high' ? -6 : -10;
+
+    function pitchToMidi(pitch) {
+      const semitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const [, letter, sharp, octave] = pitch.match(/^([A-G])(#?)(\d)$/);
+      return (Number(octave) + 1) * 12 + semitones[letter] + (sharp ? 1 : 0);
+    }
+    // the ledger lines a note at this step needs (steps of lines outside the staff), on a staff whose bottom line is `bottom`
+    function ledgerSteps(step, bottom) {
+      const out = [];
+      for (let s = bottom + 10; s <= step; s += 2) out.push(s);
+      for (let s = bottom - 2; s >= step; s -= 2) out.push(s);
+      return out;
+    }
+    // the clef at the staff's left: F clef (its dots either side of the F line) or the tenor clef (middle on the C line)
+    function clefMarkup(note, x, bottomY, ss) {
+      return note && note.zone === 'high'
+        ? `<g fill="#1f2937" transform="translate(${x} ${bottomY - 3 * ss}) scale(${ss / 100})">${C_CLEF}</g>`
+        : `<path fill="#1f2937" transform="translate(${x} ${bottomY - 3 * ss}) scale(${ss / 360})" d="${GLYPHS.fClef}" />`;
+    }
+
+    function drawStaff(note) {
+      const svg = document.getElementById('staff');
+      let out = '<g stroke="#1f2937" stroke-width="1.1">';
+      for (let i = 0; i < 5; i++) {
+        const y = BOTTOM_LINE - i * SS;
+        out += `<line x1="${STAFF_LEFT}" y1="${y}" x2="${STAFF_RIGHT}" y2="${y}" />`;
+      }
+      out += `<line x1="${STAFF_LEFT}" y1="${TOP_LINE}" x2="${STAFF_LEFT}" y2="${BOTTOM_LINE}" stroke-width="1.4" />`;
+      out += `<line x1="${STAFF_RIGHT}" y1="${TOP_LINE}" x2="${STAFF_RIGHT}" y2="${BOTTOM_LINE}" stroke-width="1.4" />`;
+      out += '</g>';
+      out += clefMarkup(note, STAFF_LEFT + 8, BOTTOM_LINE, SS);
+      if (note) {
+        const bottom = bottomStepOf(note), yOfStep = step => BOTTOM_LINE - (step - bottom) * (SS / 2);
+        const x = NOTE_X, y = yOfStep(note.step);
+        const headW = 468 * GS;
+        out += '<g stroke="#1f2937" stroke-width="1.1">';
+        for (const s of ledgerSteps(note.step, bottom)) out += `<line x1="${x - headW / 2 - 6}" y1="${yOfStep(s)}" x2="${x + headW / 2 + 6}" y2="${yOfStep(s)}" />`;
+        out += '</g>';
+        const mid = noteMid(note);
+        const fill = note.sharp ? `url(#staffFill)` : note.color;
+        if (note.sharp) {
+          out += `<defs><linearGradient id="staffFill" gradientUnits="userSpaceOnUse" x1="${x - headW / 2}" y1="0" x2="${x + headW / 2}" y2="0">
+            <stop offset="0" stop-color="${note.color}" /><stop offset="1" stop-color="${note.upperColor}" /></linearGradient></defs>`;
+        }
+        // Stem up below the middle line, down from it
+        const stemUp = note.step < bottom + 4;
+        const stemX = stemUp ? x + headW / 2 - 0.8 : x - headW / 2 + 0.8;
+        out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? y - 3.5 * SS : y + 3.5 * SS}" stroke="#1f2937" stroke-width="1.5" />`;
+        out += `<path fill="${fill}" stroke="${darken(mid, 0.62)}" stroke-width="${1 / GS * 0.9}" transform="translate(${x - headW / 2} ${y}) scale(${GS})" d="${GLYPHS.noteheadBlack}" />`;
+        if (note.accidental) {
+          const g = note.accidental === '♯' ? 'sharp' : 'flat';
+          const w = (g === 'sharp' ? 351 : 292) * GS;
+          out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - w - 5} ${y}) scale(${GS})" d="${GLYPHS[g]}" />`;
+        }
+        // The note's name beside it (kept inside the box for the very highest and lowest notes)
+        const label = note.sharp ? `${note.name}  ·  ${note.otherName}` : note.name;
+        const bw = note.sharp ? 86 : 40, ly = Math.min(155, Math.max(15, y));
+        out += `<rect x="${x + 36}" y="${ly - 13}" width="${bw}" height="26" rx="7" fill="${fill}" stroke="${darken(mid, 0.62)}" stroke-width="1.5" />
+          <text x="${x + 36 + bw / 2}" y="${ly + 6}" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="16"
+          text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>`;
+      }
+      svg.innerHTML = out;
+    }
+
+    // ----- what's shown under the notes -----
+    const tips = document.getElementById('tips');
+    const altBtn = document.getElementById('altBtn');
+
+    function showTips(note, position) {
+      if (!note) {
+        altBtn.hidden = true;
+        const keys = view === 'first' ? ''
+          : flexKeys() ? ' Hold Shift and the Z row plays an octave lower, the 1 row an octave higher.'
+          : ' Hold Shift with the bottom row of keys for the lowest notes.';
+        tips.innerHTML = `<span class="hint">Press a note to see where the slide goes.${keys}` +
+          (view === 'whole' ? ' The pedal notes are at the left; the dashed place is where a tenor trombone has no notes.' : '') + '</span>';
+        return;
+      }
+      // The button stays in the same place for every note that has one, so pressing it again and again changes
+      // only the position
+      altBtn.hidden = note.positions.length < 2;
+      if (!altBtn.hidden) altBtn.textContent = `⇄ Other position (${(chosenPosition[note.pitch] || 0) + 1} of ${note.positions.length})`;
+      const lines = [];
+      const nth = ORDINAL[position.n - 1];
+      if (position.raised) {
+        lines.push(`<b>Short ${nth} position (♯${position.n}):</b> the slide about an inch closer in than ${nth}.`);
+        lines.push('This note sits on the trombone’s 7th overtone, which is flat, so the slide comes in a little to bring it up to pitch.');
+      } else {
+        lines.push(`<b>${nth} position:</b> ${POSITION_WORDS[position.n]}`);
+        // Every other note this length of tube plays: its ladder of overtones
+        const others = (LADDERS[position.code] || []).filter(n => n !== note && playable(n.pitch));
+        if (note.zone === 'pedal') lines.push('A <b>pedal note</b>: the very lowest note this much tube can make. Loose lips and slow, warm air.');
+        else if (others.length) lines.push(`${nth} position also plays ` + others.map(n => n.name + n.octave).join(' · ') + ': faster air for the higher ones.');
+      }
+      tips.innerHTML = lines.map(t => `<div>${t}</div>`).join('');
+    }
+
+    altBtn.addEventListener('click', () => {
+      if (!shownNote) return;
+      const count = shownNote.positions.length;
+      chosenPosition[shownNote.pitch] = ((chosenPosition[shownNote.pitch] || 0) + 1) % count;
+      showNote(shownNote);
+    });
+
+    function showNote(note) {
+      shownNote = note;
+      const position = note ? note.positions[chosenPosition[note.pitch] || 0] : null;
+      drawTrombone(note, position);
+      drawChart(note, position);
+      drawStaff(note);
+      showTips(note, position);
+      document.querySelectorAll('.note-btn.selected').forEach(b => b.classList.remove('selected'));
+      if (note) buttonFor(note.pitch)?.classList.add('selected');
+    }
+
+    function buttonFor(pitch) {
+      return notePad.querySelector(`.note-btn[data-pitch='${pitch}']`);
+    }
+
+    // ----- sound -----
+    // trombone-synth.js: lips, tube and bell worked out in an AudioWorklet. A trombone reads concert pitch: it is given
+    // the note as written.
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioContext();
+    const SOUND_DEFAULTS = Object.assign({}, window.TromboneSynth ? TromboneSynth.DEFAULTS : {});
+
+    const pct = v => Math.round(v * 100) + '%';
+    const ms = v => Math.round(v * 1000) + ' ms';
+    const SOUND_CHOICES = [
+      { key: 'timbre', label: 'Tone', options: [
+        ['open', 'Open', 'A full, warm trombone.'],
+        ['mellow', 'Mellow', 'Softer and darker, a quiet chorale.'],
+        ['bright', 'Bright', 'A big band trombone with an edge.'],
+        ['mute', 'Mute', 'A straight mute in the bell: thin and buzzy.'],
+      ] },
+      { key: 'mono', label: 'One note at a time', options: [
+        [true, 'On', 'Like a real trombone. Going from one held key to the next slurs.'],
+        [false, 'Off', 'Hold several keys to play several notes at once.'],
+      ] },
+      { key: 'gliss', label: 'Glissando', onlyIf: s => s.mono, options: [
+        [false, 'Off', 'Held keys change notes cleanly, as when the player tongues or lips the slur.'],
+        [true, 'On', 'Going from one held key to the next slides there, the trombone’s famous glissando. Needs "One note at a time".'],
+      ] },
+    ];
+    const SOUND_SLIDERS = [
+      { group: 'Breath and tone' },
+      { key: 'volume', label: 'Volume', min: 0, max: 1.5, step: 0.05, show: pct },
+      { key: 'breath', label: 'Breath', min: 0.1, max: 1, step: 0.01, show: pct, ends: ['Soft', 'Loud'],
+        hint: 'Like a real trombone: blown harder it gets louder and much brighter.' },
+      { key: 'attack', label: 'Tonguing', min: 0.005, max: 0.12, step: 0.005, show: ms, ends: ['"Tu" (crisp)', '"Du" (soft)'] },
+      { key: 'tongue', label: 'Tongue', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'The little click and push at the start of each note.' },
+      { key: 'noise', label: 'Air noise', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'Air you can hear along with the tone.' },
+      { group: 'Vibrato' },
+      { key: 'vibrato', label: 'Vibrato', min: 0, max: 1, step: 0.01, show: pct, ends: ['None', 'Lots'],
+        hint: 'Most trombone playing has little or none; jazz players wiggle the slide for it.' },
+      { key: 'vibratoRate', label: 'Vibrato speed', min: 2, max: 9, step: 0.1, show: v => v.toFixed(1) + ' per second' },
+      { key: 'vibratoDelay', label: 'Vibrato starts after', min: 0, max: 1, step: 0.05, show: v => v.toFixed(2) + ' s' },
+      { group: 'Room and feel' },
+      { key: 'reverb', label: 'Room', min: 0, max: 1, step: 0.01, show: pct, ends: ['Dry', 'Big room'] },
+      { key: 'drift', label: 'Wobble', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'Slow, tiny changes in pitch and tone, like a real player.' },
+      { key: 'release', label: 'Note ending', min: 0.02, max: 0.5, step: 0.01, show: ms, ends: ['Short', 'Long'] },
+      { key: 'glide', label: 'Slur speed', min: 0.005, max: 0.2, step: 0.005, show: ms, onlyIf: s => s.mono && !s.gliss,
+        hint: 'How quickly one note flips to the next. Needs "One note at a time".' },
+    ];
+
+    // Saved values are only used when they are still one of the choices or inside a slider's range
+    const soundSettings = Object.assign({}, SOUND_DEFAULTS);
+    const savedSound = Object.assign({}, saved.sound);
+    SOUND_CHOICES.forEach(c => {
+      if (c.options.some(o => o[0] === savedSound[c.key])) soundSettings[c.key] = savedSound[c.key];
+    });
+    SOUND_SLIDERS.forEach(s => {
+      const v = savedSound[s.key];
+      if (s.key && typeof v === 'number' && v >= s.min && v <= s.max) soundSettings[s.key] = v;
+    });
+
+    let synth = null;
+    const synthReady = window.TromboneSynth
+      ? TromboneSynth.create(audioCtx, soundSettings).then(s => { s.connect(audioCtx.destination); synth = s; })
+      : new Promise(() => console.warn('[Virtual Trombone] trombone-synth.js is missing, so there is no sound'));
+    const heldNotes = new Map();   // pitch -> the note number the synth was given for it
+
+    function startNote(pitch) {
+      if (heldNotes.has(pitch)) return;
+      const n = pitchToMidi(pitch);
+      heldNotes.set(pitch, n);
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      synthReady.then(() => synth.noteOn(n));
+    }
+
+    function stopNote(pitch) {
+      if (!heldNotes.has(pitch)) return;
+      const n = heldNotes.get(pitch);
+      heldNotes.delete(pitch);
+      synthReady.then(() => synth.noteOff(n));
+    }
+
+    function press(note) {
+      startNote(note.pitch);
+      showNote(note);
+      buttonFor(note.pitch)?.classList.add('active');
+    }
+
+    function release(note) {
+      stopNote(note.pitch);
+      buttonFor(note.pitch)?.classList.remove('active');
+    }
+
+    // ----- keys -----
+    const codesDown = {};   // e.code -> the pitch it started, so Shift can change mid-hold without stranding a note
+
+    function pitchForCode(code, shift) {
+      if (flexKeys()) {
+        const midi = keyScale.midiForCode(code, shift);
+        const flexPitch = midi == null ? null : OrchestraKeys.midiToPitch(midi);
+        return playable(flexPitch) ? flexPitch : null;
+      }
+      let pitch = keyMap[code];
+      if (!pitch) return null;
+      if (shift && view !== 'first') {
+        const down = pitch.slice(0, -1) + (Number(pitch.slice(-1)) - 1);
+        if (playable(down)) pitch = down;
+      }
+      return playable(pitch) ? pitch : null;
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { closeChartSheet(); return closeSettings(); }
+      if (e.target.closest && e.target.closest('input, textarea, select')) return;
+      const pitch = pitchForCode(e.code, e.shiftKey);
+      if (!pitch) return;
+      e.preventDefault();
+      codesDown[e.code] = pitch;
+      press(notesByPitch[pitch]);
+    });
+
+    window.addEventListener('keyup', e => {
+      const pitch = codesDown[e.code];
+      if (!pitch) return;
+      delete codesDown[e.code];
+      release(notesByPitch[pitch]);
+    });
+
+    function releaseAll() {
+      Object.keys(codesDown).forEach(c => delete codesDown[c]);
+      notes.forEach(release);
+    }
+
+    // Let go of every note if the page loses focus mid-note
+    window.addEventListener('blur', releaseAll);
+
+    // Clicking the empty page brings the slide back in (and closes the settings). Clicking the trombone does not.
+    document.body.addEventListener('pointerdown', e => {
+      if (e.target.closest('.settings-panel, #app-header, .chart-sheet')) return;
+      if (!e.target.closest('.note-btn')) closeSettings();
+      if (!e.target.closest('.note-btn, .alt-btn, #tromboneBox')) showNote(null);
+    });
+
+    // ----- the Plain / Positions / Parts button -----
+    const LABEL_VIEWS = { plain: 'Plain', positions: 'Positions', parts: 'Parts' };
+    const labelsBtn = document.getElementById('labelsBtn');
+    function showLabelButton() {
+      labelsBtn.textContent = LABEL_VIEWS[labelView];
+      labelsBtn.setAttribute('aria-label', `Trombone labels: ${LABEL_VIEWS[labelView]}`);
+      labelsBtn.title = { plain: 'Click for the slide positions', positions: 'Click for the names of the parts', parts: 'Click for the plain trombone' }[labelView];
+    }
+    labelsBtn.addEventListener('click', () => {
+      const order = Object.keys(LABEL_VIEWS);
+      labelView = order[(order.indexOf(labelView) + 1) % order.length];
+      showLabelButton();
+      saveSettings();
+      if (trombone2d) trombone2d.setLabels(LABEL_MODES[labelView]);
+      if (trombone3d) trombone3d.setLabels(LABEL_MODES[labelView]);
+      tromboneBox.classList.toggle('parts', labelView === 'parts');
+      updateScale();   // the positions and the name tags need room above and below the drawing
+    });
+    tromboneBox.classList.toggle('parts', labelView === 'parts');
+    showLabelButton();
+
+    // ----- the whole position chart -----
+    // One cell a note: its name, the note on a small staff, the position, and any other position. Three groups: the
+    // range itself, the notes above it (in tenor clef), and the pedal notes.
+    const chartSheet = document.getElementById('chartSheet');
+    const chartGrid = document.getElementById('chartGrid');
+    const CHART_GROUPS = [
+      ['main', 'Low E to high B♭', 'The range trombone parts are written in.'],
+      ['high', 'Above high B♭', 'For strong players. In tenor clef, as high trombone parts are written: the clef’s middle marks middle C.'],
+      ['pedal', 'Pedal notes', 'The very lowest note of each position. Between pedal B♭ and low E a tenor trombone has no notes: those five (B, C, C♯, D, E♭) need an F attachment.'],
+    ];
+    function miniStaff(note) {
+      // (the pedal notes' staff sits higher in its cell, to leave room for their ledger lines)
+      const ss = 7, gs = ss / 360, bottom = note.zone === 'pedal' ? 46 : 66, left = 8, right = 112, x = 76;
+      const low = bottomStepOf(note), yOf = s => bottom - (s - low) * (ss / 2);
+      const y = yOf(note.step), headW = 468 * gs;
+      let out = '<g stroke="#1f2937" stroke-width="0.8">';
+      for (let i = 0; i < 5; i++) out += `<line x1="${left}" y1="${bottom - i * ss}" x2="${right}" y2="${bottom - i * ss}" />`;
+      for (const s of ledgerSteps(note.step, low)) out += `<line x1="${x - headW / 2 - 4}" y1="${yOf(s)}" x2="${x + headW / 2 + 4}" y2="${yOf(s)}" />`;
+      out += '</g>';
+      out += clefMarkup(note, left + 3, bottom, ss);
+      const stemUp = note.step < low + 4, stemX = stemUp ? x + headW / 2 - 0.5 : x - headW / 2 + 0.5;
+      out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? y - 3.5 * ss : y + 3.5 * ss}" stroke="#1f2937" stroke-width="1" />`;
+      out += `<path fill="#1f2937" transform="translate(${x - headW / 2} ${y}) scale(${gs})" d="${GLYPHS.noteheadBlack}" />`;
+      if (note.accidental) {
+        const g = note.accidental === '♯' ? 'sharp' : 'flat';
+        out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - (g === 'sharp' ? 351 : 292) * gs - 3} ${y}) scale(${gs})" d="${GLYPHS[g]}" />`;
+      }
+      return out;
+    }
+    // a position as the chart prints it: its number in a circle (♯2 for a short 2nd)
+    function positionMark(p, cx, cy, r) {
+      const font = `font-family="Arial, Helvetica, sans-serif" font-weight="bold" text-anchor="middle"`;
+      const size = r * (p.raised ? 1.0 : 1.3);
+      return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="#1f2937" stroke-width="${r > 8 ? 1.8 : 1.3}" />
+        <text x="${cx}" y="${cy + size * 0.35}" ${font} font-size="${size}" fill="#1f2937">${positionName(p, true)}</text>`;
+    }
+    function buildChartSheet() {
+      chartGrid.innerHTML = '';
+      CHART_GROUPS.forEach(([zone, title, about]) => {
+        const head = document.createElement('div');
+        head.className = 'chart-group';
+        head.innerHTML = `<b>${title}</b>${about}`;
+        chartGrid.appendChild(head);
+        notes.filter(n => n.zone === zone).forEach(note => chartGrid.appendChild(chartCell(note)));
+      });
+    }
+    function chartCell(note) {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'chart-cell';
+      const mid = noteMid(note), label = note.sharp ? `${note.name} · ${note.otherName}` : note.name;
+      const bw = note.sharp ? 58 : 26;
+      let svg = `<rect x="6" y="3" width="${bw}" height="17" rx="5" fill="${mid}" stroke="${darken(mid, 0.62)}" stroke-width="1" />
+        <text x="${6 + bw / 2}" y="16" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>`;
+      svg += `<g transform="translate(0 22)">${miniStaff(note)}</g>`;
+      svg += positionMark(note.positions[0], 60, 122, 10.5);
+      const alts = note.positions.slice(1);
+      alts.forEach((p, i) => {
+        const cx = alts.length > 1 ? 44 + i * 40 : 66;
+        svg += `<text x="${cx - 10}" y="147.5" font-family="Arial, Helvetica, sans-serif" font-size="8.5" fill="#6b7280" text-anchor="end">or</text>` + positionMark(p, cx, 144.5, 5.8);
+      });
+      cell.innerHTML = `<svg viewBox="0 0 120 154" role="img" aria-label="${label}: ${note.positions.map(p => positionName(p)).join(', or ')}">${svg}</svg>`;
+      cell.addEventListener('click', () => {
+        closeChartSheet();
+        chosenPosition[note.pitch] = 0;
+        // a pedal note or one above high B♭ needs the whole range on the page
+        if (!playable(note.pitch) || !buttonFor(note.pitch)) setView(note.zone === 'main' ? 'chromatic' : 'whole');
+        press(note);
+        setTimeout(() => release(note), 600);
+      });
+      return cell;
+    }
+    function openChartSheet() {
+      if (!chartGrid.children.length) buildChartSheet();
+      closeSettings();
+      chartSheet.classList.add('open');
+    }
+    function closeChartSheet() { chartSheet.classList.remove('open'); }
+    document.getElementById('chartBtn').addEventListener('click', openChartSheet);
+    document.getElementById('chartBtn2').addEventListener('click', openChartSheet);
+    document.getElementById('chartClose').addEventListener('click', closeChartSheet);
+    document.getElementById('chartPrint').addEventListener('click', () => window.print());
+    chartSheet.addEventListener('pointerdown', e => { if (e.target === chartSheet) closeChartSheet(); });
+
+    // ----- the settings panel -----
+    const settingsPanel = document.getElementById('settingsPanel');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const soundControls = document.getElementById('soundControls');
+
+    function openSettings() {
+      settingsPanel.classList.add('open');
+      settingsBtn.setAttribute('aria-expanded', 'true');
+    }
+    function closeSettings() {
+      settingsPanel.classList.remove('open');
+      settingsBtn.setAttribute('aria-expanded', 'false');
+    }
+    settingsBtn.addEventListener('click', () =>
+      settingsPanel.classList.contains('open') ? closeSettings() : openSettings());
+    document.getElementById('settingsClose').addEventListener('click', closeSettings);
+
+    function setView(v) {
+      if (v === view) return;
+      releaseAll();
+      view = v;
+      keyScale.setRange(...rangeFor(view));   // the Flex keys and the scale follow the notes on the page
+      saveSettings();
+      buildNotePad();
+      showNote(shownNote && buttonFor(shownNote.pitch) ? shownNote : null);
+      refreshViewChoice();
+      updateScale();
+    }
+    function refreshViewChoice() {
+      settingsPanel.querySelectorAll('[data-view]').forEach(b =>
+        b.setAttribute('aria-checked', String(b.dataset.view === view)));
+      document.getElementById('scaleViewHint').textContent = `The notes of ${keyScale.title()}, low to high`;
+    }
+    // A new key, scale or computer keys (Settings → Key and scale)
+    function keyScaleChanged() {
+      releaseAll();
+      keyScale.respell(notes);
+      chartGrid.innerHTML = '';   // the chart sheet spells its sharps and flats again when it next opens
+      saveSettings();
+      buildNotePad();
+      showNote(shownNote && buttonFor(shownNote.pitch) ? shownNote : null);
+      refreshViewChoice();
+      updateScale();
+    }
+    settingsPanel.querySelectorAll('[data-view]').forEach(b =>
+      b.addEventListener('click', () => setView(b.dataset.view)));
+
+    // Light up: all the tubing the air goes through, or only the part that changes the note (the slide)
+    const LIGHT_HINTS = {
+      all: 'The air’s whole way through the trombone takes the note’s colour: down the slide and back, round the tuning slide and out of the bell.',
+      moving: 'Only the slide takes the note’s colour: it is the one part that moves to change the note.',
+    };
+    function refreshLight() {
+      settingsPanel.querySelectorAll('[data-light]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.light === light)));
+      document.getElementById('lightHint').textContent = LIGHT_HINTS[light];
+    }
+    settingsPanel.querySelectorAll('[data-light]').forEach(b => b.addEventListener('click', () => {
+      light = b.dataset.light === 'moving' ? 'moving' : 'all';
+      saveSettings();
+      refreshLight();
+      if (trombone2d) trombone2d.setLight(light);
+      if (trombone3d) trombone3d.setLight(light);
+    }));
+
+    // Trombone picture: the flat drawing or the 3D trombone (the 3D button at the top, or Settings → Trombone picture)
+    const d3Btn = document.getElementById('d3Btn');
+    function setPicture(p, quiet) {
+      picture = p === '3d' && !trombone3dFailed ? '3d' : 'drawing';
+      tromboneBox.classList.toggle('d3', picture === '3d');
+      settingsPanel.querySelectorAll('[data-picture]').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.picture === picture));
+        if (b.dataset.picture === '3d') b.disabled = trombone3dFailed;
+      });
+      d3Btn.setAttribute('aria-pressed', String(picture === '3d'));
+      d3Btn.disabled = trombone3dFailed;
+      d3Btn.title = trombone3dFailed ? 'The 3D trombone cannot start on this computer, so the flat drawing is shown'
+        : picture === '3d' ? '3D is on: click for the flat drawing' : '3D is off: click for the trombone you can turn round';
+      if (!quiet) saveSettings();
+      if (picture === '3d') start3d();
+      if (spinning && trombone3d) trombone3d.setAutoRotate(picture === '3d');   // no turning while nobody can see it
+      updateScale();
+    }
+    settingsPanel.querySelectorAll('[data-picture]').forEach(b =>
+      b.addEventListener('click', () => setPicture(b.dataset.picture)));
+    d3Btn.addEventListener('click', () => setPicture(picture === '3d' ? 'drawing' : '3d'));
+
+    function setSound(key, value) {
+      soundSettings[key] = value;
+      saveSettings();
+      if (synth) synth.set(key, value);   // takes effect on the next note (volume, room and tone right away)
+      refreshSoundControls();
+    }
+
+    function buildSoundControls() {
+      let html = '';
+      SOUND_CHOICES.forEach(c => {
+        html += `<div class="sp-row" data-row="${c.key}"><div class="sp-label">${c.label}</div>
+          <div class="seg" role="radiogroup" aria-label="${c.label}">` +
+          c.options.map(([value, label], i) =>
+            `<button type="button" role="radio" data-choice="${c.key}" data-index="${i}">${label}</button>`).join('') +
+          `</div><div class="sp-hint" data-hint="${c.key}"></div></div>`;
+      });
+      SOUND_SLIDERS.forEach(s => {
+        if (s.group) { html += `<div class="sp-group">${s.group}</div>`; return; }
+        html += `<div class="sp-row" data-row="${s.key}">
+          <label class="sp-label" for="sl-${s.key}">${s.label}<span class="sp-value" data-value="${s.key}"></span></label>
+          <input type="range" id="sl-${s.key}" data-slider="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}">` +
+          (s.ends ? `<div class="sp-ends"><span>${s.ends[0]}</span><span>${s.ends[1]}</span></div>` : '') +
+          (s.hint ? `<div class="sp-hint">${s.hint}</div>` : '') + '</div>';
+      });
+      soundControls.innerHTML = html;
+
+      soundControls.querySelectorAll('[data-choice]').forEach(b => b.addEventListener('click', () => {
+        const c = SOUND_CHOICES.find(c => c.key === b.dataset.choice);
+        setSound(c.key, c.options[b.dataset.index][0]);
+      }));
+      soundControls.querySelectorAll('[data-slider]').forEach(input => input.addEventListener('input', () =>
+        setSound(input.dataset.slider, Number(input.value))));
+    }
+
+    function refreshSoundControls() {
+      SOUND_CHOICES.forEach(c => {
+        const current = c.options.find(o => o[0] === soundSettings[c.key]);
+        soundControls.querySelectorAll(`[data-choice="${c.key}"]`).forEach(b =>
+          b.setAttribute('aria-checked', String(c.options[b.dataset.index] === current)));
+        soundControls.querySelector(`[data-hint="${c.key}"]`).textContent = current ? current[2] : '';
+        soundControls.querySelector(`[data-row="${c.key}"]`).classList.toggle('off', !!c.onlyIf && !c.onlyIf(soundSettings));
+      });
+      SOUND_SLIDERS.forEach(s => {
+        if (s.group) return;
+        const v = soundSettings[s.key];
+        soundControls.querySelector(`[data-slider="${s.key}"]`).value = v;
+        soundControls.querySelector(`[data-value="${s.key}"]`).textContent = s.show(v);
+        soundControls.querySelector(`[data-row="${s.key}"]`).classList.toggle('off', !!s.onlyIf && !s.onlyIf(soundSettings));
+      });
+    }
+
+    document.getElementById('resetSoundBtn').addEventListener('click', () => {
+      Object.assign(soundSettings, SOUND_DEFAULTS);
+      saveSettings();
+      if (synth) Object.keys(SOUND_DEFAULTS).forEach(k => synth.set(k, SOUND_DEFAULTS[k]));
+      refreshSoundControls();
+    });
+
+    // A short tune to hear the settings: Hot Cross Buns on a trombone's first three notes (4th, 6th and 1st position)
+    const TEST_TUNE = [
+      ['D3', 1], ['C3', 1], ['A#2', 2], ['D3', 1], ['C3', 1], ['A#2', 2],
+      ['A#2', 0.5], ['A#2', 0.5], ['A#2', 0.5], ['A#2', 0.5], ['C3', 0.5], ['C3', 0.5], ['C3', 0.5], ['C3', 0.5],
+      ['D3', 1], ['C3', 1], ['A#2', 2],
+    ];
+    const BEAT = 0.45;   // seconds
+    const tuneBtn = document.getElementById('tuneBtn');
+    const tuneLabel = tuneBtn.textContent;
+    let tuneTimers = [];
+
+    function stopTune() {
+      tuneTimers.forEach(clearTimeout);
+      tuneTimers = [];
+      releaseAll();
+      tuneBtn.textContent = tuneLabel;
+    }
+    function playTune() {
+      stopTune();
+      tuneBtn.textContent = '■ Stop';
+      let at = 0;
+      TEST_TUNE.forEach(([pitch, beats]) => {
+        const note = notesByPitch[pitch];
+        const start = at * BEAT * 1000, end = (at + beats * 0.85) * BEAT * 1000;   // a little gap to re-tongue
+        tuneTimers.push(setTimeout(() => { chosenPosition[pitch] = 0; press(note); }, start), setTimeout(() => release(note), end));
+        at += beats;
+      });
+      tuneTimers.push(setTimeout(stopTune, at * BEAT * 1000 + 100));
+    }
+    tuneBtn.addEventListener('click', () => tuneTimers.length ? stopTune() : playTune());
+
+    buildSoundControls();
+    refreshSoundControls();
+    refreshViewChoice();
+    refreshLight();
+    buildNotePad();
+    showNote(null);
+
+    // Responsive scaling: shrink (or grow) the whole app proportionally to fit the window. The staff, the notes and the
+    // tips keep their size; the trombone's box gets the height its drawing needs across the whole width (more with the
+    // positions or the name tags), or what the window has to spare, down to T_MIN.
+    // The 3D trombone gets a taller box (to turn it round in): whatever the window has to spare, 260 to 560
+    // (420 in a tall window: a trombone is long and thin, more height would only be empty).
+    const ROW_GAP = 6, T_MIN_2D = 150, T_MIN_3D = 260;
+    function updateScale() {
+      const T_MIN = picture === '3d' ? T_MIN_3D : T_MIN_2D;
+      const outer = document.getElementById('scaling-outer');
+      const wrapper = document.getElementById('scaling-wrapper');
+      const header = document.getElementById('app-header');
+      const container = document.querySelector('.app-center-container');
+      const box = document.getElementById('tromboneBox');
+      const headerHeight = header ? header.offsetHeight : 0;
+      if (container) container.style.paddingTop = headerHeight + 'px';
+      document.getElementById('settingsPanel').style.top = headerHeight + 'px';
+
+      wrapper.style.gap = ROW_GAP + 'px';
+      box.style.height = T_MIN + 'px';
+      const baseHeight = wrapper.offsetHeight || 640;
+      const designWidth = wrapper.offsetWidth || 1100;
+      const availableHeight = window.innerHeight - headerHeight - 14;
+      const availableWidth = window.innerWidth - 16;
+      const tMax = picture === '3d' ? (window.innerHeight > window.innerWidth ? 420 : 560)
+        : trombone2d ? Math.max(T_MIN, Math.round(trombone2d.idealHeight(1100))) : T_MIN;
+      const widthScale = availableWidth / designWidth;
+      const room = availableHeight / widthScale - (baseHeight - T_MIN);   // what the trombone could have at full width
+      let scale = widthScale, height = Math.min(room, tMax);
+      if (room < T_MIN) { scale = availableHeight / baseHeight; height = T_MIN; }
+      box.style.height = Math.round(height) + 'px';
+      outer.style.transform = `scale(${Math.max(0.1, scale)})`;
+      if (trombone3d && picture === '3d') trombone3d.resize();
+    }
+    window.addEventListener('resize', updateScale);
+    window.addEventListener('load', updateScale);
+    setPicture(picture, true);   // the drawing (or the 3D trombone), then the first layout
+  </script>
+</body>
+</html>

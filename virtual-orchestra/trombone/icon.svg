@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="0" y1="12" x2="0" y2="46"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#f2c14e"/><stop offset="1" stop-color="#c98a1b"/></linearGradient></defs>
+<rect width="64" height="64" rx="14" fill="#3a1e0a"/>
+<path d="M34 25.5H10.5Q4.5 25.5 4.5 32.2Q4.5 39 10.5 39H24" fill="none" stroke="url(#brass)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M30 23.8C40 23.4 45 20 49.5 11.5V39.5C45 31 40 27.6 30 27.2Z" fill="url(#brass)"/>
+<ellipse cx="49.5" cy="25.5" rx="1.7" ry="14" fill="#c98a1b"/>
+<path d="M11 25.5V39M21 27V39" stroke="#e5e7eb" stroke-width="1.8"/>
+<circle cx="11" cy="32.2" r="2.8" fill="#e5e7eb"/>
+<path d="M26 39H57Q60.5 39 60.5 35.5Q60.5 32 57 32H24.5" fill="none" stroke="url(#brass)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M28.5 32V39M33 32V39" stroke="#e5e7eb" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M17 29.5V34.5L20.8 33.3H25V30.7H20.8Z" fill="#e5e7eb"/>
+</svg>
