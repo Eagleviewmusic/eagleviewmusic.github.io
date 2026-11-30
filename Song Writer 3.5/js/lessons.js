@@ -1509,6 +1509,14 @@
     isPreviewing: () => previewing,
     isViewing: () => !!viewing,
     shellAllows, libraryMode, taskBlurb, isStudentVersion, saveOffered, offerReturned,
-    normalizePolicy
+    normalizePolicy,
+    /* a #work= link's value (after "work="), read into the file's shape → the
+       student's work, or null (js/preview-frame.js openLink: the Classroom Inbox) */
+    readWork: async raw => {
+      await ui.unpackValue(raw);
+      const data = expandWork(ui.decodeJson(raw));
+      return data && data.kind === 'student-work' && data.song && data.song.score ? data : null;
+    },
+    workParts: data => returnedParts(data)
   };
 })();

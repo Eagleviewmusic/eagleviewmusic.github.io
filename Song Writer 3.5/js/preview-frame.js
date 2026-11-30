@@ -17,9 +17,11 @@
    sounds it, as it does anywhere; Play starts from it. Esc closes the
    window around the frame.
 
-     open(id)   the song filed under that id, read fresh from the library
-                → true, or false when there is no such song
-     stop()     silence
+     open(id)       the song filed under that id, read fresh from the library
+                    → true, or false when there is no such song
+     openLink(url)  a student's #work= link, shown as they had it, held in
+                    memory (the Classroom Inbox, 2026-11-29) → promise
+     stop()         silence
    ========================================================================== */
 (function () {
   'use strict';
@@ -65,15 +67,54 @@
     return true;
   }
 
-  // Esc closes the Preview window (never Present, which would bring the tools in)
+  /* A student's work, the way the Classroom Inbox shows it (classroom/inbox.js,
+     2026-11-29, the user: "open it in a classroom view … the teacher looks at
+     it there, and then clicks back"): the #work= link's song held in this
+     frame's memory with the layout they had (settings.js holdLayout), and
+     shown here. Nothing is filed in the teacher's library — the question
+     Song Writer asks of a #work= link opened on its own is not asked.
+     → promise of { ok, title, name } */
+  const WORK_ID = 'inbox_student_work';
+  async function openLink(url) {
+    quiet();
+    let raw = null;
+    try {
+      const u = new URL(String(url), window.location.href);
+      raw = new URLSearchParams(u.hash.replace(/^#/, '')).get('work') || u.searchParams.get('work');
+    } catch (e) { return { ok: false }; }
+    if (!raw || !SW.lessons.readWork) return { ok: false };
+    let data = null;
+    try { data = await SW.lessons.readWork(raw); } catch (e) { console.error('SongWriterPreview.openLink:', e); }
+    if (!data) return { ok: false };
+    const r = SW.lessons.workParts(data);
+    let ok = false;
+    try {
+      L.holdVisiting(WORK_ID, Object.assign({}, r.song, { title: r.songTitle, isCustom: true }));
+      if (data.layout) SW.settings.holdLayout(data.layout);
+      ok = L.loadSongById(WORK_ID);
+    } catch (e) { console.error('SongWriterPreview.openLink:', e); }
+    if (!ok) return { ok: false };
+    settle();
+    const stage = document.getElementById('stage');
+    if (stage) stage.scrollTop = 0;
+    window.scrollTo(0, 0);
+    return { ok: true, title: r.songTitle, name: r.name };
+  }
+
+  // Esc closes the window around the frame (never Present, which would bring the tools in):
+  // the Library's Preview, or the Classroom Inbox's view
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopImmediatePropagation();
     quiet();
-    try { window.parent.SW.boxes.closePreview(); } catch (err) {}
+    try {
+      const host = window.parent;
+      if (host.SW && host.SW.boxes) host.SW.boxes.closePreview();
+      else if (host.ClassroomViewer) host.ClassroomViewer.back();
+    } catch (err) {}
   }, true);
 
   settle();
-  window.SongWriterPreview = { version: 1, open, stop: quiet };
+  window.SongWriterPreview = { version: 1, open, openLink, stop: quiet };
 })();

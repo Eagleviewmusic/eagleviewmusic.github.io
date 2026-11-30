@@ -11389,6 +11389,15 @@
        open(id, recJson)  the record filed under that id, read fresh from
                           the library (recJson: the window's own copy, for
                           a record this frame cannot see) → true / false
+       openLink(url)      a #song= link, the way the Classroom Inbox shows a
+                          student's work (classroom/inbox.js, 2026-11-29, the
+                          user: "open it in a classroom view … the teacher
+                          looks at it there, and then clicks back"). The song,
+                          and the other side's if it came with it, are held in
+                          this frame's memory only: nothing is filed in the
+                          teacher's library. → promise of info()
+       info()             { ok, title, side, sides: the sides it holds }
+       showSide(side)     the other side's part of the same work
        stop()             silence
      ================================================================== */
   if (PREVIEW) {
@@ -11411,7 +11420,12 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         quiet();
-        try { window.parent.RhythmPoetryBoxes.closePreview(); } catch (err) {}
+        // the window around it: this app's Library, or the Classroom Inbox
+        try {
+          const host = window.parent;
+          if (host.RhythmPoetryBoxes) host.RhythmPoetryBoxes.closePreview();
+          else if (host.ClassroomViewer) host.ClassroomViewer.back();
+        } catch (err) {}
         return;
       }
       if (e.code === 'Space' || e.key === ' ') {
@@ -11425,6 +11439,7 @@
       e.stopImmediatePropagation();
     }, true);
 
+    let held = null;      // { main, other }: a link's work, while it is shown (openLink)
     window.RhythmPoetryPreview = {
       version: 1,
       open(id, recJson) {
@@ -11438,9 +11453,61 @@
           try { lib[id] = JSON.parse(recJson); saveStoredLibrary(lib); } catch (e) { return false; }
         }
         if (!lib[id]) return false;
+        held = null;
         try { loadSongById(id); } catch (e) { console.error('RhythmPoetryPreview.open:', e); return false; }
         if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
         return true;
+      },
+      async openLink(url) {
+        quiet();
+        let raw = null;
+        try {
+          const u = new URL(String(url), window.location.href);
+          raw = new URLSearchParams(u.hash.replace(/^#/, '')).get('song') || u.searchParams.get('song');
+        } catch (e) { return { ok: false }; }
+        if (!raw) return { ok: false };
+        let data = null;
+        if (raw.charAt(0) === '~') {
+          if (!canPack) return { ok: false };
+          try {
+            const bytes = await streamBytes(fromBase64Url(raw.slice(1)), new DecompressionStream('deflate'));
+            data = JSON.parse(new TextDecoder().decode(bytes));
+          } catch (e) { return { ok: false }; }
+        } else data = decodeSongFromUrl(raw);
+        if (!data || !(data.poetryState || data.rhythmState || Array.isArray(data.words))) return { ok: false };
+
+        /* held under ids of this frame's own, shared (never saved into), in
+           memory: the guest layer keeps every write here */
+        const lib = getStoredLibrary();
+        const hold = (song, id) => {
+          lib[id] = normalizeSong({
+            id, title: (song.title && String(song.title).trim()) || 'Shared Song', side: songSide(song),
+            isCustom: true, received: true, createdAt: Date.now(),
+            poetryState: song.poetryState, rhythmState: song.rhythmState, words: song.words
+          });
+          return id;
+        };
+        held = { main: hold(data, 'preview_work'), other: null };
+        const p = data.partner;
+        if (p && songSide(p) !== songSide(data) && (p.rhythmState || p.poetryState)) {
+          held.other = hold(Object.assign({}, p, { side: songSide(p) }), 'preview_work_other');
+        }
+        saveStoredLibrary(lib);
+        try { loadSongById(held.main); } catch (e) { console.error('RhythmPoetryPreview.openLink:', e); return { ok: false }; }
+        if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
+        return window.RhythmPoetryPreview.info();
+      },
+      info() {
+        const lib = getStoredLibrary();
+        const sides = held ? [held.main, held.other].filter(Boolean).map(id => songSide(lib[id])) : [currentMode];
+        return { ok: true, title: getCurrentSongTitle() || '', side: currentMode, sides };
+      },
+      showSide(side) {
+        if (!held || side === currentMode) return window.RhythmPoetryPreview.info();
+        const lib = getStoredLibrary();
+        const id = [held.main, held.other].find(x => x && lib[x] && songSide(lib[x]) === side);
+        if (id) { quiet(); loadSongById(id); if (stage) stage.scrollTop = 0; }
+        return window.RhythmPoetryPreview.info();
       },
       stop: quiet
     };

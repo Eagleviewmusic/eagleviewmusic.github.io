@@ -1165,6 +1165,18 @@
       }
     }
   };
+  /* One short link's data, read after the app started — not from the address
+     (the Classroom Inbox hands the Preview frame a student's #work=~ link,
+     js/preview-frame.js openLink, 2026-11-29). Then ui.decodeJson(v) reads it. */
+  ui.unpackValue = async function (v) {
+    v = String(v || '');
+    if (v.charAt(0) !== '~' || !canPack || Object.prototype.hasOwnProperty.call(unpacked, v)) return;
+    try {
+      unpacked[v] = JSON.parse(new TextDecoder().decode(await streamBytes(fromBase64Url(v.slice(1)), new DecompressionStream('deflate'))));
+    } catch (e) {
+      console.error('Could not read link data:', e);
+    }
+  };
 
   /* COMPACT LINES (2026-11-17, the user: Schoology wasn't reading the links
      students made with Save my work — 950 to 2,100 characters). Deflate
