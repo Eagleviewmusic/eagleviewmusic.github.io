@@ -1,6 +1,6 @@
 {
  "version": 1,
- "published": "2026-11-24T02:13:13.944Z",
+ "published": "2026-11-30T03:39:54.378Z",
  "classes": [
   {
    "id": "grade6",
@@ -8,14 +8,14 @@
    "color": "green",
    "lesson": {
     "id": "g6start",
-    "title": "Pentatonic Xylophone",
+    "title": "Compound Time Signature (6/8)",
     "note": "",
-    "date": "2026-11-24",
+    "date": "2026-11-30",
     "items": [
      {
-      "id": "urqi5q1",
-      "title": "",
-      "url": "https://eagleviewmusic.com/rainbow-xylophone/?root=C&bars=7&dis=E4%2CB4&lock=1",
+      "id": "4yspiyu",
+      "title": "Row, Row, Row your Boat",
+      "url": "https://eagleviewmusic.com/Rhythm%20Poetry%202.0/index.html#lesson=~eJzVVEtPGzEQ_ivRnFrJtIFKAfZWWqkXoAh6qVCEnN0ha8WPxTNO2Eb736vxPgJU6qG3HtbrGX-e5zfeg0Wi4KE4VrCF4kQBG7YIBdyGnZqNy6wNKc4ugmZQ0ARryhaK_XCDTIUkYqxbrh0Uj9oSCg45tlBwTNgpYHRNEJgzHopPcwVOP8tmrsCGcoPVcLNTQBxTySlixuvnK9SUonjxyVoFpfafq6o3naVbdGGLB1-aNoeILl9aV7ALsaJRN1gwsbRiHiKuk9URFPjAUgeQcGq0VuxRSH66tDW4G_dNRELPk2iG6HuRWmJ0U_TWrKKWyoAPHqHrFFjdhsTi4rDb5q6gplxrMq6RxtzDEyhABAVE_UoECmpYKiiDa_oQ76HqcQJ5ykuUtaph2SlwyBjpld031xcfzzKyMltTYY98ZkTPNY15cWos8iRSWv0YNWMnS7T2lZ9999LPXpKnRvu_Y3IPwk4wVTg47GsztNX1HLlObpVT6yEr1Dyp-qDEWPBrguJ-D6aCIosPx6fni_n8_OT0fH66ePil6zW8mobZ-P0cZ2H27jrMbjPF6D30gwDFyHsFhr4k4uAmVuSDO9ac65l5KKWWKQMFcfqBAhk4ULAKmkX5DT0fgQIrdquw8xJbndvPEbUTzBVGgUTTA0Xl_lV1aR4xZyAxJJn6oz--pYKod5dtNOX_k4YWx-Lqg8Qv7LhLK-E4mZBJKMNo_AarC9Q8KKj1ZWg0G3kpZVBeKHI7Dxfx-xZjHF7ETkGt6caUm9QMT9hE14ubKyjO8oPr8M6sveaevRg1hwjF4s3RV_TBGd8fnnXdsvsNZNfbNw",
       "note": ""
      }
     ],
