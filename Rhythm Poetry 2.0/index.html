@@ -392,7 +392,7 @@
 
 <!-- ============ SHEET: SONGS / LIBRARY ============ -->
 <div class="sheet-backdrop" id="library-sheet">
-  <div class="sheet sheet-lg">
+  <div class="sheet sheet-lg library-sheet">
     <div class="sheet-head">
       <h2 id="library-sheet-title">Library</h2>
       <button class="sheet-close" data-close="library-sheet" title="Close">&times;</button>
@@ -428,7 +428,73 @@
       <span>Keep the dot colours in saved pictures <em>(off = plain white, ready to print)</em></span>
     </label>
 
+    <!-- SONG BOXES (2026-11-29, like Song Writer's Library): find a song, Boxes | List, and A–Z for the boxes.
+         A box holds versions of one piece — rhythms, poems, or both together. -->
+    <div class="lib-bar" id="lib-bar">
+      <label class="lib-find">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="lib-find" placeholder="Find a rhythm or poem…" autocomplete="off" spellcheck="false" aria-label="Find a rhythm or poem">
+      </label>
+      <div class="seg lib-view-seg" id="lib-view-seg" role="radiogroup" aria-label="Show the library as">
+        <button class="seg-btn" type="button" data-lib-view="boxes" role="radio" title="One box for each piece, with its versions inside — rhythms and poems can share a box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/></svg>
+          Boxes
+        </button>
+        <button class="seg-btn" type="button" data-lib-view="list" role="radio" title="Every rhythm and poem on a line of its own">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><circle cx="3.5" cy="6" r="1" fill="currentColor"/><circle cx="3.5" cy="12" r="1" fill="currentColor"/><circle cx="3.5" cy="18" r="1" fill="currentColor"/></svg>
+          List
+        </button>
+      </div>
+      <button class="lib-az" type="button" id="lib-az" aria-pressed="true">A–Z</button>
+    </div>
+
     <div class="library-groups" id="librarySongList"></div>
+  </div>
+</div>
+
+<!-- ============ SHEET: ONE BOX, EXPANDED (2026-11-29) ============ -->
+<div class="sheet-backdrop" id="box-sheet">
+  <div class="sheet sheet-lg box-sheet" role="dialog" aria-labelledby="box-sheet-title">
+    <div class="sheet-head">
+      <h2 id="box-sheet-title">Box</h2>
+      <button class="sheet-close" data-close="box-sheet" title="Close" aria-label="Close">&times;</button>
+    </div>
+    <div class="box-fields">
+      <label class="box-field">
+        <span>Name</span>
+        <input type="text" class="text-field" id="box-name" maxlength="60" autocomplete="off">
+      </label>
+      <label class="box-field">
+        <span>By</span>
+        <input type="text" class="text-field" id="box-composer" maxlength="60" autocomplete="off" placeholder="Who wrote it">
+      </label>
+    </div>
+    <p class="box-name-note" id="box-name-note" hidden></p>
+
+    <div class="library-group-head box-versions-head">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+      <span class="library-group-title" id="box-versions-title">Versions</span>
+      <span class="library-group-rule"></span>
+    </div>
+    <div class="box-versions" id="box-versions"></div>
+
+    <div class="box-add">
+      <button class="btn" type="button" id="box-add-btn" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        Add a rhythm or poem from your library
+      </button>
+      <div class="box-add-panel" id="box-add-panel" hidden>
+        <label class="lib-find">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="box-add-find" placeholder="Find the rhythm or poem to bring in…" autocomplete="off" spellcheck="false" aria-label="Find the rhythm or poem to bring in">
+        </label>
+        <div class="box-add-list" id="box-add-list"></div>
+      </div>
+    </div>
+
+    <div class="sheet-foot">
+      <button class="btn btn-primary" data-close="box-sheet">Done</button>
+    </div>
   </div>
 </div>
 
@@ -441,6 +507,10 @@
     </div>
     <p class="sheet-sub" id="newSongModalSubtext">Give it a name so you can find it later.</p>
     <input type="text" id="newSongTitleInput" class="text-field" placeholder="e.g. Ta and Ti-Ti warm-up" maxlength="60" autocomplete="off" />
+    <label class="inline-check keep-in-box" id="keep-in-box-row" for="keep-in-box" hidden>
+      <input type="checkbox" id="keep-in-box" checked />
+      <span>Keep it in the box <b id="keep-in-box-name"></b> as a new version <em>(off: a box of its own)</em></span>
+    </label>
     <div class="sheet-foot">
       <button class="btn" data-close="newSongModal">Cancel</button>
       <button class="btn btn-primary" id="confirmNewSongBtn">Create</button>
@@ -784,6 +854,23 @@
       <li><span class="help-key">␣</span>
         <div><b>Spacebar</b> starts and pauses playback. Tapping the background does the same.</div></li>
     </ul>
+  </div>
+</div>
+
+<!-- ============ PREVIEW: a rhythm or poem from the Library, in a small floating window (2026-11-29) ============
+     Drawn by Rhythm Poetry itself in a frame (?embed=preview) that reads the
+     library and writes nothing — the same guest storage the Music Stand uses. -->
+<div class="song-preview" id="song-preview" role="dialog" aria-labelledby="sp-title" hidden>
+  <div class="sp-head" id="sp-head">
+    <div class="sp-titles">
+      <b id="sp-title">Preview</b>
+      <small id="sp-sub"></small>
+    </div>
+    <button class="sheet-close sp-close" id="sp-close" type="button" title="Close the preview" aria-label="Close the preview">&times;</button>
+  </div>
+  <div class="sp-body">
+    <iframe id="sp-frame" title="Preview" allow="autoplay"></iframe>
+    <div class="sp-loading" id="sp-loading">Opening…</div>
   </div>
 </div>
 

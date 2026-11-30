@@ -15,11 +15,18 @@
    Ostinato Builder 2.0 carries the same block; keep the two in step.
    See `Music Stand/README.md` for the bridge they serve.
    ================================================================== */
+/* The Library's Preview window (2026-11-29, SONG BOXES) is a guest of the
+   same kind: ?embed=preview, a frame of this app inside its own Library
+   that shows one rhythm or poem and plays it. It gets the same layer, and
+   says so with RP_PREVIEW_EMBED instead of MUSIC_STAND_EMBED — so the
+   Music Stand bridge below is not built for it. (Ostinato Builder 2.0 has
+   no preview yet; its copy of this block takes 'music-stand' only.) */
 (function () {
-  let embedded = false;
+  let embedded = false, preview = false;
   try {
-    embedded = new URLSearchParams(window.location.search).get('embed') === 'music-stand'
-      && window.parent !== window;
+    const kind = new URLSearchParams(window.location.search).get('embed');
+    embedded = (kind === 'music-stand' || kind === 'preview') && window.parent !== window;
+    preview = kind === 'preview';
   } catch (e) {}
   if (!embedded) return;
 
@@ -44,18 +51,24 @@
   /* If the swap did not take, this is not a safe guest: run as the plain
      app, and the Music Stand will find no bridge and say so. */
   if (window.localStorage !== layer) return;
-  window.MUSIC_STAND_EMBED = {
+  const guest = {
     /* Drop what this frame wrote for a key, so the next read is the real,
        current value — the Music Stand's song picker wants the live library. */
     forget(k) { writes.delete(String(k)); }
   };
+  if (preview) window.RP_PREVIEW_EMBED = guest;
+  else window.MUSIC_STAND_EMBED = guest;
 })();
 
 (async function() {
   // Shared library rules (ids, updatedAt, the import rule): lib/evm-library.js
   const EVM = window.EVMLibrary;
   const container = document.getElementById('poem');
-  const EMBEDDED = !!window.MUSIC_STAND_EMBED;
+  /* PREVIEW: the Library's Preview window (SONG BOXES). It is a guest like
+     the Music Stand's frame — no links, no lessons, no shelf, nothing
+     written — so EMBEDDED covers it too; only the bridge is the stand's. */
+  const PREVIEW = !!window.RP_PREVIEW_EMBED;
+  const EMBEDDED = !!window.MUSIC_STAND_EMBED || PREVIEW;
   /* The tempo range, the same in all three apps: typing, the hover
      slider and a lesson's range all stay inside it. */
   const TEMPO_MIN = 30, TEMPO_MAX = 300;
@@ -3764,6 +3777,17 @@
       ? `${getCurrentSongTitle() || 'Untitled'} ${openedReceived ? '(my copy)' : 'copy'}`
       : '';
     newSongTitleInput.classList.remove('input-error');
+    /* Save as… from a song in a box: the copy is a new version there,
+       unless this is unticked (SONG BOXES). */
+    const keepRow = document.getElementById('keep-in-box-row');
+    if (keepRow) {
+      const box = titlePromptIntent === 'saveAs' ? boxOfSong(getCurrentSongId()) : null;
+      keepRow.hidden = !box;
+      if (box) {
+        document.getElementById('keep-in-box').checked = true;
+        document.getElementById('keep-in-box-name').textContent = '“' + box.title + '”';
+      }
+    }
     const sheet = newSongModal.querySelector('.sheet');
     if (sheet) sheet.classList.remove('shake');
     newSongModal.classList.add('show');
@@ -3872,6 +3896,7 @@
     const target = renameTarget;
     const lib = getStoredLibrary();
     if (!target || !lib[target.id]) { hideNewSongModal(); return; }
+    const was = lib[target.id].title;
     lib[target.id].title = trimmed;
     lib[target.id].updatedAt = Date.now();
     saveStoredLibrary(lib);
@@ -3879,6 +3904,8 @@
       currentSongTitles[target.side] = trimmed;
       updateSongChip();
     }
+    // a box named as the song was follows it (SONG BOXES)
+    boxesRecordRenamed(target.id, was, trimmed);
     hideNewSongModal();
     renderLibrarySongList();
   }
@@ -3905,6 +3932,12 @@
     library[id] = record;
     saveStoredLibrary(library);
 
+    /* A new version in the box it was made from — or, unticked, a box of
+       its own (SONG BOXES). */
+    const keepTick = document.getElementById('keep-in-box');
+    const keepRow = document.getElementById('keep-in-box-row');
+    if (from && !isSandboxId(from)) boxesPlaceNew(id, from, !(keepRow && !keepRow.hidden && keepTick && !keepTick.checked));
+
     hideNewSongModal();
     closeSheet('library-sheet');
     loadSongById(id, { autoSave: true });
@@ -3920,6 +3953,9 @@
     }
     saveCurrentSongToLibrary();
     updateSongChip();
+    // each visit starts with every box in view (SONG BOXES)
+    const find = document.getElementById('lib-find');
+    if (find) find.value = '';
     renderLibrarySongList();
     openSheet('library-sheet');
   }
@@ -4092,26 +4128,7 @@
     deleteBtn.title = 'Delete';
     deleteBtn.addEventListener('click', () => {
       if (!confirm(`Delete “${song.title}”?`)) return;
-      const lib = getStoredLibrary();
-      delete lib[id];
-      saveStoredLibrary(lib);
-
-      /* Deleting the song you had open drops you into that side's
-         sandbox rather than into some other library song. */
-      if (id === currentSongIds[side]) {
-        currentSongIds[side] = null;
-        currentSongTitles[side] = '';
-        const next = ensureSongForSide(side);
-        if (side === currentMode) {
-          loadSongById(next);
-        } else {
-          currentSongIds[side] = next;
-          currentSongTitles[side] = (getStoredLibrary()[next] || {}).title || '';
-        }
-      }
-      persistActiveIds();
-      renderLibrarySongList();
-      updateSongChip();
+      deleteSongById(id);
     });
 
     actions.appendChild(loadBtn);
@@ -4125,6 +4142,33 @@
     row.appendChild(titleSpan);
     row.appendChild(actions);
     return row;
+  }
+
+  /* Delete one song (asked already). Deleting the song you had open drops
+     you into that side's sandbox rather than into some other library
+     song. Its box lets go of it the next time the boxes are read. */
+  function deleteSongById(id) {
+    const lib = getStoredLibrary();
+    const song = lib[id];
+    if (!song) return;
+    const side = songSide(song);
+    delete lib[id];
+    saveStoredLibrary(lib);
+
+    if (id === currentSongIds[side]) {
+      currentSongIds[side] = null;
+      currentSongTitles[side] = '';
+      const next = ensureSongForSide(side);
+      if (side === currentMode) {
+        loadSongById(next);
+      } else {
+        currentSongIds[side] = next;
+        currentSongTitles[side] = (getStoredLibrary()[next] || {}).title || '';
+      }
+    }
+    persistActiveIds();
+    renderLibrarySongList();
+    updateSongChip();
   }
 
   /* ------------------------------------------------------------------
@@ -4197,41 +4241,54 @@
     else if (gone) toast(gone === 1 ? 'A song from your books left your library' : gone + ' songs from your books left your library');
   }
 
+  /* The Library window: the boxes (SONG BOXES, below), or the list. The
+     list is the second view, and a lesson's library is always a list —
+     there the library is the lesson's exercises, in the teacher's order. */
   function renderLibrarySongList() {
     if (!librarySongList) return;
+    syncBoxBar();
+    if (lessonMeta || boxView() === 'list') renderLibraryList();
+    else renderBoxes();
+  }
+
+  // The side you are on comes first.
+  function sideOrder() { return currentMode === 'rhythm' ? ['rhythm', 'poetry'] : ['poetry', 'rhythm']; }
+
+  /* The sandboxes, in a group of their own: not library songs, so they are
+     not listed (or boxed) with them. A lesson has none. */
+  function buildSandboxGroup(order) {
+    const group = document.createElement('section');
+    group.className = 'library-group library-group-sandbox';
+    const head = document.createElement('div');
+    head.className = 'library-group-head';
+    head.innerHTML =
+      `<svg viewBox="0 0 24 24" aria-hidden="true">${SANDBOX_ICON}</svg>` +
+      `<span class="library-group-title">Sandbox</span>` +
+      `<span class="library-group-rule"></span>`;
+    group.appendChild(head);
+    order.forEach(side => {
+      if (sideAllowed(side)) group.appendChild(buildSandboxRow(side));
+    });
+    return group;
+  }
+
+  function renderLibraryList() {
     const library = getStoredLibrary();
     librarySongList.innerHTML = '';
+    const order = sideOrder();
+    const q = lessonMeta ? '' : boxQuery();
 
-    // The side you are on is listed first.
-    const order = currentMode === 'rhythm' ? ['rhythm', 'poetry'] : ['poetry', 'rhythm'];
-
-    /* The sandboxes come first, in a group of their own: not library
-       songs, so they are not listed with them. A lesson has none — there
-       the library is the lesson. */
-    if (!lessonMeta) {
-      const group = document.createElement('section');
-      group.className = 'library-group library-group-sandbox';
-      const head = document.createElement('div');
-      head.className = 'library-group-head';
-      head.innerHTML =
-        `<svg viewBox="0 0 24 24" aria-hidden="true">${SANDBOX_ICON}</svg>` +
-        `<span class="library-group-title">Sandbox</span>` +
-        `<span class="library-group-rule"></span>`;
-      group.appendChild(head);
-      order.forEach(side => {
-        if (sideAllowed(side)) group.appendChild(buildSandboxRow(side));
-      });
-      librarySongList.appendChild(group);
-    }
-
-    if (!lessonMeta) renderBookGroups(library, order);
+    if (!lessonMeta && !q) librarySongList.appendChild(buildSandboxGroup(order));
+    if (!lessonMeta && !q) renderBookGroups(library, order);
 
     order.forEach(side => {
       if (!sideAllowed(side)) return;
       const meta = SIDE_META[side];
-      // songs from a book are listed under their book, above
-      const ids = getSongIdsBySide(library, side).filter(id => !isShelfSong(library[id]));
-      if (lessonMeta && !ids.length) return;
+      /* songs from a book are listed under their book, above — except while
+         finding, when everything called that is listed under its side */
+      const ids = getSongIdsBySide(library, side)
+        .filter(id => q ? boxRecordMatches(library[id], q) : !isShelfSong(library[id]));
+      if ((lessonMeta || q) && !ids.length) return;
 
       const group = document.createElement('section');
       group.className = 'library-group library-group-' + side;
@@ -4255,7 +4312,1335 @@
 
       librarySongList.appendChild(group);
     });
+
+    if (q && !librarySongList.children.length) {
+      const e = document.createElement('div');
+      e.className = 'library-empty';
+      e.textContent = 'No rhythm or poem is called that.';
+      librarySongList.appendChild(e);
+    }
   }
+
+  /* ==================================================================
+     SONG BOXES (2026-11-29, the user): "change how its library looks and
+     works so that it can feel more like Song Writer's Library. So instead
+     of the big list, it's more like boxes that might hold multiple
+     versions of a song. With this, the lyrics and rhythms can be mixed
+     together, and if the user selects, a box could hold both rhythm
+     examples and lyric examples."
+
+     The Library window shows one BOX per piece. A box holds one or more
+     VERSIONS — each an ordinary library record, untouched: links, the
+     Teacher Library shelf, the Librarian, backups and the Music Stand all
+     keep working on records exactly as before. The boxes are a layer over
+     the library, kept under their own key (Song Writer 3.5's design,
+     js/library-boxes.js there):
+
+       rhythm_poetry_boxes_v1
+         { v: 1,
+           view:  'boxes' | 'list'   the Library's view (Boxes is the first)
+           alpha: true               A–Z; dragging a box turns it off until
+                                     A–Z is pressed again
+           order: [boxId…]           the person's own order (kept while A–Z)
+           boxes: { boxId: { id, title, composer, lead, versions: [songId…] } } }
+
+     RHYTHMS AND POEMS TOGETHER. A version is a rhythm or a poem, and a box
+     can hold both — but only when the person puts them together (drag one
+     box onto another, or Expand → Add). Nothing mixes them on its own:
+     the first grouping and Save as… only ever join pieces of one side.
+     Opening a box that holds both puts the version opened on its side and
+     the box's version of the other side on the other, so the side tabs
+     flip between the rhythm and the poem of one piece. (Not when the other
+     side already has one of the box's own open.)
+
+     KEPT IN STEP (boxState(), every time the boxes are read): a song that
+     is gone leaves its box (an empty box goes); a song in no box gets one
+     — in the box of the song it was made from (derivedFrom), else a box of
+     its own at the front. The very first time, pieces of the same side
+     that are plainly the same piece share a box: made from one another,
+     or the same name once "copy" / "(my copy)" are left off.
+
+     WHOSE A VERSION IS stays this app's own rule: a shared song (from a
+     link, or a Teacher Library book) is never renamed or saved into; a
+     book's leaves with its book; everything else may be renamed or
+     deleted, the examples included. Save as… from any version makes a new
+     version in the same box (the tick in the name window, on by default),
+     and a copy of your own takes over as the lead from one that is not.
+
+     In a lesson the Library is the lesson's exercises, as a list: no boxes.
+     ================================================================== */
+  const BOX_KEY = 'rhythm_poetry_boxes_v1';
+  const boxCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const $box = id => document.getElementById(id);
+
+  const BOX_KIND = {
+    book:    { tag: 'Teacher', long: 'From your teacher' },
+    example: { tag: 'Example', long: 'Comes with Rhythm Poetry' },
+    shared:  { tag: 'Shared',  long: 'Shared with you' },
+    lesson:  { tag: 'Lesson',  long: 'A lesson exercise' },
+    mine:    { tag: 'Mine',    long: 'Yours' }
+  };
+  const BOX_KIND_ORDER = ['book', 'example', 'shared', 'lesson', 'mine'];
+  function kindOfRecord(id, rec) {
+    if (!rec) return 'mine';
+    if (isShelfSong(rec)) return 'book';
+    if (rec.received) return 'shared';
+    if (String(id).indexOf('lesson_') === 0) return 'lesson';
+    if (DEFAULT_SONGS[id] && !rec.isCustom) return 'example';
+    return 'mine';
+  }
+  const boxKind = (lib, id) => kindOfRecord(id, lib[id]);
+  // kept exactly as it came: never renamed or saved into (a link's, a book's)
+  const keptAsSent = (lib, id) => { const k = boxKind(lib, id); return k === 'book' || k === 'shared'; };
+  // the person's own work: what a box would rather open
+  const ownWork = (lib, id) => { const k = boxKind(lib, id); return k === 'mine' || k === 'lesson'; };
+
+  /* ---------------- titles, finding ---------------- */
+  function boxTitleOf(lib, id) {
+    const t = lib[id] && typeof lib[id].title === 'string' ? lib[id].title.trim() : '';
+    return t ? t.slice(0, 60) : 'Untitled';
+  }
+  const boxFold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function boxMatchText(text, q) { return !q || boxFold(text).indexOf(q) !== -1; }
+  function boxQuery() {
+    const el = $box('lib-find');
+    return el ? boxFold(el.value.trim()) : '';
+  }
+
+  // A poem's words as they read: "Hick-" "o-" "ry" → "Hick-o-ry"
+  function poemText(rec) {
+    const p = (rec && rec.poetryState) || {};
+    const raw = (p.rawLyrics && p.rawLyrics.length ? p.rawLyrics : (p.words || []))
+      .map(w => String(w || '').trim()).filter(w => w && w !== '-');
+    let out = '';
+    raw.forEach(w => { out += (out && !/-$/.test(out) ? ' ' : '') + w; });
+    return out;
+  }
+  function boxRecordMatches(rec, q) {
+    if (!q || !rec) return true;
+    return boxMatchText(rec.title, q) || (songSide(rec) === 'poetry' && boxMatchText(poemText(rec), q));
+  }
+
+  /* 4/4 · 82 BPM · 2 bars — a rhythm's length in bars; a poem's words
+     are shown instead (boxCard). */
+  function songFacts(rec) {
+    const side = songSide(rec);
+    const st = (side === 'rhythm' ? rec.rhythmState : rec.poetryState) || {};
+    const num = st.timeSignatureNumerator || 4, den = st.timeSignatureDenominator || 4;
+    const parts = [num + '/' + den, (st.BPM || 82) + ' BPM'];
+    if (side === 'rhythm') {
+      const perBar = (den === 8 ? num / 3 : num) || 4;
+      const beats = Array.isArray(st.beats) ? st.beats.length : 0;
+      const bars = Math.max(1, Math.round((beats - (st.hasPickupMeasure ? 1 : 0)) / perBar));
+      parts.push(bars === 1 ? '1 bar' : bars + ' bars');
+    }
+    return parts.join(' · ');
+  }
+  const SIDE_WORD = { rhythm: 'Rhythm', poetry: 'Poem' };
+
+  /* A rhythm's first bars as the app's own beat dots, small: a note begins
+     (sound), still ringing (hold — after its note in the beat, or carried
+     over a link), silence (rest). Tuplets are drawn as their plain cells:
+     this is a reminder of the piece, not its engraving. */
+  function rhythmDots(rec, maxBars) {
+    const st = (rec && rec.rhythmState) || {};
+    const beats = Array.isArray(st.beats) ? st.beats : [];
+    const den = st.timeSignatureDenominator || 4, num = st.timeSignatureNumerator || 4;
+    const perBar = (den === 8 ? num / 3 : num) || 4;
+    const links = st.linkedBeats || {};
+    const shown = Math.min(beats.length, perBar * maxBars + (st.hasPickupMeasure ? 1 : 0));
+    const wrap = document.createElement('div');
+    wrap.className = 'sb-dots';
+    wrap.setAttribute('aria-hidden', 'true');
+    let sounding = false;
+    for (let i = 0; i < shown; i++) {
+      const fromPickup = st.hasPickupMeasure ? i - 1 : i;
+      if (i && fromPickup >= 0 && fromPickup % perBar === 0) wrap.appendChild(Object.assign(document.createElement('i'), { className: 'bar' }));
+      if (!links[i - 1]) sounding = false;
+      const g = document.createElement('span');
+      (Array.isArray(beats[i]) ? beats[i] : [!!beats[i]]).forEach(on => {
+        const d = document.createElement('i');
+        if (on) { d.className = 'sound'; sounding = true; }
+        else d.className = sounding ? 'hold' : 'rest';
+        g.appendChild(d);
+      });
+      wrap.appendChild(g);
+    }
+    if (beats.length > shown) wrap.appendChild(Object.assign(document.createElement('b'), { textContent: '…' }));
+    return wrap;
+  }
+
+  /* The same piece by its name, the first time the boxes are made: the
+     name with "copy", "my copy", "(my copy)" left off. */
+  const BOX_GENERIC = new Set(['untitled', 'untitled song', 'shared song', 'shared poem', 'imported song',
+    'new song', 'new rhythm', 'new poem', 'song', 'rhythm', 'poem', 'my song', 'my rhythm', 'my poem', 'sandbox']);
+  function boxBaseTitle(t) {
+    let s = boxFold(t).replace(/\((?:my copy|copy)\)/g, ' ').trim();
+    let prev;
+    do {
+      prev = s;
+      s = s.replace(/[\s\-–—:,]*\b(?:my\s+)?copy(?:\s*\d+)?\s*$/, '').trim();
+    } while (s !== prev);
+    return s.replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  /* ---------------- the state ---------------- */
+  function boxBlank() { return { v: 1, view: 'boxes', alpha: true, order: [], boxes: {} }; }
+  function boxRead() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(BOX_KEY) || 'null'); } catch (e) {}
+    if (!st || typeof st !== 'object' || !st.boxes || typeof st.boxes !== 'object') return null;
+    st.v = 1;
+    st.view = st.view === 'list' ? 'list' : 'boxes';
+    st.alpha = st.alpha !== false;
+    st.order = Array.isArray(st.order) ? st.order.filter((id, i, a) => st.boxes[id] && a.indexOf(id) === i) : [];
+    return st;
+  }
+  function boxWrite(st) {
+    try { localStorage.setItem(BOX_KEY, JSON.stringify(st)); } catch (e) { /* full or refused: made again next time */ }
+  }
+
+  function makeBox(lib, versions, title) {
+    return { id: EVM.newId('box'), title: title || boxTitleOf(lib, versions[0]), composer: '',
+             lead: versions[0], versions: versions.slice() };
+  }
+  function addBox(st, box, where) {
+    st.boxes[box.id] = box;
+    st.order = st.order.filter(x => x !== box.id);
+    if (where && where.after && st.order.indexOf(where.after) !== -1) st.order.splice(st.order.indexOf(where.after) + 1, 0, box.id);
+    else if (where && where.end) st.order.push(box.id);
+    else st.order.unshift(box.id);
+  }
+  function dropBox(st, bid) {
+    delete st.boxes[bid];
+    st.order = st.order.filter(x => x !== bid);
+  }
+  function boxIdOf(st, songId) {
+    return Object.keys(st.boxes).find(bid => st.boxes[bid].versions.indexOf(songId) !== -1) || null;
+  }
+
+  /* The first time: one box per piece, but pieces of one side made from
+     one another, or of the same name, share one. Its name is the oldest's
+     (a shared or example version's first); its lead is the person's own
+     most recent version, else the oldest. */
+  function firstBoxes(st, lib, ids) {
+    const up = {};
+    const find = x => (up[x] === x ? x : (up[x] = find(up[x])));
+    const join = (a, b) => { up[find(a)] = find(b); };
+    ids.forEach(id => { up[id] = id; });
+    const byName = {};
+    ids.forEach(id => {
+      const from = lib[id].derivedFrom;
+      if (from && up[from] !== undefined && songSide(lib[from]) === songSide(lib[id])) join(id, from);
+      const name = boxBaseTitle(boxTitleOf(lib, id));
+      if (!name || BOX_GENERIC.has(name)) return;
+      const key = songSide(lib[id]) + ':' + name;
+      if (byName[key]) join(id, byName[key]); else byName[key] = id;
+    });
+    const groups = {};
+    ids.forEach(id => { (groups[find(id)] = groups[find(id)] || []).push(id); });
+    const born = id => lib[id].receivedAt || lib[id].createdAt || 0;
+    const touched = id => lib[id].updatedAt || lib[id].createdAt || 0;
+    const made = Object.keys(groups).map(root => {
+      const members = groups[root].slice().sort((a, b) => born(a) - born(b));
+      const others = members.filter(id => !ownWork(lib, id))
+        .sort((a, b) => BOX_KIND_ORDER.indexOf(boxKind(lib, a)) - BOX_KIND_ORDER.indexOf(boxKind(lib, b)));
+      const own = members.filter(id => ownWork(lib, id)).sort((a, b) => touched(b) - touched(a));
+      const box = makeBox(lib, others.concat(own), boxTitleOf(lib, others[0] || members[0]));
+      box.lead = own[0] || others[0];
+      box.newest = Math.max.apply(null, members.map(born));
+      return box;
+    });
+    // newest first, as the list was (only seen once A–Z is turned off)
+    made.sort((a, b) => b.newest - a.newest).forEach(b => { delete b.newest; addBox(st, b, { end: true }); });
+  }
+
+  /* Read the boxes and bring them in step with the library (KEPT IN STEP
+     above). Written back only when something changed. Reads every record
+     but the sandboxes — never getSongIdsBySide(), which a lesson narrows. */
+  function boxState(lib) {
+    lib = lib || getStoredLibrary();
+    let st = boxRead();
+    const first = !st;
+    if (first) st = boxBlank();
+    const before = first ? '' : JSON.stringify(st);
+    const ids = Object.keys(lib).filter(id => !isSandboxId(id) && lib[id] && typeof lib[id] === 'object');
+    const has = new Set(ids);
+    const boxed = new Map();
+    Object.keys(st.boxes).forEach(bid => {
+      const b = st.boxes[bid];
+      if (!b || typeof b !== 'object') { delete st.boxes[bid]; return; }
+      b.id = bid;
+      b.versions = (Array.isArray(b.versions) ? b.versions : []).filter(id => {
+        if (!has.has(id) || boxed.has(id)) return false;
+        boxed.set(id, bid);
+        return true;
+      });
+      if (!b.versions.length) { delete st.boxes[bid]; return; }
+      if (b.versions.indexOf(b.lead) === -1) b.lead = b.versions[0];
+      b.title = typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 60) : boxTitleOf(lib, b.lead);
+      b.composer = typeof b.composer === 'string' ? b.composer.slice(0, 60) : '';
+    });
+    st.order = st.order.filter(bid => st.boxes[bid]);
+    Object.keys(st.boxes).forEach(bid => { if (st.order.indexOf(bid) === -1) st.order.push(bid); });
+    const loose = ids.filter(id => !boxed.has(id));
+    if (first) firstBoxes(st, lib, loose);
+    else {
+      // oldest first, so the newest ends up at the front
+      loose.sort((a, b) => (lib[a].receivedAt || lib[a].createdAt || 0) - (lib[b].receivedAt || lib[b].createdAt || 0)).forEach(id => {
+        const from = lib[id].derivedFrom;
+        const into = from && boxed.has(from) ? boxed.get(from) : null;
+        if (into && st.boxes[into]) { st.boxes[into].versions.push(id); boxed.set(id, into); return; }
+        const box = makeBox(lib, [id]);
+        addBox(st, box, st.alpha ? { end: true } : null);
+        boxed.set(id, box.id);
+      });
+    }
+    if (JSON.stringify(st) !== before) boxWrite(st);
+    return st;
+  }
+
+  /* The boxes as they are shown: A–Z, or the person's own order */
+  function orderedBoxes(st) {
+    const list = st.order.map(bid => st.boxes[bid]).filter(Boolean);
+    if (st.alpha) list.sort((a, b) => boxCollator.compare(a.title, b.title));
+    return list;
+  }
+  function boxMatches(b, lib, q) {
+    if (!q) return true;
+    return boxMatchText(b.title, q) || boxMatchText(b.composer, q) || b.versions.some(id => boxRecordMatches(lib[id], q));
+  }
+  // lead first, then the newest
+  function versionsInOrder(b, lib) {
+    const touched = id => lib[id].updatedAt || lib[id].createdAt || 0;
+    return [b.lead].concat(b.versions.filter(id => id !== b.lead).sort((x, y) => touched(y) - touched(x)));
+  }
+  function kindsIn(b, lib) {
+    const seen = new Set(b.versions.map(id => boxKind(lib, id)));
+    return BOX_KIND_ORDER.filter(k => seen.has(k));
+  }
+  function sidesIn(b, lib) {
+    const n = { rhythm: 0, poetry: 0 };
+    b.versions.forEach(id => { n[songSide(lib[id])]++; });
+    return n;
+  }
+
+  /* ---------------- what the rest of the app asks ---------------- */
+  function boxView() {
+    const st = boxRead();
+    return st ? st.view : 'boxes';
+  }
+  function boxOfSong(songId) {
+    if (lessonMeta || !songId || isSandboxId(songId)) return null;
+    const st = boxState();
+    const bid = boxIdOf(st, songId);
+    return bid ? st.boxes[bid] : null;
+  }
+
+  /* Save as… (saveCurrentSongAs): the new song is a version in the box it
+     was made from — or, unticked, a box of its own just after it. A copy
+     of your own takes over as the lead from one that is not yours. */
+  function boxesPlaceNew(newId, fromId, keep) {
+    if (lessonMeta || EMBEDDED) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const from = boxIdOf(st, fromId);
+    const now = boxIdOf(st, newId);
+    if (!from) return;
+    if (keep) {
+      if (now !== from) {
+        if (now) {
+          st.boxes[now].versions = st.boxes[now].versions.filter(x => x !== newId);
+          if (!st.boxes[now].versions.length) dropBox(st, now);
+        }
+        st.boxes[from].versions.push(newId);
+      }
+      const b = st.boxes[from];
+      if (!ownWork(lib, b.lead) && ownWork(lib, newId)) b.lead = newId;
+    } else if (now === from) {
+      const b = st.boxes[from];
+      b.versions = b.versions.filter(x => x !== newId);
+      if (b.lead === newId) b.lead = b.versions[0];
+      addBox(st, makeBox(lib, [newId]), st.alpha ? { end: true } : { after: from });
+    }
+    boxWrite(st);
+  }
+
+  /* A song renamed (renameSong): a box named as the song was follows it,
+     when the song is its lead or all of it. */
+  function boxesRecordRenamed(id, was, now) {
+    if (lessonMeta || EMBEDDED) return;
+    const st = boxState();
+    const bid = boxIdOf(st, id);
+    if (!bid) return;
+    const b = st.boxes[bid];
+    if (b.title === String(was || '').trim() && (b.lead === id || b.versions.length === 1)) {
+      b.title = String(now).trim().slice(0, 60);
+      boxWrite(st);
+    }
+  }
+
+  /* ---------------- backups ---------------- */
+  function boxesExportFor(ids) {
+    if (lessonMeta) return [];
+    const want = new Set(ids);
+    return orderedBoxes(boxState()).map(b => {
+      const versions = b.versions.filter(id => want.has(id));
+      if (!versions.length) return null;
+      const out = { id: b.id, title: b.title, lead: versions.indexOf(b.lead) !== -1 ? b.lead : versions[0], versions };
+      if (b.composer) out.composer = b.composer;
+      return out;
+    }).filter(Boolean);
+  }
+  /* A backup's boxes, once its songs are filed (`where`: the file's id →
+     the id here). A song kept with others here already stays where it is;
+     a box made only of this file's songs takes the file's name, by-line,
+     lead and id — so opening the same file again finds the same box. */
+  function boxesImportFrom(list, where) {
+    if (lessonMeta || !Array.isArray(list)) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    list.forEach(fb => {
+      if (!fb || typeof fb !== 'object' || !Array.isArray(fb.versions)) return;
+      const ids = fb.versions.map(v => where[v]).filter((id, i, a) => id && lib[id] && a.indexOf(id) === i);
+      if (!ids.length) return;
+      const target = fb.id && st.boxes[fb.id] ? fb.id : boxIdOf(st, ids[0]);
+      if (!target) return;
+      const fresh = st.boxes[target].versions.every(v => ids.indexOf(v) !== -1);
+      ids.forEach(id => {
+        const cur = boxIdOf(st, id);
+        if (cur === target) return;
+        if (cur && st.boxes[cur].versions.length > 1) return;
+        if (cur) dropBox(st, cur);
+        st.boxes[target].versions.push(id);
+      });
+      const b = st.boxes[target];
+      if (fresh) {
+        if (typeof fb.title === 'string' && fb.title.trim()) b.title = fb.title.trim().slice(0, 60);
+        const lead = where[fb.lead];
+        if (lead && b.versions.indexOf(lead) !== -1) b.lead = lead;
+        if (fb.id && fb.id !== target && !st.boxes[fb.id] && /^box_[\w-]+$/.test(String(fb.id))) {
+          const at = st.order.indexOf(target);
+          delete st.boxes[target];
+          b.id = String(fb.id);
+          st.boxes[b.id] = b;
+          if (at !== -1) st.order[at] = b.id;
+        }
+      }
+      if (!b.composer && typeof fb.composer === 'string') b.composer = fb.composer.trim().slice(0, 60);
+    });
+    boxWrite(st);
+  }
+
+  /* ==================================================================
+     THE BAR: Find… · Boxes | List · A–Z
+     ================================================================== */
+  function syncBoxBar() {
+    const bar = $box('lib-bar');
+    if (!bar) return;
+    bar.hidden = !!lessonMeta;
+    const st = boxRead() || boxBlank();
+    bar.querySelectorAll('[data-lib-view]').forEach(b => {
+      const on = b.dataset.libView === st.view;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const az = $box('lib-az');
+    az.hidden = st.view !== 'boxes';
+    az.classList.toggle('on', st.alpha);
+    az.setAttribute('aria-pressed', String(st.alpha));
+    az.title = st.alpha
+      ? 'The boxes are in A–Z order. Drag one to put them in your own order'
+      : 'The boxes are in your own order. Press to put them A–Z';
+  }
+  function setBoxView(v) {
+    const st = boxState();
+    if (st.view === v) return;
+    st.view = v;
+    boxWrite(st);
+    renderLibrarySongList();
+  }
+  function alphabetizeBoxes() {
+    const st = boxState();
+    if (st.alpha) { toast('Already A–Z — drag a box to put them in your own order'); return; }
+    st.alpha = true;
+    st.order = orderedBoxes(st).map(b => b.id);
+    boxWrite(st);
+    renderLibrarySongList();
+    toast('The boxes are A–Z again');
+  }
+
+  /* ==================================================================
+     THE GRID
+     ================================================================== */
+  const GRIP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+  const BOXES_ICON = '<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/>';
+  const sideIcon = side => '<svg class="sb-side-icon s-' + side + '" viewBox="0 0 24 24" aria-hidden="true">' + SIDE_META[side].icon + '</svg>';
+
+  function groupHead(icon, label) {
+    const h = document.createElement('div');
+    h.className = 'library-group-head';
+    h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span class="library-group-title"></span><span class="library-group-rule"></span>';
+    h.querySelector('.library-group-title').textContent = label;
+    return h;
+  }
+  function kindTag(kind, text) {
+    const t = document.createElement('span');
+    t.className = 'sb-tag k-' + kind;
+    t.textContent = text || BOX_KIND[kind].tag;
+    t.title = BOX_KIND[kind].long;
+    return t;
+  }
+  function sideTag(side, n) {
+    const t = document.createElement('span');
+    t.className = 'sb-tag sb-side-tag s-' + side;
+    t.textContent = n + ' ' + (side === 'rhythm' ? (n === 1 ? 'rhythm' : 'rhythms') : (n === 1 ? 'poem' : 'poems'));
+    return t;
+  }
+  const onScreenId = () => getCurrentSongId();
+
+  function boxCard(b, lib) {
+    const el = document.createElement('article');
+    el.className = 'song-box';
+    el.dataset.box = b.id;
+    const lead = lib[b.lead];
+    const leadSide = songSide(lead);
+    const sides = sidesIn(b, lib);
+    const mixed = sides.rhythm > 0 && sides.poetry > 0;
+    el.classList.add(mixed ? 'sb-mixed' : 'sb-' + leadSide, 'lead-' + leadSide);
+    if (b.versions.indexOf(onScreenId()) !== -1) el.classList.add('is-open', 'open-' + currentMode);
+    el.innerHTML =
+      '<div class="sb-top">' +
+        '<span class="sb-grip" title="Drag to move it — drop it on another box to put the two together">' + GRIP_ICON + '</span>' +
+        '<h3 class="sb-title"></h3>' +
+        '<span class="sb-sides"></span>' +
+      '</div>' +
+      '<div class="sb-composer"></div>' +
+      '<div class="sb-meta"><b class="sb-side-word"></b><span></span></div>' +
+      '<div class="sb-words"></div>' +
+      '<div class="sb-versions"></div>' +
+      '<div class="sb-actions">' +
+        '<button class="sb-btn sb-open" type="button" data-act="open">Open</button>' +
+        '<button class="sb-btn" type="button" data-act="preview">Preview</button>' +
+        '<button class="sb-btn" type="button" data-act="expand">Expand</button>' +
+      '</div>';
+    el.querySelector('.sb-title').textContent = b.title;
+    el.querySelector('.sb-title').title = b.title;
+    el.querySelector('.sb-sides').innerHTML = mixed ? sideIcon('rhythm') + sideIcon('poetry') : sideIcon(leadSide);
+    el.querySelector('.sb-sides').title = mixed ? 'Rhythms and poems together' : (leadSide === 'rhythm' ? 'A rhythm' : 'A poem');
+    const comp = el.querySelector('.sb-composer');
+    comp.textContent = b.composer;
+    comp.hidden = !b.composer;
+    el.querySelector('.sb-side-word').textContent = SIDE_WORD[leadSide];
+    el.querySelector('.sb-meta span').textContent = ' · ' + songFacts(lead);
+    const words = el.querySelector('.sb-words');
+    words.textContent = leadSide === 'poetry' ? poemText(lead) : '';
+    words.hidden = !words.textContent;
+    if (leadSide === 'rhythm') words.replaceWith(rhythmDots(lead, 2));
+
+    const vs = el.querySelector('.sb-versions');
+    const kinds = kindsIn(b, lib);
+    const n = b.versions.length;
+    if (n > 1) {
+      const count = document.createElement('span');
+      count.className = 'sb-count';
+      count.textContent = n + ' versions';
+      vs.appendChild(count);
+      if (mixed) { vs.appendChild(sideTag('rhythm', sides.rhythm)); vs.appendChild(sideTag('poetry', sides.poetry)); }
+      kinds.filter(k => k !== 'mine').forEach(k => vs.appendChild(kindTag(k)));
+    } else if (kinds[0] !== 'mine') {
+      vs.appendChild(kindTag(kinds[0], kinds[0] === 'book' ? String(lead.book) : null));
+    }
+    vs.hidden = !vs.children.length;
+    const leadName = boxTitleOf(lib, b.lead);
+    el.querySelector('[data-act="open"]').title = 'Open “' + leadName + '”' + (n > 1 ? ' — the lead version' : '')
+      + (mixed ? ', with its ' + (leadSide === 'rhythm' ? 'poem on the Poetry side' : 'rhythm on the Rhythm side') : '');
+    el.querySelector('[data-act="preview"]').title = 'A quick look at “' + leadName + '”, without opening it';
+    el.querySelector('[data-act="expand"]').title = 'Name, by-line and every version in this box';
+    return el;
+  }
+
+  function renderBoxes() {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const q = boxQuery();
+    librarySongList.innerHTML = '';
+
+    if (!q) librarySongList.appendChild(buildSandboxGroup(sideOrder()));
+
+    // the Teacher Library's books out: their songs are in the boxes, the way to put each back is here
+    const books = [];
+    Object.keys(lib).forEach(id => {
+      const r = lib[id];
+      if (isShelfSong(r) && books.indexOf(String(r.book)) === -1) books.push(String(r.book));
+    });
+    if (books.length && !q) {
+      const g = document.createElement('section');
+      g.className = 'library-group library-group-book';
+      g.appendChild(groupHead(BOOK_ICON, 'Books from the Teacher Library'));
+      const row = document.createElement('div');
+      row.className = 'book-pills';
+      books.sort((a, b) => boxCollator.compare(a, b)).forEach(book => {
+        const p = document.createElement('span');
+        p.className = 'book-pill';
+        const name = document.createElement('b');
+        name.textContent = book;
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'evm-book-head-btn';
+        back.textContent = 'Put back';
+        back.title = 'Put this book back on the Teacher Library shelf (its songs leave your library; your own copies stay)';
+        back.addEventListener('click', () => window.EVMShelf && EVMShelf.putBack(book));
+        p.appendChild(name);
+        p.appendChild(back);
+        row.appendChild(p);
+      });
+      g.appendChild(row);
+      librarySongList.appendChild(g);
+    }
+
+    const g = document.createElement('section');
+    g.className = 'library-group library-group-boxes';
+    g.appendChild(groupHead(BOXES_ICON, q ? 'Found' : 'Your rhythms & poems'));
+    const grid = document.createElement('div');
+    grid.className = 'box-grid';
+    const shown = orderedBoxes(st).filter(b => boxMatches(b, lib, q));
+    shown.forEach(b => grid.appendChild(boxCard(b, lib)));
+    if (!shown.length) {
+      const e = document.createElement('div');
+      e.className = 'library-empty';
+      e.textContent = q ? 'No rhythm or poem is called that.' : 'Nothing here yet — press New rhythm or New poem to make one.';
+      g.appendChild(e);
+    } else g.appendChild(grid);
+    librarySongList.appendChild(g);
+    wireBoxGrid(grid);
+    if (expandedBox) renderBoxExpand();
+  }
+
+  function boxAct(bid, what) {
+    const st = boxState();
+    const b = st.boxes[bid];
+    if (!b) return;
+    if (what === 'open') openFromBox(b.lead);
+    else if (what === 'preview') openBoxPreview(b.lead);
+    else if (what === 'expand') expandBox(bid);
+  }
+
+  /* Open: the version on its side and, when the box holds the other side
+     too, its version of that side on the other (RHYTHMS AND POEMS
+     TOGETHER). Every window over the song goes. The version already on
+     screen is not opened again — its changes stay as they are. */
+  function closeBoxWindows() {
+    closeBoxPreview();
+    closeSheet('box-sheet');
+    hideManageLibraryModal();
+  }
+  function openFromBox(id) {
+    const lib = getStoredLibrary();
+    const rec = lib[id];
+    if (!rec) return;
+    const side = songSide(rec);
+    if (!sideAllowed(side)) return;
+    const other = side === 'rhythm' ? 'poetry' : 'rhythm';
+    const st = boxState(lib);
+    const bid = boxIdOf(st, id);
+    const b = bid ? st.boxes[bid] : null;
+    let partner = null;
+    if (b && sideAllowed(other)) {
+      const there = versionsInOrder(b, lib).filter(v => songSide(lib[v]) === other);
+      if (there.length && there.indexOf(currentSongIds[other]) === -1) partner = there[0];
+    }
+    const onScreen = id === currentSongIds[side] && side === currentMode;
+    if (!onScreen) saveCurrentSongToLibrary();
+    if (partner) {
+      currentSongIds[other] = partner;
+      currentSongTitles[other] = lib[partner].title || '';
+    }
+    if (!onScreen) loadSongById(id);
+    persistActiveIds();
+    updateSongChip();
+    closeBoxWindows();
+    if (partner) {
+      toast('Its ' + (other === 'rhythm' ? 'rhythm' : 'poem') + ' “' + boxTitleOf(lib, partner) + '” is on the '
+        + (other === 'rhythm' ? 'Rhythm' : 'Poetry') + ' side');
+    }
+  }
+
+  /* ==================================================================
+     DRAG: move a box, or drop it on another to put them together
+     A mouse drags from anywhere on a box but its buttons; a finger from
+     the grip (anywhere else, it scrolls the window).
+     ================================================================== */
+  let boxDrag = null;
+  function wireBoxGrid(grid) {
+    grid.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]');
+      const c = btn && btn.closest('.song-box');
+      if (c) boxAct(c.dataset.box, btn.dataset.act);
+    });
+    grid.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || boxDrag) return;
+      const c = e.target.closest('.song-box');
+      if (!c) return;
+      const onGrip = !!e.target.closest('.sb-grip');
+      if (!onGrip && (e.pointerType !== 'mouse' || e.target.closest('button, input, a'))) return;
+      if (onGrip) e.preventDefault();
+      boxDrag = { id: c.dataset.box, card: c, grid, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, target: null };
+      document.addEventListener('pointermove', onBoxDragMove);
+      document.addEventListener('pointerup', onBoxDragEnd);
+      document.addEventListener('pointercancel', onBoxDragCancel);
+    });
+  }
+  function startBoxDrag() {
+    const d = boxDrag;
+    const r = d.card.getBoundingClientRect();
+    const ghost = d.card.cloneNode(true);
+    ghost.classList.add('sb-ghost');
+    ghost.classList.remove('is-open');
+    ghost.style.width = r.width + 'px';
+    ghost.style.height = r.height + 'px';
+    d.dx = d.x0 - r.left;
+    d.dy = d.y0 - r.top;
+    document.body.appendChild(ghost);
+    d.ghost = ghost;
+    d.card.classList.add('sb-dragging');
+    document.body.classList.add('box-dragging');
+    d.on = true;
+    d.scroller = d.card.closest('.sheet');
+    d.timer = setInterval(boxAutoScroll, 16);
+  }
+  function clearDropMarks() {
+    document.querySelectorAll('.song-box.drop-merge, .song-box.drop-before, .song-box.drop-after')
+      .forEach(el => el.classList.remove('drop-merge', 'drop-before', 'drop-after'));
+  }
+  function boxHitTest() {
+    const d = boxDrag;
+    const under = document.elementFromPoint(d.x, d.y);
+    if (!under || !d.grid.contains(under)) { clearDropMarks(); d.target = null; return; }
+    const t = under.closest('.song-box');
+    if (!t) return;                                    // in a gap: keep the last mark
+    clearDropMarks();
+    if (t === d.card) { d.target = null; return; }
+    const r = t.getBoundingClientRect();
+    const px = (d.x - r.left) / r.width, py = (d.y - r.top) / r.height;
+    if (px > 0.25 && px < 0.75 && py > 0.2 && py < 0.8) {
+      t.classList.add('drop-merge');
+      d.target = { id: t.dataset.box, merge: true };
+    } else {
+      const after = px >= 0.5;
+      t.classList.add(after ? 'drop-after' : 'drop-before');
+      d.target = { id: t.dataset.box, after };
+    }
+  }
+  function onBoxDragMove(e) {
+    const d = boxDrag;
+    if (!d) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!d.on) {
+      if (Math.hypot(d.x - d.x0, d.y - d.y0) < 6) return;
+      startBoxDrag();
+    }
+    e.preventDefault();
+    d.ghost.style.left = (d.x - d.dx) + 'px';
+    d.ghost.style.top = (d.y - d.dy) + 'px';
+    boxHitTest();
+  }
+  function boxAutoScroll() {
+    const d = boxDrag;
+    if (!d || !d.on || !d.scroller) return;
+    const r = d.scroller.getBoundingClientRect();
+    const edge = 56;
+    let dy = 0;
+    if (d.y < r.top + edge) dy = -Math.ceil((r.top + edge - d.y) / 4);
+    else if (d.y > r.bottom - edge) dy = Math.ceil((d.y - (r.bottom - edge)) / 4);
+    if (!dy) return;
+    d.scroller.scrollTop += dy;
+    boxHitTest();
+  }
+  function endBoxDrag() {
+    document.removeEventListener('pointermove', onBoxDragMove);
+    document.removeEventListener('pointerup', onBoxDragEnd);
+    document.removeEventListener('pointercancel', onBoxDragCancel);
+    if (!boxDrag) return null;
+    const d = boxDrag;
+    boxDrag = null;
+    clearInterval(d.timer);
+    if (d.ghost) d.ghost.remove();
+    if (d.card) d.card.classList.remove('sb-dragging');
+    document.body.classList.remove('box-dragging');
+    clearDropMarks();
+    return d;
+  }
+  function onBoxDragCancel() { endBoxDrag(); }
+  function onBoxDragEnd() {
+    const d = endBoxDrag();
+    if (!d || !d.on || !d.target) return;
+    if (d.target.merge) mergeBoxes(d.id, d.target.id);
+    else moveBox(d.id, d.target.id, d.target.after);
+  }
+  // Esc lets go of a box being dragged
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && boxDrag) { e.preventDefault(); e.stopImmediatePropagation(); endBoxDrag(); }
+  }, true);
+
+  function moveBox(id, targetId, after) {
+    const st = boxState();
+    if (!st.boxes[id] || !st.boxes[targetId]) return;
+    const shown = orderedBoxes(st).map(b => b.id).filter(x => x !== id);
+    shown.splice(shown.indexOf(targetId) + (after ? 1 : 0), 0, id);
+    const was = st.alpha;
+    st.order = shown;
+    st.alpha = false;
+    boxWrite(st);
+    renderLibrarySongList();
+    if (was) toast('Your own order now — A–Z puts them back in order');
+  }
+
+  function mergeBoxes(fromId, intoId) {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const a = st.boxes[fromId], b = st.boxes[intoId];
+    if (!a || !b || a === b) return;
+    const n = a.versions.length;
+    const sa = sidesIn(a, lib), sb = sidesIn(b, lib);
+    const mixing = (sa.rhythm && sb.poetry) || (sa.poetry && sb.rhythm);
+    const ok = confirm('Put “' + a.title + '” into “' + b.title + '”?\n\n'
+      + (n === 1 ? 'It becomes a version' : 'Its ' + n + ' versions become versions') + ' of “' + b.title + '”. '
+      + (mixing ? 'The box will hold rhythms and poems together: opening it puts the rhythm on the Rhythm side and the poem on the Poetry side. ' : '')
+      + 'Open still opens “' + b.title + '”’s lead version. Expand → Move out takes any version out again.');
+    if (!ok) return;
+    b.versions = b.versions.concat(a.versions);
+    if (!b.composer && a.composer) b.composer = a.composer;
+    dropBox(st, fromId);
+    boxWrite(st);
+    renderLibrarySongList();
+    toast('“' + a.title + '” is in “' + b.title + '” now');
+  }
+
+  /* ==================================================================
+     EXPAND: one box, its name and by-line, every version
+     ================================================================== */
+  let expandedBox = null;
+  function expandBox(bid) {
+    expandedBox = bid;
+    $box('box-add-panel').hidden = true;
+    $box('box-add-btn').setAttribute('aria-expanded', 'false');
+    $box('box-add-find').value = '';
+    renderBoxExpand();
+    openSheet('box-sheet');
+  }
+
+  function versionNote(kind, lib, id) {
+    const what = songSide(lib[id]) === 'rhythm' ? 'rhythm' : 'poem';
+    if (kind === 'book') return 'From your teacher’s book “' + lib[id].book + '”: it stays as it was sent, and leaves when the book is put back. Save as… makes your own copy — it joins this box.';
+    if (kind === 'shared') return 'Shared with you: this ' + what + ' stays as it was sent. Save as… keeps your own copy with your changes — it joins this box.';
+    return '';
+  }
+  const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const STAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.95 6.5.85-4.75 4.5 1.2 6.45L12 17.4l-5.8 3.15 1.2-6.45-4.75-4.5 6.5-.85z"/></svg>';
+  function versionDate(lib, id) {
+    const r = lib[id];
+    const t = r.receivedAt || r.updatedAt || r.createdAt || 0;
+    if (!t) return '';
+    try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; }
+  }
+  function smallBoxBtn(text, title, fn, cls) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lib-action-btn' + (cls ? ' ' + cls : '');
+    b.innerHTML = text;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function sideBadge(side) {
+    const badge = document.createElement('span');
+    badge.className = 'side-badge ' + (side === 'rhythm' ? 'badge-rhythm' : 'badge-poetry');
+    badge.textContent = side === 'rhythm' ? 'Rhythm' : 'Poetry';
+    return badge;
+  }
+
+  function renderBoxExpand() {
+    if (!expandedBox) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[expandedBox];
+    if (!b) { expandedBox = null; closeSheet('box-sheet'); return; }
+    $box('box-sheet-title').textContent = b.title;
+    const name = $box('box-name'), comp = $box('box-composer');
+    if (document.activeElement !== name) name.value = b.title;
+    if (document.activeElement !== comp) comp.value = b.composer || '';
+    const anyKept = b.versions.some(id => keptAsSent(lib, id));
+    const note = $box('box-name-note');
+    note.hidden = !anyKept;
+    note.textContent = anyKept ? 'This is the box’s name. Your own versions take a new name with it; a shared one keeps its own.' : '';
+    const n = b.versions.length;
+    const sides = sidesIn(b, lib);
+    $box('box-versions-title').textContent = (n === 1 ? 'One version' : n + ' versions')
+      + (sides.rhythm && sides.poetry ? ' — rhythms and poems together' : '');
+
+    const wrap = $box('box-versions');
+    wrap.innerHTML = '';
+    versionsInOrder(b, lib).forEach(id => {
+      const rec = lib[id];
+      const kind = boxKind(lib, id);
+      const side = songSide(rec);
+      const isLead = id === b.lead;
+      const isCurrent = id === currentSongIds[side];
+      const onScreen = isCurrent && side === currentMode;
+      const row = document.createElement('div');
+      row.className = 'bv-row s-' + side + (isLead ? ' is-lead' : '') + (onScreen ? ' is-open' : '') + (keptAsSent(lib, id) ? ' is-kept' : '');
+      // the lead: ★ — the one Open opens
+      const star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'bv-star';
+      star.innerHTML = STAR_ICON;
+      star.setAttribute('aria-pressed', String(isLead));
+      star.title = isLead ? 'The lead version — Open opens this one' : 'Make this the lead version, the one Open opens';
+      star.setAttribute('aria-label', star.title);
+      if (n === 1) star.disabled = true;
+      star.addEventListener('click', () => setBoxLead(b.id, id));
+
+      const main = document.createElement('div');
+      main.className = 'bv-main';
+      const t = document.createElement('div');
+      t.className = 'bv-title';
+      const tt = document.createElement('span');
+      tt.textContent = boxTitleOf(lib, id);
+      t.appendChild(tt);
+      if (kind !== 'mine') t.appendChild(kindTag(kind, kind === 'book' ? 'Teacher' : null));
+      if (isLead && n > 1) {
+        const lt = document.createElement('span');
+        lt.className = 'bv-lead-tag';
+        lt.textContent = 'Lead';
+        t.appendChild(lt);
+      }
+      if (isCurrent) {
+        const ot = document.createElement('span');
+        ot.className = 'bv-open-tag';
+        ot.textContent = onScreen ? 'Open now' : 'Open on the ' + (side === 'rhythm' ? 'Rhythm' : 'Poetry') + ' side';
+        t.appendChild(ot);
+      }
+      const meta = document.createElement('small');
+      meta.className = 'bv-meta';
+      const date = kind === 'example' ? '' : versionDate(lib, id);
+      meta.textContent = songFacts(rec) + (date ? ' · ' + (kind === 'shared' || kind === 'book' ? 'sent ' : 'changed ') + date : '');
+      main.appendChild(t);
+      main.appendChild(meta);
+      if (side === 'poetry') {
+        const w = poemText(rec);
+        if (w) {
+          const p = document.createElement('small');
+          p.className = 'bv-words';
+          p.textContent = w;
+          main.appendChild(p);
+        }
+      }
+      const ln = versionNote(kind, lib, id);
+      if (ln) {
+        const p = document.createElement('small');
+        p.className = 'bv-note';
+        p.innerHTML = LOCK_ICON + '<span></span>';
+        p.querySelector('span').textContent = ln;
+        main.appendChild(p);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'bv-actions';
+      const title = boxTitleOf(lib, id);
+      /* With auto-save off, the song on screen and the song in the library
+         are two things — so, as in the list, Open becomes Reopen. */
+      if (onScreen && !autoSaveOn()) {
+        actions.appendChild(smallBoxBtn('Reopen', 'Open the saved version again, losing the changes on screen', () => {
+          if (hasUnsavedChanges() &&
+              !confirm('Reopen “' + title + '” as it was saved?\n\nThe changes you have made since opening it are lost.')) return;
+          loadSongById(id);
+          closeBoxWindows();
+          toast('Reopened as saved');
+        }, 'load-btn'));
+      } else if (onScreen) {
+        const nowBtn = smallBoxBtn('Open now', '“' + title + '” is open', () => closeBoxWindows(), 'is-active');
+        actions.appendChild(nowBtn);
+      } else {
+        actions.appendChild(smallBoxBtn('Open', 'Open “' + title + '”', () => openFromBox(id), 'load-btn'));
+      }
+      actions.appendChild(smallBoxBtn('Preview', 'A quick look at “' + title + '”', () => openBoxPreview(id)));
+      if (!keptAsSent(lib, id)) actions.appendChild(smallBoxBtn('Rename', 'Give this version a new name',
+        () => showNewSongModal('rename', { id: id, side: side, title: rec.title })));
+      if (n > 1) actions.appendChild(smallBoxBtn('Move out', 'Take this version out of the box, into a box of its own', () => moveOutOfBox(b.id, id)));
+      // a book's song leaves with its book (Put back), as in the list
+      if (!isShelfSong(rec)) actions.appendChild(smallBoxBtn('&times;', 'Delete this version', () => {
+        if (!confirm('Delete “' + title + '”?' + (n > 1 ? '\n\nIt is a version in “' + b.title + '”.' : '') + '\n\nThis cannot be undone.')) return;
+        deleteSongById(id);
+      }, 'delete-btn-item'));
+
+      row.appendChild(star);
+      row.appendChild(sideBadge(side));
+      row.appendChild(main);
+      row.appendChild(actions);
+      wrap.appendChild(row);
+    });
+    if (!$box('box-add-panel').hidden) renderBoxAddList();
+  }
+
+  function setBoxLead(bid, id) {
+    const st = boxState();
+    const b = st.boxes[bid];
+    if (!b || b.lead === id || b.versions.indexOf(id) === -1) return;
+    b.lead = id;
+    boxWrite(st);
+    renderLibrarySongList();
+    renderBoxExpand();
+    toast('Open opens this version now');
+  }
+
+  function moveOutOfBox(bid, id) {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[bid];
+    if (!b || b.versions.length < 2) return;
+    b.versions = b.versions.filter(x => x !== id);
+    if (b.lead === id) b.lead = b.versions[0];
+    addBox(st, makeBox(lib, [id]), st.alpha ? { end: true } : { after: bid });
+    boxWrite(st);
+    renderLibrarySongList();
+    renderBoxExpand();
+    toast('“' + boxTitleOf(lib, id) + '” has a box of its own now');
+  }
+
+  // A song's title changed here: the record, and the chip if it is open.
+  function setRecordTitle(id, title) {
+    const lib = getStoredLibrary();
+    if (!lib[id]) return;
+    lib[id].title = title;
+    lib[id].updatedAt = Date.now();
+    saveStoredLibrary(lib);
+    const side = songSide(lib[id]);
+    if (id === currentSongIds[side]) {
+      currentSongTitles[side] = title;
+      updateSongChip();
+    }
+  }
+
+  function renameBox(bid, raw) {
+    const title = String(raw || '').trim().slice(0, 60);
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[bid];
+    if (!b) return;
+    if (!title) { $box('box-name').value = b.title; return; }
+    if (title === b.title) return;
+    const was = b.title;
+    b.title = title;
+    boxWrite(st);
+    // the person's own versions named as the box was follow it
+    b.versions.forEach(id => { if (!keptAsSent(lib, id) && boxTitleOf(lib, id) === was) setRecordTitle(id, title); });
+    renderLibrarySongList();
+    renderBoxExpand();
+  }
+  function setBoxComposer(bid, raw) {
+    const st = boxState();
+    const b = st.boxes[bid];
+    if (!b) return;
+    const c = String(raw || '').trim().slice(0, 60);
+    if (c === (b.composer || '')) return;
+    b.composer = c;
+    boxWrite(st);
+    renderLibrarySongList();
+  }
+
+  /* Add from your library: any rhythm or poem not in this box — this is
+     how a rhythm and a poem come to share one. A song kept with other
+     versions elsewhere leaves that box for this one. */
+  function renderBoxAddList() {
+    const list = $box('box-add-list');
+    list.innerHTML = '';
+    if (!expandedBox) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const here = st.boxes[expandedBox];
+    if (!here) return;
+    const q = boxFold($box('box-add-find').value.trim());
+    const rows = [];
+    orderedBoxes(st).forEach(b => {
+      if (b.id === here.id) return;
+      versionsInOrder(b, lib).forEach(id => {
+        if (q && !boxRecordMatches(lib[id], q) && !boxMatchText(b.title, q)) return;
+        rows.push({ id, box: b });
+      });
+    });
+    if (!rows.length) {
+      const e = document.createElement('div');
+      e.className = 'library-empty';
+      e.textContent = q ? 'No rhythm or poem is called that.' : 'Everything is in this box already.';
+      list.appendChild(e);
+      return;
+    }
+    rows.forEach(({ id, box }) => {
+      const kind = boxKind(lib, id);
+      const side = songSide(lib[id]);
+      const row = document.createElement('div');
+      row.className = 'box-add-row';
+      const main = document.createElement('div');
+      main.className = 'bv-main';
+      const t = document.createElement('div');
+      t.className = 'bv-title';
+      const tt = document.createElement('span');
+      tt.textContent = boxTitleOf(lib, id);
+      t.appendChild(tt);
+      if (kind !== 'mine') t.appendChild(kindTag(kind));
+      main.appendChild(t);
+      const s = document.createElement('small');
+      s.className = 'bv-meta';
+      s.textContent = songFacts(lib[id]) + (box.versions.length > 1
+        ? ' · a version in “' + box.title + '” (' + box.versions.length + ' versions) — it moves here' : '');
+      main.appendChild(s);
+      row.appendChild(sideBadge(side));
+      row.appendChild(main);
+      row.appendChild(smallBoxBtn('Add', 'Make “' + boxTitleOf(lib, id) + '” a version in “' + here.title + '”', () => addToBox(here.id, id), 'load-btn'));
+      list.appendChild(row);
+    });
+  }
+  function addToBox(bid, id) {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[bid];
+    const from = boxIdOf(st, id);
+    if (!b || from === bid) return;
+    if (from) {
+      const fb = st.boxes[from];
+      fb.versions = fb.versions.filter(x => x !== id);
+      if (!fb.versions.length) dropBox(st, from);
+      else if (fb.lead === id) fb.lead = fb.versions[0];
+    }
+    b.versions.push(id);
+    boxWrite(st);
+    renderLibrarySongList();
+    renderBoxExpand();
+    toast('“' + boxTitleOf(lib, id) + '” is a version in “' + b.title + '” now');
+  }
+
+  /* ==================================================================
+     PREVIEW: a small floating window over everything. Its inside is this
+     app in a frame (?embed=preview — THE PREVIEW WINDOW'S INSIDE, near
+     the end of the file) that reads the library and writes nothing.
+     ================================================================== */
+  const pv = { id: null, ready: false, placed: false };
+  const pvWin = () => $box('song-preview');
+  const pvFrame = () => $box('sp-frame');
+  function pvApi() {
+    try { const w = pvFrame().contentWindow; return w && w.RhythmPoetryPreview ? w.RhythmPoetryPreview : null; } catch (e) { return null; }
+  }
+  function pvUrl() {
+    const u = new URL(window.location.href);
+    u.hash = '';
+    u.search = '?embed=preview';
+    return u.toString();
+  }
+  function placePreview() {
+    const win = pvWin();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let w, h, x, y;
+    if (vw < 640) { w = vw - 16; h = Math.round(vh * 0.58); x = 8; y = vh - h - 8; }
+    else { w = Math.min(640, vw - 32); h = Math.min(440, vh - 120); x = vw - w - 24; y = Math.max(16, Math.round((vh - h) / 2) - 20); }
+    Object.assign(win.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    pv.placed = true;
+  }
+  function keepPreviewOnScreen() {
+    const win = pvWin();
+    const r = win.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    win.style.left = Math.min(Math.max(r.left, 8 - r.width + 120), vw - 120) + 'px';
+    win.style.top = Math.min(Math.max(r.top, 8), vh - 48) + 'px';
+  }
+  function openBoxPreview(id) {
+    const lib = getStoredLibrary();
+    const rec = lib[id];
+    if (!rec || EMBEDDED) return;
+    const side = songSide(rec);
+    const kind = boxKind(lib, id);
+    const st = boxState(lib);
+    const bid = boxIdOf(st, id);
+    const b = bid ? st.boxes[bid] : null;
+    $box('sp-title').textContent = boxTitleOf(lib, id);
+    $box('sp-sub').textContent = SIDE_WORD[side] + ' · ' + songFacts(rec)
+      + (kind !== 'mine' ? ' · ' + BOX_KIND[kind].tag : '')
+      + (b && b.versions.length > 1 ? ' · ' + (b.lead === id ? 'lead version' : 'a version') + ' in “' + b.title + '”' : '');
+    const win = pvWin();
+    win.classList.toggle('s-rhythm', side === 'rhythm');
+    win.classList.toggle('s-poetry', side === 'poetry');
+    if (!pv.placed) placePreview();
+    win.hidden = false;
+    keepPreviewOnScreen();
+    pv.id = id;
+    /* Opened as a file (index.html from the Finder), the browser keeps the
+       page out of the frame (file:// pages are each their own origin):
+       Preview needs the app at a web address — the site, or a local server. */
+    if (window.location.protocol === 'file:') {
+      $box('sp-loading').hidden = false;
+      $box('sp-loading').textContent = 'Preview works when Rhythm Poetry is opened from a web address (eagleviewmusic.com), not from a file on this computer.';
+      return;
+    }
+    const api = pv.ready ? pvApi() : null;
+    if (api) { showInPreview(id); return; }
+    $box('sp-loading').hidden = false;
+    $box('sp-loading').textContent = 'Opening…';
+    const f = pvFrame();
+    if (!f.getAttribute('src')) f.setAttribute('src', pvUrl());
+  }
+  function showInPreview(id) {
+    const api = pvApi();
+    if (!api) return;
+    let ok = false;
+    const rec = getStoredLibrary()[id];
+    try { ok = api.open(id, rec ? JSON.stringify(rec) : undefined); } catch (e) { console.error('Preview:', e); }
+    $box('sp-loading').hidden = ok;
+    if (!ok) $box('sp-loading').textContent = 'This could not be opened here.';
+  }
+  function closeBoxPreview() {
+    const win = pvWin();
+    if (!win || win.hidden) return;
+    const api = pvApi();
+    if (api) { try { api.stop(); } catch (e) {} }
+    win.hidden = true;
+    pv.id = null;
+  }
+  // the frame lets go when the Library closes (it is a whole Rhythm Poetry)
+  function unloadBoxPreview() {
+    closeBoxPreview();
+    const f = pvFrame();
+    if (f && f.getAttribute('src')) {
+      f.removeAttribute('src');
+      try { f.contentWindow.location.replace('about:blank'); } catch (e) {}
+    }
+    pv.ready = false;
+  }
+
+  function wireBoxPreview() {
+    const win = pvWin(), f = pvFrame();
+    if (!win || !f) return;
+    f.addEventListener('load', () => {
+      if (!f.getAttribute('src')) return;
+      let tries = 0;
+      (function wait() {
+        if (pvApi()) { pv.ready = true; if (pv.id) showInPreview(pv.id); return; }
+        if (++tries < 80) setTimeout(wait, 50);
+        else $box('sp-loading').textContent = 'The preview did not open.';
+      })();
+    });
+    $box('sp-close').addEventListener('click', closeBoxPreview);
+    // moved by its title bar
+    $box('sp-head').addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault();
+      const r = win.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      win.classList.add('moving');
+      const move = ev => {
+        win.style.left = (ev.clientX - dx) + 'px';
+        win.style.top = (ev.clientY - dy) + 'px';
+        keepPreviewOnScreen();
+      };
+      const up = () => {
+        win.classList.remove('moving');
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    });
+    // made bigger or smaller by its corner
+    const grip = document.createElement('span');
+    grip.className = 'sp-size';
+    grip.title = 'Drag to make the preview bigger or smaller';
+    win.appendChild(grip);
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const r = win.getBoundingClientRect();
+      const x0 = e.clientX, y0 = e.clientY;
+      win.classList.add('moving');
+      const move = ev => {
+        win.style.width = Math.max(300, Math.min(window.innerWidth - r.left - 4, r.width + ev.clientX - x0)) + 'px';
+        win.style.height = Math.max(220, Math.min(window.innerHeight - r.top - 4, r.height + ev.clientY - y0)) + 'px';
+      };
+      const up = () => {
+        win.classList.remove('moving');
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    });
+    // Esc closes the preview first (before the window under it)
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || win.hidden) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeBoxPreview();
+    }, true);
+    window.addEventListener('resize', () => { if (!win.hidden) keepPreviewOnScreen(); });
+  }
+
+  /* ---------------- start ---------------- */
+  (function wireBoxes() {
+    if (EMBEDDED) return;              // a frame (the Music Stand's, a preview): no Library window
+    const find = $box('lib-find');
+    if (find) {
+      find.addEventListener('input', () => renderLibrarySongList());
+      find.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && find.value) {
+          e.preventDefault(); e.stopPropagation();
+          find.value = '';
+          renderLibrarySongList();
+        }
+      });
+    }
+    const seg = $box('lib-view-seg');
+    if (seg) seg.addEventListener('click', e => {
+      const b = e.target.closest('[data-lib-view]');
+      if (b) setBoxView(b.dataset.libView);
+    });
+    const az = $box('lib-az');
+    if (az) az.addEventListener('click', alphabetizeBoxes);
+    $box('box-name').addEventListener('change', e => { if (expandedBox) renameBox(expandedBox, e.target.value); });
+    $box('box-composer').addEventListener('change', e => { if (expandedBox) setBoxComposer(expandedBox, e.target.value); });
+    ['box-name', 'box-composer'].forEach(id => $box(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    }));
+    $box('box-add-btn').addEventListener('click', () => {
+      const p = $box('box-add-panel');
+      p.hidden = !p.hidden;
+      $box('box-add-btn').setAttribute('aria-expanded', String(!p.hidden));
+      if (!p.hidden) { renderBoxAddList(); setTimeout(() => $box('box-add-find').focus(), 40); }
+    });
+    $box('box-add-find').addEventListener('input', renderBoxAddList);
+    $box('box-add-find').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && e.target.value) {
+        e.preventDefault(); e.stopPropagation();
+        e.target.value = '';
+        renderBoxAddList();
+      }
+    });
+    wireBoxPreview();
+    /* However a window closes (×, Done, the backdrop, Esc): Expand lets go
+       of its box, and the Library takes Expand and the preview with it. */
+    const watchClose = (id, fn) => {
+      const el = $box(id);
+      if (!el) return;
+      new MutationObserver(() => { if (!el.classList.contains('show')) fn(); })
+        .observe(el, { attributes: true, attributeFilter: ['class'] });
+    };
+    watchClose('box-sheet', () => { expandedBox = null; });
+    watchClose('library-sheet', () => { closeSheet('box-sheet'); unloadBoxPreview(); });
+    window.RhythmPoetryBoxes = { closePreview: closeBoxPreview };
+  })();
 
   // --- DOWNLOAD & UPLOAD (JSON IMPORT/EXPORT) & SHARE LINK ---
   function encodeSongToUrl(songData) {
@@ -4568,6 +5953,9 @@
       count: selectedSongs.length,
       songs: selectedSongs
     };
+    // the boxes those songs are in, so a restore puts them back together (SONG BOXES)
+    const boxes = boxesExportFor(selectedSongs.map(s => s.id));
+    if (boxes.length) exportData.boxes = boxes;
 
     let filename = exportFilenameInput ? exportFilenameInput.value.trim() : 'rhythm-poetry-library';
     if (!filename) filename = 'rhythm-poetry-library';
@@ -4618,6 +6006,7 @@
            ones stay shared. Blank songs are left out. */
         const library = getStoredLibrary();
         const counts = { added: 0, updated: 0, same: 0, matched: 0, kept: 0, blank: 0 };
+        const where = {};      // the file's id → the id here, for its boxes
         importedSongs.forEach(song => {
           const title = (song.title && String(song.title).trim()) ? String(song.title).trim() : 'Imported Song';
           const incoming = normalizeSong(Object.assign({}, song, {
@@ -4626,6 +6015,7 @@
           if (!song.id || isSandboxId(song.id)) delete incoming.id;
           const result = EVM.file(library, incoming, fileOpts(false));
           counts[result.action] = (counts[result.action] || 0) + 1;
+          if (song.id && result.id) where[song.id] = result.id;
         });
         const parts = [];
         if (counts.added) parts.push(`added ${counts.added}`);
@@ -4635,6 +6025,7 @@
         if (counts.blank) parts.push(`skipped ${counts.blank} blank`);
 
         saveStoredLibrary(library);
+        if (json && Array.isArray(json.boxes)) boxesImportFrom(json.boxes, where);
         renderExportSongList();
         renderLibrarySongList();
 
@@ -4663,6 +6054,7 @@
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(ACTIVE_SONG_ID_KEY);
+      localStorage.removeItem(BOX_KEY);      // the boxes are made again from the examples
 
       /* Layout settings go back to everything-on as well, which is also the
          one way out of a link that arrived with them locked. Reaching this
@@ -5591,7 +6983,8 @@
     });
     newSongTitleInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); submitTitlePrompt(); }
-      else if (e.key === 'Escape') hideNewSongModal();
+      // only this window: the Library (and a box) under it stay open
+      else if (e.key === 'Escape') { e.stopPropagation(); hideNewSongModal(); }
     });
   }
 
@@ -5900,7 +7293,9 @@
       || !!document.querySelector('.sheet-backdrop.show');
 
     if (e.key === 'Escape') {
-      const openSheetEl = document.querySelector('.sheet-backdrop.show');
+      // the top window only: a box's Expand sits over the Library
+      const shown = document.querySelectorAll('.sheet-backdrop.show');
+      const openSheetEl = shown.length ? shown[shown.length - 1] : null;
       if (openSheetEl) { openSheetEl.classList.remove('show'); return; }
       if (document.querySelector('.popover.show')) { closeAllPopovers(); return; }
       if (presentMode) { setPresentMode(false); return; }
@@ -9453,7 +10848,7 @@
      The contract is written up in `Music Stand/README.md`;
      Ostinato Builder 2.0 exposes the same one.
      ================================================================== */
-  if (EMBEDDED) {
+  if (EMBEDDED && !PREVIEW) {
     document.body.classList.add('embedded', 'present-mode');
 
     /* A guest shows the score and, until the Music Stand says otherwise,
@@ -9852,6 +11247,78 @@
     };
 
     window.MusicStandBridge = bridge;
+  }
+
+  /* ==================================================================
+     THE PREVIEW WINDOW'S INSIDE  (?embed=preview, SONG BOXES)
+     ------------------------------------------------------------------
+     window.RhythmPoetryPreview (version 1). The Library's Preview window
+     frames this app to show one rhythm or poem without opening it. The
+     storage here is the guest layer (top of the file), so nothing done in
+     the frame reaches the real library, settings or which song is open.
+
+     It is the app in present mode with only Play left: no count-in (a
+     preview starts straight in), nothing to tap on the score, scrolling
+     as ever. Space plays and pauses; Esc closes the window around it.
+
+       open(id, recJson)  the record filed under that id, read fresh from
+                          the library (recJson: the window's own copy, for
+                          a record this frame cannot see) → true / false
+       stop()             silence
+     ================================================================== */
+  if (PREVIEW) {
+    document.body.classList.add('embedded', 'preview-embed', 'present-mode');
+    introEnabled = false;
+
+    // nothing on the score answers a tap; Play does, and the page scrolls
+    const swallow = e => {
+      if (e.target && e.target.closest && e.target.closest('.present-play')) return;
+      e.stopImmediatePropagation();
+      if (e.type === 'click' || e.type === 'dblclick' || e.type === 'contextmenu') e.preventDefault();
+    };
+    ['click', 'dblclick', 'contextmenu', 'pointerdown', 'mousedown', 'touchstart']
+      .forEach(type => window.addEventListener(type, swallow, { capture: true, passive: false }));
+
+    function quiet() { if (isPlaying || isPaused) stopPlayback(); }
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        quiet();
+        try { window.parent.RhythmPoetryBoxes.closePreview(); } catch (err) {}
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (isPlaying) pausePlayback();
+        else if (isPaused) resumePlayback();
+        else startPlayback();
+        return;
+      }
+      e.stopImmediatePropagation();
+    }, true);
+
+    window.RhythmPoetryPreview = {
+      version: 1,
+      open(id, recJson) {
+        if (id === undefined || id === null) return false;
+        quiet();
+        id = String(id);
+        // the live library: what this frame read earlier may be old by now
+        try { window.RP_PREVIEW_EMBED.forget(STORAGE_KEY); } catch (e) {}
+        const lib = getStoredLibrary();
+        if (!lib[id] && typeof recJson === 'string') {
+          try { lib[id] = JSON.parse(recJson); saveStoredLibrary(lib); } catch (e) { return false; }
+        }
+        if (!lib[id]) return false;
+        try { loadSongById(id); } catch (e) { console.error('RhythmPoetryPreview.open:', e); return false; }
+        if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
+        return true;
+      },
+      stop: quiet
+    };
   }
 
   // --- INITIALIZATION ---

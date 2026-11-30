@@ -4919,7 +4919,9 @@
   function changeMeter(apply) {
     stashSection();
     const held = song.sectionBars.map(bars => bars * beatsPerMeasure());
+    const familyBefore = familyOf();
     apply();
+    if (familyOf() !== familyBefore) replainEmptyBeats();
     const needs = held.map(beats => Math.ceil(beats / beatsPerMeasure()));
     song.sectionBars = needs.map(need => Math.max(1, Math.min(maxMeasuresAllowed(), need)));
     song.measures = song.sectionBars[song.section];
@@ -4940,6 +4942,34 @@
         ? 'One bar is the limit here — the rest is waiting for a wider meter'
         : maxMeasuresAllowed() + ' bars is the limit — the rest is waiting for a wider meter');
     }
+  }
+
+  /* Crossing between simple and compound (4/4 ↔ 6/8): a beat with
+     nothing written in it takes the new meter's plain division — three
+     dots in 6/8, two in 4/4 — instead of keeping its old count and
+     turning into a duplet or triplet nobody asked for. A beat with notes
+     in it keeps its dots as written, so a 4/4 rhythm carried into 6/8
+     stays the two-dot (duplet) shape the − button gives. A beat joined
+     to a neighbour counts as written too: it may be holding a long note.
+     Every section, on screen or not, and the beats waiting offstage. */
+  function replainEmptyBeats() {
+    const plain = defaultSubdivision();
+    song.tracks.forEach(t => {
+      ensureParts(t);
+      const lists = t.parts.map((p, k) => ({
+        beats: k === song.section ? t.beats : (p && p.beats) || [],
+        links: (k === song.section ? t.links : p && p.links) || {}
+      }));
+      lists.forEach(({ beats, links }) => {
+        beats.forEach((b, i) => {
+          if (!b || b.slots === plain) return;
+          if (b.cells.some(Boolean)) return;
+          if (links[i] || links[i - 1]) return;
+          b.slots = plain;
+          b.cells = Array.from({ length: plain }, () => false);
+        });
+      });
+    });
   }
 
   /* ---- how many measures ---- */
