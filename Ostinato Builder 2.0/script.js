@@ -1098,6 +1098,7 @@
     openedBook = openedReceived && record.book ? String(record.book) : '';
     autoSave = !!(options && options.autoSave) && !openedReceived;
     rememberActiveSong();
+    if (lessonMeta) rememberOpenLesson(id);   // a reload comes back to this ostinato
     // before drawing, so the render and the saved baseline both use them
     usePieceLayout(record);
     afterSongChange();
@@ -1648,7 +1649,7 @@
   const JOIN_LENGTHS = [2, 3, 4];  // the lengths the sheet draws a picture of
 
   let layout = null;        // filled in below; never null after that
-  let layoutLocked = false; // a lesson, or a link sent with the layout locked
+  let layoutLocked = false; // held settings on screen (a lesson's, a shared piece's) — never stored
   let pieceLayoutInMemory = false; // a shared piece's own settings are on screen (A PIECE'S OWN LAYOUT)
   let pieceOwnShow = null;  // …and the student's own show switches, kept aside meanwhile
   let policy = null;        // the student task, or null outside a lesson
@@ -1938,23 +1939,84 @@
     return L;
   }
 
+  /* What is stored is always the person's own settings, and never locked.
+     A lock belongs to whatever brought it — a lesson, a shared piece — and
+     is held on screen for as long as that is open (holdLayout), never
+     written here (2026-11-30, with Rhythm Poetry; Song Writer's M21 fix of
+     2026-11-22).
+
+     THE REPAIR. Until then a lesson link, or a link sent with its layout
+     locked, stored the sender's settings as the person's own, locked for
+     good: no Layout settings, the sender's meters and rhythms, a teacher
+     testing their own link included. Nothing stores a lock any more, so a
+     stored lock is always someone else's settings sitting where the
+     person's own should be — and theirs were already written over. They
+     go, and the app is back to everything-on, as it was before any of
+     this arrived. */
+  let repairedLayoutKey = null;   // the settings THE REPAIR took away, for repairStampedPieces()
+
   function loadLayout() {
     forgetDivisionOffers();
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch (e) {}
+    if (raw && raw.locked) {
+      try { repairedLayoutKey = layoutIdentity(raw); } catch (e) {}
+      raw = null;
+      try { localStorage.removeItem(LAYOUT_KEY); } catch (e) {}
+    }
     layout = normalizeLayout(raw);
-    layoutLocked = !!(raw && raw.locked);
+    layoutLocked = false;
+  }
+
+  /* Two layouts are the same settings when this says so. Shapes stored for
+     a division that is switched off are noise (pruneLayoutCells) — judged
+     here by the layout's own switches, as the one on screen may be none
+     yet, or another. */
+  function layoutIdentity(snap) {
+    const L = normalizeLayout(snap && snap.layout && !snap.meters ? snap.layout : snap);
+    ['simple', 'compound'].forEach(fam => {
+      Object.keys((L.cells && L.cells[fam]) || {}).forEach(k => {
+        const slots = parseInt(k, 10);
+        if (slots === NATURAL_SLOTS[fam]) return;
+        const name = Object.keys(DIVIDE_SLOTS).find(n => DIVIDE_SLOTS[n][fam] === slots);
+        if (!name || L.divide[name] === false) delete L.cells[fam][k];
+      });
+    });
+    return stableStringify(L);
+  }
+
+  /* THE REPAIR, part two. While someone else's settings sat stored and
+     locked, every piece of the person's own that was saved took them as
+     its own (record.layout — the sandbox among them, which saves itself),
+     and opening one would narrow the app all over again. A piece of their
+     own carrying exactly the settings that were locked loses them and
+     opens with the person's own; its music is untouched. Run once, before
+     anything is opened (GO). */
+  function repairStampedPieces() {
+    if (!repairedLayoutKey || EMBEDDED) return;
+    const key = repairedLayoutKey;
+    repairedLayoutKey = null;
+    const lib = getStoredLibrary();
+    let changed = 0;
+    Object.keys(lib).forEach(id => {
+      const rec = lib[id];
+      if (!rec || rec.received || !rec.layout || typeof rec.layout !== 'object') return;
+      let same = false;
+      try { same = layoutIdentity(rec.layout) === key; } catch (e) {}
+      if (same) { delete rec.layout; changed++; }
+    });
+    if (changed) saveStoredLibrary(lib);
   }
 
   function saveLayout() {
     forgetDivisionOffers();
-    /* A shared piece's settings are on screen for that piece only; the
-       student's own are what is stored (see A PIECE'S OWN LAYOUT). */
+    /* A held layout (a shared piece's, a lesson's) is on screen for that
+       only; the person's own are what is stored (see A PIECE'S OWN LAYOUT). */
     if (pieceLayoutInMemory) return;
     try {
       pruneLayoutCells(layout);
       const out = JSON.parse(JSON.stringify(layout));
-      out.locked = layoutLocked;
+      delete out.locked;
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(out));
     } catch (e) {}
   }
@@ -1985,24 +2047,20 @@
              words: view.showWords !== false };
   }
 
-  function applyLayoutSnapshot(snap, lock) {
+  /* Becomes the person's own settings, stored, unlocked: only ever one of
+     their own pieces (usePieceLayout). Anything that is not theirs is held
+     instead (holdLayout). */
+  function applyLayoutSnapshot(snap) {
     /* What arrives here is to be stored, so a shared piece's settings
        must not be the ones on screen when it lands. */
     leavePieceLayout();
-    if (!snap) {
-      /* A link with no layout in it still locks, if it said to. The
-         alternative is a lesson whose vocabulary is right and whose
-         Layout settings sheet opens anyway. */
-      if (lock) { layoutLocked = true; saveLayout(); }
-      return;
-    }
+    if (!snap) return;
     forgetDivisionOffers();
     layout = normalizeLayout(snap.layout || snap);
     if (snap.show) {
       adoptLayoutShow(snap.show);
       saveViewPrefs();
     }
-    if (lock) layoutLocked = true;
     saveLayout();
   }
 
@@ -2035,9 +2093,10 @@
          and is stored as the app's, so a new piece starts from where you
          are. Unlocked.
      A Save my copy keeps the piece's settings, unlocked (it is theirs).
-     Not in a lesson (its layout rules), and never over settings a lesson
-     or a locked link has locked. In the Music Stand, see
-     embeddedPieceLayout().
+     A link sent with "Lock my layout settings" files them with the piece
+     (record.layout), so it is a shared piece like any other. Not in a
+     lesson: a lesson's settings are held for the whole lesson (holdLayout,
+     and OPEN IN THIS TAB). In the Music Stand, see embeddedPieceLayout().
 
      Every caller goes on to afterSongChange(), whose syncSettings()
      brings the dots button and the show switches into line.
@@ -2047,9 +2106,22 @@
   const PIECE_SHOW_KEYS = ['showDots', 'easyMode', 'showBarNumbers', 'showBeatNumbers',
                            'showSyllables', 'syllableSystem', 'showWords'];
 
-  function storedLayoutLocked() {
-    try { return !!(JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null') || {}).locked; }
-    catch (e) { return false; }
+  /* Settings on screen, locked, and never stored: a shared piece's, a
+     lesson's, or the teacher's own while they Preview as a student. What
+     they show comes with them; the person's own are kept aside
+     (keepOwnShow — saveViewPrefs stores those instead) and come back with
+     leavePieceLayout(). A lesson link with no layout in it still locks,
+     on the settings already in use: the alternative is a lesson whose
+     vocabulary is right and whose Layout settings sheet opens anyway. */
+  function holdLayout(snap) {
+    keepOwnShow();
+    forgetDivisionOffers();
+    if (snap) {
+      layout = normalizeLayout(snap.layout || snap);
+      if (snap.show) adoptLayoutShow(snap.show);
+    }
+    layoutLocked = true;
+    pieceLayoutInMemory = true;
   }
 
   /* Back from a shared piece: the student's own, as stored. The show
@@ -2093,12 +2165,7 @@
     const snap = rec && rec.layout && typeof rec.layout === 'object' ? rec.layout : null;
     if (EMBEDDED) { embeddedPieceLayout(snap); return; }
     if (snap && rec.received) {
-      keepOwnShow();
-      forgetDivisionOffers();
-      layout = normalizeLayout(snap.layout || snap);
-      if (snap.show) adoptLayoutShow(snap.show);
-      layoutLocked = true;
-      pieceLayoutInMemory = true;
+      holdLayout(snap);
     } else if (rec && rec.received && rec.show) {
       /* A plain link: the sender's syllables and words, on screen for this
          piece only, and nothing locked — the student's own settings stay
@@ -2108,7 +2175,7 @@
       adoptLayoutShow(rec.show);
     } else {
       leavePieceLayout();
-      if (snap && !rec.received && !storedLayoutLocked()) applyLayoutSnapshot(snap, false);
+      if (snap && !rec.received) applyLayoutSnapshot(snap);
     }
   }
 
@@ -6476,9 +6543,9 @@
 
   function openLayoutSheet() {
     if (!layoutEditable()) {
-      toast(pieceLayoutInMemory
-        ? 'This piece comes with its own settings — Save my copy to change them'
-        : 'Your layout settings were set by whoever sent this');
+      toast(lessonMeta
+        ? 'This lesson comes with its own layout settings'
+        : 'This piece comes with its own settings — Save my copy to change them');
       return;
     }
     closeSettings();
@@ -7275,21 +7342,27 @@
     /* A sandbox travels marked as one, and lands in the receiver's
        sandbox rather than in their library: scratch work stays scratch
        work on both ends. */
-    if (fromSandbox) { record.sandbox = true; record.title = SANDBOX_TITLE; }
+    /* The ten-per-cent version of a lesson, for the eighty-per-cent
+       case: no task, no scoped library, none of that machinery — just
+       the sender's own build rules travelling with the piece, locked for
+       that piece only: the recipient files them with it (A PIECE'S OWN
+       LAYOUT) and their own stay as they were. (`layoutLocked` is no
+       longer sent: older copies of the app stored a locked link's
+       settings as the recipient's own.) A sandbox would land in the
+       recipient's sandbox, which is scratch work and never locked — so a
+       sandbox sent with its settings goes as a shared ostinato instead. */
+    const withLayout = !!(lockLayoutCheck && lockLayoutCheck.checked);
+    if (fromSandbox) {
+      if (withLayout) record.title = 'Shared ostinato';
+      else { record.sandbox = true; record.title = SANDBOX_TITLE; }
+    }
     /* Anything else carries its own id and dates, so opening the link
        again finds the copy already filed instead of adding another, and a
        newer version replaces an older one. Only when the link holds what
        is saved under that id (see EVM.shareHeader). */
     else Object.assign(record, EVM.shareHeader(
       getStoredLibrary()[fromId], rawSongKey, rawSongKey(record)));
-
-    /* The ten-per-cent version of a lesson, for the eighty-per-cent
-       case: no task, no scoped library, none of that machinery — just
-       the sender's own build rules travelling with the piece, locked. */
-    if (lockLayoutCheck && lockLayoutCheck.checked) {
-      record.layout = layoutSnapshot();
-      record.layoutLocked = true;
-    }
+    if (withLayout) record.layout = layoutSnapshot();
     /* How it is spoken travels either way. Without it a teacher who set
        the class up counting in Takadimi, or who wrote each line its own
        words and put them on show, sent a link that opened in whatever
@@ -7519,10 +7592,9 @@
     try {
       localStorage.removeItem(LIBRARY_KEY);
       localStorage.removeItem(ACTIVE_ID_KEY);
-      /* This is deliberately also the only way out of a locked layout.
-         Somebody who tried their own locked link on, or a class machine
-         that needs putting back to factory, has one lever rather than a
-         second unlock mechanism to find and explain. */
+      /* (This was once the only way out of a lesson or link that had
+         stored the layout locked; nothing stores a lock now — see
+         loadLayout's REPAIR.) */
       localStorage.removeItem(LAYOUT_KEY);
       localStorage.removeItem(LESSON_SOURCE_KEY);
     } catch (e) {}
@@ -8202,17 +8274,77 @@
     saveStoredLibrary(lib);
     writeLessonSources(sources);
 
+    const layoutSnap = payload.layout && typeof payload.layout === 'object' ? payload.layout : null;
     policy = p;
-    lessonMeta = { title: title, songIds: ids };
+    lessonMeta = { title: title, songIds: ids, layout: layoutSnap };
 
     /* The lesson brings the teacher's layout with it, and locks it.
        There would be no point narrowing the vocabulary in Layout
        settings if the first thing a student could do was open that sheet
-       and widen it again. The dots button is not part of this. */
-    applyLayoutSnapshot(payload.layout, true);
+       and widen it again. The dots button is not part of this.
 
-    try { window.history.replaceState(null, document.title, window.location.pathname); } catch (e) {}
+       For the lesson only (2026-11-30). It used to be stored as the
+       person's own, locked for good — the plain app afterwards had no
+       Layout settings and the lesson's vocabulary, a teacher testing their
+       own link included. Now it is held on screen (holdLayout: never
+       stored) and kept with the lesson for this tab, so a reload keeps it
+       and the plain app brings the person's own back (OPEN IN THIS TAB). */
+    holdLayout(layoutSnap);
+
+    rememberOpenLesson(ids[0]);
     return ids[0];
+  }
+
+  /* ---- OPEN IN THIS TAB ------------------------------------------
+     The link leaves the address once the lesson is open (so a whole
+     lesson never sits in the address bar), which used to mean a reload
+     ended the lesson — and, with its layout no longer stored, would hand
+     a student the whole app. So the open lesson is kept for this tab in
+     sessionStorage, and the address reads …#in-lesson: a reload opens the
+     lesson again, on the ostinato that was open; the plain app's address,
+     in the same tab, is the plain app (Song Writer's way, L23). Not while
+     a teacher previews, and never in the Music Stand. */
+  const OPEN_LESSON_KEY = 'ostinato_builder_open_lesson_v1';
+  const IN_LESSON_HASH = '#in-lesson';
+
+  function rememberOpenLesson(current) {
+    if (previewing || !lessonMeta || !policy || EMBEDDED) return;
+    try {
+      sessionStorage.setItem(OPEN_LESSON_KEY, JSON.stringify({
+        title: lessonMeta.title, songIds: lessonMeta.songIds, policy: policy,
+        layout: lessonMeta.layout || null, current: current || null
+      }));
+    } catch (e) {}
+    try {
+      if (window.location.hash !== IN_LESSON_HASH || window.location.search) {
+        window.history.replaceState(null, document.title, window.location.pathname + IN_LESSON_HASH);
+      }
+    } catch (e) {}
+  }
+
+  function reopenLessonFromSession() {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(OPEN_LESSON_KEY) || 'null'); } catch (e) {}
+    if (!saved) {
+      // (…#in-lesson copied into another tab, which has no lesson open: the plain app)
+      if (window.location.hash === IN_LESSON_HASH) {
+        try { window.history.replaceState(null, document.title, window.location.pathname + window.location.search); } catch (e) {}
+      }
+      return null;
+    }
+    if (window.location.hash !== IN_LESSON_HASH) {
+      try { sessionStorage.removeItem(OPEN_LESSON_KEY); } catch (e) {}   // the plain app: the lesson is over in this tab
+      return null;
+    }
+    const lib = getStoredLibrary();
+    const ids = (Array.isArray(saved.songIds) ? saved.songIds : []).filter(id => lib[id]);
+    const p = normalizePolicy(saved.policy);
+    if (!ids.length || !p) return null;
+    policy = p;
+    const layoutSnap = saved.layout && typeof saved.layout === 'object' ? saved.layout : null;
+    lessonMeta = { title: saved.title || 'Lesson', songIds: ids, layout: layoutSnap };
+    holdLayout(layoutSnap);
+    return ids.indexOf(saved.current) !== -1 ? saved.current : ids[0];
   }
 
   /* Put one exercise back the way the teacher sent it. */
@@ -8263,7 +8395,6 @@
 
   let draft = null;           // { id, title, policy, songIds }
   let previewing = false;
-  let previewLayoutLock = false;
 
   function newDraft() {
     return { title: '', policy: blankPolicy(), songIds: [] };
@@ -8692,8 +8823,7 @@
     /* The preview is the teacher's own room — not a shared piece's
        settings that were on screen (A PIECE'S OWN LAYOUT). */
     leavePieceLayout();
-    previewLayoutLock = layoutLocked;
-    layoutLocked = true;
+    holdLayout(layoutSnapshot());   // your own settings, locked as a student's would be — and never stored
     if (previewBar) previewBar.hidden = false;
     closeSheet(lessonSetupSheet);
     closeSheet(librarySheet);
@@ -8708,7 +8838,7 @@
     flushAutosave();
     policy = null;
     lessonMeta = null;
-    layoutLocked = previewLayoutLock;
+    leavePieceLayout();
     if (previewBar) previewBar.hidden = true;
     applyPolicyToShell();
     render();
@@ -8906,9 +9036,16 @@
       return false;
     }
 
-    /* Read before normalizing: the layout rides alongside the piece and
-       is not part of it. */
-    if (decoded.layout) applyLayoutSnapshot(decoded.layout, !!decoded.layoutLocked);
+    /* A piece sent with the sender's layout settings keeps them WITH THE
+       PIECE — `record.layout` on the shared copy (normalizeSong carries
+       it) — so it opens with them, locked, for that piece only (A PIECE'S
+       OWN LAYOUT). They are never the recipient's own settings: until
+       2026-11-30 they were stored as theirs, locked for good. A copy that
+       turns out to be the recipient's own (their own link, opened again)
+       stays theirs, and a sandbox is scratch work, never locked (links
+       from before 2026-11-30 could send one; the settings are left
+       behind, how it is spoken is kept). */
+    const sentLayout = decoded.layout && typeof decoded.layout === 'object' ? decoded.layout : null;
 
     const lib = getStoredLibrary();
 
@@ -8920,14 +9057,16 @@
       record.title = SANDBOX_TITLE;
       record.isCustom = true;
       record.createdAt = Date.now();
-      ['updatedAt', 'received', 'receivedAt', 'derivedFrom', 'book'].forEach(k => { delete record[k]; });
+      ['updatedAt', 'received', 'receivedAt', 'derivedFrom', 'book', 'layout'].forEach(k => { delete record[k]; });
       lib[SANDBOX_ID] = record;
       saveStoredLibrary(lib);
 
       /* The sandbox is this person's own, so the sender's syllables become
-         theirs, as a locked link's whole layout already does above. */
-      if (decoded.show && !decoded.layout) {
-        adoptLayoutShow(speechShowFrom(decoded.show) || {});
+         theirs. */
+      const spoken = decoded.show ? speechShowFrom(decoded.show)
+        : (sentLayout && sentLayout.show ? speechShowFrom(sentLayout.show) : null);
+      if (spoken) {
+        adoptLayoutShow(spoken);
         saveViewPrefs();
       }
       adoptSong(normalizeSong(record));
@@ -8959,6 +9098,8 @@
       toast('That link holds an empty ostinato, so nothing was added');
       return false;
     }
+    const filed = result.id ? lib[result.id] : null;
+    if (sentLayout && filed && filed.received) filed.layout = JSON.parse(JSON.stringify(sentLayout));
     saveStoredLibrary(lib);
 
     /* Opened the way the library opens anything: a shared ostinato never
@@ -9508,11 +9649,16 @@
   function openFromAddress() {
     let openedFromLesson = false;
     /* Embedded in the Music Stand there is no link to read — the Music Stand sends the song. */
+    repairStampedPieces();   // (only after THE REPAIR has just run — loadLayout)
     const lessonPayload = EMBEDDED ? null : checkUrlForLesson();
     if (lessonPayload) {
       const landing = openLesson(lessonPayload);
       if (landing) openedFromLesson = openSong(landing);
       if (!openedFromLesson) toast('That lesson link could not be read');
+    } else if (!EMBEDDED) {
+      // the lesson already open in this tab, on a reload (OPEN IN THIS TAB)
+      const landing = reopenLessonFromSession();
+      if (landing) openedFromLesson = openSong(landing);
     }
     if (!openedFromLesson && (EMBEDDED || !offerSharedSong())) restoreLastSong();
     /* A song or lesson link pasted into the address bar of the app already
