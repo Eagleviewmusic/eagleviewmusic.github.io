@@ -1551,6 +1551,65 @@
     }
   }
 
+  /* ------------------------------------------------------------------
+     THE NOTATION IN A SAVED PICTURE (fixed 2026-11-29, the user's
+     screenshot of Hickory Dickory Dock: the last note, flag or beam end
+     of nearly every beat cut off)
+
+     Each beat's notes are one small SVG, placed in its box with `left`
+     and allowed to draw past its own edges (.rhythm-svg). html2canvas
+     turns every SVG into an image on its own — and copies the element's
+     on-page styles into it first, `left` among them, so inside that image
+     the notes are pushed right by the same amount and cut off at its
+     edge. And whatever the beat draws past its box is outside the image.
+
+     So, in html2canvas's copy of the page only (onclone), each beat's SVG
+     is put in a plain box that does the placing, and given a viewBox
+     wide and tall enough for everything it draws. measureNotationForPicture
+     reads the sizes from the page itself, in the same order.
+     ------------------------------------------------------------------ */
+  function measureNotationForPicture(target) {
+    return [...target.querySelectorAll('.rhythm-svg')].map(svg => {
+      const cs = getComputedStyle(svg);
+      const w = parseFloat(svg.getAttribute('width')) || 0;
+      const h = parseFloat(svg.getAttribute('height')) || 0;
+      let x0 = 0, y0 = 0, x1 = w, y1 = h;
+      try {
+        const b = svg.getBBox();
+        if (b.width || b.height) {
+          x0 = Math.min(0, b.x); y0 = Math.min(0, b.y);
+          x1 = Math.max(w, b.x + b.width); y1 = Math.max(h, b.y + b.height);
+        }
+      } catch (e) { /* not drawn: keep its own box */ }
+      const pad = 2;
+      return {
+        left: parseFloat(cs.left) || 0, top: parseFloat(cs.top) || 0, z: cs.zIndex,
+        x: x0 - pad, y: y0 - pad, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2
+      };
+    });
+  }
+
+  function notationReadyForPicture(doc, shapes) {
+    const poem = doc.getElementById('poem');
+    if (!poem) return;
+    [...poem.querySelectorAll('.rhythm-svg')].forEach((svg, i) => {
+      const s = shapes[i];
+      if (!s || !svg.parentNode) return;
+      const holder = doc.createElement('div');
+      holder.style.cssText = 'position:absolute;margin:0;padding:0;border:0;overflow:visible;pointer-events:none;'
+        + 'left:' + (s.left + s.x) + 'px;top:' + (s.top + s.y) + 'px;'
+        + 'width:' + s.w + 'px;height:' + s.h + 'px;'
+        + (s.z && s.z !== 'auto' ? 'z-index:' + s.z + ';' : '');
+      svg.parentNode.insertBefore(holder, svg);
+      holder.appendChild(svg);
+      svg.setAttribute('viewBox', s.x + ' ' + s.y + ' ' + s.w + ' ' + s.h);
+      svg.setAttribute('width', s.w);
+      svg.setAttribute('height', s.h);
+      // nothing left for the image to be placed by: it draws from its own corner
+      svg.setAttribute('style', 'display:block;position:static;margin:0;width:' + s.w + 'px;height:' + s.h + 'px;overflow:visible');
+    });
+  }
+
   // Capture the notation as a JPEG in Downloads
   async function captureVisual() {
     const btn = document.getElementById("copy-visual-btn");
@@ -1568,11 +1627,13 @@
 
       await new Promise(resolve => setTimeout(resolve, 120));
 
+      const shapes = measureNotationForPicture(target);
       const canvas = await html2canvas(target, {
         backgroundColor: "#FFFFFF",
         scale: 2,
         useCORS: true,
         logging: false,
+        onclone: (doc) => notationReadyForPicture(doc, shapes),
         ignoreElements: (element) => {
           return element.classList && (
             element.classList.contains("delete-measure-btn") ||
@@ -5848,6 +5909,70 @@
         if (shareLinkFeedback) shareLinkFeedback.textContent = 'Select and copy the link above.';
       }
     });
+  }
+
+  /* ------------------------------------------------------------------
+     STUDENT WORK FOR THE CLASSROOM  (window.RhythmPoetryWork, version 1)
+
+     The Classroom (eagleviewmusic.com/classroom/) opens this app in a
+     frame, and its "Send to the Teacher" button asks here for a link to
+     what the student has on screen, saved or not. It is an ordinary
+     #song= link, made the way Share makes one, with three differences
+     so that opening it is safe for the teacher:
+       - a fresh id of its own, never the lesson's or a sandbox's: each
+         send is filed as its own shared (read-only) song, and opening
+         the same link again finds that copy instead of adding another;
+       - the title says whose it is: "Exercise 1 — Maya";
+       - no layout: opening it must not change the teacher's Layout
+         Settings (a layout limits what can be built, never what can be
+         seen).
+     In a lesson the other side rides along as the partner, but only if
+     the student changed it from the teacher's original.
+     Nothing here saves, copies or opens anything.
+
+       current()       { title, side } of the song on screen
+       link({ name })  a promise of { link, title, item, side, blank }
+     ------------------------------------------------------------------ */
+  function studentWorkLink(opts) {
+    const name = String((opts && opts.name) || '').trim().slice(0, 40);
+    const tag = t => (name ? t + ' — ' + name : t);
+    const side = currentMode;
+    const item = (!isSandboxId(getCurrentSongId()) && (getCurrentSongTitle() || '').trim()) ||
+      (side === 'rhythm' ? 'Rhythm' : 'Poem');
+    const now = Date.now();
+    const song = buildSongSnapshot(EVM.newId('work'), tag(item), side);
+    song.createdAt = now;
+    song.updatedAt = now;
+
+    const other = side === 'rhythm' ? 'poetry' : 'rhythm';
+    const otherId = lessonMeta ? currentSongIds[other] : null;
+    const stored = otherId ? getStoredLibrary()[otherId] : null;
+    if (stored && songSide(stored) === other) {
+      const theirs = normalizeSong(JSON.parse(JSON.stringify(stored)));
+      const original = readLessonSources()[otherId];
+      if (songKey(theirs) !== null && (!original || rawSongKey(original) !== rawSongKey(theirs))) {
+        const stateKey = other === 'rhythm' ? 'rhythmState' : 'poetryState';
+        song.partner = {
+          id: EVM.newId('work'), createdAt: now, updatedAt: now,
+          title: tag((theirs.title || '').trim() || (other === 'rhythm' ? 'Rhythm' : 'Poem')),
+          side: other, [stateKey]: theirs[stateKey]
+        };
+      }
+    }
+    return generateShareLink(song).then(link => ({
+      link: link, title: song.title, item: item, side: side, blank: songKey(song) === null
+    }));
+  }
+
+  if (!EMBEDDED) {
+    window.RhythmPoetryWork = {
+      version: 1,
+      current: () => ({
+        title: isSandboxId(getCurrentSongId()) ? '' : (getCurrentSongTitle() || '').trim(),
+        side: currentMode
+      }),
+      link: studentWorkLink
+    };
   }
 
   function showImportExportModal() {

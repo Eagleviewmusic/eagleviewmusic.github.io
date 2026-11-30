@@ -33,10 +33,12 @@
     $('#count').textContent = items.length === 1 ? '1 message' : items.length + ' messages';
     $('#list').innerHTML = shown.length ? shown.map(m => {
       const link = m.link ? C.parseLink(m.link) : null;
+      // work: the app the link opens says which (🎼 Song Writer, 📝 Rhythm Poetry)
+      const workIcon = link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
       const what = m.kind === 'done' ? `<div class="msg-kind done">✅ Did it: <b>${esc(m.item || 'the activity')}</b></div>`
-        : m.kind === 'work' ? `<div class="msg-kind work">🎼 Sent their work: <b>${esc(m.item || 'Song Writer')}</b></div>` : '';
+        : m.kind === 'work' ? `<div class="msg-kind work">${workIcon} Sent their work: <b>${esc(m.item || (link && link.ok ? link.app.name : 'Song Writer'))}</b></div>` : '';
       const open = !link || !link.ok ? ''
-        : m.kind === 'work' ? `<a class="btn small primary" href="${esc(link.url)}" target="_blank" rel="noopener">🎼 Open ${esc(m.name)}'s work ↗</a>`
+        : m.kind === 'work' ? `<a class="btn small primary" href="${esc(link.url)}" target="_blank" rel="noopener">${workIcon} Open ${esc(m.name)}'s work ↗</a>`
         : `<a class="btn small primary" href="${esc(link.url)}" target="_blank" rel="noopener">Open their ${esc(link.app.name)} ↗</a>`;
       return `<article class="msg msg-${esc(m.kind || 'message')}" data-id="${esc(m.id)}">
         <div class="msg-head"><b class="msg-name">${esc(m.name)}</b>

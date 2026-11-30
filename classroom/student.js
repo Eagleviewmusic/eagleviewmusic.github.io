@@ -132,7 +132,13 @@
   /* ---------- Send to the Teacher, from the app bar ----------
      In Song Writer the student's song goes with it: a #work= link (Song Writer's own "returned work" link — it reads
      it and asks the teacher "open as they had it" or "add to my library as Song — Name"), built here from the
-     Song Writer in the frame (same site, so the Classroom can read it). Any other app sends a check-in ("did it"). */
+     Song Writer in the frame (same site, so the Classroom can read it).
+     In Rhythm Poetry the rhythm or poem on screen goes with it: Rhythm Poetry's own #song= link, made by the app
+     (window.RhythmPoetryWork, added 2026-11-29): the teacher opens it as a read-only shared song, "Exercise — Name".
+     Any other app sends a check-in ("did it"). */
+  function rhythmPoetryIn(frame) {
+    try { const w = frame.contentWindow, R = w && w.RhythmPoetryWork; return R && R.version >= 1 && typeof R.link === 'function' ? R : null; } catch (e) { return null; }
+  }
   function songWriterIn(frame) {
     try { const w = frame.contentWindow; return w && w.SW && w.SW.library && w.SW.score && w.SW.settings ? w : null; } catch (e) { return null; }
   }
@@ -169,9 +175,16 @@
 
   function openSendDialog(c, it, frame) {
     const sw = songWriterIn(frame);
-    let songTitle = '';
+    const rp = sw ? null : rhythmPoetryIn(frame);
+    let songTitle = '', rpNow = null;
     try { songTitle = sw ? sw.SW.library.currentTitle() : ''; } catch (e) { /* fine */ }
+    try { rpNow = rp ? rp.current() : null; } catch (e) { /* fine */ }
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
+    const rpWord = rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
+    const what = sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
+      : rp ? (rpNow && rpNow.title ? `📝 Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
+                                   : `📝 Your ${rpWord} goes with it, so your teacher can see what you made.`)
+      : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`;
     const old = document.querySelector('dialog.send-dialog');
     if (old) old.remove();
     const dlg = document.createElement('dialog');
@@ -179,8 +192,7 @@
     dlg.style.cssText = C.colorVars(c.color);
     dlg.innerHTML = `<form novalidate>
       <h2>📬 Send to the Teacher</h2>
-      <p class="send-what">${sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
-                               : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`}</p>
+      <p class="send-what">${what}</p>
       <label>Your first name<input class="field" name="name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></label>
       <label>Anything to add? <span class="optional">(you don't have to)</span><textarea class="field" name="message" rows="2" maxlength="2000"></textarea></label>
       <p class="send-msg" role="status"></p>
@@ -210,10 +222,20 @@
           msg.className = 'send-msg bad'; msg.textContent = 'Your song couldn\'t be packed up. Try again, or tell your teacher.';
           return;
         }
+      } else if (rp) {
+        try {
+          const work = await rp.link({ name });
+          if (!work || !/^https?:\/\//.test(work.link || '')) throw new Error('no link');
+          body.kind = 'work'; body.link = work.link; body.item = work.item || thing;
+        } catch (err) {
+          btn.disabled = false; btn.textContent = '📬 Try again';
+          msg.className = 'send-msg bad'; msg.textContent = 'Your work couldn\'t be packed up. Try again, or tell your teacher.';
+          return;
+        }
       }
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
-        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}.${sw ? ' You can keep working: send again any time.' : ''}</p>
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}.${sw || rp ? ' You can keep working: send again any time.' : ''}</p>
           <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
         form.querySelector('[data-cancel]').addEventListener('click', close);
         form.querySelector('[data-cancel]').focus();
