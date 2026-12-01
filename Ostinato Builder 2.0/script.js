@@ -38,11 +38,17 @@
    Rhythm Poetry 2.0 carries the same block; keep the two in step.
    See `Music Stand/README.md` for the bridge they serve.
    ================================================================== */
+/* The Library's Preview window (2026-11-30, SONG BOXES — as Rhythm
+   Poetry's) is a guest of the same kind: ?embed=preview, a frame of this
+   app inside its own Library that shows one ostinato and plays it. It gets
+   the same layer, and says so with OB_PREVIEW_EMBED instead of
+   MUSIC_STAND_EMBED — so the Music Stand bridge is not built for it. */
 (function () {
-  let embedded = false;
+  let embedded = false, preview = false;
   try {
-    embedded = new URLSearchParams(window.location.search).get('embed') === 'music-stand'
-      && window.parent !== window;
+    const kind = new URLSearchParams(window.location.search).get('embed');
+    embedded = (kind === 'music-stand' || kind === 'preview') && window.parent !== window;
+    preview = kind === 'preview';
   } catch (e) {}
   if (!embedded) return;
 
@@ -67,11 +73,13 @@
   /* If the swap did not take, this is not a safe guest: run as the plain
      app, and the Music Stand will find no bridge and say so. */
   if (window.localStorage !== layer) return;
-  window.MUSIC_STAND_EMBED = {
+  const guest = {
     /* Drop what this frame wrote for a key, so the next read is the real,
        current value — the Music Stand's song picker wants the live library. */
     forget(k) { writes.delete(String(k)); }
   };
+  if (preview) window.OB_PREVIEW_EMBED = guest;
+  else window.MUSIC_STAND_EMBED = guest;
 })();
 
 (function () {
@@ -81,7 +89,12 @@
      lib/evm-library.js. Declared first, because normalizeSong() leans on
      it and runs early. */
   const EVM = window.EVMLibrary;
-  const EMBEDDED = !!window.MUSIC_STAND_EMBED;
+  /* PREVIEW: the Library's Preview window (SONG BOXES). It is a guest like
+     the Music Stand's frame — no links, no lessons, no shelf, nothing
+     written — so EMBEDDED covers it too; only the bridge is the stand's,
+     and it makes its own sound (the stand hands its frames a clock). */
+  const PREVIEW = !!window.OB_PREVIEW_EMBED;
+  const EMBEDDED = !!window.MUSIC_STAND_EMBED || PREVIEW;
   /* The tempo range, the same in all three apps: typing, the hover
      slider and a lesson's range all stay inside it. */
   const BPM_MIN = 30, BPM_MAX = 300;
@@ -1146,6 +1159,8 @@
     if (clearBtn) clearBtn.hidden = !sandbox;
     updateAutoSaveToggle();
     nowEditingTitle.textContent = sandbox ? SANDBOX_TITLE : title;
+    const badge = document.getElementById('now-editing-badge');
+    if (badge) badge.textContent = song.timeSignatureNumerator + '/' + song.timeSignatureDenominator;
     if (nowEditingNote) {
       nowEditingNote.textContent = sandbox
         ? 'Scratch work. It stays here between visits but is not in your library — use Save as… to keep it there.'
@@ -1258,6 +1273,11 @@
     const lib = getStoredLibrary();
     lib[copy.id] = copy;
     saveStoredLibrary(lib);
+    /* A new version in the box it was made from — or, unticked, a box of
+       its own (SONG BOXES). */
+    const keepRow = document.getElementById('keep-in-box-row');
+    const keepTick = document.getElementById('keep-in-box');
+    if (from && !isSandbox(from)) boxesPlaceNew(copy.id, from, !(keepRow && !keepRow.hidden && keepTick && !keepTick.checked));
     adoptSong(normalizeSong(copy));
     openedReceived = false;
     openedBook = '';
@@ -1302,7 +1322,7 @@
   function unlockAudio() {
     if (audioUnlocked) return;
     const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!EMBEDDED && Ctor) {
+    if ((!EMBEDDED || PREVIEW) && Ctor) {
       timed = EVMCountIn.timed(new Ctor({ latencyHint: 'interactive' }));
       kit = VI.createKit({ audioContext: timed.ctx });
     }
@@ -1546,7 +1566,12 @@
         'scroll' the whole piece on one line at a size you choose */
     layout: 'pages',
     measuresPerPage: 4,
-    zoomPct: 100
+    zoomPct: 100,
+
+    /* Song Writer's bar (2026-11-30): the Sound/Look popover's open tab,
+       'sound' | 'look', and the explaining notes folded into their ⓘ. */
+    slTab: 'look',
+    foldedNotes: {}
   };
 
   const PER_PAGE_CHOICES = [1, 2, 4, 8];
@@ -2889,13 +2914,16 @@
     if (isPlaying) stopPlayback(); else startPlayback();
   }
 
+  /* Song Writer's drawn triangle and stop square since 2026-11-30 (the ▶
+     and ■ characters until then): the class says which shows. `glyph` is
+     kept for the callers. The present-mode bar is the same transport in a
+     different place, so it is told at the same moment. */
   function setPlayGlyph(glyph, playing) {
-    playGlyph.textContent = glyph;
-    playButton.classList.toggle('playing', playing);
-    /* the present-mode bar is the same transport in a different place, so
-       it is told at the same moment rather than kept in step afterwards */
-    if (presentPlayGlyph) presentPlayGlyph.textContent = glyph;
-    if (presentPlayBtn) presentPlayBtn.classList.toggle('playing', playing);
+    [playButton, document.getElementById('present-play-btn')].forEach(b => {
+      if (!b) return;
+      b.classList.toggle('playing', !!playing);
+      b.setAttribute('aria-label', playing ? 'Stop' : 'Play');
+    });
   }
 
   /* Highlighting is cheap enough to do by class, and redrawing nothing
@@ -3003,7 +3031,6 @@
   const gridFit     = document.getElementById('grid-fit');
   const emptyNote   = document.getElementById('empty-note');
   const playButton  = document.getElementById('play-button');
-  const playGlyph   = document.getElementById('play-glyph');
 
   /* Notes boxes waiting to be engraved once the grid has been measured. */
   let pendingNotation = [];
@@ -4829,6 +4856,7 @@
     song.bpm = n;
     if (isPlaying) resyncPlayback();
     scheduleAutosave();
+    syncSetup();
     return true;
   }
 
@@ -4846,6 +4874,7 @@
     } finally {
       closingBpm = false;
     }
+    syncSetup();
   }
 
   bpmButton.addEventListener('click', () => {
@@ -4875,93 +4904,138 @@
     });
   });
 
-  /* Hover to slide, as in Rhythm Poetry and the Music Stand: a slider
-     above the button, for a real mouse only (on a board or a touch laptop
-     a tap would open it on top of its own typing). A short grace period
-     lets the mouse cross the gap from the button to the slider. */
-  (function tempoGauge() {
-    const wrap = document.getElementById('bpm-gauge-wrap');
-    const slider = document.getElementById('bpm-gauge');
-    const label = document.getElementById('bpm-gauge-label');
-    if (!wrap || !slider || !label) return;
-    let hideTimer = null, dragging = false;
-    const fine = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    function show() {
-      if (!fine() || tempoLocked() || bpmButton.querySelector('input')) return;
-      clearTimeout(hideTimer);
-      slider.min = String(tempoMin());
-      slider.max = String(tempoMax());
-      slider.value = String(song.bpm);
-      label.textContent = song.bpm + ' BPM';
-      wrap.classList.add('show');
-      const r = bpmButton.getBoundingClientRect();
-      const w = wrap.offsetWidth || 260;
-      wrap.style.bottom = (window.innerHeight - r.top + 10) + 'px';
-      wrap.style.left = Math.max(10, Math.min(window.innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + 'px';
-    }
-    function scheduleHide() {
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => { if (!dragging) wrap.classList.remove('show'); }, 150);
-    }
-    bpmButton.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(); });
-    bpmButton.addEventListener('mouseleave', scheduleHide);
-    bpmButton.addEventListener('click', () => wrap.classList.remove('show'));
-    wrap.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-    wrap.addEventListener('mouseleave', scheduleHide);
-    slider.addEventListener('pointerdown', () => { dragging = true; });
-    window.addEventListener('pointerup', () => { if (dragging) { dragging = false; scheduleHide(); } });
-    slider.addEventListener('input', () => {
-      if (!setBpm(slider.value)) return;
-      label.textContent = song.bpm + ' BPM';
-      const readout = document.getElementById('bpm-value');
-      if (readout) readout.textContent = String(song.bpm);
-    });
-  })();
+  /* Setup's − and + (a beat a minute) and its slider (the toolbar's hover
+     gauge until 2026-11-30), over the range typing allows. */
+  const bpmDown = document.getElementById('bpm-down');
+  const bpmUp = document.getElementById('bpm-up');
+  const bpmSlider = document.getElementById('bpm-slider');
+  bpmDown.addEventListener('click', () => { if (!tempoLocked()) setBpm(clampTempo(song.bpm - 1)); });
+  bpmUp.addEventListener('click', () => { if (!tempoLocked()) setBpm(clampTempo(song.bpm + 1)); });
+  bpmSlider.addEventListener('input', () => { if (!tempoLocked()) setBpm(bpmSlider.value); });
 
-  /* ---- meter ---- */
-  const timeSignature = document.getElementById('time-signature');
-  const tsTop = document.getElementById('ts-top');
-  const tsBottom = document.getElementById('ts-bottom');
+  /* ==================================================================
+     SETUP (2026-11-30, Song Writer's): one popover for what the piece is
+     set up in — its time signature, its length, its tempo, how its
+     sections follow one another, and whether Play starts with a count-in.
+     The button reads back the meter, stacked in the engraved numerals,
+     and the tempo: 4/4 | 92 (the toolbar's tile, BPM chip and bar counter
+     until then).
 
-  /* Which numerals each denominator walks is layout.meters' business
-     now; meterCycle() is the same list filtered by it. With one meter
-     left, or the rhythm locked, the numbers stop being a button and
-     simply read what the piece is in — a student still has to be able to
-     see the meter they are playing. */
-  function updateMeterDisplay() {
-    tsTop.textContent = String(song.timeSignatureNumerator);
-    tsBottom.textContent = String(song.timeSignatureDenominator);
-    const fixed = meterIsFixed();
-    timeSignature.classList.toggle('fixed', fixed);
-    timeSignature.title = fixed ? 'The meter of this piece'
-                                : 'Tap the numbers to change the meter';
-    /* The bottom numeral is its own question: there may be several
-       numerators to walk and still only one denominator to walk to. */
-    tsBottom.classList.toggle('fixed', fixed || denominatorsOffered().length < 2);
+     Which meters are offered is layout.meters' business; meterCycle() is
+     the same list filtered by it. With one meter left, or the rhythm
+     locked, the buttons give way to plain text — a student still has to
+     be able to read the meter they are playing. The same for the tempo.
+     ================================================================== */
+  function updateMeterDisplay() { syncSetup(); }
+
+  function meterFixedReason() {
+    if (policy) return 'the time signature stays as written in this lesson';
+    if (layoutLocked) return 'this piece comes with its own settings';
+    return 'the only time signature Layout settings allows';
   }
 
-  tsTop.addEventListener('click', () => {
-    if (meterIsFixed()) return;
-    const list = meterCycle(song.timeSignatureDenominator);
-    if (list.length < 2) return;
-    changeMeter(() => {
-      const i = list.indexOf(song.timeSignatureNumerator);
-      // A piece written in a meter the layout no longer lists joins the
-      // cycle at its start rather than being stuck outside it.
-      song.timeSignatureNumerator = i === -1 ? list[0] : list[(i + 1) % list.length];
-    });
-  });
+  function syncSetup() {
+    if (typeof song === 'undefined' || !song) return;
+    const num = song.timeSignatureNumerator, den = song.timeSignatureDenominator;
+    const meterFixed = meterIsFixed();
+    const locked = tempoLocked();
+    const n = sectionCount();
 
-  tsBottom.addEventListener('click', () => {
-    if (meterIsFixed() || denominatorsOffered().length < 2) return;
+    // the button: 4/4 | 92
+    const tsTopEl = document.getElementById('setup-ts-top');
+    const tsBottomEl = document.getElementById('setup-ts-bottom');
+    const setupBpm = document.getElementById('setup-bpm');
+    const setupBtn = document.getElementById('setup-btn');
+    if (tsTopEl) tsTopEl.textContent = num;
+    if (tsBottomEl) tsBottomEl.textContent = den;
+    if (setupBpm) setupBpm.textContent = song.bpm;
+    if (setupBtn) {
+      const modeName = { continuous: 'Continuous', loop: 'Looped', arranged: 'Arranged' }[song.play && song.play.mode] || '';
+      setupBtn.title = 'Setup — ' + num + '/' + den + ' · ' + barsWord(song.measures) + ' · ' + song.bpm + ' BPM'
+        + (n > 1 ? ' · ' + n + ' sections' + (modeName ? ', ' + modeName : '') : '')
+        + ' — the time signature, length, tempo and count-in';
+      setupBtn.setAttribute('aria-label', 'Setup — ' + num + '/' + den + ', ' + song.bpm + ' BPM');
+    }
+
+    /* the meters Layout settings allows, low to high, the compound ones
+       after: 2/4 3/4 4/4 5/4 6/4  6/8 9/8 12/8 */
+    const seg = document.getElementById('meter-seg');
+    if (seg) {
+      const offered = [];
+      [4, 8].forEach(d => meterCycle(d).slice().sort((x, y) => x - y).forEach(k => offered.push([k, d])));
+      const want = offered.map(m => m.join('/')).join(' ');
+      if (seg.dataset.offered !== want) {
+        seg.dataset.offered = want;
+        seg.innerHTML = '';
+        offered.forEach(([k, d]) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'seg-btn meter-btn' + (d === 8 ? ' compound' : '');
+          b.dataset.num = k;
+          b.dataset.den = d;
+          b.setAttribute('role', 'radio');
+          b.setAttribute('aria-label', k + '/' + d);
+          b.title = d === 8 ? k + '/8 — ' + (k / 3) + ' beats of three eighths' : k + '/4 — ' + k + ' quarter-note beats';
+          b.innerHTML = '<span>' + k + '</span><span>' + d + '</span>';
+          seg.appendChild(b);
+        });
+      }
+      seg.querySelectorAll('.meter-btn').forEach(b => {
+        const on = Number(b.dataset.num) === num && Number(b.dataset.den) === den;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-checked', String(on));
+      });
+      showHide(seg, !meterFixed);
+    }
+    const meterFixedEl = document.getElementById('meter-fixed');
+    if (meterFixedEl) meterFixedEl.textContent = meterFixed ? num + '/' + den + ' — ' + meterFixedReason() : '';
+
+    // the length: the section on screen's, when there are several
+    const lengthTitle = document.getElementById('length-title');
+    if (lengthTitle) lengthTitle.textContent = n > 1 ? 'Length of section ' + (song.section + 1) : 'Length';
+
+    // the tempo: − typed + over a slider, inside the lesson's range
+    const lo = Math.max(BPM_MIN, tempoMin()), hi = Math.min(BPM_MAX, tempoMax());
+    if (bpmButton) {
+      if (!bpmButton.querySelector('input')) {
+        const readout = document.getElementById('bpm-value');
+        if (readout) readout.textContent = String(song.bpm);
+      }
+      bpmButton.classList.toggle('fixed', locked);
+      bpmButton.title = locked ? 'The tempo stays as written in this lesson' : 'Tap to type a tempo';
+    }
+    const down = document.getElementById('bpm-down');
+    const up = document.getElementById('bpm-up');
+    const slider = document.getElementById('bpm-slider');
+    showHide(down, !locked);
+    showHide(up, !locked);
+    showHide(document.getElementById('tempo-slide'), !locked);
+    const tempoRow = document.getElementById('tempo-row');
+    if (tempoRow) tempoRow.classList.toggle('fixed', locked);
+    if (down) down.disabled = song.bpm <= lo;
+    if (up) up.disabled = song.bpm >= hi;
+    if (slider) {
+      slider.min = String(lo);
+      slider.max = String(hi);
+      slider.value = String(song.bpm);
+      slider.style.setProperty('--fill', ((song.bpm - lo) / Math.max(1, hi - lo) * 100).toFixed(1) + '%');
+    }
+  }
+
+  /* A meter button goes straight to its meter (the tile's two numerals
+     until 2026-11-30: the top one walked this family's meters, the bottom
+     one swapped the family), through changeMeter, as those taps did. */
+  function setMeter(num, den) {
+    if (meterIsFixed() || meterCycle(den).indexOf(num) === -1) return;
+    if (song.timeSignatureNumerator === num && song.timeSignatureDenominator === den) return;
     changeMeter(() => {
-      const next = song.timeSignatureDenominator === 4 ? 8 : 4;
-      const list = meterCycle(next);
-      if (!list.length) return;
-      song.timeSignatureDenominator = next;
-      const preferred = next === 8 ? 6 : 4;
-      song.timeSignatureNumerator = list.indexOf(preferred) !== -1 ? preferred : list[0];
+      song.timeSignatureDenominator = den;
+      song.timeSignatureNumerator = num;
     });
+  }
+  document.getElementById('meter-seg').addEventListener('click', e => {
+    const b = e.target.closest('.meter-btn');
+    if (b) setMeter(Number(b.dataset.num), Number(b.dataset.den));
   });
 
   /* A new meter re-bars the same music rather than re-cutting it. The
@@ -5061,6 +5135,7 @@
     showHide(measuresMinus, canRemoveMeasures());
     showHide(measuresPlus, canAddMeasures());
     measureStepper.classList.toggle('fixed', !canAddMeasures() && !canRemoveMeasures());
+    syncSetup();
   }
 
   measuresMinus.addEventListener('click', () => {
@@ -5099,6 +5174,8 @@
 
   function barsWord(n) { return n === 1 ? '1 bar' : n + ' bars'; }
 
+  var lastSectionChips = '';   // the numbers as last drawn, for the section menu's own row (var: the picker can be drawn before this line runs)
+
   /* Looked up each time rather than held: the music stopping calls this,
      and must be able to before this part of the file has run. */
   function updateSectionPicker() {
@@ -5120,6 +5197,15 @@
     }).join('');
 
     picker.classList.toggle('single', n === 1);
+    /* Three or four on a phone: one chip — the section on screen — that
+       opens the section menu with the numbers in it (CSS shows it ≤480 px). */
+    picker.classList.toggle('many', n >= 3);
+    const compact = n >= 3
+      ? '<button class="section-compact" title="Sections — the one on screen is ' + (song.section + 1)
+        + (queuedSection >= 0 ? ', ' + (queuedSection + 1) + ' comes in next' : '') + '" aria-label="Sections">'
+        + SECTION_MARK + (song.section + 1) + (queuedSection >= 0 ? ' › ' + (queuedSection + 1) : '')
+        + '<span class="section-compact-caret" aria-hidden="true">▴</span></button>'
+      : '';
     if (n === 1) {
       picker.hidden = !canAddSections();
       picker.innerHTML = '<button class="section-add section-add-wide" title="Add a section — another part, with music of its own, on the same instruments">'
@@ -5127,8 +5213,13 @@
     } else {
       picker.hidden = false;
       picker.innerHTML = SECTION_MARK + chips + (canAddSections()
-        ? '<button class="section-add step-btn" title="Add a section" aria-label="Add a section">+</button>' : '');
+        ? '<button class="section-add step-btn" title="Add a section" aria-label="Add a section">+</button>' : '')
+        + compact;
     }
+    // the menu's own numbers, if it is open with them
+    const numbers = document.getElementById('section-menu-numbers');
+    if (numbers && !numbers.hidden) numbers.innerHTML = chips;
+    lastSectionChips = chips;
     if (present) {
       present.hidden = n < 2;
       present.innerHTML = n < 2 ? '' : chips;
@@ -5187,7 +5278,7 @@
     loadSection(k);
     afterSectionChange();
     toast(copy ? 'Section ' + (k + 1) + ' starts as a copy of section ' + (copyFrom + 1)
-      : k === 1 ? 'Section 2 added — View, under While it plays, says how the sections follow one another'
+      : k === 1 ? 'Section 2 added — Setup, under Sections, says how the sections follow one another'
       : 'Section ' + (k + 1) + ' added');
   }
 
@@ -5223,6 +5314,8 @@
 
   function onSectionTap(e) {
     if (e.target.closest('.section-add')) { e.stopPropagation(); addSection(null); return; }
+    const compact = e.target.closest('.section-compact');
+    if (compact) { e.stopPropagation(); toggleSectionMenu(compact, true); return; }
     const chip = e.target.closest('.section-chip');
     if (!chip) return;
     e.stopPropagation();
@@ -5238,13 +5331,21 @@
   const sectionClearBtn = document.getElementById('section-clear-btn');
   const sectionDeleteBtn = document.getElementById('section-delete-btn');
 
-  function toggleSectionMenu(anchor) {
+  /* withNumbers: the phone's compact chip (D4, 2026-11-30) — the numbers
+     come first, to show a section or, while it plays, to say which comes
+     in next; the section's own actions follow when the music is still. */
+  function toggleSectionMenu(anchor, withNumbers) {
     if (sectionMenu.classList.contains('open')) { closeSectionMenu(); return; }
-    showHide(sectionNewBtn, canAddSections());
-    showHide(sectionCopyBtn, canAddSections());
-    showHide(sectionClearBtn, rhythmEditable());
-    showHide(sectionDeleteBtn, canRemoveSections());
-    if (!canAddSections() && !rhythmEditable() && !canRemoveSections()) return;   // nothing to offer
+    const playingNow = isPlaying && started;
+    const numbers = document.getElementById('section-menu-numbers');
+    numbers.hidden = !withNumbers;
+    showHide(sectionNewBtn, canAddSections() && !playingNow);
+    showHide(sectionCopyBtn, canAddSections() && !playingNow);
+    showHide(sectionClearBtn, rhythmEditable() && !playingNow);
+    showHide(sectionDeleteBtn, canRemoveSections() && !playingNow);
+    if (!withNumbers && !canAddSections() && !rhythmEditable() && !canRemoveSections()) return;   // nothing to offer
+    // the numbers as the picker last drew them (redrawing the picker here would take the anchor away)
+    if (withNumbers) numbers.innerHTML = lastSectionChips;
     closeSettings();
     closeSound();
     const k = song.section;
@@ -5262,19 +5363,24 @@
   sectionClearBtn.addEventListener('click', clearSection);
   sectionDeleteBtn.addEventListener('click', deleteSection);
   sectionMenu.addEventListener('click', e => e.stopPropagation());
+  document.getElementById('section-menu-numbers').addEventListener('click', e => {
+    const chip = e.target.closest('.section-chip');
+    if (!chip) return;
+    const k = Number(chip.dataset.section);
+    if (isPlaying && started) { queueSection(k); return; }   // the menu stays, showing what comes next
+    closeSectionMenu();
+    if (k !== song.section) showSection(k);
+  });
   document.addEventListener('click', closeSectionMenu);
 
   /* ==================================================================
      SOUND — the popover
      ================================================================== */
 
-  const soundBtn        = document.getElementById('sound-btn');
-  const soundPopover    = document.getElementById('sound-popover');
   const metronomeToggle = document.getElementById('metronome-toggle');
   const voicesToggle    = document.getElementById('voices-toggle');
   const soundVoices     = document.getElementById('sound-voices');
   const countInToggle   = document.getElementById('count-in-toggle');
-  const countInDesc     = document.getElementById('count-in-desc');
 
   /* The switch over the instruments reads them the way a group's switch
      does in Layout settings: on when every one sounds, off when none
@@ -5290,7 +5396,6 @@
     const state = voicesState();
     voicesToggle.classList.toggle('active', state === 'all');
     voicesToggle.classList.toggle('partial', state === 'some');
-    countInDesc.textContent = 'Begin with a one-bar count-in';
 
     /* One row per line of the score, in its order, with its picture —
        two lines playing the same instrument are two rows. A muted line
@@ -5379,26 +5484,6 @@
     syncSound();
   });
 
-  function toggleSound() {
-    if (soundPopover.classList.contains('open')) return closeSound();
-    closeSettings();
-    closeSectionMenu();
-    syncSound();
-    positionPopover(soundBtn, soundPopover);
-    soundBtn.classList.add('active');
-  }
-
-  function closeSound() {
-    soundPopover.classList.remove('open');
-    soundBtn.classList.remove('active');
-  }
-
-  soundBtn.addEventListener('click', e => { e.stopPropagation(); toggleSound(); });
-  soundPopover.addEventListener('click', e => e.stopPropagation());
-  document.addEventListener('click', closeSound);
-  window.addEventListener('resize', () => {
-    if (soundPopover.classList.contains('open')) positionPopover(soundBtn, soundPopover);
-  });
 
 
   /* ==================================================================
@@ -5561,8 +5646,6 @@
      SETTINGS
      ================================================================== */
 
-  const settingsBtn     = document.getElementById('settings-btn');
-  const settingsPopover = document.getElementById('settings-popover');
   const systemSelect    = document.getElementById('syllable-system');
   const systemField     = document.getElementById('syllable-system-field');
 
@@ -5579,12 +5662,28 @@
     { id: 'syllables-toggle',    key: 'showSyllables' },
     { id: 'words-toggle',        key: 'showWords' },
     { id: 'bar-numbers-toggle',  key: 'showBarNumbers' },
-    { id: 'beat-numbers-toggle', key: 'showBeatNumbers' },
-    /* nothing is drawn differently, only a body class — so no render,
-       and flipping one mid-playback does not interrupt what is lit */
-    { id: 'light-beats-toggle',  key: 'lightBeats', soft: true },
-    { id: 'light-notes-toggle',  key: 'lightNotes', soft: true }
+    { id: 'beat-numbers-toggle', key: 'showBeatNumbers' }
   ];
+
+  /* Light up while it plays: Notes · Dots · Both · Off (2026-11-30, Song
+     Writer's one choice — two switches until then). Still the same two view
+     prefs, lightNotes and lightBeats, so nothing stored changes and the
+     Music Stand's View reaches them as before. Nothing is drawn
+     differently, only a body class — so no render, and changing it
+     mid-playback does not interrupt what is lit. With the dots hidden
+     there is no box of dots to light, so Dots and Both wait for them. */
+  const lightSeg = document.getElementById('light-seg');
+  const LIGHTS = { notes: [true, false], dots: [false, true], both: [true, true], off: [false, false] };
+  function lightValue() {
+    return view.lightNotes ? (view.lightBeats ? 'both' : 'notes') : (view.lightBeats ? 'dots' : 'off');
+  }
+  lightSeg.addEventListener('click', e => {
+    const b = e.target.closest('.seg-btn');
+    if (!b || b.disabled || !LIGHTS[b.dataset.light]) return;
+    [view.lightNotes, view.lightBeats] = LIGHTS[b.dataset.light];
+    saveViewPrefs();
+    syncSettings();
+  });
 
   const layoutPagesBtn  = document.getElementById('layout-pages');
   const layoutSystemsBtn = document.getElementById('layout-systems');
@@ -5595,7 +5694,6 @@
   const zoomField       = document.getElementById('zoom-field');
   const zoomSlider      = document.getElementById('zoom-slider');
   const zoomReadout     = document.getElementById('zoom-readout');
-  const layoutNote      = document.getElementById('layout-note');
 
   PER_PAGE_CHOICES.forEach(n => {
     const chip = document.createElement('button');
@@ -5691,8 +5789,16 @@
     document.getElementById('words-toggle').hidden = !anyWords;
     const wordsNote = document.getElementById('words-note');
     wordsNote.hidden = !wordsEditable();
-    wordsNote.textContent = (anythingSpoken() ? 'Double-click' : 'With Syllables on, double-click')
+    wordsNote.querySelector('.fold-text').textContent = (anythingSpoken() ? 'Double-click' : 'With Syllables on, double-click')
       + ' a syllable under the notes to write your own word there. Space moves on to the next note.';
+    syncFoldNotes();
+    const lit = lightValue();
+    lightSeg.querySelectorAll('.seg-btn').forEach(b => {
+      const on = b.dataset.light === lit;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+      b.disabled = !view.showDots && (b.dataset.light === 'dots' || b.dataset.light === 'both');
+    });
     document.body.classList.toggle('hide-bar-numbers', !view.showBarNumbers);
     document.body.classList.toggle('hide-beat-numbers', !view.showBeatNumbers);
     document.body.classList.toggle('show-syllables', !!view.showSyllables);
@@ -5720,17 +5826,7 @@
 
     zoomSlider.value = String(view.zoomPct);
     zoomReadout.textContent = view.zoomPct + '%';
-
-    layoutNote.textContent = paged
-      ? (pageCount() > 1
-          ? 'Every page is drawn the same size, and the music turns the page as it plays.'
-          : 'The whole piece fits on one page.')
-      : systems
-        ? (pageCount() > 1
-            ? 'The piece runs across and starts again underneath, like a printed score — so a wide screen '
-              + 'can hold a tall band of instruments without shrinking them.'
-            : 'The whole piece fits on one line.')
-        : 'The whole piece on one line — drag sideways to see the rest, and it comes along on its own while it plays.';
+    // (the layout's explaining note went 2026-11-30 — Look is headings and names; its words are the buttons' tooltips)
   }
 
   SWITCHES.forEach(({ id, key, soft }) => {
@@ -5806,6 +5902,7 @@
     if (changes.mode === 'arranged' && !song.play.order.length) changes.order = arrangement().map(st => st.slice());
     Object.assign(song.play, changes);
     syncSectionPlay();
+    syncSetup();          // the Setup button's tooltip names the mode (Phase 4 fix, 2026-11-30)
     scheduleAutosave();
   }
 
@@ -5847,26 +5944,121 @@
     popover.style.top = top + 'px';
   }
 
-  function toggleSettings() {
-    if (settingsPopover.classList.contains('open')) return closeSettings();
-    closeSound();
-    closeSectionMenu();
-    syncSettings();
-    positionPopover(settingsBtn, settingsPopover);
-    settingsBtn.classList.add('active');
+  /* ==================================================================
+     THE TOOLBAR'S POPOVERS: Setup · Sound/Look · Options (Song Writer's
+     three silos, 2026-11-30 — Sound and View until then). One open at a
+     time; `sync` runs before it shows, so it is measured and placed with
+     what it is about to hold. closeSettings() and closeSound() are the
+     old names, kept for their callers: each closes whichever is open.
+     ================================================================== */
+  const BAR_POPOVERS = [
+    { btn: 'setup-btn',     pop: 'setup-popover',     sync: () => { syncSetup(); syncSound(); syncSettings(); } },
+    { btn: 'soundlook-btn', pop: 'soundlook-popover', sync: () => { syncSound(); syncSettings(); syncSoundLook(); } },
+    { btn: 'options-btn',   pop: 'options-popover',   sync: null }
+  ];
+  /* Anchored by its bottom edge just above the button, as Song Writer's and
+     Rhythm Poetry's are — so a popover that grows while it is open (Look,
+     when the syllables come on) grows upward, never down over the toolbar.
+     Its max-height (style.css) keeps it under the top bar. */
+  function placeAbove(button, popover) {
+    popover.classList.add('open');
+    const b = button.getBoundingClientRect();
+    const w = popover.getBoundingClientRect().width;
+    const left = Math.max(12, Math.min(b.left + b.width / 2 - w / 2, window.innerWidth - w - 12));
+    popover.style.left = left + 'px';
+    popover.style.top = 'auto';
+    popover.style.bottom = (window.innerHeight - b.top + 10) + 'px';
   }
-
-  function closeSettings() {
-    settingsPopover.classList.remove('open');
-    settingsBtn.classList.remove('active');
+  function barPopoverOpen() {
+    return BAR_POPOVERS.some(({ pop }) => document.getElementById(pop).classList.contains('open'));
   }
+  function closeBarPopovers() {
+    BAR_POPOVERS.forEach(({ btn, pop }) => {
+      document.getElementById(pop).classList.remove('open');
+      document.getElementById(btn).classList.remove('active');
+    });
+  }
+  function closeSettings() { closeBarPopovers(); }
+  function closeSound() { closeBarPopovers(); }
 
-  settingsBtn.addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
-  settingsPopover.addEventListener('click', e => e.stopPropagation());
-  document.addEventListener('click', closeSettings);
-  window.addEventListener('resize', () => {
-    if (settingsPopover.classList.contains('open')) positionPopover(settingsBtn, settingsPopover);
+  BAR_POPOVERS.forEach(({ btn, pop, sync }) => {
+    const b = document.getElementById(btn), p = document.getElementById(pop);
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      const wasOpen = p.classList.contains('open');
+      closeBarPopovers();
+      closeSectionMenu();
+      if (wasOpen) return;
+      if (sync) sync();
+      placeAbove(b, p);
+      b.classList.add('active');
+    });
+    p.addEventListener('click', e => e.stopPropagation());
   });
+  document.addEventListener('click', closeBarPopovers);
+  window.addEventListener('resize', () => {
+    BAR_POPOVERS.forEach(({ btn, pop }) => {
+      const p = document.getElementById(pop);
+      if (p.classList.contains('open')) placeAbove(document.getElementById(btn), p);
+    });
+  });
+
+  /* ---- SOUND / LOOK: one button, two tabs ----
+     The tab last used is remembered (view.slTab). A lesson that leaves out
+     the View options takes the Look tab, and then the tabs go; Sound
+     always stays (its instruments are always there to balance). */
+  function slTab() { return (view.slTab === 'sound' || !shellAllows('view')) ? 'sound' : 'look'; }
+  function syncSoundLook() {
+    const tab = slTab();
+    const tabs = document.getElementById('sl-tabs');
+    tabs.querySelectorAll('.seg-btn').forEach(b => {
+      const on = b.dataset.sl === tab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    tabs.classList.toggle('single', !shellAllows('view'));
+    document.getElementById('sound-pane').hidden = tab !== 'sound';
+    document.getElementById('look-pane').hidden = tab !== 'look';
+  }
+  document.getElementById('sl-tabs').addEventListener('click', e => {
+    const b = e.target.closest('.seg-btn');
+    if (!b || b.dataset.sl === slTab()) return;
+    view.slTab = b.dataset.sl === 'sound' ? 'sound' : 'look';
+    saveViewPrefs();
+    syncSoundLook();
+    const p = document.getElementById('soundlook-popover');
+    if (p.classList.contains('open')) placeAbove(document.getElementById('soundlook-btn'), p);
+  });
+
+  /* ---- notes that fold away (Song Writer's ⓘ, the user's design) ----
+     An explaining note ends with a small ⓘ: a tap folds the note into it, a
+     tap on the folded ⓘ opens it again, and a mouse resting on it shows the
+     note. Each remembers, on this device (view.foldedNotes). Capture, so it
+     runs although the popover keeps its clicks to itself. */
+  function syncFoldNotes() {
+    const folded = view.foldedNotes || {};
+    document.querySelectorAll('.fold-note[data-note]').forEach(n => {
+      const on = !!folded[n.dataset.note];
+      n.classList.toggle('folded', on);
+      const b = n.querySelector('.note-i');
+      const text = n.querySelector('.fold-text');
+      const plain = text ? text.textContent.replace(/\s+/g, ' ').trim() : '';
+      if (b) {
+        b.title = on ? plain : 'Fold this note away';
+        b.setAttribute('aria-label', on ? 'Show the note: ' + plain : 'Fold this note away');
+      }
+    });
+  }
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.fold-note .note-i') : null;
+    if (!b) return;
+    const id = b.closest('.fold-note').dataset.note;
+    const f = Object.assign({}, view.foldedNotes || {});
+    if (f[id]) delete f[id]; else f[id] = true;
+    view.foldedNotes = f;
+    saveViewPrefs();
+    syncFoldNotes();
+  }, true);
 
 
   /* ==================================================================
@@ -6226,11 +6418,11 @@
     const chosen = layout.meters.simple.concat(layout.meters.compound);
     const all = METERS.simple.length + METERS.compound.length;
     layoutMeterNote.textContent = chosen.length === all
-      ? 'Every meter. Tap the numbers on the toolbar to move between them.'
+      ? 'Every meter. Setup on the toolbar has a button for each one.'
       : chosen.length === 1
-        ? 'One meter only, so the numbers on the toolbar stop being a button and just read '
+        ? 'One meter only, so Setup on the toolbar has no buttons for it and just reads '
           + chosen[0] + '.'
-        : 'Tapping the numbers on the toolbar walks these ' + chosen.length + '.';
+        : 'Setup on the toolbar has a button for each of these ' + chosen.length + '.';
   }
 
   function renderLayoutKit() {
@@ -6652,7 +6844,6 @@
   const presentBtn        = document.getElementById('present-btn');
   const presentExitBtn    = document.getElementById('present-exit-btn');
   const presentPlayBtn    = document.getElementById('present-play-btn');
-  const presentPlayGlyph  = document.getElementById('present-play-glyph');
   let presentMode = false;
 
   function setPresentMode(on) {
@@ -6705,7 +6896,10 @@
   /* ---- keyboard ---- */
   document.addEventListener('keydown', e => {
     if (e.target.matches('input, textarea')) return;
-    if (e.code === 'Space') { e.preventDefault(); togglePlayback(); }
+    /* Not with a sheet open over the music (the Library, its Expand or
+       Preview…): Space there started the piece hidden underneath. Rhythm
+       Poetry's rule (Phase 4 fix, 2026-11-30). */
+    if (e.code === 'Space' && !document.querySelector('.sheet-backdrop.open')) { e.preventDefault(); togglePlayback(); }
     /* 1–4 pick a section, as tapping its number does — with the music
        going, the one that comes in next. Not with a sheet open over it. */
     if (/^[1-4]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && sectionCount() > 1
@@ -6717,10 +6911,9 @@
       /* Close the topmost thing that is open; only stop the music if
          nothing was. */
       const sheets = [document.getElementById('help-sheet'), pictureModal, titleModal,
-                      backupSheet, layoutSheet, lessonSetupSheet, librarySheet]
+                      backupSheet, layoutSheet, lessonSetupSheet, boxSheet, librarySheet]
         .filter(el => el && el.classList.contains('open'));
-      const hadPopover = settingsPopover.classList.contains('open')
-                      || soundPopover.classList.contains('open')
+      const hadPopover = barPopoverOpen()
                       || sectionMenu.classList.contains('open')
                       || instrumentSheet.classList.contains('open');
       closeInstrumentSheet();
@@ -6761,6 +6954,8 @@
     closeBpmEditor();
     if (isPlaying) stopPlayback();
     flushAutosave();
+    const find = document.getElementById('lib-find');
+    if (find) find.value = '';        // each visit starts with every box in view (SONG BOXES)
     renderLibraryList();
     updateSongChip();
     openSheet(librarySheet);
@@ -6870,18 +7065,7 @@
     remove.title = 'Delete this ostinato';
     remove.addEventListener('click', () => {
       if (!confirm('Delete “' + record.title + '”?')) return;
-      const lib = getStoredLibrary();
-      delete lib[id];
-      saveStoredLibrary(lib);
-
-      /* Deleting what is on screen has to leave something on screen. */
-      /* Deleting what is on screen drops you into the sandbox rather
-         than into some other library ostinato. */
-      if (id === song.id) {
-        song.id = null;            // so the autosave cannot put it back
-        openSong(ensureSandbox());
-      }
-      renderLibraryList();
+      deleteSongById(id);
     });
 
     actions.appendChild(open);
@@ -6895,6 +7079,21 @@
     row.appendChild(middle);
     row.appendChild(actions);
     return row;
+  }
+
+  /* Deleting what is on screen has to leave something on screen: the
+     sandbox, rather than some other library ostinato. The boxes follow by
+     themselves (boxState). */
+  function deleteSongById(id) {
+    const lib = getStoredLibrary();
+    if (!lib[id]) return;
+    delete lib[id];
+    saveStoredLibrary(lib);
+    if (id === song.id) {
+      song.id = null;            // so the autosave cannot put it back
+      openSong(ensureSandbox());
+    }
+    renderLibraryList();
   }
 
   /* The group icons, as Rhythm Poetry and the Music Stand draw them. */
@@ -7044,7 +7243,32 @@
     return row;
   }
 
+  /* The Library window: the boxes (SONG BOXES, below), or the list. The
+     list is the second view, and a lesson's library is always a list —
+     there the library is the lesson's exercises, in the teacher's order. */
   function renderLibraryList() {
+    if (!libraryList) return;
+    syncBoxBar();
+    if (lessonMeta || boxView() === 'list') renderLibraryListView();
+    else renderBoxes();
+  }
+
+  /* The sandbox comes first, in a group of its own: it is not a library
+     ostinato, so it is not listed (or boxed) with them. A lesson has none. */
+  function buildSandboxGroup() {
+    const sandboxSection = document.createElement('section');
+    sandboxSection.className = 'library-group-sandbox';
+    const sandboxHead = document.createElement('div');
+    sandboxHead.className = 'library-group-head';
+    sandboxHead.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + SANDBOX_ICON + '</svg>'
+                          + '<span class="library-group-title">Sandbox</span>'
+                          + '<span class="library-group-rule"></span>';
+    sandboxSection.appendChild(sandboxHead);
+    sandboxSection.appendChild(buildSandboxRow());
+    return sandboxSection;
+  }
+
+  function renderLibraryListView() {
     const lib = getStoredLibrary();
     libraryList.innerHTML = '';
 
@@ -7059,19 +7283,15 @@
       return;
     }
 
-    /* The sandbox comes first, in a group of its own: it is not a
-       library ostinato, so it is not listed with them. A lesson has no
-       sandbox — there the library is the lesson. */
-    const sandboxSection = document.createElement('section');
-    sandboxSection.className = 'library-group-sandbox';
-    const sandboxHead = document.createElement('div');
-    sandboxHead.className = 'library-group-head';
-    sandboxHead.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + SANDBOX_ICON + '</svg>'
-                          + '<span class="library-group-title">Sandbox</span>'
-                          + '<span class="library-group-rule"></span>';
-    sandboxSection.appendChild(sandboxHead);
-    sandboxSection.appendChild(buildSandboxRow());
-    libraryList.appendChild(sandboxSection);
+    /* Finding (the bar's Find…): everything called that, in one group. */
+    const q = boxQuery();
+    if (q) {
+      const found = sortedSongIds(lib).all.filter(id => boxRecordMatches(lib[id], q));
+      libraryList.appendChild(libraryGroup('Found', found, lib, 'No ostinato is called that.', YOURS_ICON));
+      return;
+    }
+
+    libraryList.appendChild(buildSandboxGroup());
 
     renderBookGroups(lib);
 
@@ -7084,6 +7304,1247 @@
     libraryList.appendChild(libraryGroup('Starters', starters, lib,
       'The starters have all been deleted.', STARTERS_ICON));
   }
+
+
+
+  /* ==================================================================
+     SONG BOXES (2026-11-30, RP-OB Toolbar and Library/PLAN.md, Phase 3 —
+     Song Writer 3.5's Library, as Rhythm Poetry's took it on 2026-11-29)
+
+     The Library window shows one BOX per piece. A box holds one or more
+     VERSIONS — each an ordinary library record, untouched: links, the
+     Teacher Library shelf, the Librarian, backups and the Music Stand all
+     keep working on records exactly as before. The boxes are a layer over
+     the library, kept under their own key:
+
+       ostinato_builder_boxes_v1
+         { v: 1,
+           view:  'boxes' | 'list'   the Library's view (Boxes is the first)
+           alpha: true               A–Z; dragging a box turns it off until
+                                     A–Z is pressed again
+           order: [boxId…]           the person's own order (kept while A–Z)
+           boxes: { boxId: { id, title, composer, lead, versions: [songId…] } } }
+
+     KEPT IN STEP (boxState(), every time the boxes are read): an ostinato
+     that is gone leaves its box (an empty box goes); one in no box gets one
+     — in the box of the ostinato it was made from (derivedFrom), else a box
+     of its own at the front. The very first time, ostinatos that are
+     plainly the same piece share a box: made from one another, or the same
+     name once "copy" / "(my copy)" are left off.
+
+     WHOSE A VERSION IS stays this app's own rule: a shared ostinato (from a
+     link, or a Teacher Library book) is never renamed or saved into; a
+     book's leaves with its book; everything else may be renamed or
+     deleted, the starters included. The starters sit among your own
+     ostinatos, tagged Starter (the user's call, D10 — Rhythm Poetry's
+     examples do the same). Save as… from any version makes a new version
+     in the same box (the tick in the name window, on by default), and a
+     copy of your own takes over as the lead from one that is not.
+
+     In a lesson the Library is the lesson's exercises, as a list: no boxes.
+     ================================================================== */
+  const BOX_KEY = 'ostinato_builder_boxes_v1';
+  const boxCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const $box = id => document.getElementById(id);
+
+  const BOX_KIND = {
+    book:    { tag: 'Teacher', long: 'From your teacher' },
+    starter: { tag: 'Starter', long: 'Comes with Ostinato Builder' },
+    shared:  { tag: 'Shared',  long: 'Shared with you' },
+    lesson:  { tag: 'Lesson',  long: 'A lesson exercise' },
+    mine:    { tag: 'Mine',    long: 'Yours' }
+  };
+  const BOX_KIND_ORDER = ['book', 'starter', 'shared', 'lesson', 'mine'];
+  function kindOfRecord(id, rec) {
+    if (!rec) return 'mine';
+    if (isShelfSong(rec)) return 'book';
+    if (rec.received) return 'shared';
+    if (String(id).indexOf('lesson_') === 0) return 'lesson';
+    if (DEFAULT_SONGS[id] && !rec.isCustom) return 'starter';
+    return 'mine';
+  }
+  const boxKind = (lib, id) => kindOfRecord(id, lib[id]);
+  // kept exactly as it came: never renamed or saved into (a link's, a book's)
+  const keptAsSent = (lib, id) => { const k = boxKind(lib, id); return k === 'book' || k === 'shared'; };
+  // the person's own work: what a box would rather open
+  const ownWork = (lib, id) => { const k = boxKind(lib, id); return k === 'mine' || k === 'lesson'; };
+
+  /* ---------------- titles, finding ---------------- */
+  function boxTitleOf(lib, id) {
+    const t = lib[id] && typeof lib[id].title === 'string' ? lib[id].title.trim() : '';
+    return t ? t.slice(0, 60) : 'Untitled ostinato';
+  }
+  const boxFold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function boxMatchText(text, q) { return !q || boxFold(text).indexOf(q) !== -1; }
+  function boxQuery() {
+    const el = $box('lib-find');
+    return el ? boxFold(el.value.trim()) : '';
+  }
+  // found by its name, or by an instrument it plays ("shaker")
+  function boxRecordMatches(rec, q) {
+    if (!q || !rec) return true;
+    if (boxMatchText(rec.title, q)) return true;
+    return (Array.isArray(rec.tracks) ? rec.tracks : []).some(t => boxMatchText(instrumentMeta(t.instrument).label, q));
+  }
+
+  /* 4/4 · 2 bars · 4 instruments · 92 BPM (describeSong, the list's own line) */
+  function songFacts(rec) {
+    return (rec.timeSignatureNumerator || 4) + '/' + (rec.timeSignatureDenominator || 4) + ' · ' + describeSong(normalizeSong(rec));
+  }
+
+  /* The ostinato at a glance: a line for each instrument (four at most),
+     its picture and its first bar as the app's own dots — beatRoles()
+     decides sound, held and silent, as it does on the score, and a beat
+     joined from the one before goes on ringing. Muted lines are greyed. */
+  function ostinatoFace(rec) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sb-lines';
+    wrap.setAttribute('aria-hidden', 'true');
+    const tracks = Array.isArray(rec.tracks) ? rec.tracks : [];
+    const den = rec.timeSignatureDenominator === 8 ? 8 : 4;
+    const num = rec.timeSignatureNumerator || 4;
+    const perBar = Math.max(1, Math.round(den === 8 ? num / 3 : num));
+    const plain = den === 8 ? 3 : 2;
+    tracks.slice(0, 4).forEach(t => {
+      const line = document.createElement('div');
+      line.className = 'sb-line' + (t.muted ? ' muted' : '');
+      const img = document.createElement('img');
+      img.src = instrumentImage(t.instrument);
+      img.alt = '';
+      line.appendChild(img);
+      const dots = document.createElement('div');
+      dots.className = 'sb-dots';
+      const beats = Array.isArray(t.beats) ? t.beats : [];
+      const links = t.links || {};
+      for (let i = 0; i < perBar; i++) {
+        const b = beats[i] && Array.isArray(beats[i].cells)
+          ? beats[i] : { slots: plain, cells: Array.from({ length: plain }, () => false) };
+        let roles;
+        try { roles = beatRoles({ slots: b.cells.length, cells: b.cells.map(Boolean) }); }
+        catch (e) { roles = b.cells.map(c => (c ? 'active' : 'inactive')); }
+        if (links[i - 1]) {
+          for (let k = 0; k < roles.length && roles[k] === 'inactive'; k++) roles[k] = 'sustain';
+        }
+        const g = document.createElement('span');
+        roles.forEach(r => {
+          const d = document.createElement('i');
+          d.className = r === 'active' ? 'sound' : r === 'sustain' ? 'hold' : 'rest';
+          g.appendChild(d);
+        });
+        dots.appendChild(g);
+      }
+      if (beats.length > perBar) dots.appendChild(Object.assign(document.createElement('b'), { textContent: '…' }));
+      line.appendChild(dots);
+      wrap.appendChild(line);
+    });
+    if (tracks.length > 4) {
+      wrap.appendChild(Object.assign(document.createElement('div'), {
+        className: 'sb-more', textContent: '+ ' + (tracks.length - 4) + ' more'
+      }));
+    }
+    if (!tracks.length) {
+      wrap.appendChild(Object.assign(document.createElement('div'), {
+        className: 'sb-more', textContent: 'No instruments yet'
+      }));
+    }
+    return wrap;
+  }
+  function sectionCountOf(rec) {
+    return rec.sections && Array.isArray(rec.sections.bars) ? rec.sections.bars.length : 1;
+  }
+
+  /* The same piece by its name, the first time the boxes are made: the
+     name with "copy", "my copy", "(my copy)" left off. */
+  const BOX_GENERIC = new Set(['untitled', 'untitled ostinato', 'shared ostinato', 'imported ostinato',
+    'new ostinato', 'ostinato', 'my ostinato', 'shared song', 'song', 'sandbox']);
+  function boxBaseTitle(t) {
+    let s = boxFold(t).replace(/\((?:my copy|copy)\)/g, ' ').trim();
+    let prev;
+    do {
+      prev = s;
+      s = s.replace(/[\s\-–—:,]*\b(?:my\s+)?copy(?:\s*\d+)?\s*$/, '').trim();
+    } while (s !== prev);
+    return s.replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  /* ---------------- the state ---------------- */
+  function boxBlank() { return { v: 1, view: 'boxes', alpha: true, order: [], boxes: {} }; }
+  function boxRead() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(BOX_KEY) || 'null'); } catch (e) {}
+    if (!st || typeof st !== 'object' || !st.boxes || typeof st.boxes !== 'object') return null;
+    st.v = 1;
+    st.view = st.view === 'list' ? 'list' : 'boxes';
+    st.alpha = st.alpha !== false;
+    st.order = Array.isArray(st.order) ? st.order.filter((id, i, a) => st.boxes[id] && a.indexOf(id) === i) : [];
+    return st;
+  }
+  function boxWrite(st) {
+    try { localStorage.setItem(BOX_KEY, JSON.stringify(st)); } catch (e) { /* full or refused: made again next time */ }
+  }
+
+  function makeBox(lib, versions, title) {
+    return { id: EVM.newId('box'), title: title || boxTitleOf(lib, versions[0]), composer: '',
+             lead: versions[0], versions: versions.slice() };
+  }
+  function addBox(st, box, where) {
+    st.boxes[box.id] = box;
+    st.order = st.order.filter(x => x !== box.id);
+    if (where && where.after && st.order.indexOf(where.after) !== -1) st.order.splice(st.order.indexOf(where.after) + 1, 0, box.id);
+    else if (where && where.end) st.order.push(box.id);
+    else st.order.unshift(box.id);
+  }
+  function dropBox(st, bid) {
+    delete st.boxes[bid];
+    st.order = st.order.filter(x => x !== bid);
+  }
+  function boxIdOf(st, songId) {
+    return Object.keys(st.boxes).find(bid => st.boxes[bid].versions.indexOf(songId) !== -1) || null;
+  }
+
+  /* The first time: one box per piece, but ostinatos made from one another,
+     or of the same name, share one. Its name is the oldest's (a shared or
+     starter version's first); its lead is the person's own most recent
+     version, else the oldest. */
+  function firstBoxes(st, lib, ids) {
+    const up = {};
+    const find = x => (up[x] === x ? x : (up[x] = find(up[x])));
+    const join = (a, b) => { up[find(a)] = find(b); };
+    ids.forEach(id => { up[id] = id; });
+    const byName = {};
+    ids.forEach(id => {
+      const from = lib[id].derivedFrom;
+      if (from && up[from] !== undefined) join(id, from);
+      const name = boxBaseTitle(boxTitleOf(lib, id));
+      if (!name || BOX_GENERIC.has(name)) return;
+      if (byName[name]) join(id, byName[name]); else byName[name] = id;
+    });
+    const groups = {};
+    ids.forEach(id => { (groups[find(id)] = groups[find(id)] || []).push(id); });
+    const born = id => lib[id].receivedAt || lib[id].createdAt || 0;
+    const touched = id => lib[id].updatedAt || lib[id].createdAt || 0;
+    const made = Object.keys(groups).map(root => {
+      const members = groups[root].slice().sort((a, b) => born(a) - born(b));
+      const others = members.filter(id => !ownWork(lib, id))
+        .sort((a, b) => BOX_KIND_ORDER.indexOf(boxKind(lib, a)) - BOX_KIND_ORDER.indexOf(boxKind(lib, b)));
+      const own = members.filter(id => ownWork(lib, id)).sort((a, b) => touched(b) - touched(a));
+      const box = makeBox(lib, others.concat(own), boxTitleOf(lib, others[0] || members[0]));
+      box.lead = own[0] || others[0];
+      box.newest = Math.max.apply(null, members.map(born));
+      return box;
+    });
+    // newest first, as the list was (only seen once A–Z is turned off)
+    made.sort((a, b) => b.newest - a.newest).forEach(b => { delete b.newest; addBox(st, b, { end: true }); });
+  }
+
+  /* Read the boxes and bring them in step with the library (KEPT IN STEP
+     above). Written back only when something changed. Reads every record
+     but the sandbox — never a list a lesson has narrowed. */
+  function boxState(lib) {
+    lib = lib || getStoredLibrary();
+    let st = boxRead();
+    const first = !st;
+    if (first) st = boxBlank();
+    const before = first ? '' : JSON.stringify(st);
+    const ids = Object.keys(lib).filter(id => !isSandbox(id) && lib[id] && typeof lib[id] === 'object');
+    const has = new Set(ids);
+    const boxed = new Map();
+    Object.keys(st.boxes).forEach(bid => {
+      const b = st.boxes[bid];
+      if (!b || typeof b !== 'object') { delete st.boxes[bid]; return; }
+      b.id = bid;
+      b.versions = (Array.isArray(b.versions) ? b.versions : []).filter(id => {
+        if (!has.has(id) || boxed.has(id)) return false;
+        boxed.set(id, bid);
+        return true;
+      });
+      if (!b.versions.length) { delete st.boxes[bid]; return; }
+      if (b.versions.indexOf(b.lead) === -1) b.lead = b.versions[0];
+      b.title = typeof b.title === 'string' && b.title.trim() ? b.title.trim().slice(0, 60) : boxTitleOf(lib, b.lead);
+      b.composer = typeof b.composer === 'string' ? b.composer.slice(0, 60) : '';
+    });
+    st.order = st.order.filter(bid => st.boxes[bid]);
+    Object.keys(st.boxes).forEach(bid => { if (st.order.indexOf(bid) === -1) st.order.push(bid); });
+    const loose = ids.filter(id => !boxed.has(id));
+    if (first) firstBoxes(st, lib, loose);
+    else {
+      // oldest first, so the newest ends up at the front
+      loose.sort((a, b) => (lib[a].receivedAt || lib[a].createdAt || 0) - (lib[b].receivedAt || lib[b].createdAt || 0)).forEach(id => {
+        const from = lib[id].derivedFrom;
+        const into = from && boxed.has(from) ? boxed.get(from) : null;
+        if (into && st.boxes[into]) { st.boxes[into].versions.push(id); boxed.set(id, into); return; }
+        const box = makeBox(lib, [id]);
+        addBox(st, box, st.alpha ? { end: true } : null);
+        boxed.set(id, box.id);
+      });
+    }
+    if (JSON.stringify(st) !== before) boxWrite(st);
+    return st;
+  }
+
+  /* The boxes as they are shown: A–Z, or the person's own order */
+  function orderedBoxes(st) {
+    const list = st.order.map(bid => st.boxes[bid]).filter(Boolean);
+    if (st.alpha) list.sort((a, b) => boxCollator.compare(a.title, b.title));
+    return list;
+  }
+  function boxMatches(b, lib, q) {
+    if (!q) return true;
+    return boxMatchText(b.title, q) || boxMatchText(b.composer, q) || b.versions.some(id => boxRecordMatches(lib[id], q));
+  }
+  // lead first, then the newest
+  function versionsInOrder(b, lib) {
+    const touched = id => lib[id].updatedAt || lib[id].createdAt || 0;
+    return [b.lead].concat(b.versions.filter(id => id !== b.lead).sort((x, y) => touched(y) - touched(x)));
+  }
+  function kindsIn(b, lib) {
+    const seen = new Set(b.versions.map(id => boxKind(lib, id)));
+    return BOX_KIND_ORDER.filter(k => seen.has(k));
+  }
+
+  /* ---------------- what the rest of the app asks ---------------- */
+  function boxView() {
+    const st = boxRead();
+    return st ? st.view : 'boxes';
+  }
+  function boxOfSong(songId) {
+    if (lessonMeta || EMBEDDED || !songId || isSandbox(songId)) return null;
+    const st = boxState();
+    const bid = boxIdOf(st, songId);
+    return bid ? st.boxes[bid] : null;
+  }
+
+  /* Save as… (saveCopy): the new ostinato is a version in the box it was
+     made from — or, unticked, a box of its own just after it. A copy of
+     your own takes over as the lead from one that is not yours. */
+  function boxesPlaceNew(newId, fromId, keep) {
+    if (lessonMeta || EMBEDDED) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const from = boxIdOf(st, fromId);
+    const now = boxIdOf(st, newId);
+    if (!from) return;
+    if (keep) {
+      if (now !== from) {
+        if (now) {
+          st.boxes[now].versions = st.boxes[now].versions.filter(x => x !== newId);
+          if (!st.boxes[now].versions.length) dropBox(st, now);
+        }
+        st.boxes[from].versions.push(newId);
+      }
+      const b = st.boxes[from];
+      if (!ownWork(lib, b.lead) && ownWork(lib, newId)) b.lead = newId;
+    } else if (now === from) {
+      const b = st.boxes[from];
+      b.versions = b.versions.filter(x => x !== newId);
+      if (b.lead === newId) b.lead = b.versions[0];
+      addBox(st, makeBox(lib, [newId]), st.alpha ? { end: true } : { after: from });
+    }
+    boxWrite(st);
+  }
+
+  /* An ostinato renamed (renameSong): a box named as it was follows it,
+     when it is the box's lead or all of it. */
+  function boxesRecordRenamed(id, was, now) {
+    if (lessonMeta || EMBEDDED) return;
+    const st = boxState();
+    const bid = boxIdOf(st, id);
+    if (!bid) return;
+    const b = st.boxes[bid];
+    if (b.title === String(was || '').trim() && (b.lead === id || b.versions.length === 1)) {
+      b.title = String(now).trim().slice(0, 60);
+      boxWrite(st);
+    }
+  }
+
+  /* ---------------- backups ---------------- */
+  function boxesExportFor(ids) {
+    if (lessonMeta) return [];
+    const want = new Set(ids);
+    return orderedBoxes(boxState()).map(b => {
+      const versions = b.versions.filter(id => want.has(id));
+      if (!versions.length) return null;
+      const out = { id: b.id, title: b.title, lead: versions.indexOf(b.lead) !== -1 ? b.lead : versions[0], versions };
+      if (b.composer) out.composer = b.composer;
+      return out;
+    }).filter(Boolean);
+  }
+  /* A backup's boxes, once its ostinatos are filed (`where`: the file's id
+     → the id here). One kept with others here already stays where it is;
+     a box made only of this file's ostinatos takes the file's name,
+     by-line, lead and id — so opening the same file again finds the same box. */
+  function boxesImportFrom(list, where) {
+    if (lessonMeta || !Array.isArray(list)) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    list.forEach(fb => {
+      if (!fb || typeof fb !== 'object' || !Array.isArray(fb.versions)) return;
+      const ids = fb.versions.map(v => where[v]).filter((id, i, a) => id && lib[id] && a.indexOf(id) === i);
+      if (!ids.length) return;
+      const target = fb.id && st.boxes[fb.id] ? fb.id : boxIdOf(st, ids[0]);
+      if (!target) return;
+      const fresh = st.boxes[target].versions.every(v => ids.indexOf(v) !== -1);
+      ids.forEach(id => {
+        const cur = boxIdOf(st, id);
+        if (cur === target) return;
+        if (cur && st.boxes[cur].versions.length > 1) return;
+        if (cur) dropBox(st, cur);
+        st.boxes[target].versions.push(id);
+      });
+      const b = st.boxes[target];
+      if (fresh) {
+        if (typeof fb.title === 'string' && fb.title.trim()) b.title = fb.title.trim().slice(0, 60);
+        const lead = where[fb.lead];
+        if (lead && b.versions.indexOf(lead) !== -1) b.lead = lead;
+        if (fb.id && fb.id !== target && !st.boxes[fb.id] && /^box_[\w-]+$/.test(String(fb.id))) {
+          const at = st.order.indexOf(target);
+          delete st.boxes[target];
+          b.id = String(fb.id);
+          st.boxes[b.id] = b;
+          if (at !== -1) st.order[at] = b.id;
+        }
+      }
+      if (!b.composer && typeof fb.composer === 'string') b.composer = fb.composer.trim().slice(0, 60);
+    });
+    boxWrite(st);
+  }
+
+  /* ==================================================================
+     THE BAR: Find… · Boxes | List · A–Z
+     ================================================================== */
+  function syncBoxBar() {
+    const bar = $box('lib-bar');
+    if (!bar) return;
+    bar.hidden = !!lessonMeta;
+    const st = boxRead() || boxBlank();
+    bar.querySelectorAll('[data-lib-view]').forEach(b => {
+      const on = b.dataset.libView === st.view;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const az = $box('lib-az');
+    az.hidden = st.view !== 'boxes';
+    az.classList.toggle('on', st.alpha);
+    az.setAttribute('aria-pressed', String(st.alpha));
+    az.title = st.alpha
+      ? 'The boxes are in A–Z order. Drag one to put them in your own order'
+      : 'The boxes are in your own order. Press to put them A–Z';
+  }
+  function setBoxView(v) {
+    const st = boxState();
+    if (st.view === v) return;
+    st.view = v;
+    boxWrite(st);
+    renderLibraryList();
+  }
+  function alphabetizeBoxes() {
+    const st = boxState();
+    if (st.alpha) { toast('Already A–Z — drag a box to put them in your own order'); return; }
+    st.alpha = true;
+    st.order = orderedBoxes(st).map(b => b.id);
+    boxWrite(st);
+    renderLibraryList();
+    toast('The boxes are A–Z again');
+  }
+
+  /* ==================================================================
+     THE GRID
+     ================================================================== */
+  const GRIP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+  const BOXES_ICON = '<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/>';
+
+  function groupHead(icon, label) {
+    const h = document.createElement('div');
+    h.className = 'library-group-head';
+    h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span class="library-group-title"></span><span class="library-group-rule"></span>';
+    h.querySelector('.library-group-title').textContent = label;
+    return h;
+  }
+  function kindTag(kind, text) {
+    const t = document.createElement('span');
+    t.className = 'sb-tag k-' + kind;
+    t.textContent = text || BOX_KIND[kind].tag;
+    t.title = BOX_KIND[kind].long;
+    return t;
+  }
+
+  function boxCard(b, lib) {
+    const el = document.createElement('article');
+    el.className = 'song-box';
+    el.dataset.box = b.id;
+    const lead = lib[b.lead];
+    if (b.versions.indexOf(song.id) !== -1) el.classList.add('is-open');
+    el.innerHTML =
+      '<div class="sb-top">' +
+        '<span class="sb-grip" title="Drag to move it — drop it on another box to put the two together">' + GRIP_ICON + '</span>' +
+        '<h3 class="sb-title"></h3>' +
+        '<span class="meter-badge sb-meter"></span>' +
+      '</div>' +
+      '<div class="sb-composer"></div>' +
+      '<div class="sb-meta"></div>' +
+      '<div class="sb-face"></div>' +
+      '<div class="sb-versions"></div>' +
+      '<div class="sb-actions">' +
+        '<button class="sb-btn sb-open" type="button" data-act="open">Open</button>' +
+        '<button class="sb-btn" type="button" data-act="preview">Preview</button>' +
+        '<button class="sb-btn" type="button" data-act="expand">Expand</button>' +
+      '</div>';
+    el.querySelector('.sb-title').textContent = b.title;
+    el.querySelector('.sb-title').title = b.title;
+    el.querySelector('.sb-meter').textContent = (lead.timeSignatureNumerator || 4) + '/' + (lead.timeSignatureDenominator || 4);
+    const comp = el.querySelector('.sb-composer');
+    comp.textContent = b.composer;
+    comp.hidden = !b.composer;
+    el.querySelector('.sb-meta').textContent = describeSong(normalizeSong(lead));
+    el.querySelector('.sb-face').replaceWith(ostinatoFace(lead));
+
+    const vs = el.querySelector('.sb-versions');
+    const kinds = kindsIn(b, lib);
+    const n = b.versions.length;
+    if (n > 1) {
+      const count = document.createElement('span');
+      count.className = 'sb-count';
+      count.textContent = n + ' versions';
+      vs.appendChild(count);
+      kinds.filter(k => k !== 'mine').forEach(k => vs.appendChild(kindTag(k)));
+    } else if (kinds[0] !== 'mine') {
+      vs.appendChild(kindTag(kinds[0], kinds[0] === 'book' ? String(lead.book) : null));
+    }
+    vs.hidden = !vs.children.length;
+    const leadName = boxTitleOf(lib, b.lead);
+    el.querySelector('[data-act="open"]').title = 'Open “' + leadName + '”' + (n > 1 ? ' — the lead version' : '');
+    el.querySelector('[data-act="preview"]').title = 'A quick look at “' + leadName + '”, without opening it';
+    el.querySelector('[data-act="expand"]').title = 'Name, by-line and every version in this box';
+    return el;
+  }
+
+  function renderBoxes() {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const q = boxQuery();
+    libraryList.innerHTML = '';
+
+    if (!q) libraryList.appendChild(buildSandboxGroup());
+
+    // the Teacher Library's books out: their ostinatos are in the boxes, the way to put each back is here
+    const books = [];
+    Object.keys(lib).forEach(id => {
+      const r = lib[id];
+      if (isShelfSong(r) && books.indexOf(String(r.book)) === -1) books.push(String(r.book));
+    });
+    if (books.length && !q) {
+      const g = document.createElement('section');
+      g.className = 'library-group library-group-book';
+      g.appendChild(groupHead(BOOK_ICON, 'Books from the Teacher Library'));
+      const row = document.createElement('div');
+      row.className = 'book-pills';
+      books.sort((a, b) => boxCollator.compare(a, b)).forEach(book => {
+        const p = document.createElement('span');
+        p.className = 'book-pill';
+        const name = document.createElement('b');
+        name.textContent = book;
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'evm-book-head-btn';
+        back.textContent = 'Put back';
+        back.title = 'Put this book back on the Teacher Library shelf (its ostinatos leave your library; your own copies stay)';
+        back.addEventListener('click', () => window.EVMShelf && EVMShelf.putBack(book));
+        p.appendChild(name);
+        p.appendChild(back);
+        row.appendChild(p);
+      });
+      g.appendChild(row);
+      libraryList.appendChild(g);
+    }
+
+    const g = document.createElement('section');
+    g.className = 'library-group library-group-boxes';
+    g.appendChild(groupHead(BOXES_ICON, q ? 'Found' : 'Your ostinatos'));
+    const grid = document.createElement('div');
+    grid.className = 'box-grid';
+    const shown = orderedBoxes(st).filter(b => boxMatches(b, lib, q));
+    shown.forEach(b => grid.appendChild(boxCard(b, lib)));
+    if (!shown.length) {
+      const e = document.createElement('div');
+      e.className = 'library-empty';
+      e.textContent = q ? 'No ostinato is called that.' : 'Nothing here yet — press New ostinato to make one.';
+      g.appendChild(e);
+    } else g.appendChild(grid);
+    libraryList.appendChild(g);
+    wireBoxGrid(grid);
+    if (expandedBox) renderBoxExpand();
+  }
+
+  function boxAct(bid, what) {
+    const st = boxState();
+    const b = st.boxes[bid];
+    if (!b) return;
+    if (what === 'open') openFromBox(b.lead);
+    else if (what === 'preview') openBoxPreview(b.lead);
+    else if (what === 'expand') expandBox(bid);
+  }
+
+  /* Open: every window over the ostinato goes. The one already on screen
+     is not opened again — its changes stay as they are. */
+  function closeBoxWindows() {
+    closeBoxPreview();
+    closeSheet(boxSheet);
+    closeSheet(librarySheet);
+  }
+  function openFromBox(id) {
+    const lib = getStoredLibrary();
+    if (!lib[id]) return;
+    if (id === song.id) { closeBoxWindows(); return; }
+    flushAutosave();
+    openSong(id);
+    closeBoxWindows();
+    toast('Opened “' + boxTitleOf(lib, id) + '”');
+  }
+
+  /* ==================================================================
+     DRAG: move a box, or drop it on another to put them together
+     A mouse drags from anywhere on a box but its buttons; a finger from
+     the grip (anywhere else, it scrolls the window).
+     ================================================================== */
+  let boxDrag = null;
+  function wireBoxGrid(grid) {
+    grid.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]');
+      const c = btn && btn.closest('.song-box');
+      if (c) boxAct(c.dataset.box, btn.dataset.act);
+    });
+    grid.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || boxDrag) return;
+      const c = e.target.closest('.song-box');
+      if (!c) return;
+      const onGrip = !!e.target.closest('.sb-grip');
+      if (!onGrip && (e.pointerType !== 'mouse' || e.target.closest('button, input, a'))) return;
+      if (onGrip) e.preventDefault();
+      boxDrag = { id: c.dataset.box, card: c, grid, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, target: null };
+      document.addEventListener('pointermove', onBoxDragMove);
+      document.addEventListener('pointerup', onBoxDragEnd);
+      document.addEventListener('pointercancel', onBoxDragCancel);
+    });
+  }
+  function startBoxDrag() {
+    const d = boxDrag;
+    const r = d.card.getBoundingClientRect();
+    const ghost = d.card.cloneNode(true);
+    ghost.classList.add('sb-ghost');
+    ghost.classList.remove('is-open');
+    ghost.style.width = r.width + 'px';
+    ghost.style.height = r.height + 'px';
+    d.dx = d.x0 - r.left;
+    d.dy = d.y0 - r.top;
+    document.body.appendChild(ghost);
+    d.ghost = ghost;
+    d.card.classList.add('sb-dragging');
+    document.body.classList.add('box-dragging');
+    d.on = true;
+    d.scroller = d.card.closest('.sheet');          // the Library window scrolls as a whole
+    d.timer = setInterval(boxAutoScroll, 16);
+  }
+  function clearDropMarks() {
+    document.querySelectorAll('.song-box.drop-merge, .song-box.drop-before, .song-box.drop-after')
+      .forEach(el => el.classList.remove('drop-merge', 'drop-before', 'drop-after'));
+  }
+  function boxHitTest() {
+    const d = boxDrag;
+    const under = document.elementFromPoint(d.x, d.y);
+    if (!under || !d.grid.contains(under)) { clearDropMarks(); d.target = null; return; }
+    const t = under.closest('.song-box');
+    if (!t) return;                                    // in a gap: keep the last mark
+    clearDropMarks();
+    if (t === d.card) { d.target = null; return; }
+    const r = t.getBoundingClientRect();
+    const px = (d.x - r.left) / r.width, py = (d.y - r.top) / r.height;
+    if (px > 0.25 && px < 0.75 && py > 0.2 && py < 0.8) {
+      t.classList.add('drop-merge');
+      d.target = { id: t.dataset.box, merge: true };
+    } else {
+      const after = px >= 0.5;
+      t.classList.add(after ? 'drop-after' : 'drop-before');
+      d.target = { id: t.dataset.box, after };
+    }
+  }
+  function onBoxDragMove(e) {
+    const d = boxDrag;
+    if (!d) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!d.on) {
+      if (Math.hypot(d.x - d.x0, d.y - d.y0) < 6) return;
+      startBoxDrag();
+    }
+    e.preventDefault();
+    d.ghost.style.left = (d.x - d.dx) + 'px';
+    d.ghost.style.top = (d.y - d.dy) + 'px';
+    boxHitTest();
+  }
+  function boxAutoScroll() {
+    const d = boxDrag;
+    if (!d || !d.on || !d.scroller) return;
+    const r = d.scroller.getBoundingClientRect();
+    const edge = 56;
+    let dy = 0;
+    if (d.y < r.top + edge) dy = -Math.ceil((r.top + edge - d.y) / 4);
+    else if (d.y > r.bottom - edge) dy = Math.ceil((d.y - (r.bottom - edge)) / 4);
+    if (!dy) return;
+    d.scroller.scrollTop += dy;
+    boxHitTest();
+  }
+  function endBoxDrag() {
+    document.removeEventListener('pointermove', onBoxDragMove);
+    document.removeEventListener('pointerup', onBoxDragEnd);
+    document.removeEventListener('pointercancel', onBoxDragCancel);
+    if (!boxDrag) return null;
+    const d = boxDrag;
+    boxDrag = null;
+    clearInterval(d.timer);
+    if (d.ghost) d.ghost.remove();
+    if (d.card) d.card.classList.remove('sb-dragging');
+    document.body.classList.remove('box-dragging');
+    clearDropMarks();
+    return d;
+  }
+  function onBoxDragCancel() { endBoxDrag(); }
+  function onBoxDragEnd() {
+    const d = endBoxDrag();
+    if (!d || !d.on || !d.target) return;
+    if (d.target.merge) mergeBoxes(d.id, d.target.id);
+    else moveBox(d.id, d.target.id, d.target.after);
+  }
+  // Esc lets go of a box being dragged
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && boxDrag) { e.preventDefault(); e.stopImmediatePropagation(); endBoxDrag(); }
+  }, true);
+
+  function moveBox(id, targetId, after) {
+    const st = boxState();
+    if (!st.boxes[id] || !st.boxes[targetId]) return;
+    const shown = orderedBoxes(st).map(b => b.id).filter(x => x !== id);
+    shown.splice(shown.indexOf(targetId) + (after ? 1 : 0), 0, id);
+    const was = st.alpha;
+    st.order = shown;
+    st.alpha = false;
+    boxWrite(st);
+    renderLibraryList();
+    if (was) toast('Your own order now — A–Z puts them back in order');
+  }
+
+  function mergeBoxes(fromId, intoId) {
+    const st = boxState();
+    const a = st.boxes[fromId], b = st.boxes[intoId];
+    if (!a || !b || a === b) return;
+    const n = a.versions.length;
+    const ok = confirm('Put “' + a.title + '” into “' + b.title + '”?\n\n'
+      + (n === 1 ? 'It becomes a version' : 'Its ' + n + ' versions become versions') + ' of “' + b.title + '”. '
+      + 'Open still opens “' + b.title + '”’s lead version. Expand → Move out takes any version out again.');
+    if (!ok) return;
+    b.versions = b.versions.concat(a.versions);
+    if (!b.composer && a.composer) b.composer = a.composer;
+    dropBox(st, fromId);
+    boxWrite(st);
+    renderLibraryList();
+    toast('“' + a.title + '” is in “' + b.title + '” now');
+  }
+
+  /* ==================================================================
+     EXPAND: one box, its name and by-line, every version
+     ================================================================== */
+  const boxSheet = $box('box-sheet');
+  let expandedBox = null;
+  function expandBox(bid) {
+    expandedBox = bid;
+    $box('box-add-panel').hidden = true;
+    $box('box-add-btn').setAttribute('aria-expanded', 'false');
+    $box('box-add-find').value = '';
+    renderBoxExpand();
+    openSheet(boxSheet);
+  }
+
+  function versionNote(kind, lib, id) {
+    if (kind === 'book') return 'From your teacher’s book “' + lib[id].book + '”: it stays as it was sent, and leaves when the book is put back. Save as… makes your own copy — it joins this box.';
+    if (kind === 'shared') return 'Shared with you: this ostinato stays as it was sent. Save as… keeps your own copy with your changes — it joins this box.';
+    return '';
+  }
+  const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const STAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.95 6.5.85-4.75 4.5 1.2 6.45L12 17.4l-5.8 3.15 1.2-6.45-4.75-4.5 6.5-.85z"/></svg>';
+  function versionDate(lib, id) {
+    const r = lib[id];
+    const t = r.receivedAt || r.updatedAt || r.createdAt || 0;
+    if (!t) return '';
+    try { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; }
+  }
+  function smallBoxBtn(text, title, fn, cls) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lib-btn' + (cls ? ' ' + cls : '');
+    b.innerHTML = text;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function meterBadgeOf(rec) {
+    const m = document.createElement('span');
+    m.className = 'meter-badge';
+    m.textContent = (rec.timeSignatureNumerator || 4) + '/' + (rec.timeSignatureDenominator || 4);
+    return m;
+  }
+
+  function renderBoxExpand() {
+    if (!expandedBox) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[expandedBox];
+    if (!b) { expandedBox = null; closeSheet(boxSheet); return; }
+    $box('box-sheet-title').textContent = b.title;
+    const name = $box('box-name'), comp = $box('box-composer');
+    if (document.activeElement !== name) name.value = b.title;
+    if (document.activeElement !== comp) comp.value = b.composer || '';
+    const anyKept = b.versions.some(id => keptAsSent(lib, id));
+    const note = $box('box-name-note');
+    note.hidden = !anyKept;
+    note.textContent = anyKept ? 'This is the box’s name. Your own versions take a new name with it; a shared one keeps its own.' : '';
+    const n = b.versions.length;
+    $box('box-versions-title').textContent = n === 1 ? 'One version' : n + ' versions';
+
+    const wrap = $box('box-versions');
+    wrap.innerHTML = '';
+    versionsInOrder(b, lib).forEach(id => {
+      const rec = lib[id];
+      const kind = boxKind(lib, id);
+      const isLead = id === b.lead;
+      const onScreen = id === song.id;
+      const row = document.createElement('div');
+      row.className = 'bv-row' + (isLead ? ' is-lead' : '') + (onScreen ? ' is-open' : '') + (keptAsSent(lib, id) ? ' is-kept' : '');
+      // the lead: ★ — the one Open opens
+      const star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'bv-star';
+      star.innerHTML = STAR_ICON;
+      star.setAttribute('aria-pressed', String(isLead));
+      star.title = isLead ? 'The lead version — Open opens this one' : 'Make this the lead version, the one Open opens';
+      star.setAttribute('aria-label', star.title);
+      if (n === 1) star.disabled = true;
+      star.addEventListener('click', () => setBoxLead(b.id, id));
+
+      const main = document.createElement('div');
+      main.className = 'bv-main';
+      const t = document.createElement('div');
+      t.className = 'bv-title';
+      const tt = document.createElement('span');
+      tt.textContent = boxTitleOf(lib, id);
+      t.appendChild(tt);
+      if (kind !== 'mine') t.appendChild(kindTag(kind, kind === 'book' ? 'Teacher' : null));
+      if (isLead && n > 1) {
+        const lt = document.createElement('span');
+        lt.className = 'bv-lead-tag';
+        lt.textContent = 'Lead';
+        t.appendChild(lt);
+      }
+      if (onScreen) {
+        const ot = document.createElement('span');
+        ot.className = 'bv-open-tag';
+        ot.textContent = 'Open now';
+        t.appendChild(ot);
+      }
+      const meta = document.createElement('small');
+      meta.className = 'bv-meta';
+      const date = kind === 'starter' ? '' : versionDate(lib, id);
+      meta.textContent = describeSong(normalizeSong(rec)) + (date ? ' · ' + (kind === 'shared' || kind === 'book' ? 'sent ' : 'changed ') + date : '');
+      main.appendChild(t);
+      main.appendChild(meta);
+      const ln = versionNote(kind, lib, id);
+      if (ln) {
+        const p = document.createElement('small');
+        p.className = 'bv-note';
+        p.innerHTML = LOCK_ICON + '<span></span>';
+        p.querySelector('span').textContent = ln;
+        main.appendChild(p);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'bv-actions';
+      const title = boxTitleOf(lib, id);
+      /* With auto-save off, the ostinato on screen and the one in the
+         library are two things — so, as in the list, Open becomes Reopen. */
+      if (onScreen && !autoSaveOn()) {
+        actions.appendChild(smallBoxBtn('Reopen', 'Open the saved version again, losing the changes on screen', () => {
+          if (hasUnsavedChanges() &&
+              !confirm('Reopen “' + title + '” as it was saved?\n\nThe changes you have made since opening it are lost.')) return;
+          openSong(id);
+          closeBoxWindows();
+          toast('Reopened as saved');
+        }, 'open-btn'));
+      } else if (onScreen) {
+        actions.appendChild(smallBoxBtn('Open now', '“' + title + '” is open', () => closeBoxWindows(), 'is-current'));
+      } else {
+        actions.appendChild(smallBoxBtn('Open', 'Open “' + title + '”', () => openFromBox(id), 'open-btn'));
+      }
+      actions.appendChild(smallBoxBtn('Preview', 'A quick look at “' + title + '”', () => openBoxPreview(id)));
+      if (!keptAsSent(lib, id)) actions.appendChild(smallBoxBtn('Rename', 'Give this version a new name', () => askForTitle('rename', id)));
+      if (n > 1) actions.appendChild(smallBoxBtn('Move out', 'Take this version out of the box, into a box of its own', () => moveOutOfBox(b.id, id)));
+      // a book's ostinato leaves with its book (Put back), as in the list
+      if (!isShelfSong(rec)) actions.appendChild(smallBoxBtn('&times;', 'Delete this version', () => {
+        if (!confirm('Delete “' + title + '”?' + (n > 1 ? '\n\nIt is a version in “' + b.title + '”.' : '') + '\n\nThis cannot be undone.')) return;
+        deleteSongById(id);
+      }, 'danger'));
+
+      row.appendChild(star);
+      row.appendChild(meterBadgeOf(rec));
+      row.appendChild(main);
+      row.appendChild(actions);
+      wrap.appendChild(row);
+    });
+    if (!$box('box-add-panel').hidden) renderBoxAddList();
+  }
+
+  function setBoxLead(bid, id) {
+    const st = boxState();
+    const b = st.boxes[bid];
+    if (!b || b.lead === id || b.versions.indexOf(id) === -1) return;
+    b.lead = id;
+    boxWrite(st);
+    renderLibraryList();
+    renderBoxExpand();
+    toast('Open opens this version now');
+  }
+
+  function moveOutOfBox(bid, id) {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[bid];
+    if (!b || b.versions.length < 2) return;
+    b.versions = b.versions.filter(x => x !== id);
+    if (b.lead === id) b.lead = b.versions[0];
+    addBox(st, makeBox(lib, [id]), st.alpha ? { end: true } : { after: bid });
+    boxWrite(st);
+    renderLibraryList();
+    renderBoxExpand();
+    toast('“' + boxTitleOf(lib, id) + '” has a box of its own now');
+  }
+
+  function renameBox(bid, raw) {
+    const title = String(raw || '').trim().slice(0, 60);
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[bid];
+    if (!b) return;
+    if (!title) { $box('box-name').value = b.title; return; }
+    if (title === b.title) return;
+    const was = b.title;
+    b.title = title;
+    boxWrite(st);
+    // the person's own versions named as the box was follow it
+    b.versions.forEach(id => {
+      if (keptAsSent(lib, id) || boxTitleOf(lib, id) !== was) return;
+      lib[id].title = title;
+      lib[id].updatedAt = Date.now();
+      if (id === song.id) { song.title = title; updateSongChip(); }
+    });
+    saveStoredLibrary(lib);
+    renderLibraryList();
+    renderBoxExpand();
+  }
+  function setBoxComposer(bid, raw) {
+    const st = boxState();
+    const b = st.boxes[bid];
+    if (!b) return;
+    const c = String(raw || '').trim().slice(0, 60);
+    if (c === (b.composer || '')) return;
+    b.composer = c;
+    boxWrite(st);
+    renderLibraryList();
+  }
+
+  /* Add from your library: any ostinato not in this box. One kept with
+     other versions elsewhere leaves that box for this one. */
+  function renderBoxAddList() {
+    const list = $box('box-add-list');
+    list.innerHTML = '';
+    if (!expandedBox) return;
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const here = st.boxes[expandedBox];
+    if (!here) return;
+    const q = boxFold($box('box-add-find').value.trim());
+    const rows = [];
+    orderedBoxes(st).forEach(b => {
+      if (b.id === here.id) return;
+      versionsInOrder(b, lib).forEach(id => {
+        if (q && !boxRecordMatches(lib[id], q) && !boxMatchText(b.title, q)) return;
+        rows.push({ id, box: b });
+      });
+    });
+    if (!rows.length) {
+      const e = document.createElement('div');
+      e.className = 'library-empty';
+      e.textContent = q ? 'No ostinato is called that.' : 'Everything is in this box already.';
+      list.appendChild(e);
+      return;
+    }
+    rows.forEach(({ id, box }) => {
+      const kind = boxKind(lib, id);
+      const row = document.createElement('div');
+      row.className = 'box-add-row';
+      const main = document.createElement('div');
+      main.className = 'bv-main';
+      const t = document.createElement('div');
+      t.className = 'bv-title';
+      const tt = document.createElement('span');
+      tt.textContent = boxTitleOf(lib, id);
+      t.appendChild(tt);
+      if (kind !== 'mine') t.appendChild(kindTag(kind));
+      main.appendChild(t);
+      const s = document.createElement('small');
+      s.className = 'bv-meta';
+      s.textContent = describeSong(normalizeSong(lib[id])) + (box.versions.length > 1
+        ? ' · a version in “' + box.title + '” (' + box.versions.length + ' versions) — it moves here' : '');
+      main.appendChild(s);
+      row.appendChild(meterBadgeOf(lib[id]));
+      row.appendChild(main);
+      row.appendChild(smallBoxBtn('Add', 'Make “' + boxTitleOf(lib, id) + '” a version in “' + here.title + '”', () => addToBox(here.id, id), 'open-btn'));
+      list.appendChild(row);
+    });
+  }
+  function addToBox(bid, id) {
+    const lib = getStoredLibrary();
+    const st = boxState(lib);
+    const b = st.boxes[bid];
+    const from = boxIdOf(st, id);
+    if (!b || from === bid) return;
+    if (from) {
+      const fb = st.boxes[from];
+      fb.versions = fb.versions.filter(x => x !== id);
+      if (!fb.versions.length) dropBox(st, from);
+      else if (fb.lead === id) fb.lead = fb.versions[0];
+    }
+    b.versions.push(id);
+    boxWrite(st);
+    renderLibraryList();
+    renderBoxExpand();
+    toast('“' + boxTitleOf(lib, id) + '” is a version in “' + b.title + '” now');
+  }
+
+  /* ==================================================================
+     PREVIEW: a small floating window over everything. Its inside is this
+     app in a frame (?embed=preview — THE PREVIEW WINDOW'S INSIDE, after
+     the Music Stand's bridge) that reads the library and writes nothing.
+     ================================================================== */
+  const pv = { id: null, ready: false, placed: false };
+  const pvWin = () => $box('song-preview');
+  const pvFrame = () => $box('sp-frame');
+  function pvApi() {
+    try { const w = pvFrame().contentWindow; return w && w.OstinatoPreview ? w.OstinatoPreview : null; } catch (e) { return null; }
+  }
+  function pvUrl() {
+    const u = new URL(window.location.href);
+    u.hash = '';
+    u.search = '?embed=preview';
+    return u.toString();
+  }
+  function placePreview() {
+    const win = pvWin();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let w, h, x, y;
+    if (vw < 640) { w = vw - 16; h = Math.round(vh * 0.58); x = 8; y = vh - h - 8; }
+    else { w = Math.min(640, vw - 32); h = Math.min(440, vh - 120); x = vw - w - 24; y = Math.max(16, Math.round((vh - h) / 2) - 20); }
+    Object.assign(win.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+    pv.placed = true;
+  }
+  function keepPreviewOnScreen() {
+    const win = pvWin();
+    const r = win.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    win.style.left = Math.min(Math.max(r.left, 8 - r.width + 120), vw - 120) + 'px';
+    win.style.top = Math.min(Math.max(r.top, 8), vh - 48) + 'px';
+  }
+  function openBoxPreview(id) {
+    const lib = getStoredLibrary();
+    const rec = lib[id];
+    if (!rec || EMBEDDED) return;
+    const kind = boxKind(lib, id);
+    const st = boxState(lib);
+    const bid = boxIdOf(st, id);
+    const b = bid ? st.boxes[bid] : null;
+    $box('sp-title').textContent = boxTitleOf(lib, id);
+    $box('sp-sub').textContent = songFacts(rec)
+      + (kind !== 'mine' ? ' · ' + BOX_KIND[kind].tag : '')
+      + (b && b.versions.length > 1 ? ' · ' + (b.lead === id ? 'lead version' : 'a version') + ' in “' + b.title + '”' : '');
+    const win = pvWin();
+    if (!pv.placed) placePreview();
+    win.hidden = false;
+    keepPreviewOnScreen();
+    pv.id = id;
+    /* Opened as a file (index.html from the Finder), the browser keeps the
+       page out of the frame (file:// pages are each their own origin):
+       Preview needs the app at a web address — the site, or a local server. */
+    if (window.location.protocol === 'file:') {
+      $box('sp-loading').hidden = false;
+      $box('sp-loading').textContent = 'Preview works when Ostinato Builder is opened from a web address (eagleviewmusic.com), not from a file on this computer.';
+      return;
+    }
+    const api = pv.ready ? pvApi() : null;
+    if (api) { showInPreview(id); return; }
+    $box('sp-loading').hidden = false;
+    $box('sp-loading').textContent = 'Opening…';
+    const f = pvFrame();
+    if (!f.getAttribute('src')) f.setAttribute('src', pvUrl());
+  }
+  function showInPreview(id) {
+    const api = pvApi();
+    if (!api) return;
+    let ok = false;
+    const rec = getStoredLibrary()[id];
+    try { ok = api.open(id, rec ? JSON.stringify(rec) : undefined); } catch (e) { console.error('Preview:', e); }
+    $box('sp-loading').hidden = ok;
+    if (!ok) $box('sp-loading').textContent = 'This could not be opened here.';
+  }
+  function closeBoxPreview() {
+    const win = pvWin();
+    if (!win || win.hidden) return;
+    const api = pvApi();
+    if (api) { try { api.stop(); } catch (e) {} }
+    win.hidden = true;
+    pv.id = null;
+  }
+  // the frame lets go when the Library closes (it is a whole Ostinato Builder)
+  function unloadBoxPreview() {
+    closeBoxPreview();
+    const f = pvFrame();
+    if (f && f.getAttribute('src')) {
+      f.removeAttribute('src');
+      try { f.contentWindow.location.replace('about:blank'); } catch (e) {}
+    }
+    pv.ready = false;
+  }
+
+  function wireBoxPreview() {
+    const win = pvWin(), f = pvFrame();
+    if (!win || !f) return;
+    f.addEventListener('load', () => {
+      if (!f.getAttribute('src')) return;
+      let tries = 0;
+      (function wait() {
+        if (pvApi()) { pv.ready = true; if (pv.id) showInPreview(pv.id); return; }
+        if (++tries < 80) setTimeout(wait, 50);
+        else $box('sp-loading').textContent = 'The preview did not open.';
+      })();
+    });
+    $box('sp-close').addEventListener('click', closeBoxPreview);
+    // moved by its title bar
+    $box('sp-head').addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault();
+      const r = win.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      win.classList.add('moving');
+      const move = ev => {
+        win.style.left = (ev.clientX - dx) + 'px';
+        win.style.top = (ev.clientY - dy) + 'px';
+        keepPreviewOnScreen();
+      };
+      const up = () => {
+        win.classList.remove('moving');
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    });
+    // made bigger or smaller by its corner
+    const grip = document.createElement('span');
+    grip.className = 'sp-size';
+    grip.title = 'Drag to make the preview bigger or smaller';
+    win.appendChild(grip);
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const r = win.getBoundingClientRect();
+      const x0 = e.clientX, y0 = e.clientY;
+      win.classList.add('moving');
+      const move = ev => {
+        win.style.width = Math.max(300, Math.min(window.innerWidth - r.left - 4, r.width + ev.clientX - x0)) + 'px';
+        win.style.height = Math.max(220, Math.min(window.innerHeight - r.top - 4, r.height + ev.clientY - y0)) + 'px';
+      };
+      const up = () => {
+        win.classList.remove('moving');
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    });
+    // Esc closes the preview first (before the window under it)
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || win.hidden) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeBoxPreview();
+    }, true);
+    window.addEventListener('resize', () => { if (!win.hidden) keepPreviewOnScreen(); });
+  }
+
+  /* ---------------- start ---------------- */
+  (function wireBoxes() {
+    if (EMBEDDED) return;              // a frame (the Music Stand's, a preview): no Library window
+    const find = $box('lib-find');
+    if (find) {
+      find.addEventListener('input', () => renderLibraryList());
+      find.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && find.value) {
+          e.preventDefault(); e.stopPropagation();
+          find.value = '';
+          renderLibraryList();
+        }
+      });
+    }
+    const seg = $box('lib-view-seg');
+    if (seg) seg.addEventListener('click', e => {
+      const b = e.target.closest('[data-lib-view]');
+      if (b) setBoxView(b.dataset.libView);
+    });
+    const az = $box('lib-az');
+    if (az) az.addEventListener('click', alphabetizeBoxes);
+    $box('box-name').addEventListener('change', e => { if (expandedBox) renameBox(expandedBox, e.target.value); });
+    $box('box-composer').addEventListener('change', e => { if (expandedBox) setBoxComposer(expandedBox, e.target.value); });
+    ['box-name', 'box-composer'].forEach(id => $box(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    }));
+    $box('box-add-btn').addEventListener('click', () => {
+      const p = $box('box-add-panel');
+      p.hidden = !p.hidden;
+      $box('box-add-btn').setAttribute('aria-expanded', String(!p.hidden));
+      if (!p.hidden) { renderBoxAddList(); setTimeout(() => $box('box-add-find').focus(), 40); }
+    });
+    $box('box-add-find').addEventListener('input', renderBoxAddList);
+    $box('box-add-find').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && e.target.value) {
+        e.preventDefault(); e.stopPropagation();
+        e.target.value = '';
+        renderBoxAddList();
+      }
+    });
+    wireSheet(boxSheet, 'box-sheet-close');
+    $box('box-sheet-done').addEventListener('click', () => closeSheet(boxSheet));
+    wireBoxPreview();
+    /* However a window closes (×, Done, the backdrop, Esc): Expand lets go
+       of its box, and the Library takes Expand and the preview with it. */
+    const watchClose = (el, fn) => {
+      if (!el) return;
+      new MutationObserver(() => { if (!el.classList.contains('open')) fn(); })
+        .observe(el, { attributes: true, attributeFilter: ['class'] });
+    };
+    watchClose(boxSheet, () => { expandedBox = null; });
+    watchClose(librarySheet, () => { closeSheet(boxSheet); unloadBoxPreview(); });
+    window.OstinatoBoxes = { closePreview: closeBoxPreview };
+  })();
 
 
   /* ==================================================================
@@ -7114,6 +8575,7 @@
       titleConfirm.textContent = 'Rename';
       titleInput.value = record.title || '';
       titleStatus.textContent = '';
+      document.getElementById('keep-in-box-row').hidden = true;
       openSheet(titleModal);
       setTimeout(() => { titleInput.focus(); titleInput.select(); }, 40);
       return;
@@ -7133,6 +8595,15 @@
         : 'The copy is yours to change; the original is left as it is.');
     titleConfirm.textContent = making ? 'Create'
       : (fromSandbox ? 'Save to library' : (fromShared ? 'Save my copy' : 'Save'));
+    /* Save as… from an ostinato in a box: the copy is a new version there,
+       unless this is unticked (SONG BOXES). */
+    const keepRow = document.getElementById('keep-in-box-row');
+    const box = !making ? boxOfSong(song.id) : null;
+    keepRow.hidden = !box;
+    if (box) {
+      document.getElementById('keep-in-box').checked = true;
+      document.getElementById('keep-in-box-name').textContent = '“' + box.title + '”';
+    }
     titleInput.value = (making || fromSandbox) ? ''
       : (song.title || 'Untitled ostinato') + (fromShared ? ' (my copy)' : ' copy');
     titleStatus.textContent = '';
@@ -7174,6 +8645,7 @@
   function renameSong(id, name) {
     const lib = getStoredLibrary();
     if (!lib[id]) return;
+    boxesRecordRenamed(id, lib[id].title, name);   // a box named as it was follows it (SONG BOXES)
     lib[id].title = name;
     lib[id].updatedAt = Date.now();
     saveStoredLibrary(lib);
@@ -7508,13 +8980,17 @@
     let name = exportFilename.value.trim() || 'ostinatos';
     if (!name.endsWith('.json')) name += '.json';
 
-    downloadBlob(new Blob([JSON.stringify({
+    const backup = {
       app: 'Eagle View Music Ostinato Builder',
       version: 1,
       exportedAt: new Date().toISOString(),
       count: chosen.length,
       songs: chosen
-    }, null, 2)], { type: 'application/json' }), name);
+    };
+    // the boxes those ostinatos are in, so a restore puts them back together (SONG BOXES)
+    const boxes = boxesExportFor(chosen.map(c => c.id));
+    if (boxes.length) backup.boxes = boxes;
+    downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), name);
 
     toast('Backup saved to your downloads');
   });
@@ -7528,8 +9004,9 @@
     const reader = new FileReader();
     reader.onload = e => {
       let incoming = [];
+      let parsed = null;
       try {
-        const parsed = JSON.parse(e.target.result);
+        parsed = JSON.parse(e.target.result);
         /* A backup, an old export, a raw library, or a Librarian file —
            see EVM.readItems. */
         incoming = EVM.readItems(parsed, {
@@ -7560,6 +9037,7 @@
          stay shared. Blank ones are left out. See EVM.file. */
       const lib = getStoredLibrary();
       const counts = { added: 0, updated: 0, same: 0, matched: 0, kept: 0, blank: 0 };
+      const where = {};      // the file's id → the id here, for its boxes
       incoming.forEach(raw => {
         const incomingRec = normalizeSong(Object.assign({}, raw, {
           id: raw.id || 'incoming', isCustom: true
@@ -7567,6 +9045,7 @@
         if (!raw.id || isReservedId(raw.id)) delete incomingRec.id;
         const result = EVM.file(lib, incomingRec, fileOpts(false));
         counts[result.action] = (counts[result.action] || 0) + 1;
+        if (raw.id && result.id) where[raw.id] = result.id;
       });
       const parts = [];
       if (counts.added) parts.push('added ' + counts.added);
@@ -7575,6 +9054,7 @@
       if (counts.kept) parts.push('kept your newer copy of ' + counts.kept);
       if (counts.blank) parts.push('skipped ' + counts.blank + ' blank');
       saveStoredLibrary(lib);
+      if (parsed && Array.isArray(parsed.boxes)) boxesImportFrom(parsed.boxes, where);
       renderExportList();
       renderLibraryList();
 
@@ -7597,6 +9077,7 @@
          loadLayout's REPAIR.) */
       localStorage.removeItem(LAYOUT_KEY);
       localStorage.removeItem(LESSON_SOURCE_KEY);
+      localStorage.removeItem(BOX_KEY);      // the boxes are made again from the starters
     } catch (e) {}
     policy = null;
     lessonMeta = null;
@@ -8124,9 +9605,10 @@
   const previewBar        = document.getElementById('preview-bar');
   const previewExitBtn    = document.getElementById('preview-exit-btn');
 
-  /* The half of the Settings popover that is about how the score is
-     drawn, as opposed to the way through to Layout settings. */
-  const settingsViewSections = ['settings-layout', 'settings-onpage', 'settings-play']
+  /* What a lesson's View options take (2026-11-30): Look's two halves —
+     the layout and the Music Page — and Setup's Sections, which sat with
+     them in View until then and still go with them. */
+  const settingsViewSections = ['settings-layout', 'settings-onpage', 'section-play']
     .map(id => document.getElementById(id));
 
   /* A class rather than the hidden attribute: some of these already have
@@ -8176,19 +9658,15 @@
     showHide(lessonSetupBtn, !inLesson);
     showHide(songChip, libraryMode() !== 'none');
 
-    /* Half the Settings popover is how the score is drawn, which a
-       lesson may take away; the other half is the way in to Layout
-       settings, which a locked layout takes away. The button itself only
-       goes when both have. */
+    /* Song Writer's three silos (2026-11-30). The View options take Look
+       (and the tabs with it — Sound stays) and Setup's Sections; a locked
+       layout takes Options' way in to Layout settings, and How this works
+       always stays. Setup never goes — the meter and the tempo always read
+       back (syncSetup). The dots button appears in none of these lists,
+       anywhere, on purpose — see the note on it below. */
     settingsViewSections.forEach(el => showHide(el, shellAllows('view')));
     showHide(layoutSettingsSection, layoutEditable());
-    /* The dots button appears in none of these lists, anywhere, on
-       purpose — see the note on it below. */
-    showHide(settingsBtn, shellAllows('view') || layoutEditable());
-    if (!shellAllows('view') && !layoutEditable()) closeSettings();
-
-    bpmButton.classList.toggle('fixed', tempoLocked());
-    bpmButton.title = tempoLocked() ? 'The tempo of this piece' : 'Tap to type a tempo';
+    syncSoundLook();
 
     if (taskStrip) {
       taskStrip.hidden = !inLesson;
@@ -8382,15 +9860,15 @@
   ];
 
   const SHELL_SWITCHES = [
-    { key: 'view',    name: 'View options',   desc: 'Pages or scrolling, bars to a page, size, syllables' },
+    { key: 'view',    name: 'Look options',   desc: 'Pages or scrolling, bars to a page, size, lights, syllables, how the sections follow one another' },
     { key: 'count',   name: 'Count the beat', desc: 'The metronome, under Sound' },
     { key: 'present', name: 'Present mode',   desc: 'Fills the screen for performing' },
     { key: 'picture', name: 'Save a picture', desc: 'Downloads the score as an image' }
   ];
 
   const LENGTH_SWITCHES = [
-    { key: 'canAdd',    name: 'Add bars',    desc: 'The + on the bar stepper' },
-    { key: 'canRemove', name: 'Remove bars', desc: 'The − on the bar stepper' }
+    { key: 'canAdd',    name: 'Add bars',    desc: 'The + in Setup → Length and on the last bar line' },
+    { key: 'canRemove', name: 'Remove bars', desc: 'The − in Setup → Length and the × on the last bar line' }
   ];
 
   let draft = null;           // { id, title, policy, songIds }
@@ -9211,7 +10689,7 @@
      Rhythm Poetry 2.0 exposes the same one.
      ================================================================== */
 
-  if (EMBEDDED) {
+  if (EMBEDDED && !PREVIEW) {
     document.body.classList.add('embedded', 'present-mode');
 
     /* A guest shows the score and, until the Music Stand says otherwise,
@@ -9629,6 +11107,79 @@
     };
 
     window.MusicStandBridge = bridge;
+  }
+
+  /* ==================================================================
+     THE PREVIEW WINDOW'S INSIDE  (?embed=preview, SONG BOXES, 2026-11-30)
+     ------------------------------------------------------------------
+     window.OstinatoPreview (version 1), as Rhythm Poetry's. The Library's
+     Preview window frames this app to show one ostinato without opening
+     it. The storage here is the guest layer (top of the file), so nothing
+     done in the frame reaches the real library, settings or which
+     ostinato is open — and, unlike the Music Stand's frame, it makes its
+     own sound (unlockAudio).
+
+     It is the app in present mode with Play (and the sections, when there
+     are several) left: no count-in, nothing to tap on the score. Space
+     plays and stops; Esc closes the window around it.
+
+       open(id, recJson)  the record filed under that id, read fresh from
+                          the library (recJson: the window's own copy, for
+                          a record this frame cannot see) → true / false
+       stop()             silence
+     ================================================================== */
+  if (PREVIEW) {
+    document.body.classList.add('embedded', 'preview-embed', 'present-mode');
+    countInOn = false;
+
+    // nothing on the score answers a tap; Play and the sections do, and the page scrolls
+    const swallow = e => {
+      if (e.target && e.target.closest && e.target.closest('.present-play, .present-sections')) return;
+      e.stopImmediatePropagation();
+      if (e.type === 'click' || e.type === 'dblclick' || e.type === 'contextmenu') e.preventDefault();
+    };
+    ['click', 'dblclick', 'contextmenu', 'pointerdown', 'mousedown', 'touchstart']
+      .forEach(type => window.addEventListener(type, swallow, { capture: true, passive: false }));
+
+    const quiet = () => { if (isPlaying) stopPlayback(); };
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        quiet();
+        try { if (window.parent.OstinatoBoxes) window.parent.OstinatoBoxes.closePreview(); } catch (err) {}
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        unlockAudio();
+        togglePlayback();
+        return;
+      }
+      e.stopImmediatePropagation();
+    }, true);
+
+    window.OstinatoPreview = {
+      version: 1,
+      open(id, recJson) {
+        if (id === undefined || id === null) return false;
+        quiet();
+        id = String(id);
+        // the live library: what this frame read earlier may be old by now
+        try { window.OB_PREVIEW_EMBED.forget(LIBRARY_KEY); } catch (e) {}
+        const lib = getStoredLibrary();
+        if (!lib[id] && typeof recJson === 'string') {
+          try { lib[id] = JSON.parse(recJson); saveStoredLibrary(lib); } catch (e) { return false; }
+        }
+        if (!lib[id]) return false;
+        try { if (!openSong(id)) return false; } catch (e) { console.error('OstinatoPreview.open:', e); return false; }
+        if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
+        return true;
+      },
+      stop: quiet
+    };
   }
 
 

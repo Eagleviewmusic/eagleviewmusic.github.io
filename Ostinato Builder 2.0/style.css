@@ -150,7 +150,7 @@ svg[viewBox] { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap
 /* The right-hand cluster is a row of its own. Without this the toggle and
    the chip were plain inline buttons in a block, lined up on a text
    baseline — which sat the taller chip lower than the toggle. */
-.topbar-right {
+.chip-cluster {
   display: flex;
   align-items: stretch;      /* the toggle takes the chip's height, whatever it is */
   gap: 8px;
@@ -186,7 +186,7 @@ html.in-iframe .home-link { display: none; }
   color: var(--ink);
 }
 
-.chip {
+.song-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -200,8 +200,8 @@ html.in-iframe .home-link { display: none; }
   color: var(--ink);
   transition: background .15s, border-color .15s;
 }
-.chip:hover,
-.chip:active { background: var(--accent-soft); border-color: var(--accent); }
+.song-chip:hover,
+.song-chip:active { background: var(--accent-soft); border-color: var(--accent); }
 /* --- auto-save ---
    On, it is quiet: this is the ordinary state and should not shout.
    Off, it is the one thing on the bar that is not normal, so it says so
@@ -269,23 +269,23 @@ html.in-iframe .home-link { display: none; }
 .autosave-toggle.is-off.is-shared:hover,
 .autosave-toggle.is-off.is-shared:active { background: var(--accent-soft); color: var(--accent); }
 
-.chip-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; text-align: left; }
-.chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-chip-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; text-align: left; }
+.song-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* where the work is going: Library, Lesson or Sandbox */
-.chip-kicker {
+.song-chip-kicker {
   font-size: 9.5px; font-weight: 800; letter-spacing: .08em;
   text-transform: uppercase; color: var(--ink-3);
 }
-.chip-kicker[hidden] { display: none; }
+.song-chip-kicker[hidden] { display: none; }
 /* the sandbox reads as unfiled: a dashed edge and no fill */
-.chip.is-sandbox {
+.song-chip.is-sandbox {
   background: transparent;
   border-style: dashed;
   border-color: var(--accent);
   min-height: 42px;
 }
-.chip.is-sandbox .chip-label { color: var(--accent); }
-.chip svg { flex: none; color: var(--ink-3); }
+.song-chip.is-sandbox .song-chip-label { color: var(--accent); }
+.song-chip svg { flex: none; color: var(--ink-3); }
 
 
 /* ============================================================
@@ -844,13 +844,21 @@ html.in-iframe .home-link { display: none; }
   z-index: 30;
 }
 
-.toolbar-row {
-  display: flex;
+/* Song Writer's bar (2026-11-30): three columns, like the top bar. The
+   left one is empty and gives way first, so on a tight screen the cluster
+   slides left rather than the sections sliding over it; the cluster never
+   moves when a section comes or goes. */
+.toolbar-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  column-gap: 10px;
 }
+.tb-center { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.tb-side { min-width: 0; display: flex; align-items: center; }
+.tb-right { justify-content: flex-end; gap: 6px; }
+/* every group draws the hairline on its left: after Play and the dots, and before Present */
+.tool-group { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-left: 1px solid var(--hairline); }
 
 .play-btn {
   width: 54px;
@@ -866,13 +874,19 @@ html.in-iframe .home-link { display: none; }
 .play-btn:hover,
 .play-btn:active { transform: scale(1.05); }
 .play-btn:active { transform: scale(.96); }
-.play-btn.playing { background: var(--danger); }
-.play-glyph { font-size: 21px; line-height: 1; margin-left: 2px; }
-.play-btn.playing .play-glyph { margin-left: 0; }
+/* Song Writer's drawn triangle and stop square (the ▶ character until 2026-11-30) */
+.play-btn svg, .present-play svg { width: 22px; height: 22px; margin-left: 2px; }
+.play-btn .stop-icon, .present-play .stop-icon { display: none; margin-left: 0; }
+.play-btn.playing, .present-play.playing { background: var(--danger); }
+.play-btn.playing .play-icon, .present-play.playing .play-icon { display: none; }
+.play-btn.playing .stop-icon, .present-play.playing .stop-icon { display: block; }
 
 .tool-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: none;
+  white-space: nowrap;
   gap: 7px;
   height: 44px;
   padding: 0 15px;
@@ -887,6 +901,31 @@ html.in-iframe .home-link { display: none; }
 .tool-btn:active { background: var(--accent-soft); }
 .tool-btn.active { background: var(--accent); color: #fff; }
 .tool-btn svg { flex: none; }
+.tool-icon { width: 19px; height: 19px; }
+
+/* Setup reads back the meter and the tempo: 4/4 | 92. The meter keeps the
+   look of an engraved score — two numerals stacked as on a staff, nearly
+   touching, in the bold upright serif (the toolbar's tile until
+   2026-11-30). Open, it keeps its colours: an accent ring, not the fill. */
+.setup-btn { gap: 8px; padding: 0 14px; }
+.setup-ts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--font-signature);
+  font-weight: 900;
+  font-size: 17px;
+  line-height: .82;
+  color: var(--ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.setup-ts > span { display: block; }
+.setup-sep { width: 1.5px; height: 18px; border-radius: 1px; background: currentColor; opacity: .3; flex: none; }
+.setup-bpm { font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.setup-btn.active { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); }
+/* Sound/Look: named by its two icons, a slash between them */
+.sl-btn { gap: 5px; padding: 0 12px; }
+.sl-slash { width: 1.5px; height: 18px; border-radius: 1px; background: currentColor; opacity: .35; transform: rotate(18deg); flex: none; }
 
 .bpm-value { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .bpm-unit { font-size: 12px; font-weight: 700; color: var(--ink-3); letter-spacing: .04em; }
@@ -895,57 +934,16 @@ html.in-iframe .home-link { display: none; }
 /* Present ends the row, as it does in Rhythm Poetry and the Music Stand:
    named, in the accent, and set off from the tools before it by a rule. */
 .present-btn.tool-btn {
-  position: relative;
-  margin-left: 11px;
   background: var(--accent-soft);
   color: var(--accent);
 }
 .present-btn.tool-btn:hover,
 .present-btn.tool-btn:active { background: var(--accent); color: #fff; }
-.present-btn::before {
-  content: '';
-  position: absolute;
-  left: -11px;
-  top: 8px;
-  bottom: 8px;
-  border-left: 1px solid var(--hairline);
-}
 
-/* --- time signature ---
-   Two numerals stacked the way they sit on a staff: no fraction bar and
-   nearly touching. A button's line box does not inherit the parent's
-   line-height, so the tight setting has to be stated on .ts-num itself —
-   left to `normal` the numerals drift a third of their height apart. */
-.time-sig {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  width: 44px;
-  height: 54px;
-  border-radius: var(--r-md);
-  background: var(--paper-2);
-  transition: background .13s;
-}
-.time-sig:hover,
-.time-sig:active { background: var(--hairline); }
-.ts-num {
-  font-family: var(--font-signature);
-  font-size: 22px;
-  font-weight: 900;
-  line-height: .78;
-  color: var(--ink);
-  font-variant-numeric: lining-nums tabular-nums;
-  padding: 0 1px;
-  border-radius: 4px;
-  transition: background .13s, color .13s, transform .1s;
-}
-.ts-num:hover,
-.ts-num:active { background: var(--accent-soft); color: var(--accent); transform: scale(1.08); }
-.ts-num:active { transform: scale(.94); }
+/* (The meter tile — two numerals to tap — went 2026-11-30: Setup's meter
+   buttons, and its read-back on the Setup button.) */
 
-/* --- measure stepper --- */
+/* --- steppers: Setup's Length and Tempo (the toolbar's bar counter until 2026-11-30) --- */
 .stepper {
   display: inline-flex;
   align-items: center;
@@ -2368,6 +2366,94 @@ body.present-mode .instrument-btn:active {
 /* the popover has a lot in it now */
 .popover { max-height: min(76vh, 580px); overflow-y: auto; }
 
+/* ---- the toolbar's three popovers (Song Writer's, 2026-11-30) ---- */
+.popover-wide { width: min(340px, calc(100vw - 24px)); }
+#setup-popover, #soundlook-popover, #options-popover {
+  max-height: min(calc(100vh - var(--topbar-h) - var(--toolbar-h) - 24px), 640px);
+}
+/* SETUP: every meter Layout settings allows, each its two numerals
+   stacked as on the staff, the compound ones a little apart */
+.meter-seg { border-radius: var(--r-sm); }
+.meter-seg .meter-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  min-width: 0; padding: 5px 2px; border-radius: 8px;
+  font-family: var(--font-signature); font-weight: 900; font-size: 15px; line-height: .9;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.meter-seg .meter-btn:not(.compound) + .meter-btn.compound { margin-left: 6px; }
+.setup-fixed { margin: 0 10px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.setup-fixed:empty { display: none; }
+.popover .stepper { display: flex; margin: 0 10px; }
+.popover .stepper .step-body { flex: 1; }
+.tempo-stepper .bpm-btn {
+  flex: 1; height: 36px; padding: 0 8px; gap: 4px;
+  background: transparent; font-size: 15px;
+}
+.tempo-stepper .bpm-btn:hover,
+.tempo-stepper .bpm-btn:active { background: var(--surface); }
+.tempo-stepper .bpm-btn.fixed:hover,
+.tempo-stepper .bpm-btn.fixed:active { background: transparent; }
+.tempo-slide { padding: 8px 12px 0; }
+.tempo-slide .slider { background: linear-gradient(90deg, var(--accent) 0 var(--fill, 25%), var(--hairline-2) var(--fill, 25%)); }
+.setup-switches { padding-top: 8px; border-top: 1px solid var(--hairline); }
+#setup-popover .section-play { margin-top: 0; padding-top: 0; border-top: none; }
+
+/* SOUND / LOOK: two tabs, on top while the pane scrolls */
+.sl-tabs {
+  position: sticky; top: -16px; z-index: 2;
+  margin: -16px -16px 0; padding: 12px 16px 10px;
+  border-radius: 0; background: var(--surface); box-shadow: 0 1px 0 var(--hairline);
+}
+.sl-tabs .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; font-size: 14px; background: var(--paper-2); }
+.sl-tabs .seg-btn svg { width: 17px; height: 17px; flex: none; }
+.sl-tabs .seg-btn.active { background: var(--accent); color: #fff; box-shadow: none; }
+.sl-tabs.single { display: none; }
+.sl-pane[hidden] { display: none !important; }
+.sl-cols { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.sl-cols > .popover-section { min-width: 0; }
+.popover-field .seg { margin: 0; }
+.popover-field .seg .seg-btn { padding: 7px 4px; }
+.popover-field .seg .seg-btn:disabled { opacity: .35; cursor: default; }
+/* On a screen up to 1000 px tall both panes take two columns, as in Song
+   Writer — Sound: what you hear | each instrument; Look: the layout |
+   the Music Page — so they come out about half as tall. */
+@media (min-width: 721px) and (max-height: 1000px) {
+  #soundlook-popover { width: min(640px, calc(100vw - 24px)); }
+  .sl-cols { grid-template-columns: 1fr 1fr; gap: 22px; }
+  .sl-cols .sound-voices { margin-left: 0; padding-left: 0; border-left: none; }
+}
+
+/* ---- NOTES THAT FOLD AWAY (Song Writer's, the user's design 2026-10-03) ----
+   An explaining note ends with a small ⓘ; a tap folds it into the ⓘ, a tap
+   on that opens it again. Each remembers, on this device (view.foldedNotes). */
+.note-i {
+  position: relative; display: inline-grid; place-items: center; vertical-align: 1px;
+  width: 18px; height: 18px; padding: 0; margin-left: 3px; border-radius: 50%;
+  border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent);
+  font: 900 11px/1 var(--font-signature); text-transform: none; letter-spacing: 0;
+  transition: background .13s, color .13s;
+}
+.note-i::after { content: ''; position: absolute; inset: -6px; }
+.note-i:hover { background: var(--accent); color: #fff; }
+.fold-note.folded .fold-text { display: none; }
+.fold-note.folded .note-i { margin-left: 0; background: var(--surface); }
+
+/* Options: the help's rule only under something */
+#layout-settings-section.policy-off + #help-section { padding-top: 0; border-top: none; }
+
+/* ---- a phone's one section chip, and the numbers in the section menu ---- */
+.section-compact {
+  display: none; align-items: center; gap: 4px;
+  height: 100%; padding: 0 12px 0 9px; border-radius: var(--r-md);
+  font-size: 16px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.section-compact .section-mark { margin-right: 2px; }
+.section-compact-caret { font-size: 11px; color: var(--ink-3); }
+.section-menu-numbers { display: flex; gap: 4px; padding: 2px 6px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--hairline); }
+.section-menu-numbers[hidden] { display: none; }
+.section-menu-numbers .section-chip { width: 40px; height: 40px; font-size: 17px; background: var(--paper-2); }
+.section-menu-numbers .section-chip.active { background: var(--accent); }
+
 /* --- While it plays: how the sections follow one another ---
    Under the light switches, set off by a rule, and only there once a
    piece has a second section. The order is a row of steps in the
@@ -2482,6 +2568,45 @@ body.present-mode .instrument-btn:active {
    SMALL SCREENS
    ============================================================ */
 
+/* Phones: one row since 2026-11-30, as in Song Writer — Play · dots ·
+   Setup · Sound/Look · Options · Present · the sections, icons only. */
+@media (max-width: 720px) {
+  .toolbar { padding: 7px 8px calc(7px + env(safe-area-inset-bottom, 0px)); min-height: 0; }
+  .toolbar-inner { display: flex; justify-content: center; align-items: center; gap: 6px; }
+  .tb-left { display: none; }
+  .tb-center { gap: 6px; }
+  .tool-group { border-left: none; padding: 0; gap: 6px; }
+  .tool-label { display: none; }
+  .play-btn { width: 48px; height: 48px; }
+  .tool-btn { height: 42px; }
+  .tool-btn:not(.sl-btn):not(.setup-btn) { width: 42px; padding: 0; }
+  .dots-btn:not(.easy) { width: 42px; height: 42px; }
+  .sl-btn { padding: 0 9px; }
+  .setup-btn { padding: 0 10px; gap: 6px; }
+  .section-picker { height: 42px; }
+  .section-add-wide { height: 42px; padding: 0 10px; }
+}
+@media (max-width: 480px) {
+  .toolbar-inner, .tb-center, .tool-group { gap: 4px; }
+  .play-btn { width: 44px; height: 44px; }
+  .tool-btn { height: 38px; }
+  .tool-btn:not(.sl-btn):not(.setup-btn) { width: 38px; }
+  .dots-btn:not(.easy) { width: 38px; height: 38px; }
+  .dots-btn.easy { height: 38px; padding: 0 7px; }
+  .sl-btn { padding: 0 7px; gap: 3px; }
+  .setup-btn { padding: 0 7px; gap: 4px; }
+  .setup-ts { font-size: 15px; }
+  .setup-bpm { font-size: 15px; }
+  .setup-sep { height: 15px; }
+  .section-picker, .section-add-wide { height: 38px; }
+  /* three or four sections: one chip, the section on screen, that opens
+     the section menu with the numbers in it (D4) */
+  .section-picker.many { padding: 0; }
+  .section-picker.many > :not(.section-compact) { display: none !important; }
+  .section-picker.many .section-compact { display: inline-flex; }
+  .section-picker.many .section-compact .section-mark { display: block; }
+}
+
 @media (max-width: 640px) {
   :root {
     --head-w: 122px; --dot: 20px; --note-h: 56px;
@@ -2494,12 +2619,37 @@ body.present-mode .instrument-btn:active {
   .tool-label { display: none; }
   .autosave-toggle { padding: 0 9px; }
   .autosave-label { display: none; }
-  /* the sections as numbers alone, so two of them still share a row with
-     the bar counter, View and Present; a section's menu adds another */
+  /* the sections as numbers alone, so two of them still share the row with
+     Setup, Sound/Look, Options and Present; a section's menu adds another */
   .section-picker { padding: 0 3px; }
   .section-picker:not(.single) .section-mark,
   .section-picker:not(.single) .section-add { display: none; }
   .section-chip { width: 30px; height: 30px; }
+}
+
+/* ---- short screens (Google Sites embeds, a laptop in a browser frame) ----
+   and the smartboard: Song Writer's and Rhythm Poetry's two blocks (PLAN
+   §4.3), added in the Phase 4 checks, 2026-11-30 — the bar only. */
+@media (max-height: 560px) {
+  :root { --topbar-h: 48px; --toolbar-h: 58px; }
+  .toolbar { padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .play-btn { width: 46px; height: 46px; }
+  .tool-btn, .dots-btn:not(.easy), .section-picker, .section-add-wide { height: 38px; }
+  .dots-btn:not(.easy) { width: 38px; }
+  .dots-btn.easy { height: 38px; }
+}
+@media (min-width: 1500px) {
+  :root { --toolbar-h: 80px; }
+  .tb-center { gap: 10px; }
+  .tool-group { gap: 10px; padding: 0 12px; }
+  .tool-btn { height: 48px; font-size: 15px; }
+  .dots-btn:not(.easy) { width: 48px; height: 48px; }
+  .dots-btn.easy { height: 48px; }
+  .section-picker, .section-add-wide { height: 48px; }
+  .play-btn { width: 62px; height: 62px; }
+  .play-btn svg { width: 26px; height: 26px; }
+  .setup-ts { font-size: 20px; }
+  .setup-bpm { font-size: 18px; }
 }
 
 
@@ -2568,11 +2718,6 @@ body.present-mode .instrument-btn:active {
   .mute-badge::after,
   .remove-badge::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
 
-  /* --- the time signature ---
-     Two separate targets stacked inside one 44x48 button; each digit
-     needs to be reachable without catching the other. */
-  .ts-num { padding: 3px 7px; }
-
   /* --- hover states that would otherwise stay behind ---
      Only the ones that move or reveal something. A tint left on the last
      thing tapped is harmless, and undoing it here would need each rule to
@@ -2581,7 +2726,6 @@ body.present-mode .instrument-btn:active {
   .dots .dot:hover:not(:active) { transform: none; }
   .instrument-card:hover:not(:active) { transform: none; }
   .play-btn:hover:not(:active) { transform: none; }
-  .ts-num:hover:not(:active) { transform: none; }
 }
 
 
@@ -2655,61 +2799,7 @@ body.present-mode .instrument-btn:active {
 .popover-link-strong { color: var(--ink); }
 .popover-link-strong svg { color: var(--accent); }
 
-/* ---- the tempo slider ----
-   Rhythm Poetry's hover gauge: a small card above the BPM button with a
-   slider to drag, so the button's own tap still types. Mouse only. */
-.hover-gauge {
-  position: fixed;
-  z-index: 65;
-  display: none;
-  align-items: center;
-  gap: 12px;
-  width: 260px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-3);
-}
-.hover-gauge.show { display: flex; }
-.hover-gauge-label {
-  flex: none;
-  min-width: 58px;
-  font-family: var(--font-round);
-  font-size: 13px;
-  font-weight: 700;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.gauge-slider {
-  flex: 1;
-  min-width: 0;
-  height: 6px;
-  appearance: none;
-  border-radius: 999px;
-  background: var(--hairline);
-  cursor: pointer;
-}
-.gauge-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 20px; height: 20px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 3px solid var(--surface);
-  box-shadow: 0 1px 4px rgba(27,35,64,.3);
-  cursor: pointer;
-}
-.gauge-slider::-moz-range-thumb {
-  width: 16px; height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 3px solid var(--surface);
-  cursor: pointer;
-}
-@media (hover: none), (pointer: coarse) {
-  .hover-gauge { display: none !important; }
-}
-body.present-mode .hover-gauge { display: none !important; }
+/* (The tempo hover gauge went 2026-11-30, as in Song Writer: the slider is in Setup.) */
 
 /* ---- the kit ---- */
 .kit-grid {
@@ -2926,12 +3016,8 @@ body.present-mode .task-strip { display: none; }
 /* A value that cannot be changed still has to be readable. These stop
    being buttons and become the plain text of what the piece is set to,
    rather than disappearing and leaving a student guessing. */
-.time-sig.fixed { cursor: default; background: transparent; }
-.time-sig.fixed:hover,
-.time-sig.fixed:active { background: transparent; }
-.time-sig.fixed .ts-num,
-.ts-num.fixed { cursor: default; pointer-events: none; }
-.stepper.fixed .step-body { min-width: 0; padding: 0 8px; }
+.stepper.fixed { background: transparent; }
+.stepper.fixed .step-body { min-width: 0; padding: 0 8px; justify-content: flex-start; }
 
 .dots .dot.fixed { cursor: default; }
 .dots .dot.fixed:hover,
@@ -2963,7 +3049,7 @@ body.present-mode .task-strip { display: none; }
    removes present mode's own transport, which the Music Stand replaces,
    and gives the pane back the room a projector needed.
    ============================================================ */
-body.embedded .present-bar,
+body.embedded:not(.preview-embed) .present-bar,
 body.embedded .task-strip,
 body.embedded .pager,
 body.embedded .toast { display: none !important; }
@@ -3074,3 +3160,220 @@ body.embedded .sheet { max-height: 100%; }
 .dot-demo .dot { width: 13px; height: 13px; border-radius: 50%; display: block; }
 .dot-demo .dot.on  { background: var(--sound); }
 .dot-demo .dot.off { background: var(--rest); }
+
+/* ============================================================
+   SONG BOXES (2026-11-30, as Song Writer's and Rhythm Poetry's Library)
+   One box per piece, its versions inside. The window is wider, the bar
+   (Find… · Boxes | List · A–Z) stays put over the part that scrolls.
+   ============================================================ */
+.sheet.library-sheet { width: min(900px, 100%); max-height: min(88vh, 860px); }
+/* the whole window scrolls, as Rhythm Poetry's and Song Writer's do — on a
+   phone a fixed top would leave the boxes a sliver — its title bar stays */
+.sheet.library-sheet { overflow-y: auto; overscroll-behavior: contain; }
+.library-sheet > * { flex-shrink: 0; }
+.library-sheet .sheet-head { position: sticky; top: 0; z-index: 3; background: var(--surface); }
+.library-sheet .library-list { overflow: visible; }
+.now-editing-badge { background: var(--surface); }
+
+/* the bar: Find… · Boxes | List · A–Z */
+.lib-bar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 14px 20px 0; }
+.lib-bar[hidden] { display: none; }
+.lib-find { position: relative; flex: 1 1 220px; min-width: 0; display: block; }
+.lib-find svg { position: absolute; left: 12px; top: 50%; width: 17px; height: 17px; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.lib-find input {
+  width: 100%; height: 40px; padding: 0 12px 0 38px;
+  border: 1.5px solid var(--hairline-2); border-radius: var(--r-md); background: var(--surface);
+  font-family: inherit; font-size: 14.5px; font-weight: 600; color: var(--ink);
+}
+.lib-find input:focus { outline: none; border-color: var(--accent); }
+.lib-view-seg { margin: 0; flex: none; }
+.lib-view-seg .seg-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; }
+.lib-view-seg svg { width: 15px; height: 15px; }
+.lib-az {
+  height: 40px; padding: 0 13px; border-radius: var(--r-md);
+  border: 1.5px solid var(--hairline-2); background: var(--surface);
+  font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--ink-3);
+  transition: background .14s, color .14s, border-color .14s;
+}
+.lib-az:hover { border-color: var(--ink-3); color: var(--ink-2); }
+.lib-az.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline-2)); color: var(--accent); }
+.lib-az[hidden] { display: none; }
+
+/* books out of the Teacher Library (their ostinatos are in the boxes) */
+.book-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.book-pill { display: inline-flex; align-items: center; gap: 10px; padding: 6px 6px 6px 13px; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--hairline); font-size: 14px; color: var(--ink); }
+.book-pill b { font-weight: 800; }
+.library-group-boxes .library-group-title,
+.library-group-boxes .library-group-head svg { color: var(--ink-2); }
+
+/* the grid */
+.box-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 11px; }
+.song-box {
+  position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  padding: 13px 12px 12px; border-radius: var(--r-md);
+  background: linear-gradient(var(--accent), var(--accent)) top / 100% 4px no-repeat, var(--surface);
+  border: 1.5px solid var(--hairline);
+  transition: border-color .14s, box-shadow .14s, opacity .14s;
+}
+.song-box:hover { border-color: var(--hairline-2); }
+.song-box.is-open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sb-top { display: flex; align-items: flex-start; gap: 6px; }
+.sb-grip {
+  flex: none; width: 18px; height: 24px; margin: 0 0 0 -5px; display: grid; place-items: center;
+  color: var(--hairline-2); cursor: grab; touch-action: none; border-radius: 6px;
+}
+.sb-grip svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.song-box:hover .sb-grip { color: var(--ink-3); }
+.sb-grip:hover { background: var(--paper-2); }
+@media (hover: hover) and (pointer: fine) { .song-box { cursor: grab; } .song-box button { cursor: pointer; } }
+.sb-title {
+  flex: 1; min-width: 0; margin: 1px 0 0; font-family: var(--font-round); font-size: 16.5px; font-weight: 700; line-height: 1.25; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.sb-meter { min-width: 0; padding: 2px 7px; font-size: 12px; }
+.sb-composer { font-size: 12.5px; font-style: italic; font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-composer[hidden] { display: none; }
+.sb-meta { font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+/* the ostinato at a glance: a line for each instrument, its first bar as dots (ostinatoFace) */
+.sb-lines { display: flex; flex-direction: column; gap: 4px; margin: 5px 0 1px; }
+.sb-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-line img { flex: none; width: 22px; height: 22px; object-fit: contain; }
+.sb-line.muted img { filter: grayscale(1); opacity: .5; }
+.sb-line.muted .sb-dots { opacity: .45; }
+.sb-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.sb-dots span { display: inline-flex; gap: 2px; padding: 2px 3px; border-radius: 6px; background: var(--paper-2); }
+.sb-dots i { display: block; width: 7px; height: 7px; border-radius: 50%; }
+.sb-dots i.sound { background: var(--sound); }
+.sb-dots i.hold { background: var(--hold); }
+.sb-dots i.rest { box-shadow: inset 0 0 0 1.5px var(--rest); }
+.sb-dots b { font-size: 12px; font-weight: 800; color: var(--ink-3); }
+.sb-more { font-size: 12px; font-weight: 700; color: var(--ink-3); padding-left: 2px; }
+.sb-versions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; margin-top: 2px; }
+.sb-versions[hidden] { display: none; }
+.sb-count { font-size: 12.5px; font-weight: 800; color: var(--ink-2); margin-right: 2px; }
+.sb-tag {
+  display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--hairline-2);
+  font-size: 11px; font-weight: 800; letter-spacing: .02em; line-height: 1.45; color: var(--ink-3); white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: 1px;
+}
+.sb-tag.k-book { color: #1F6F8B; border-color: #B7DCE7; background: #EEF8FB; }
+.sb-tag.k-starter { color: #8A6A00; border-color: #EBDCA6; background: #FFF9E6; }
+.sb-tag.k-shared { color: var(--ink-2); }
+.sb-tag.k-lesson { color: var(--ink-2); background: var(--paper-2); }
+.sb-actions { display: flex; gap: 5px; margin-top: auto; padding-top: 9px; }
+.sb-btn {
+  flex: 1; height: 32px; padding: 0 6px; border-radius: 9px; background: var(--paper-2);
+  font-size: 12.5px; font-weight: 800; color: var(--ink-2); transition: background .13s, color .13s;
+}
+.sb-btn:hover { background: var(--hairline); color: var(--ink); }
+.sb-btn.sb-open { background: var(--accent); color: #fff; }
+.sb-btn.sb-open:hover { background: var(--accent-deep); }
+
+/* dragging: the box being moved, where it would go, what it would join */
+body.box-dragging, body.box-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.song-box.sb-dragging { opacity: .32; }
+.sb-ghost {
+  position: fixed; z-index: 260; pointer-events: none; margin: 0;
+  box-shadow: var(--shadow-3); transform: rotate(-1.5deg) scale(1.02); opacity: .96; border-color: var(--ink-3);
+}
+.song-box.drop-merge { border-color: var(--ink-2); background: linear-gradient(var(--accent), var(--accent)) top / 100% 4px no-repeat, var(--paper-2); box-shadow: 0 0 0 4px rgba(27,35,64,.12); }
+.song-box.drop-merge::after {
+  content: 'Put together'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 6px 12px; border-radius: 999px; background: var(--ink); color: #fff;
+  font-size: 12.5px; font-weight: 800; white-space: nowrap; box-shadow: var(--shadow-2); pointer-events: none;
+}
+.song-box.drop-before::before, .song-box.drop-after::before {
+  content: ''; position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 4px; background: var(--ink-2); pointer-events: none;
+}
+.song-box.drop-before::before { left: -8px; }
+.song-box.drop-after::before { right: -8px; }
+
+/* ---- Expand: one box ---- */
+.sheet.box-sheet { width: min(820px, 100%); max-height: min(86vh, 760px); }
+.box-body { padding: 14px 20px 8px; }
+.box-fields { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; margin: 0 0 6px; }
+.box-field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.box-field .text-field { text-transform: none; letter-spacing: 0; }
+.box-name-note { margin: 0 0 4px; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+.box-name-note[hidden] { display: none; }
+.box-versions-head { margin-top: 14px; }
+.box-versions-head .library-group-title,
+.box-versions-head svg { color: var(--ink-2); }
+.box-versions { display: flex; flex-direction: column; gap: 7px; }
+.bv-row, .box-add-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+  border-radius: var(--r-md); background: var(--surface); border: 1.5px solid var(--hairline);
+}
+.bv-row.is-lead { border-color: var(--hairline-2); }
+.bv-row.is-open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.bv-star { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--hairline-2); }
+.bv-star svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.bv-star:hover:not(:disabled) { background: var(--paper-2); color: var(--hold); }
+.bv-star[aria-pressed="true"] { color: var(--hold); }
+.bv-star[aria-pressed="true"] svg { fill: currentColor; }
+.bv-star:disabled { cursor: default; }
+.bv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bv-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 14.5px; font-weight: 800; color: var(--ink); }
+.bv-title > span:first-child { overflow-wrap: anywhere; }
+.bv-lead-tag, .bv-open-tag { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.45; }
+.bv-lead-tag { background: var(--hold); color: #fff; }
+.bv-open-tag { background: var(--accent-soft); color: var(--accent); }
+.bv-meta { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.bv-note { display: flex; gap: 5px; align-items: flex-start; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.bv-note svg { flex: none; width: 13px; height: 13px; margin-top: 2px; color: var(--ink-3); }
+.bv-actions { flex: none; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.bv-actions .lib-btn { height: 31px; padding: 0 10px; font-size: 12.5px; }
+.bv-actions .lib-btn.danger { width: 31px; padding: 0; }
+.box-add { margin: 14px 0 6px; }
+.box-add-panel { margin-top: 10px; padding: 12px; border-radius: var(--r-md); background: var(--paper-2); }
+.box-add-panel[hidden] { display: none; }
+.box-add-panel .lib-find { margin-bottom: 10px; }
+.box-add-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
+.keep-in-box { margin: 2px 0 0; }
+.keep-in-box[hidden] { display: none; }
+.keep-in-box b { color: var(--ink); }
+
+/* ---- Preview: the small floating window (its inside is a frame of this app) ---- */
+.song-preview {
+  position: fixed; z-index: 240; display: flex; flex-direction: column;
+  min-width: 300px; min-height: 220px; overflow: hidden;
+  border-radius: var(--r-lg); background: var(--paper); border: 1px solid var(--hairline-2);
+  box-shadow: var(--shadow-3), 0 0 0 1px rgba(27,35,64,.04);
+}
+.song-preview[hidden] { display: none; }
+.sp-head {
+  flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--hairline);
+  box-shadow: inset 0 3px 0 var(--accent);
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.song-preview.moving .sp-head { cursor: grabbing; }
+.sp-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sp-titles b { font-family: var(--font-round); font-size: 16px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-titles small { font-size: 12px; font-weight: 600; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-body { position: relative; flex: 1; min-height: 0; }
+.sp-body iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--paper); }
+.song-preview.moving iframe { pointer-events: none; }
+.sp-loading { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; line-height: 1.5; background: var(--paper); font-size: 14px; font-weight: 700; color: var(--ink-3); }
+.sp-loading[hidden] { display: none; }
+.sp-size {
+  position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--hairline-2) 50%, var(--hairline-2) 58%, transparent 58%, transparent 68%, var(--hairline-2) 68%, var(--hairline-2) 76%, transparent 76%);
+}
+
+/* the frame's inside (?embed=preview): Play, the sections, nothing else */
+body.preview-embed .present-exit { display: none; }
+body.preview-embed .present-bar { left: auto; right: 12px; bottom: 12px; transform: none; opacity: .92; padding: 6px; }
+body.preview-embed .present-play { width: 44px; height: 44px; }
+body.preview-embed .stage { padding: 14px 10px 68px; }
+
+@media (max-width: 640px) {
+  .lib-bar { padding: 12px 16px 0; }
+  .box-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+  .sb-actions { flex-wrap: wrap; }
+  .sb-btn { font-size: 12px; padding: 0 4px; }
+  .sb-btn.sb-open { flex-basis: 100%; }
+  .box-fields { grid-template-columns: 1fr; }
+  .bv-row { flex-wrap: wrap; }
+  .bv-actions { max-width: none; width: 100%; justify-content: flex-start; padding-left: 42px; }
+}

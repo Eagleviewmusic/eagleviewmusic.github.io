@@ -563,7 +563,11 @@
        same two switches as Ostinato Builder, drawn the same way. */
     lightBeats: false,
     lightNotes: true,
-    colorDotsInPicture: false
+    colorDotsInPicture: false,
+    /* Song Writer's bar (2026-11-30): the Sound/Look popover's open tab,
+       'sound' | 'look', and the explaining notes folded into their ⓘ. */
+    slTab: 'look',
+    foldedNotes: {}
   };
 
   function loadViewPrefs() {
@@ -3072,10 +3076,13 @@
     bd.addEventListener('pointercancel', () => { downOnBackdrop = false; });
   });
 
-  // --- popovers ---
+  // --- popovers: Setup · Sound/Look · Options (Song Writer's three silos, 2026-11-30) ---
+  /* onOpen runs before the popover shows, so it is measured and placed with
+     what it is about to hold (Sound/Look's tab, Setup's meters). */
   const popoverPairs = [
-    { btn: 'sound-btn', pop: 'sound-popover' },
-    { btn: 'view-btn',  pop: 'view-popover'  }
+    { btn: 'setup-btn',     pop: 'setup-popover',     onOpen: () => syncSetup() },
+    { btn: 'soundlook-btn', pop: 'soundlook-popover', onOpen: () => syncSoundLook() },
+    { btn: 'options-btn',   pop: 'options-popover' }
   ];
 
   function closeAllPopovers() {
@@ -3098,7 +3105,7 @@
     popEl.style.right = 'auto';
   }
 
-  popoverPairs.forEach(({ btn, pop }) => {
+  popoverPairs.forEach(({ btn, pop, onOpen }) => {
     const b = document.getElementById(btn), p = document.getElementById(pop);
     if (!b || !p) return;
     b.addEventListener('click', (e) => {
@@ -3106,6 +3113,7 @@
       const wasOpen = p.classList.contains('show');
       closeAllPopovers();
       if (!wasOpen) {
+        if (onOpen) onOpen();
         p.classList.add('show');
         b.classList.add('open');
         positionPopover(b, p);
@@ -3116,87 +3124,16 @@
 
   document.addEventListener('click', () => closeAllPopovers());
 
-  /*
-   * Hover gauges: a quick-scrub alternative to the typed BPM editor and the
-   * View popover, for a mouse or trackpad. The gauge is a separate floating
-   * element (positioned above the button, never on top of it), so hovering
-   * and dragging it never competes with the button's own click — clicking
-   * the button always still opens the full editor/popover, exactly as
-   * before. CSS hard-hides these on touch; this check keeps the JS from
-   * bothering to show one there even if that ever drifted out of sync.
-   */
+  /* (The hover gauges — a tempo and a size slider shown above the BPM and
+     View buttons under a mouse — went 2026-11-30, as in Song Writer: the
+     tempo slider is in Setup, the size slider in Look.) A real mouse,
+     for the circles' hover below. */
   function canHoverPrecisely() {
     return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   }
 
-  // Unlike positionPopover(), this never skips positioning at narrow widths —
-  // there's no phone-specific CSS fallback for these (they're hidden on touch
-  // entirely), so a hover-capable but narrow browser window still needs it.
-  function positionAbove(triggerEl, floatEl) {
-    const r = triggerEl.getBoundingClientRect();
-    floatEl.style.top = 'auto';
-    floatEl.style.bottom = (window.innerHeight - r.top + 10) + 'px';
-    const width = floatEl.offsetWidth || 250;
-    let left = r.left + r.width / 2 - width / 2;
-    left = Math.max(10, Math.min(left, window.innerWidth - width - 10));
-    floatEl.style.left = left + 'px';
-    floatEl.style.right = 'auto';
-  }
-
-  function setupHoverGauge({ trigger, wrap, slider, label, getValue, format, onInput, onChange, isDisabled }) {
-    if (!trigger || !wrap || !slider) return;
-
-    let hideTimer = null;
-    let dragging = false;
-
-    function show() {
-      if (!canHoverPrecisely()) return;
-      if (isDisabled && isDisabled()) return;
-      clearTimeout(hideTimer);
-      const v = getValue();
-      slider.value = v;
-      if (label) label.textContent = format(v);
-      wrap.classList.add('show');
-      positionAbove(trigger, wrap);
-    }
-
-    function scheduleHide() {
-      clearTimeout(hideTimer);
-      // A short grace period so moving the mouse from the button up into the
-      // gauge (there's a gap between them) doesn't make it vanish underneath
-      // the cursor before it arrives.
-      hideTimer = setTimeout(() => { if (!dragging) wrap.classList.remove('show'); }, 150);
-    }
-
-    /* A real mouse only. A smart board or a touch laptop can claim to hover
-       precisely, and then a finger's tap would open the gauge on top of
-       the tap's own action (the typed tempo, for one). */
-    trigger.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(); });
-    trigger.addEventListener('mouseleave', scheduleHide);
-    wrap.addEventListener('mouseenter', () => clearTimeout(hideTimer));
-    wrap.addEventListener('mouseleave', scheduleHide);
-
-    slider.addEventListener('pointerdown', () => { dragging = true; });
-    window.addEventListener('pointerup', () => {
-      if (!dragging) return;
-      dragging = false;
-      scheduleHide();
-    });
-
-    slider.addEventListener('input', () => {
-      const v = parseInt(slider.value, 10);
-      if (label) label.textContent = format(v);
-      onInput(v);
-    });
-    if (onChange) {
-      slider.addEventListener('change', () => onChange(parseInt(slider.value, 10)));
-    }
-  }
-
   // Base Controls
-  const timeSignatureTopBtn = document.getElementById('time-signature-top-btn');
-  const timeSignatureBottomBtn = document.getElementById('time-signature-bottom-btn');
-  const timeSignatureButton = timeSignatureTopBtn ? timeSignatureTopBtn.parentElement : null;
+  // (the toolbar's meter tile went 2026-11-30: Setup's meter buttons, below)
   const bpmButton = document.getElementById('bpm-button');
   const bpmValueSpan = document.getElementById('bpm-value');
   const bpmUnitSpan = document.querySelector('.bpm-unit');
@@ -3204,23 +3141,101 @@
   const rhythmModeBtn = document.getElementById('rhythm-mode-btn');
   const poetryModeBtn = document.getElementById('poetry-mode-btn');
 
-  function updateTimeSignatureDisplay() {
-    const activeState = getActiveState();
-    if (timeSignatureTopBtn) timeSignatureTopBtn.textContent = activeState.timeSignatureNumerator;
-    if (timeSignatureBottomBtn) timeSignatureBottomBtn.textContent = activeState.timeSignatureDenominator;
-    if (timeSignatureButton) timeSignatureButton.classList.toggle('compound', activeState.timeSignatureDenominator === 8);
-    if (bpmValueSpan) bpmValueSpan.textContent = activeState.BPM;
+  function updateTimeSignatureDisplay() { syncSetup(); }
 
-    /* The meter and the tempo are the two controls a lesson never simply
-       removes — you have to be able to read them to play the thing. When
-       there is nothing left to choose they stop being buttons instead. */
+  /* ==================================================================
+     SETUP (2026-11-30, Song Writer's): one popover for what the piece is
+     set up in — its time signature, its tempo, and whether Play starts
+     with a count-in. The button reads back the meter, stacked in the
+     engraved numerals, and the tempo: 4/4 | 82 (the toolbar's tile and
+     BPM chip until then). Each side keeps its own, so it reads the side
+     on screen.
+
+     The meter and the tempo are the two controls a lesson never simply
+     removes — you have to be able to read them to play the thing. When
+     there is nothing left to choose they stop being buttons and say so.
+     ================================================================== */
+  function meterFixedReason() {
+    if (policy) return 'the time signature stays as written in this lesson';
+    if (layoutLocked) return 'this piece comes with its own settings';
+    return 'the only time signature Layout settings allows';
+  }
+
+  function syncSetup() {
+    const st = getActiveState();
+    if (!st) return;
+    const num = st.timeSignatureNumerator, den = st.timeSignatureDenominator;
     const meterFixed = meterIsFixed();
-    if (timeSignatureButton) timeSignatureButton.classList.toggle('fixed', meterFixed);
-    if (timeSignatureTopBtn) timeSignatureTopBtn.disabled = meterFixed;
-    if (timeSignatureBottomBtn) {
-      timeSignatureBottomBtn.disabled = meterFixed || denominatorsOffered().length < 2;
+    const locked = tempoLocked();
+
+    // the button: 4/4 | 82
+    const tsTop = document.getElementById('setup-ts-top');
+    const tsBottom = document.getElementById('setup-ts-bottom');
+    const setupBpm = document.getElementById('setup-bpm');
+    const setupBtn = document.getElementById('setup-btn');
+    if (tsTop) tsTop.textContent = num;
+    if (tsBottom) tsBottom.textContent = den;
+    if (setupBpm) setupBpm.textContent = st.BPM;
+    if (setupBtn) {
+      setupBtn.title = 'Setup — ' + num + '/' + den + ' · ' + st.BPM + ' BPM — the time signature, tempo and count-in';
+      setupBtn.setAttribute('aria-label', 'Setup — ' + num + '/' + den + ', ' + st.BPM + ' BPM');
     }
-    if (bpmButton) bpmButton.classList.toggle('fixed', tempoLocked());
+
+    /* the meters Layout settings allows, low to high, the compound ones
+       after: 2/4 3/4 4/4 5/4 6/4  6/8 9/8 12/8 */
+    const seg = document.getElementById('meter-seg');
+    if (seg) {
+      const offered = [];
+      [4, 8].forEach(d => meterCycle(d).slice().sort((x, y) => x - y).forEach(n => offered.push([n, d])));
+      const want = offered.map(m => m.join('/')).join(' ');
+      if (seg.dataset.offered !== want) {
+        seg.dataset.offered = want;
+        seg.innerHTML = '';
+        offered.forEach(([n, d]) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'seg-btn meter-btn' + (d === 8 ? ' compound' : '');
+          b.dataset.num = n;
+          b.dataset.den = d;
+          b.setAttribute('role', 'radio');
+          b.setAttribute('aria-label', n + '/' + d);
+          b.title = d === 8 ? n + '/8 — ' + (n / 3) + ' beats of three eighths' : n + '/4 — ' + n + ' quarter-note beats';
+          b.innerHTML = '<span>' + n + '</span><span>' + d + '</span>';
+          seg.appendChild(b);
+        });
+      }
+      seg.querySelectorAll('.meter-btn').forEach(b => {
+        const on = Number(b.dataset.num) === num && Number(b.dataset.den) === den;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-checked', String(on));
+      });
+      showHide(seg, !meterFixed);
+    }
+    const meterFixedEl = document.getElementById('meter-fixed');
+    if (meterFixedEl) meterFixedEl.textContent = meterFixed ? num + '/' + den + ' — ' + meterFixedReason() : '';
+
+    // the tempo: − typed + over a slider, inside the lesson's range
+    const lo = Math.max(TEMPO_MIN, tempoMin()), hi = Math.min(TEMPO_MAX, tempoMax());
+    const typing = bpmButton && bpmButton.querySelector('.bpm-input');
+    if (bpmValueSpan && !typing) bpmValueSpan.textContent = st.BPM;
+    if (bpmButton) {
+      bpmButton.classList.toggle('fixed', locked);
+      bpmButton.title = locked ? 'The tempo stays as written in this lesson' : 'Tap to type a tempo';
+    }
+    const down = document.getElementById('bpm-down');
+    const up = document.getElementById('bpm-up');
+    const slider = document.getElementById('bpm-slider');
+    showHide(down, !locked);
+    showHide(up, !locked);
+    showHide(document.getElementById('tempo-slide'), !locked);
+    if (down) down.disabled = st.BPM <= lo;
+    if (up) up.disabled = st.BPM >= hi;
+    if (slider) {
+      slider.min = String(lo);
+      slider.max = String(hi);
+      slider.value = String(st.BPM);
+      slider.style.setProperty('--fill', ((st.BPM - lo) / Math.max(1, hi - lo) * 100).toFixed(1) + '%');
+    }
   }
 
   // Song Library & Modal Elements
@@ -6478,19 +6493,6 @@
   if (zoomResetBtn) zoomResetBtn.addEventListener('click', () => setZoom(100));
   if (zoomSlider) zoomSlider.addEventListener('input', () => setZoom(parseInt(zoomSlider.value, 10)));
 
-  // Hover-scrub the size, right from the toolbar — the same view.zoomPct the
-  // popover's own slider controls, so the two always agree with each other.
-  const viewBtn = document.getElementById('view-btn');
-  setupHoverGauge({
-    trigger: viewBtn,
-    wrap: document.getElementById('size-gauge-wrap'),
-    slider: document.getElementById('size-gauge'),
-    label: document.getElementById('size-gauge-label'),
-    getValue: () => view.zoomPct,
-    format: v => `${v}%`,
-    onInput: (v) => setZoom(v)
-  });
-
   function setSizeMode(mode) {
     view.sizeMode = mode;
     // Carry the size across instead of jumping: entering fixed mode keeps
@@ -6616,16 +6618,25 @@
     });
   }
 
-  const lightBeatsToggle = document.getElementById('light-beats-toggle');
-  const lightNotesToggle = document.getElementById('light-notes-toggle');
-  [[lightBeatsToggle, 'lightBeats'], [lightNotesToggle, 'lightNotes']].forEach(([btn, key]) => {
-    if (!btn) return;
-    btn.addEventListener('click', () => {
-      view[key] = !view[key];
+  /* Light up while it plays: Notes · Dots · Both · Off (2026-11-30, Song
+     Writer's one choice — two switches until then). Still the same two view
+     prefs, lightNotes and lightBeats, so nothing stored changes and the
+     Music Stand's View reaches them as before. With the dots hidden there is
+     no box of circles to light, so Dots and Both wait for them. */
+  const lightSeg = document.getElementById('light-seg');
+  const LIGHTS = { notes: [true, false], dots: [false, true], both: [true, true], off: [false, false] };
+  function lightValue() {
+    return view.lightNotes ? (view.lightBeats ? 'both' : 'notes') : (view.lightBeats ? 'dots' : 'off');
+  }
+  if (lightSeg) {
+    lightSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
+      if (!b || b.disabled || !LIGHTS[b.dataset.light]) return;
+      [view.lightNotes, view.lightBeats] = LIGHTS[b.dataset.light];
       saveViewPrefs();
       syncViewControls();
     });
-  });
+  }
 
   const followToggle = document.getElementById('follow-toggle');
   if (followToggle) {
@@ -6673,8 +6684,15 @@
 
     if (lineToolsToggle) lineToolsToggle.classList.toggle('active', view.showLineTools);
     if (followToggle) followToggle.classList.toggle('active', view.followPlayback);
-    if (lightBeatsToggle) lightBeatsToggle.classList.toggle('active', !!view.lightBeats);
-    if (lightNotesToggle) lightNotesToggle.classList.toggle('active', !!view.lightNotes);
+    if (lightSeg) {
+      const lit = lightValue();
+      lightSeg.querySelectorAll('.seg-btn').forEach(b => {
+        const on = b.dataset.light === lit;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-checked', String(on));
+        b.disabled = !view.showDots && (b.dataset.light === 'dots' || b.dataset.light === 'both');
+      });
+    }
     if (pictureColorDots) pictureColorDots.checked = view.colorDotsInPicture;
 
     document.body.classList.toggle('light-beats', !!view.lightBeats);
@@ -6688,7 +6706,86 @@
     applyTextSize();
     applyLyricFont();
     updateZoomReadout();
+    syncFoldNotes();
   }
+
+  /* ---- SOUND / LOOK (2026-11-30, Song Writer's): one button, two tabs ----
+     The tab last used is remembered (view.slTab). A lesson that leaves out
+     the Sound options takes the Sound tab; one that leaves out the View
+     options takes Look's sizes, lights and lines — the counting system
+     keeps the rule it had on the toolbar (the lesson's systems), so it can
+     hold Look open by itself on the Rhythm side. One tab left: the tabs go.
+     None: the button goes (applyPolicyToShell). */
+  function countingOffered() { return currentMode === 'rhythm' && systemsOffered().length > 1; }
+  function soundTabAllowed() { return shellAllows('sound'); }
+  function lookTabAllowed() { return shellAllows('view') || countingOffered(); }
+  function slTab() {
+    const sound = soundTabAllowed(), look = lookTabAllowed();
+    if (view.slTab === 'sound') return (sound || !look) ? 'sound' : 'look';
+    return (look || !sound) ? 'look' : 'sound';
+  }
+  function syncSoundLook() {
+    const tab = slTab();
+    const tabs = document.getElementById('sl-tabs');
+    if (tabs) {
+      tabs.querySelectorAll('.seg-btn').forEach(b => {
+        const on = b.dataset.sl === tab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      tabs.classList.toggle('single', !(soundTabAllowed() && lookTabAllowed()));
+    }
+    const soundPane = document.getElementById('sound-pane');
+    const lookPane = document.getElementById('look-pane');
+    if (soundPane) soundPane.hidden = tab !== 'sound';
+    if (lookPane) lookPane.hidden = tab !== 'look';
+    const pop = document.getElementById('soundlook-popover');
+    if (pop) pop.classList.toggle('one-col', tab === 'look' && !shellAllows('view'));
+    syncViewControls();
+  }
+  const slTabsEl = document.getElementById('sl-tabs');
+  if (slTabsEl) {
+    slTabsEl.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
+      if (!b || b.dataset.sl === slTab()) return;
+      view.slTab = b.dataset.sl === 'sound' ? 'sound' : 'look';
+      saveViewPrefs();
+      syncSoundLook();
+      const pop = document.getElementById('soundlook-popover');
+      const btn = document.getElementById('soundlook-btn');
+      if (pop && btn && pop.classList.contains('show')) positionPopover(btn, pop);
+    });
+  }
+
+  /* ---- notes that fold away (Song Writer's ⓘ, the user's design) ----
+     An explaining note ends with a small ⓘ: a tap folds the note into it, a
+     tap on the folded ⓘ opens it again, and a mouse resting on it shows the
+     note. Each remembers, on this device (view.foldedNotes). Capture, so it
+     runs although the popover keeps its clicks to itself. */
+  function syncFoldNotes() {
+    const folded = view.foldedNotes || {};
+    document.querySelectorAll('.fold-note[data-note]').forEach(n => {
+      const on = !!folded[n.dataset.note];
+      n.classList.toggle('folded', on);
+      const b = n.querySelector('.note-i');
+      const text = n.querySelector('.fold-text');
+      const plain = text ? text.textContent.replace(/\s+/g, ' ').trim() : '';
+      if (b) {
+        b.title = on ? plain : 'Fold this note away';
+        b.setAttribute('aria-label', on ? 'Show the note: ' + plain : 'Fold this note away');
+      }
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('.fold-note .note-i') : null;
+    if (!b) return;
+    const id = b.closest('.fold-note').dataset.note;
+    const f = Object.assign({}, view.foldedNotes || {});
+    if (f[id]) delete f[id]; else f[id] = true;
+    view.foldedNotes = f;
+    saveViewPrefs();
+    syncFoldNotes();
+  }, true);
 
   // --- Present mode ---
   const presentBtn = document.getElementById('present-btn');
@@ -6758,60 +6855,44 @@
   }
 
   // Time Signature Controls
-  /* The numeral walks the meters this denominator offers, in the order it
-     always has. Without a lesson that is every meter the app knows; with
-     one it is the teacher's subset of the same list, so the button never
-     stops somewhere the lesson does not allow. */
-  if (timeSignatureTopBtn) {
-    timeSignatureTopBtn.addEventListener('click', () => {
-      if (meterIsFixed()) return;
-      const activeState = getActiveState();
-      const cycle = meterCycle(activeState.timeSignatureDenominator);
-      if (!cycle.length) return;
-      const here = cycle.indexOf(activeState.timeSignatureNumerator);
-      activeState.timeSignatureNumerator = cycle[(here + 1) % cycle.length];
-      updateTimeSignatureDisplay();
-      render();
-    });
-  }
-
-  if (timeSignatureBottomBtn) {
-    timeSignatureBottomBtn.addEventListener('click', () => {
-      if (meterIsFixed() || denominatorsOffered().length < 2) return;
-      const activeState = getActiveState();
-      // The numeral the other family lands on is the first one it offers,
-      // which without a lesson is the 6/8 and 4/4 it has always been.
-      const landOn = d => (meterCycle(d)[0] || (d === 8 ? 6 : 4));
+  /* Setup's meter buttons (2026-11-30; the toolbar tile's two numerals until
+     then — the top one walked this family's meters, the bottom one swapped
+     the family). A button goes straight to its meter and does to the piece
+     exactly what those taps did: inside a family only the numeral changes;
+     across, the rhythm's beats are re-cut for the other family and the
+     Poetry side's words re-flow through the canonical grid, as before. */
+  function setMeter(num, den) {
+    if (meterIsFixed() || meterCycle(den).indexOf(num) === -1) return;
+    const activeState = getActiveState();
+    if (activeState.timeSignatureNumerator === num && activeState.timeSignatureDenominator === den) return;
+    if (activeState.timeSignatureDenominator !== den) {
       if (currentMode === 'poetry') {
         poetryState.canonical12 = mergeViewIntoCanonical(poetryState.canonical12, poetryState.words);
-        if (poetryState.timeSignatureDenominator === 4) {
-          poetryState.timeSignatureDenominator = 8;
-          poetryState.timeSignatureNumerator = landOn(8);
-          poetryState.linkedBeats = {};
-        } else {
-          poetryState.timeSignatureDenominator = 4;
-          poetryState.timeSignatureNumerator = landOn(4);
-          poetryState.linkedBeats = {};
-        }
+        poetryState.timeSignatureDenominator = den;
+        poetryState.timeSignatureNumerator = num;
+        poetryState.linkedBeats = {};
         poetryState.words = fromCanonical12(poetryState.canonical12);
       } else {
-        if (rhythmState.timeSignatureDenominator === 4) {
-          rhythmState.timeSignatureDenominator = 8;
-          rhythmState.timeSignatureNumerator = landOn(8);
-          rhythmState.beatSubdivisions = {};
-          rhythmState.linkedBeats = {};
-          rhythmState.beats = rhythmState.beats.map(b => [b[0] ?? true, b[1] ?? true, false]);
-        } else {
-          rhythmState.timeSignatureDenominator = 4;
-          rhythmState.timeSignatureNumerator = landOn(4);
-          rhythmState.beatSubdivisions = {};
-          rhythmState.linkedBeats = {};
-          rhythmState.beats = rhythmState.beats.map(b => [b[0] ?? true, b[1] ?? true]);
-        }
+        rhythmState.timeSignatureDenominator = den;
+        rhythmState.timeSignatureNumerator = num;
+        rhythmState.beatSubdivisions = {};
+        rhythmState.linkedBeats = {};
+        rhythmState.beats = den === 8
+          ? rhythmState.beats.map(b => [b[0] ?? true, b[1] ?? true, false])
+          : rhythmState.beats.map(b => [b[0] ?? true, b[1] ?? true]);
       }
+    } else {
+      activeState.timeSignatureNumerator = num;
+    }
+    updateTimeSignatureDisplay();
+    render();
+  }
 
-      updateTimeSignatureDisplay();
-      render();
+  const meterSeg = document.getElementById('meter-seg');
+  if (meterSeg) {
+    meterSeg.addEventListener('click', (e) => {
+      const b = e.target.closest('.meter-btn');
+      if (b) setMeter(Number(b.dataset.num), Number(b.dataset.den));
     });
   }
 
@@ -6840,8 +6921,6 @@
     bpmButton.addEventListener('click', (e) => {
       if (tempoLocked()) return;
       if (bpmButton.querySelector('.bpm-input')) return;   // already typing
-      const gaugeWrap = document.getElementById('bpm-gauge-wrap');
-      if (gaugeWrap) gaugeWrap.classList.remove('show');
 
       const activeState = getActiveState();
       const currentBPM = activeState.BPM;
@@ -6872,6 +6951,7 @@
         bpmButton.innerHTML = '';
         bpmButton.appendChild(bpmValueSpan);
         bpmButton.appendChild(bpmUnitSpan);
+        syncSetup();
         saveCurrentSongToLibrary();
       };
       const onOutside = (ev) => { if (ev.target !== input) close(true); };
@@ -6879,7 +6959,7 @@
       // taken as it is typed, so a keyboard that never leaves the box still sets it
       input.addEventListener('input', () => {
         const typed = typedTempo(input.value);
-        if (typed !== null) activeState.BPM = typed;
+        if (typed !== null) { activeState.BPM = typed; syncSetup(); }
       });
       input.addEventListener('change', () => {
         const typed = typedTempo(input.value);
@@ -6901,43 +6981,44 @@
     });
   }
 
-  // Hover-scrub the tempo, over the same range typing allows.
-  setupHoverGauge({
-    trigger: bpmButton,
-    wrap: document.getElementById('bpm-gauge-wrap'),
-    slider: document.getElementById('bpm-gauge'),
-    label: document.getElementById('bpm-gauge-label'),
-    getValue: () => getActiveState().BPM,
-    format: v => `${v} BPM`,
-    isDisabled: () => tempoLocked() || !!bpmButton.querySelector('.bpm-input'), // locked, or the typed editor is open
-    onInput: (v) => {
-      const bpm = clampTempo(v);
-      getActiveState().BPM = bpm;
-      if (bpmValueSpan) bpmValueSpan.textContent = bpm;
-      // saved as it moves as well: a touch drag doesn't always end in 'change'
-      clearTimeout(bpmSaveTimer);
-      bpmSaveTimer = setTimeout(saveCurrentSongToLibrary, 250);
-    },
-    onChange: () => { clearTimeout(bpmSaveTimer); saveCurrentSongToLibrary(); }
-  });
+  /* Setup's − and + (a beat a minute) and its slider (the toolbar's hover
+     gauge until 2026-11-30), over the range typing allows. The slider saves
+     as it moves as well: a touch drag doesn't always end in 'change'. */
+  const bpmDown = document.getElementById('bpm-down');
+  const bpmUp = document.getElementById('bpm-up');
+  const bpmSlider = document.getElementById('bpm-slider');
+  function setTempo(v, now) {
+    if (tempoLocked() || isNaN(v)) return;
+    const bpm = clampTempo(Math.round(v));
+    const activeState = getActiveState();
+    if (activeState.BPM === bpm) return;
+    activeState.BPM = bpm;
+    syncSetup();
+    clearTimeout(bpmSaveTimer);
+    if (now) saveCurrentSongToLibrary();
+    else bpmSaveTimer = setTimeout(saveCurrentSongToLibrary, 250);
+  }
+  if (bpmDown) bpmDown.addEventListener('click', () => setTempo(getActiveState().BPM - 1, true));
+  if (bpmUp) bpmUp.addEventListener('click', () => setTempo(getActiveState().BPM + 1, true));
+  if (bpmSlider) {
+    bpmSlider.addEventListener('input', () => setTempo(parseInt(bpmSlider.value, 10)));
+    bpmSlider.addEventListener('change', () => { clearTimeout(bpmSaveTimer); saveCurrentSongToLibrary(); });
+  }
 
   // Play button
   const playButton = document.getElementById('play-button');
-  const playGlyph = document.getElementById('play-glyph');
   const presentPlay = document.getElementById('present-play-btn');
 
-  // Both transports show the same state.
+  /* Both transports show the same state: Song Writer's drawn triangle and
+     stop square since 2026-11-30 (the ▶ and ■ characters until then) —
+     the class says which shows. `glyph` is kept for the callers. */
   function setPlayGlyph(glyph, cls) {
-    if (playGlyph) playGlyph.textContent = glyph;
-    if (playButton) {
-      playButton.classList.remove('playing', 'paused');
-      if (cls) playButton.classList.add(cls);
-    }
-    if (presentPlay) {
-      presentPlay.textContent = glyph;
-      presentPlay.classList.remove('playing', 'paused');
-      if (cls) presentPlay.classList.add(cls);
-    }
+    [playButton, presentPlay].forEach(b => {
+      if (!b) return;
+      b.classList.remove('playing', 'paused');
+      if (cls) b.classList.add(cls);
+      b.setAttribute('aria-label', cls === 'playing' ? 'Stop' : 'Play');
+    });
   }
 
   playButton.addEventListener('click', (e) => {
@@ -9389,7 +9470,7 @@
      keeps working in their own library, which the link never touches.
      ================================================================== */
 
-  const soundBtn = document.getElementById('sound-btn');
+  const soundlookBtn = document.getElementById('soundlook-btn');
   const sideSwitchEl = document.querySelector('.side-switch');
   const lessonSetupBtn = document.getElementById('lessonSetupBtn');
   const taskStrip = document.getElementById('task-strip');
@@ -9412,8 +9493,22 @@
     showHide(rhythmModeBtn, sideAllowed('rhythm'));
     showHide(poetryModeBtn, sideAllowed('poetry'));
 
-    showHide(soundBtn, shellAllows('sound'));
-    showHide(viewBtn, shellAllows('view'));
+    /* Song Writer's three silos (2026-11-30). Sound/Look: the Sound tab is
+       the lesson's Sound options, with Setup's count-in (still a sound
+       switch); Look's sizes, lights and lines are its View options, and the
+       counting system keeps the rule it had on the toolbar (below). The
+       button goes only when both tabs have. Options: the line split buttons
+       go with the View options and Layout settings with a locked layout
+       (below); How this works always stays. Setup never goes — the meter
+       and the tempo always read back. */
+    showHide(soundlookBtn, soundTabAllowed() || lookTabAllowed());
+    showHide(introToggle, shellAllows('sound'));
+    document.querySelectorAll('#look-pane .look-view').forEach(el => showHide(el, shellAllows('view')));
+    showHide(document.getElementById('look-page-title'), shellAllows('view') || countingOffered());
+    showHide(document.getElementById('editing-title'), shellAllows('view'));
+    showHide(document.getElementById('editing-switches'), shellAllows('view'));
+    showHide(document.getElementById('layout-settings-divider'), shellAllows('view') && layoutEditable());
+    showHide(document.getElementById('help-divider'), shellAllows('view') || layoutEditable());
     showHide(presentBtn, shellAllows('present'));
     showHide(copyVisualBtn, shellAllows('picture'));
     showHide(pictureColorDots ? pictureColorDots.closest('.inline-check') : null, shellAllows('picture'));
@@ -9456,14 +9551,10 @@
         rhythmState.currentRhythmSystem = offered[0];
       }
       rhythmSystemsDropdown.value = rhythmState.currentRhythmSystem;
-      showHide(rhythmSystemsDropdown, offered.length > 1);
+      // the row in Look (the toolbar's dropdown until 2026-11-30); .rhythm-only keeps it off the Poetry side
+      showHide(document.getElementById('counting-row'), offered.length > 1);
     }
-
-    const gauge = document.getElementById('bpm-gauge');
-    if (gauge) {
-      gauge.min = String(Math.max(TEMPO_MIN, tempoMin()));
-      gauge.max = String(Math.min(TEMPO_MAX, tempoMax()));
-    }
+    syncSetup();
 
     /* Close the toolbar over whatever has gone: a group with nothing left
        in it would still draw its divider, and the group after it would
@@ -10040,11 +10131,11 @@
     if (!layoutMeterNote) return;
     const total = layout.meters.simple.length + layout.meters.compound.length;
     layoutMeterNote.textContent = total === METERS.simple.length + METERS.compound.length
-      ? 'Every meter. Tap the numbers on the toolbar to change between them.'
+      ? 'Every meter. Setup on the toolbar has a button for each one.'
       : total === 1
-        ? 'One meter only, so the numbers on the toolbar stop being a button and just read '
+        ? 'One meter only, so Setup on the toolbar has no buttons for it and just reads '
           + layout.meters.simple.concat(layout.meters.compound)[0] + '.'
-        : 'Tapping the numbers on the toolbar walks these ' + total + '.';
+        : 'Setup on the toolbar has a button for each of these ' + total + '.';
   }
 
   function renderLayoutPickup() {
@@ -10463,7 +10554,7 @@
 
   const SHELL_SWITCHES = [
     { key: 'sound',   name: 'Sound options',  desc: 'Steady beat, count-in, pitch or drum, strength' },
-    { key: 'view',    name: 'View options',   desc: 'Size, line length, how it scrolls' },
+    { key: 'view',    name: 'Look options',   desc: 'Size, text, lights, line length, how it scrolls' },
     { key: 'present', name: 'Present mode',   desc: 'Fills the screen for performing' },
     { key: 'picture', name: 'Save a picture', desc: 'Downloads the notation as an image' }
   ];
