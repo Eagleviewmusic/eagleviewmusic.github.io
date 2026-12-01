@@ -821,15 +821,54 @@
     if (out.values && out.values.indexOf('q') === -1) out.values.push('q');
     return out;
   }
+  /* What is stored is always the person's own settings, and never locked.
+     A lock belongs to whatever brought it — a lesson, a shared song,
+     returned work opened "as they had it" — and is held on screen while
+     that is open (usePieceLayout, holdLayout), never written here (M21,
+     2026-11-22).
+
+     THE REPAIR (2026-11-30, as Rhythm Poetry's and Ostinato Builder's).
+     Until M21 a lesson link, or a song link sent with its layout locked,
+     stored the sender's settings as the person's own, locked for good: no
+     Layout settings in Options, and only Start over to clear it. Nothing
+     stores a lock any more, so a stored lock is always someone else's
+     settings sitting where the person's own should be — and theirs were
+     already written over. They go, and the app is back to everything-on,
+     as it was before any of this arrived. Part two, the songs of their own
+     that were saved with those settings, is library.js
+     repairStampedPieces(). */
+  let repairedLayoutKey = null;   // the settings THE REPAIR took away (layoutIdentity), for repairStampedPieces
   function loadLayout() {
-    try { layout = normalizeLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null')); }
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch (e) {}
+    if (raw && typeof raw === 'object' && raw.locked) {
+      try { repairedLayoutKey = layoutIdentity(raw); } catch (e) {}
+      raw = null;
+      try { localStorage.removeItem(LAYOUT_KEY); } catch (e) {}
+    }
+    try { layout = normalizeLayout(raw); }
     catch (e) { layout = blankLayout(); }
+  }
+  /* Two layouts are the same settings when this says so — judged from the
+     layout handed in alone, never the one on screen; the lock is not a
+     setting (a song saved while locked was stamped with locked: false). */
+  function layoutIdentity(snap) {
+    const L = normalizeLayout(snap);
+    delete L.locked;
+    return ui.stableStringify(L);
+  }
+  /* For library.js, once at start-up: what THE REPAIR took away, or null. */
+  function takeRepairedLayout() {
+    const key = repairedLayoutKey;
+    repairedLayoutKey = null;
+    return key;
   }
   function saveLayout() {
     /* A shared piece's settings are on screen for that piece only; the
        student's own are what is stored (see A PIECE'S OWN LAYOUT). */
     if (pieceLayoutInMemory) return;
-    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+    // never a lock (THE REPAIR would take it for someone else's)
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(Object.assign({}, layout, { locked: false }))); } catch (e) {}
   }
   function layoutChanged() {
     saveLayout();
@@ -843,12 +882,9 @@
   }
 
   function layoutSnapshot() { return JSON.parse(JSON.stringify(Object.assign({}, layout, { locked: false }))); }
-  function applyLayoutSnapshot(snap, lock) {
-    if (!snap) return;
-    layout = normalizeLayout(snap);
-    if (lock) layout.locked = true;
-    layoutChanged();
-  }
+  /* (applyLayoutSnapshot(snap, lock), which stored a link's settings as
+     the person's own — locked, when the link said so — went 2026-11-30:
+     a link's settings stay with its song, library.js offerSharedSong.) */
   function resetLayout() {
     try { localStorage.removeItem(LAYOUT_KEY); } catch (e) {}
     pieceLayoutInMemory = false;
@@ -872,13 +908,11 @@
        • one of your own: becomes the settings in use, and is stored as the
          app's, so a new piece starts from where you are. Unlocked.
      A Save my copy keeps the piece's settings, unlocked (it is theirs).
-     Not in a lesson (its layout rules), and never over settings a lesson
-     or a locked link has locked in storage.
+     Not in a lesson (its layout rules, held on screen). Nothing stored is
+     ever locked (THE REPAIR, above), so a piece of your own always brings
+     its settings back (until 2026-11-30 a lock left in storage by a lesson
+     or a locked link stopped it: storedLayoutLocked).
      ------------------------------------------------------------------ */
-  function storedLayoutLocked() {
-    try { return !!(JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null') || {}).locked; }
-    catch (e) { return false; }
-  }
 
   /* snap: the piece's `layout` (or nothing); received: it is a shared
      piece. Called with no snap on the way to anything that has none — New,
@@ -897,7 +931,7 @@
         pieceLayoutInMemory = false;
         loadLayout();
       }
-      if (piece && !received && !storedLayoutLocked()) {
+      if (piece && !received) {
         layout = normalizeLayout(piece);
         layout.locked = false;
         saveLayout();
@@ -1271,8 +1305,8 @@
     VIEW_DEFAULTS, WORKSPACES,
     setView, setKeyboard, setWorkspace, setPage, page, toggleStrip, applyView, shows, panelOut, blockScale, syncSoundControls, lightColour, pageLook,
     can, allowedNotes, allowedValues, allowedKeys, tempoRange, clampTempo,
-    layoutSnapshot, applyLayoutSnapshot, resetLayout, layoutEditable, layoutSummary,
-    usePieceLayout, holdLayout, releaseLayout,
+    layoutSnapshot, resetLayout, layoutEditable, layoutSummary,
+    usePieceLayout, holdLayout, releaseLayout, layoutIdentity, takeRepairedLayout,
     applyPolicyToShell, openLayoutSheet
   };
 })();

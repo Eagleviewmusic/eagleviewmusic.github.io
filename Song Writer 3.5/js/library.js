@@ -400,6 +400,35 @@ And[D2:e] the[R2:e] home[M2:q.] of[F2:e] the[R2:q] brave?[D2:h]
     return n;
   }
 
+  /* THE REPAIR, part two (part one is settings.js loadLayout). While a
+     lesson's or a locked link's settings sat stored and locked, every song
+     of the person's own that was saved took them as its own (record.layout
+     — the sandbox among them, which saves itself), and opening one would
+     narrow the app all over again. A song of their own carrying exactly the
+     settings that were taken away loses them and opens with the person's
+     own; its music and dates are untouched. A shared song keeps its
+     settings: they are held for that song only. Once, at start-up (boot),
+     and only after part one has just run — never in a guest frame (the
+     studio's, a preview), whose writes would be in its memory alone. */
+  function repairStampedPieces() {
+    const key = SW.settings.takeRepairedLayout();
+    if (!key || window.EVM_STUDIO_EMBED) return;
+    let library = null;
+    try { library = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { return; }
+    if (!library || typeof library !== 'object') return;
+    let n = 0;
+    Object.keys(library).forEach(id => {
+      const rec = library[id];
+      if (!rec || typeof rec !== 'object' || rec.received || !rec.layout || typeof rec.layout !== 'object') return;
+      let same = false;
+      try { same = SW.settings.layoutIdentity(rec.layout) === key; } catch (e) {}
+      if (!same) return;
+      delete rec.layout;
+      n++;
+    });
+    if (n) saveStoredLibrary(library);
+  }
+
   /* The library the browser would not take, because its storage is full
      (2026-11-04). What was just filed must still open — a song link used
      to end on the sandbox, the song forgotten as soon as it was filed — so
@@ -1393,8 +1422,9 @@ And[D2:e] the[R2:e] home[M2:q.] of[F2:e] the[R2:q] brave?[D2:h]
     else Object.assign(data, EVM.shareHeader(
       getStoredLibrary()[currentSongId], rawSongKey, rawSongKey({ score: data.score })));
     /* (Until 2026-11-15 a check box here locked the sender's Layout
-       settings into the link — data.layout + data.layoutLocked, still read
-       by offerSharedSong. A student version — lessons.js, the button beside
+       settings into the link — data.layout + data.layoutLocked; old links
+       are still read by offerSharedSong, which keeps those settings with
+       that song only. A student version — lessons.js, the button beside
        this one — always carries them locked.) */
     offerLink(shortLinkFor(data), $('shareLinkInput'), $('shareLinkContainer'), $('copyShareLinkBtnText'), $('shareLinkFeedback'));
   }
@@ -1447,26 +1477,43 @@ And[D2:e] the[R2:e] home[M2:q.] of[F2:e] the[R2:q] brave?[D2:h]
      lib/evm-library.js.
 
      Returns { action, id }: action is 'sandbox', or EVM.file's — 'added',
-     'same', 'matched', 'updated', 'kept' or 'blank' (id null). */
+     'same', 'matched', 'updated', 'kept' or 'blank' (id null).
+
+     A song sent with the sender's Layout settings (data.layout — Share's
+     check box until 2026-11-15) keeps them WITH THE SONG: record.layout on
+     the shared copy, so it opens with them, locked, for that song only
+     (settings.js A PIECE'S OWN LAYOUT). They are never the recipient's own
+     settings: until 2026-11-30 they were stored as theirs, locked for good
+     when data.layoutLocked said so. A copy that turns out to be the
+     recipient's own (their own link, opened again) keeps the settings it
+     had, and a sandbox is scratch work, never locked: the settings are
+     left behind. */
   function offerSharedSong(data) {
     const library = getStoredLibrary();
+    const sentLayout = data.layout && typeof data.layout === 'object' ? data.layout : null;
     let result;
     if (data.sandbox) {
       const id = SANDBOX_ID;
       library[id] = normalizeSong({ ...data, id, title: SANDBOX_TITLE, isCustom: true, createdAt: Date.now() }, id);
+      delete library[id].layout;
       result = { action: 'sandbox', id };
     } else {
-      result = EVM.file(library, incomingSong(data, 'Shared Song'), fileOpts(true));
+      const incoming = incomingSong(data, 'Shared Song');
+      delete incoming.layout;                   // filed below, on a shared copy only
+      const had = incoming.id && library[incoming.id] && library[incoming.id].layout;
+      result = EVM.file(library, incoming, fileOpts(true));
+      const rec = result.id ? library[result.id] : null;
+      if (rec && rec.received && sentLayout) rec.layout = JSON.parse(JSON.stringify(sentLayout));
+      // the person's own, replaced by a newer version of itself: its settings stay its own
+      else if (rec && !rec.received && result.action === 'updated' && had) rec.layout = had;
       /* Embedded in another site it is here for this visit, not filed. (A copy
          that was already here, the person's own, a book's, stays what it is.) */
-      const rec = result.id ? library[result.id] : null;
       if (window.EVM_EMBEDDED_ELSEWHERE && !window.EVM_STUDIO_EMBED && rec && rec.received && !rec.book
           && (result.action === 'added' || result.action === 'updated')) {
         visiting[result.id] = JSON.stringify(rec);
       }
     }
     if (result.id && !visiting[result.id]) saveStoredLibrary(library);      // (a visiting song writes nothing)
-    if (data.layout && SW.settings) SW.settings.applyLayoutSnapshot(data.layout, !!data.layoutLocked);
     clearLinkFromAddress();
     return result;
   }
@@ -1701,6 +1748,7 @@ And[D2:e] the[R2:e] home[M2:q.] of[F2:e] the[R2:q] brave?[D2:h]
 
   /* ---------------- boot ---------------- */
   function boot() {
+    repairStampedPieces();
     clearLinkCopies();
     upgradeDefaults();
     splitEditedBuiltins();

@@ -236,12 +236,15 @@ Back or a reload still opens its own song.
   or a built-in.
 - `sandbox: true` — the link opens in the receiver's sandbox, not the library.
 - `layout` + `layoutLocked` — sent when *Lock layout on share* was ticked.
-  The receiver's settings take it, locked; and since a record's own `layout`
-  (§1) has the same name, the shared song is filed carrying it too. Without
-  the tick the link carries no `layout`, and the song opens with the
+  Without the tick the link carries no `layout`, and the song opens with the
   receiver's own settings. **The tick went on 2026-11-15** (a student
-  version, §6a, always carries the layout locked); links made with it are
-  still read exactly as before, and a song link made now carries no `layout`.
+  version, §6a, always carries the layout locked); a song link made now
+  carries no `layout`. Links made with it are still read, and **since
+  2026-11-30 the `layout` stays with the song**: it is filed as the shared
+  copy's own `layout` (§1), which opens with it, locked, for that song only.
+  It never becomes the receiver's settings (until then they took it, locked
+  for good). A copy that is the receiver's own keeps the settings it had,
+  and a `sandbox: true` link leaves the settings behind.
 - Also read: 2.0 links made before 2026-09-28 (`?song=`), and 1.0 links, `#song=` with `{ "title", "content" }`.
 - On arrival: `EVM.file` (EVM Library README §2) — filed once, as a shared song.
 
@@ -463,10 +466,16 @@ pick-up, now the score's own `pickup` (§2). Still read once, to carry an older
 song's pick-up over.
 
 `null` in a list means "all of them". `values`, when a list, always includes
-`q` (a block counts as a quarter). `locked` is set when the layout arrived in
-a link or lesson; `layoutSnapshot()` always sends it as `false` and the
-receiver locks it. A record's own `layout` (§1) is the same shape; a shared
-piece's is locked in memory only, never written to this key.
+`q` (a block counts as a quarter). `locked` is set in memory while a lesson,
+a shared song or returned work holds its layout on screen; `layoutSnapshot()`
+always sends it as `false`. **This key is always written `locked: false`**
+(2026-11-30): a stored `true` can only be left from before the M21 fix
+(2026-11-22) — a lesson link, or a locked song link, stored as the person's
+own — so on load it is removed and the app is back to everything-on (THE
+REPAIR, settings.js), and the person's own songs saved with exactly those
+settings lose their `layout` once (library.js `repairStampedPieces`). A
+record's own `layout` (§1) is the same shape; a shared piece's is locked in
+memory only, never written to this key.
 
 ## 8. Teacher Library shelf
 
