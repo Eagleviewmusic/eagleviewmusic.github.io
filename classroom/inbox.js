@@ -182,6 +182,59 @@
     toast(k ? `${said} ${names.length === 1 ? 'is' : 'are'} in ${k.name} now` : `${said} taken out of their class`);
   }
 
+  /* ---------- SCORES (2026-12-01, the user: "If the teacher then gave it a score, is it possible to send that score
+     back to … their copy of their assignment?" … "lets just do 10/10") ----------
+     A message sent since then carries a return ticket (`scorable`: the student's computer keeps the ticket with its
+     copy of the work in 📁 My Work; the mailbox keeps only its hash). Its score out of 10 is given here — in the bar
+     over the work, beside ← →, or in the opened line — and the mailbox files it where only that computer can fetch
+     it: the student sees it the next time their Classroom opens. Change it any time; empty the box to take it back.
+     A score is { scale: 'ten', value, label: '8/10' } so other kinds can come later (the student's side shows the
+     label). Older messages have no ticket, so no score box. */
+  const OUT_OF = 10;
+  // '' → null (take it back) · '8', '9.5' → a score · anything else → false
+  function readScore(text) {
+    const t = String(text == null ? '' : text).trim().replace(',', '.');
+    if (!t) return null;
+    if (!/^\d{1,2}(\.\d+)?$/.test(t)) return false;
+    const v = Math.round(parseFloat(t) * 2) / 2;            // whole and half points
+    return v >= 0 && v <= OUT_OF ? { scale: 'ten', value: v, label: `${v}/${OUT_OF}` } : false;
+  }
+  const sameScore = (m, s) => (m.score ? m.score.value : null) === (s ? s.value : null);
+  const scoreBox = (m, cls) => `<form class="${cls}" data-score-for="${esc(m.id)}" autocomplete="off" novalidate>
+      <label>Score <input class="score-in" name="score" inputmode="decimal" maxlength="4" value="${m.score ? esc(m.score.value) : ''}"
+        aria-label="Score out of ${OUT_OF} for ${esc(m.name)}" title="0 to ${OUT_OF}; empty it to take the score back"><span class="score-of">/ ${OUT_OF}</span></label>
+      <button class="score-send" type="submit">${m.score ? '✓ Sent' : 'Send'}</button></form>`;
+  // the button says whether what is typed is what the student will get
+  function scoreState(form) {
+    const m = items.find(x => x.id === form.dataset.scoreFor), s = readScore(form.score.value), b = form.querySelector('.score-send');
+    if (!m) return;
+    form.classList.toggle('bad', s === false);
+    b.textContent = s === false ? 'Send' : sameScore(m, s) ? (m.score ? '✓ Sent' : 'Send') : s === null ? 'Take back' : 'Send';
+    b.classList.toggle('done', s !== false && sameScore(m, s) && !!m.score);
+  }
+  // → true when the student will get what the box says
+  async function submitScore(form) {
+    const m = items.find(x => x.id === form.dataset.scoreFor), s = readScore(form.score.value), b = form.querySelector('.score-send');
+    if (!m) return false;
+    if (s === false) { form.classList.add('bad'); toast(`A score from 0 to ${OUT_OF}`); form.score.focus(); return false; }
+    if (sameScore(m, s)) return true;
+    b.disabled = true; b.textContent = '…';
+    const r = await C.mailbox('/score/' + encodeURIComponent(m.id), { method: 'PUT', password: pw, body: { score: s } });
+    b.disabled = false;
+    if (!r.ok) {
+      scoreState(form);
+      toast(r.status === 404 ? 'That message is gone (messages last 30 days)' : r.body.error || 'Couldn’t reach the mailbox. Try again.');
+      return false;
+    }
+    m.score = r.body.score || null;
+    scoreState(form);
+    toast(m.score ? `${m.name} gets ${m.score.label}` : `${m.name}’s score taken back`);
+    const inList = !!form.closest('#list');
+    render({ keepPanel: true });                     // the line's score (under the view too, for the way back)
+    if (inList) { const again = document.querySelector(`#list [data-score-for="${CSS.escape(m.id)}"] .score-in`); if (again) again.focus(); }
+    return true;
+  }
+
   let toastTimer = 0;
   function toast(text) {
     let t = document.querySelector('.cl-toast');
@@ -254,7 +307,7 @@
           <span class="msg-when">${esc(when(m.at))}</span>
           ${m.lesson ? `<span class="msg-lesson">${esc(m.lesson)}</span>` : ''}</div>
         ${m.message ? `<p class="msg-text">${esc(m.message)}</p>` : ''}
-        <div class="msg-actions"><button class="btn small danger" data-delete="${esc(m.id)}" type="button">🗑 Delete</button></div>
+        <div class="msg-actions">${m.scorable ? scoreBox(m, 'msg-score-form') : ''}<button class="btn small danger" data-delete="${esc(m.id)}" type="button">🗑 Delete</button></div>
       </div>`;
     // its class's colour (the teacher's class its student is in, else the class it was sent from); a tick box first
     const own = ownOf(m), color = colorOf(m), isPicked = picked.has(m.id);
@@ -267,6 +320,7 @@
           title="${isOpen ? 'Show less' : 'Show everything'}"><span class="msg-chev" aria-hidden="true">▸</span><b class="msg-name">${esc(m.name)}</b></button>
         ${own && filter !== own.id ? `<span class="msg-chip" title="In your class ${esc(own.name)}">${esc(own.name)}</span>` : ''}
         <span class="msg-work-text">${work}${peek}</span>
+        ${m.score ? `<span class="msg-score" title="Score sent to ${esc(m.name)}">${esc(m.score.label)}</span>` : ''}
         ${open}
       </div>
       ${isOpen ? more : ''}
@@ -285,7 +339,9 @@
     items = r.body.items || [];
     loaded = true;
     const changed = adoptPrefs(r.body);
-    render({ keepPanel: quiet && !changed });
+    // the 30 s refresh never redraws a line's score box while a score is being typed in it
+    const typing = quiet && document.activeElement && document.activeElement.closest && document.activeElement.closest('#list form[data-score-for]');
+    if (!typing) render({ keepPanel: quiet && !changed });
     route();
   }
 
@@ -372,6 +428,7 @@
           <span class="viewer-names"><b class="viewer-name">${esc(m.name)}</b>
             <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
         <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
+        ${m.scorable ? scoreBox(m, 'viewer-score') : ''}
         <span class="viewer-nav" role="group" aria-label="Other students' work" hidden>
           <button type="button" class="viewer-go" data-go="down">${ARROW.down}</button>
           <span class="viewer-count" aria-live="polite"></span>
@@ -384,10 +441,11 @@
     viewer.hidden = false;
     document.title = m.name + '’s work · Inbox';
     drawNav();
+    // came by an arrow: straight into this one's score box (type, then ← → or Enter), else the arrow keeps the keys
     if (from) {
-      const nav = viewer.querySelector('.viewer-nav');
+      const nav = viewer.querySelector('.viewer-nav'), box = viewer.querySelector('.viewer-score .score-in');
       const b = nav.querySelector(`[data-go="${from}"]:not(:disabled)`) || nav.querySelector('[data-go]:not(:disabled)');
-      if (b) b.focus();
+      if (box) { box.focus(); box.select(); } else if (b) b.focus();
     }
     const frame = viewer.querySelector('iframe'), wait = viewer.querySelector('.viewer-wait');
     frame.addEventListener('load', async () => {
@@ -404,9 +462,9 @@
       }
       wait.hidden = true;
       showSides(info, A);
-      // the work gets the keys (Space plays, Esc goes back), unless an arrow has them: the teacher is flipping
-      const nav = viewer.querySelector('.viewer-nav');
-      if (!(nav && nav.contains(document.activeElement))) try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
+      // the work gets the keys (Space plays, Esc goes back), unless the bar has them: the teacher is flipping or scoring
+      const bar = viewer.querySelector('.player-bar');
+      if (!(bar && bar.contains(document.activeElement))) try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
     }, { once: true });
   }
 
@@ -432,6 +490,7 @@
   }
   function hideViewer() {
     if (viewer.hidden && !viewing) return;
+    if (document.activeElement && viewer.contains(document.activeElement)) document.activeElement.blur();
     stopFrame();
     const last = viewing;
     viewing = null;
@@ -471,6 +530,30 @@
     }
   });
   viewer.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(b.dataset.go); });
+
+  // SCORES: the score boxes (the bar over the work, an opened line). Enter sends; the button says what will happen.
+  let scoring = false;
+  document.addEventListener('submit', async e => {
+    const form = e.target.closest && e.target.closest('form[data-score-for]');
+    if (!form) return;
+    e.preventDefault();
+    if (scoring) return;
+    scoring = true;
+    try { await submitScore(form); } finally { scoring = false; }
+  });
+  document.addEventListener('input', e => { const form = e.target.closest && e.target.closest('form[data-score-for]'); if (form) scoreState(form); });
+  // ← → in the bar's score box: its score goes (when it changed), then on to the next message — a quick scoring pass
+  viewer.addEventListener('keydown', async e => {
+    if (!e.target.matches('.viewer-score .score-in') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
+        || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (scoring) return;
+    scoring = true;
+    let sent = false;
+    try { sent = await submitScore(e.target.form); } finally { scoring = false; }
+    if (sent) go(e.key === 'ArrowRight' ? 'up' : 'down');
+  });
   window.ClassroomViewer = { back };
 
   $('#login').addEventListener('submit', e => {

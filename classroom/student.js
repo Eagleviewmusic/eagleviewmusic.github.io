@@ -5,6 +5,7 @@
      #/c/<class>/<item>     one thing from it, open inside the Classroom
      #/f[/<class>]          the Filing Cabinet, one drawer per class
      #/f/<class>/<lesson>[/<item>]   an older lesson, and one thing from it
+     #/w[/<id>]             📁 My Work: what this computer sent, with the teacher's scores; one copy, read-only
    ?draft shows the teacher's unpublished draft from this browser (Preview as a student). */
 (function () {
   'use strict';
@@ -33,9 +34,15 @@
     const cabinet = `<a class="class-box cabinet-box" href="#/f">
         <span class="cab-drawers" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="box-name">Filing Cabinet</span><span class="box-line">Older lessons to practice</span></a>`;
+    // MY WORK: once something has been sent from this computer
+    const mine = readWork(), fresh = mine.filter(w => w.fresh).length;
+    const work = mine.length ? `<a class="class-box work-box" href="#/w">
+        <span class="work-folder" aria-hidden="true">📁</span>
+        <span class="box-name">My Work</span><span class="box-line">What you sent your teacher, and your scores</span>
+        <span class="box-count${fresh ? ' fresh' : ''}">${fresh ? '✨ ' + plural(fresh, 'new score', 'new scores') : plural(mine.length, 'thing sent', 'things sent')}</span></a>` : '';
     return `<header class="top"><div class="brand">🦅 Eagle View Music</div><h1>The Classroom</h1></header>
       <main class="home"><p class="lead">Tap your class</p>
-        <div class="class-grid">${boxes}${cabinet}</div>
+        <div class="class-grid">${boxes}${cabinet}${work}</div>
         ${data.classes.length ? '' : '<p class="empty">No classes yet.</p>'}</main>`;
   }
 
@@ -312,9 +319,11 @@
           return;
         }
       }
+      body.ticket = newTicket();                     // MY WORK: the score finds its way back with this
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
-        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}.${sw || rp || ob ? ' You can keep working: send again any time.' : ''}</p>
+        keepCopy(body, r);
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${sw || rp || ob ? ' You can keep working: send again any time.' : ''}</p>
           <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
         form.querySelector('[data-cancel]').addEventListener('click', close);
         form.querySelector('[data-cancel]').focus();
@@ -327,6 +336,175 @@
         : (r.body.error || 'The mailbox had a problem. Try again.');
     });
   }
+
+  /* ---------- 📁 MY WORK + SCORES (2026-12-01, the user: "a student sends their assignment to the teacher, but in
+     doing so, it puts that assignment in a special folder on their computer as well. And in this place, it will be
+     read-only, just like the teacher's copy. If the teacher then gave it a score, is it possible to send that score
+     back to … their copy" — students have their own devices; "lets just do 10/10") ----------
+     Every send keeps a copy here, in this browser (localStorage on eagleviewmusic.com: the student's own device), with
+     a return ticket, 32 random hex characters that go to the mailbox with the send (it keeps only their hash).
+     📁 My Work (#/w, a box on the home page once something has been sent) lists the copies, newest first; one opens
+     read-only (#/w/<id>) in the view the teacher's Inbox uses: the app's Preview frame + openLink, held in memory,
+     nothing filed in the student's own library.
+     Scores come back by themselves: when the Classroom opens, comes back into view, or goes to the home page or My
+     Work (at most every 2 minutes; 30 s on My Work), it asks the mailbox (POST /scores) about the tickets of the last
+     31 days (the teacher can score a message only while it is in the Inbox: 30 days). A new score wears ✨ until My
+     Work has been looked at. */
+  const WORK_KEY = 'classroom_my_work_v1';
+  const WORK_MAX = 150, WORK_BYTES = 1000000, DAY = 86400000;
+  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview' };
+  const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work)=/.test(link.url));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function readWork() {
+    try { const a = JSON.parse(localStorage.getItem(WORK_KEY) || '[]'); return Array.isArray(a) ? a.filter(w => w && w.id) : []; } catch (e) { return []; }
+  }
+  // newest first; the oldest go first if it grows too big (the apps share this storage)
+  function writeWork(list) {
+    list = list.slice(0, WORK_MAX);
+    let json = JSON.stringify(list);
+    while (json.length > WORK_BYTES && list.length > 1) { list.pop(); json = JSON.stringify(list); }
+    try { localStorage.setItem(WORK_KEY, json); return true; } catch (e) { return false; }
+  }
+  function newTicket() {
+    const b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  // the mailbox took it: keep the copy, with its ticket and the mailbox's number for it
+  function keepCopy(body, r) {
+    const list = readWork();
+    list.unshift({ id: (r.body && r.body.id) || 'local-' + Date.now().toString(36), ticket: body.ticket, at: new Date().toISOString(),
+      name: body.name, classId: body.classId, className: body.className, lesson: body.lesson, item: body.item || '',
+      kind: body.kind || 'message', message: body.message || '', link: body.link || '', score: null, fresh: false });
+    writeWork(list);
+  }
+
+  let lastCheck = 0, checking = false;
+  async function checkScores(minGap) {
+    if (checking || !C.mailboxReady() || Date.now() - lastCheck < (minGap == null ? 120000 : minGap)) return;
+    const due = readWork().filter(w => w.ticket && Date.now() - Date.parse(w.at) < 31 * DAY).slice(0, 60);
+    if (!due.length) return;
+    checking = true; lastCheck = Date.now();
+    let r = null;
+    try { r = await C.mailbox('/scores', { method: 'POST', body: { tickets: due.map(w => w.ticket) }, timeout: 10000 }); }
+    finally { checking = false; }
+    if (!r || !r.ok || !Array.isArray(r.body.scores)) return;
+    const list = readWork();               // read again: a send may have happened meanwhile
+    let changed = false, arrived = 0;
+    due.forEach((w, i) => {
+      const s = r.body.scores[i] || null, mine = list.find(x => x.id === w.id);
+      if (!mine || (s ? s.label : '') === (mine.score ? mine.score.label : '')) return;
+      mine.score = s; mine.fresh = !!s; changed = true;
+      if (s) arrived++;
+    });
+    if (!changed) return;
+    writeWork(list);
+    const p = parts();
+    if (!p[0] || (p[0] === 'w' && !p[1])) render();
+    else if (p[0] === 'w') { const w = list.find(x => x.id === p[1]); if (w) drawWorkScore(w); }
+    if (arrived && (!p[0] || p[0] === 'w')) flash(arrived === 1 ? '✨ Your teacher sent a score' : `✨ Your teacher sent ${arrived} scores`);
+  }
+
+  const classColor = id => { const c = data && findClass(id); return c ? c.color : 'blue'; };
+  function workApp(w) {
+    const link = w.link ? C.parseLink(w.link) : null;
+    if (link && link.ok) return link.app;
+    return w.kind === 'done' ? { name: 'Did it', emoji: '✅', icon: null } : { name: 'Message', emoji: '💬', icon: null };
+  }
+  const workTitle = w => w.item || (w.link && C.parseLink(w.link).ok ? C.parseLink(w.link).app.name : '') || 'Message';
+  function sentWhen(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const today = new Date().toDateString() === d.toDateString();
+    return (today ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))
+      + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }
+  const scoreHtml = w => w.score
+    ? `<span class="work-score${w.fresh ? ' fresh' : ''}" title="Your teacher's score">${w.fresh ? '✨ ' : ''}${esc(w.score.label)}</span>`
+    : '<span class="work-wait">No score yet</span>';
+
+  function myWorkHtml() {
+    const list = readWork();
+    const rows = list.map(w => `<a class="work-row" href="#/w/${encodeURIComponent(w.id)}" style="${C.colorVars(classColor(w.classId))}">
+        <span class="item-icon">${C.iconHtml(workApp(w))}</span>
+        <span class="work-text"><span class="work-title">${esc(workTitle(w))}</span>
+          <span class="work-meta">${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}${w.lesson ? ' · ' + esc(w.lesson) : ''}</span></span>
+        ${scoreHtml(w)}</a>`).join('');
+    return `<header class="bar work-bar"><a class="back" href="#/">◀ All classes</a><h1>📁 My Work</h1></header>
+      <main class="cabinet my-work"><p class="work-lead">What you sent your teacher from this computer. Your scores show up here.</p>
+        ${rows ? `<div class="work-list">${rows}</div>`
+               : '<div class="empty-card"><b>Nothing here yet.</b><br>When you press Send, a copy of what you sent goes here.</div>'}</main>`;
+  }
+  function seen(ids) {
+    const list = readWork();
+    let n = 0;
+    list.forEach(w => { if (w.fresh && (!ids || ids.includes(w.id))) { w.fresh = false; n++; } });
+    if (n) writeWork(list);
+  }
+
+  // one copy, read-only: the app's Preview frame shows it the way the teacher sees it
+  function frameApi(frame, name) { try { const w = frame.contentWindow; return w && w[name] ? w[name] : null; } catch (e) { return null; } }
+  function drawWorkScore(w) {
+    const box = root.querySelector('.work-bar-score');
+    if (box) box.innerHTML = w.score ? `⭐ ${esc(w.score.label)}` : 'No score yet';
+    if (box) box.classList.toggle('none', !w.score);
+  }
+  function showWork(w) {
+    const key = 'work|' + w.id;
+    if (key === openFrameKey && root.querySelector('.player')) { drawWorkScore(w); return; }
+    openFrameKey = key;
+    const link = w.link ? C.parseLink(w.link) : null, app = workApp(w), title = workTitle(w);
+    const bar = `<div class="player-bar" style="${C.colorVars(classColor(w.classId))}"><a class="back" href="#/w">◀ My Work</a>
+      <span class="player-title viewer-title"><span class="player-icon">${C.iconHtml(app)}</span>
+        <span class="viewer-names"><b class="viewer-name">${esc(title)}</b>
+          <small class="viewer-sub">Sent ${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}</small></span></span>
+      <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
+      <span class="work-bar-score${w.score ? '' : ' none'}" title="Your teacher's score">${w.score ? `⭐ ${esc(w.score.label)}` : 'No score yet'}</span></div>`;
+    const note = w.message ? `<div class="player-note">💬 ${esc(w.message)}</div>` : '';
+    if (viewable(link)) {
+      const apiName = VIEW_APPS[link.app.name];
+      root.innerHTML = `<div class="player viewer">${bar}${note}<div class="viewer-body">
+        <iframe class="player-frame" title="Your work" src="${esc(new URL(link.url).pathname + '?embed=preview')}" allow="autoplay"></iframe>
+        <div class="viewer-wait" role="status">Opening your work…</div></div></div>`;
+      const frame = root.querySelector('iframe'), wait = root.querySelector('.viewer-wait');
+      frame.addEventListener('load', async () => {
+        let A = null;
+        for (let i = 0; i < 100 && !(A = frameApi(frame, apiName)); i++) await sleep(50);
+        if (openFrameKey !== key) return;
+        let info = null;
+        try { info = A && A.openLink ? await A.openLink(w.link) : null; } catch (e) { console.error('My Work:', e); }
+        if (openFrameKey !== key) return;
+        if (!info || !info.ok) { wait.innerHTML = '<span><b>Your work couldn’t be opened here.</b></span>'; return; }
+        wait.hidden = true;
+        workSides(info, A);
+        try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
+      }, { once: true });
+    } else {
+      const what = w.kind === 'done' ? `✅ You told your teacher you did <b>“${esc(title)}”</b>.`
+        : link && link.ok ? `🔗 You sent a link to your ${esc(link.app.name)} work.<br><a class="big-btn" href="${esc(link.url)}" target="_blank" rel="noopener">Open it</a>`
+        : '💬 You sent your teacher a message.';
+      root.innerHTML = `<div class="player viewer">${bar}${note}<main class="lesson"><div class="empty-card">${what}</div></main></div>`;
+    }
+    document.title = title + ' · My Work';
+    if (w.fresh) seen([w.id]);
+  }
+  // Rhythm Poetry work with both sides (a two-sided lesson): Rhythm | Poem in the bar, as in the Inbox
+  function workSides(info, A) {
+    const box = root.querySelector('.viewer-sides');
+    if (!box || !A.showSide || !info.sides || info.sides.length < 2) return;
+    const WORD = { rhythm: 'Rhythm', poetry: 'Poem' };
+    const draw = now => { box.innerHTML = now.sides.map(s => `<button type="button" data-side="${s}" class="${s === now.side ? 'on' : ''}" aria-pressed="${s === now.side}">${WORD[s] || s}</button>`).join(''); };
+    draw(info);
+    box.hidden = false;
+    box.addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) draw(A.showSide(b.dataset.side)); });
+  }
+  // Esc goes back to My Work (also from inside the work: the apps' Preview frames call ClassroomViewer.back)
+  const workBack = () => { const p = parts(); if (p[0] === 'w' && p[1]) location.hash = '#/w'; };
+  window.ClassroomViewer = { back: workBack };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && parts()[0] === 'w' && parts()[1] && !document.querySelector('dialog[open]')) { e.preventDefault(); workBack(); }
+  });
 
   /* ---------- Send to the Teacher (the card on the lesson page) ---------- */
   function savedName() { try { return localStorage.getItem(C.NAME_KEY) || ''; } catch (e) { return ''; } }
@@ -356,9 +534,11 @@
       if (link && !/^https?:\/\//i.test(link)) { msg.textContent = 'That link should start with https://'; form.link.focus(); return; }
       try { localStorage.setItem(C.NAME_KEY, name); } catch (err) { /* fine */ }
       btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
-      const r = await C.mailbox('/send', { method: 'POST', body: { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), name, message, link } });
+      const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), name, message, link, ticket: newTicket() };
+      const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
-        form.outerHTML = `<div class="empty-card sent"><b>Sent! ✓</b><br>Your teacher got your message, ${esc(name)}.<br>
+        keepCopy(body, r);
+        form.outerHTML = `<div class="empty-card sent"><b>Sent! ✓</b><br>Your teacher got your message, ${esc(name)}. A copy is in 📁 My Work.<br>
           <a class="big-btn" href="${back}">Back to ${esc(c.name)}</a> <a class="big-btn ghost" href="${back}/~send" data-again>Send another</a></div>`;
         const again = root.querySelector('[data-again]');
         if (again) again.addEventListener('click', ev => { ev.preventDefault(); showSend(c); });
@@ -404,7 +584,16 @@
       draw(preview + cabinetHtml(c), 'Filing Cabinet');
       return;
     }
+    if (p[0] === 'w') {                              // MY WORK
+      const w = p[1] && readWork().find(x => x.id === p[1]);
+      if (w) { showWork(w); return; }
+      draw(preview + myWorkHtml(), 'My Work');
+      seen();                                        // the ✨ stay on screen; next time they're plain
+      checkScores(30000);
+      return;
+    }
     draw(preview + homeHtml(), '');
+    checkScores();
   }
   function draw(html, title) {
     openFrameKey = '';
@@ -435,7 +624,7 @@
   }
 
   window.addEventListener('hashchange', () => { if (data) render(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); if (data) checkScores(); } });
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
   if (PREVIEW) window.addEventListener('storage', e => { if (e.key === C.DRAFT_KEY) refresh(); });
   refresh(true);
