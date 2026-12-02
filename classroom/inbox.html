@@ -33,7 +33,11 @@
         <button class="btn primary" type="submit">Open the Inbox</button>
       </div>
     </form>
-    <nav id="filters" class="drawer-tabs inbox-filters" hidden></nav>
+    <!-- Classes (inbox.js CLASSES): All, the Classroom's classes, the teacher's own; ✎ Edit at the far right -->
+    <nav id="filters" class="drawer-tabs inbox-filters" aria-label="Classes" hidden></nav>
+    <section id="classes" aria-label="Edit classes" hidden></section>
+    <!-- the tick-all box and, with messages ticked, Move to <class> -->
+    <div id="picker" hidden></div>
     <div id="list"></div>
     <p class="help fine" id="note" hidden>New messages can take up to a minute to show. Messages delete themselves after 30 days.</p>
   </main>

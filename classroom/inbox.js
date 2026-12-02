@@ -16,8 +16,185 @@
       + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   };
 
+  /* ---------- CLASSES (2026-12-01, the user: "I want the All, 5th, 6th grade categories, no test category anymore.
+     On the far right of this, I want an edit button that when toggled on, will allow the teacher to create more
+     categories. The core categories — those that go to the classrooms and all — cannot be deleted, but the custom
+     categories can be added and deleted. … When the box is checked, give the option to move the name to one of the
+     custom categories. When this happens, change the color for that message to the color chosen for that category
+     (allow the user to change all the colors of custom and core categories). The name will remain in the 6th grade
+     and all categories … That list, too will show their message. … lets call these categories 'Classes'") ----------
+     The tabs: All, the Classroom's classes (lessons.json: the class boxes students tap — made on the teacher page,
+     never deleted here; a message from a class that isn't one any more, e.g. a test, is in All only), then the
+     teacher's own classes. ✎ Edit, at the far right: add, rename and delete the teacher's own classes, and pick any
+     class's colour (for the Inbox only: the class boxes students see keep the teacher page's colours).
+     Tick messages → Move to <class>: that puts each STUDENT in the class (their first name + the class they sent
+     from), so the rest of what they sent, and what they send later, is there too. A message is always in All and in
+     the class it came from; once its student is in one of the teacher's classes it is in that one as well, in its
+     colour. (Two students with the same first name in one grade count as one.)
+     Kept in the mailbox (PUT /prefs; GET /inbox hands it back), so the classes follow the teacher to any computer,
+     and in this browser (drawn at once; and kept here if the mailbox can't keep them yet). The newer copy wins. */
+  const PREFS_KEY = 'classroom_inbox_classes_v1';
+  const PALETTE = C.COLORS.concat([      // the Classroom's six, and four more: a grade may have several classes
+    { id: 'red',    main: '#dc2626', soft: '#fee2e2', ink: '#7f1d1d' },
+    { id: 'amber',  main: '#d97706', soft: '#fef3c7', ink: '#78350f' },
+    { id: 'indigo', main: '#4f46e5', soft: '#e0e7ff', ink: '#312e81' },
+    { id: 'slate',  main: '#475569', soft: '#e2e8f0', ink: '#1e293b' },
+  ]);
+  const COLOR_WORD = { teal: 'Teal', purple: 'Purple', orange: 'Orange', blue: 'Blue', pink: 'Pink', green: 'Green',
+    red: 'Red', amber: 'Gold', indigo: 'Indigo', slate: 'Grey' };
+  const paint = id => { const c = PALETTE.find(x => x.id === id) || C.color(id); return `--main:${c.main};--soft:${c.soft};--ink:${c.ink}`; };
+  const isColor = id => PALETTE.some(x => x.id === id);
+
+  const blankPrefs = () => ({ v: 1, at: 0, classes: [], colors: {}, students: {} });
+  function tidyPrefs(p) {
+    const out = blankPrefs();
+    if (!p || typeof p !== 'object') return out;
+    out.at = Number(p.at) || 0;
+    (Array.isArray(p.classes) ? p.classes : []).slice(0, 60).forEach(k => {
+      if (!k || typeof k.id !== 'string' || !/^own_[a-z0-9]{1,24}$/.test(k.id) || out.classes.some(x => x.id === k.id)) return;
+      const name = String(k.name || '').trim().slice(0, 40);
+      if (name) out.classes.push({ id: k.id, name, color: isColor(k.color) ? k.color : 'blue' });
+    });
+    if (p.colors && typeof p.colors === 'object') Object.keys(p.colors).forEach(id => { if (isColor(p.colors[id])) out.colors[id] = p.colors[id]; });
+    if (p.students && typeof p.students === 'object') Object.keys(p.students).forEach(key => {
+      if (out.classes.some(k => k.id === p.students[key])) out.students[key] = p.students[key];
+    });
+    return out;
+  }
+  let prefs = (() => { try { return tidyPrefs(JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')); } catch (e) { return blankPrefs(); } })();
+  let core = [];               // the Classroom's classes, [{ id, name, color }], from lessons.json
+  let mailboxKeeps = null;     // the mailbox keeps the classes: true, false (an older mailbox), null (not known yet)
+  let editing = false, loaded = false, saveTimer = 0;
+  const picked = new Set();    // the ticked messages (always ones in the tab showing: a new tab unticks them)
+
+  const keepHere = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* fine */ } };
+  function savePrefs() {
+    prefs.at = Date.now();
+    keepHere();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(pushPrefs, 400);
+  }
+  async function pushPrefs() {
+    clearTimeout(saveTimer); saveTimer = 0;
+    if (!pw || mailboxKeeps === false) return;
+    const r = await C.mailbox('/prefs', { method: 'PUT', password: pw, body: { prefs } });
+    if (r.status === 404 || r.status === 405) mailboxKeeps = false;
+    else if (r.ok) mailboxKeeps = true;
+    drawSaved(r.ok || mailboxKeeps === false ? '' : 'Couldn’t reach the mailbox just now: kept on this computer, and sent with your next change.');
+  }
+  // what the mailbox keeps, from GET /inbox. The newer copy wins; this browser's newer copy is sent up. → changed here?
+  function adoptPrefs(body) {
+    if (!body || !('prefs' in body)) { mailboxKeeps = false; return false; }
+    mailboxKeeps = true;
+    const theirs = body.prefs ? tidyPrefs(body.prefs) : null;
+    if (theirs && theirs.at > prefs.at) { prefs = theirs; keepHere(); return true; }
+    if (prefs.at > (theirs ? theirs.at : 0) && !saveTimer) pushPrefs();   // made before the mailbox could keep them
+    return false;
+  }
+
+  // the Classroom's classes, sorted by name (5th Grade, 6th Grade); the Inbox still works without them
+  C.loadPublished().then(d => {
+    core = (d.classes || []).map(k => ({ id: k.id, name: k.name, color: k.color }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (loaded) render();
+    const bar = viewer.querySelector('.player'), m = viewing && items.find(x => x.id === viewing);
+    if (bar && m) bar.setAttribute('style', paint(colorOf(m) || 'blue'));
+  }).catch(() => { /* All and the teacher's own classes */ });
+
+  const normName = n => String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const studentKey = m => (m.classId || m.className || '') + '|' + normName(m.name);
+  const coreOf = m => core.find(k => k.id === m.classId) || (m.className && core.find(k => k.name === m.className)) || null;
+  const ownOf = m => prefs.classes.find(k => k.id === prefs.students[studentKey(m)]) || null;
+  const coreColor = k => prefs.colors[k.id] || k.color;
+  const colorOf = m => { const own = ownOf(m); if (own) return own.color; const k = coreOf(m); return k ? coreColor(k) : null; };
+  const inTab = (m, id) => id === 'all' || (coreOf(m) || {}).id === id || (ownOf(m) || {}).id === id;
+  const tabIds = () => ['all'].concat(core.map(k => k.id), prefs.classes.map(k => k.id));
+
+  function drawTabs() {
+    const tab = (id, name, color, own) => `<button class="drawer-tab class-tab${filter === id ? ' on' : ''}${own ? ' own' : ''}" data-filter="${esc(id)}"
+        type="button" style="${paint(color || 'slate')}">${color ? '<i class="tab-dot" aria-hidden="true"></i>' : ''}${esc(name)}<span class="tab-n">${items.filter(m => inTab(m, id)).length}</span></button>`;
+    $('#filters').hidden = false;
+    $('#filters').innerHTML = tab('all', 'All', null)
+      + core.map(k => tab(k.id, k.name, coreColor(k))).join('')
+      + prefs.classes.map(k => tab(k.id, k.name, k.color, true)).join('')
+      + `<button class="btn small classes-edit${editing ? ' on' : ''}" id="classes-edit" type="button" aria-pressed="${editing}" aria-controls="classes"
+          title="${editing ? 'Finished with the classes' : 'Add classes of your own, delete them, pick colours'}">${editing ? '✓ Done' : '✎ Edit'}</button>`;
+  }
+
+  function drawClasses() {
+    const box = $('#classes');
+    box.hidden = !editing;
+    if (!editing) { box.innerHTML = ''; return; }
+    const dots = (id, now) => `<span class="dots" role="group" aria-label="Colour">${PALETTE.map(c =>
+      `<button type="button" class="dot${c.id === now ? ' on' : ''}" data-color="${c.id}" data-for="${esc(id)}" style="background:${c.main}"
+        title="${COLOR_WORD[c.id]}" aria-label="${COLOR_WORD[c.id]}" aria-pressed="${c.id === now}"></button>`).join('')}</span>`;
+    box.innerHTML = `<div class="cp-head"><b>Classes</b><span class="fine">Your own classes can be added and deleted.
+        The Classroom's classes come from the teacher page and stay. Colours here are for the Inbox only.</span></div>
+      ${core.map(k => `<div class="cp-row" style="${paint(coreColor(k))}"><span class="cp-name">${esc(k.name)}</span>${dots(k.id, coreColor(k))}
+        <span class="cp-core" title="Made on the teacher page; it can't be deleted here">🔒 From the Classroom</span></div>`).join('')}
+      ${prefs.classes.map(k => `<div class="cp-row own" style="${paint(k.color)}">
+        <input class="field cp-rename" data-rename="${esc(k.id)}" value="${esc(k.name)}" maxlength="40" aria-label="Class name" title="Type to rename">
+        ${dots(k.id, k.color)}<button type="button" class="btn small danger" data-remove="${esc(k.id)}">🗑 Delete</button></div>`).join('')}
+      <form class="cp-add" id="cp-add"><input class="field" name="cls" maxlength="40" placeholder="A new class, e.g. 6th Grade · Monday" aria-label="New class name">
+        <button class="btn small primary" type="submit">+ Add class</button></form>
+      <p class="fine cp-saved" role="status"></p>`;
+    drawSaved();
+  }
+  function drawSaved(problem) {
+    const el = document.querySelector('.cp-saved');
+    if (!el) return;
+    el.textContent = problem || (mailboxKeeps === true ? '✓ Kept in the mailbox: your classes show on any computer you open the Inbox on.'
+      : mailboxKeeps === false ? 'Kept on this computer only for now (the mailbox can’t keep classes yet).' : '');
+  }
+
+  // the tick-all box; with messages ticked: Move to <each of the teacher's classes> · Take out of their class · ✕
+  function drawPicker(shown) {
+    const bar = $('#picker');
+    bar.hidden = !shown.length;
+    if (!shown.length) { bar.innerHTML = ''; return; }
+    const n = shown.filter(m => picked.has(m.id)).length, all = n === shown.length;
+    let rest;
+    if (!n) rest = '<span class="pick-hint">Tick messages to put those students in a class.</span>';
+    else if (!prefs.classes.length) rest = `<b class="pick-n">${n} ticked</b><span class="pick-hint">Make a class of your own first:</span>
+        <button class="btn small" type="button" data-open-edit>✎ Edit classes</button>`;
+    else {
+      const anyIn = shown.some(m => picked.has(m.id) && ownOf(m));
+      rest = `<b class="pick-n">${n} ticked</b><span class="pick-hint">Move to</span>`
+        + prefs.classes.map(k => `<button type="button" class="pick-to" data-move="${esc(k.id)}" style="${paint(k.color)}"><i class="tab-dot" aria-hidden="true"></i>${esc(k.name)}</button>`).join('')
+        + (anyIn ? '<button type="button" class="btn small" data-move="">Take out of their class</button>' : '')
+        + '<button type="button" class="btn small" data-unpick title="Untick them all" aria-label="Untick them all">✕</button>';
+    }
+    bar.innerHTML = `<label class="pick-all" title="${all ? 'Untick' : 'Tick'} every message shown"><input type="checkbox" id="pick-all"${all ? ' checked' : ''}
+      aria-label="Tick every message shown"></label>${rest}`;
+    $('#pick-all').indeterminate = n > 0 && !all;
+  }
+
+  function moveTo(classId) {
+    const ms = items.filter(m => picked.has(m.id));
+    const who = new Map();       // each student once, named as on their newest message (the list is newest first)
+    ms.forEach(m => { if (!who.has(studentKey(m))) who.set(studentKey(m), m.name.trim()); });
+    who.forEach((name, key) => { if (classId) prefs.students[key] = classId; else delete prefs.students[key]; });
+    savePrefs();
+    picked.clear();
+    render();
+    const names = [...who.values()], k = prefs.classes.find(x => x.id === classId);
+    const said = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+    toast(k ? `${said} ${names.length === 1 ? 'is' : 'are'} in ${k.name} now` : `${said} taken out of their class`);
+  }
+
+  let toastTimer = 0;
+  function toast(text) {
+    let t = document.querySelector('.cl-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'cl-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = text;
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('on'), 2800);
+  }
+
   function showLogin(message) {
     $('#login').hidden = false; $('#filters').hidden = true; $('#list').innerHTML = ''; $('#note').hidden = true;
+    $('#classes').hidden = true; $('#picker').hidden = true; editing = false; picked.clear(); loaded = false;
     $('#refresh').hidden = true; $('#lock').hidden = true; $('#expand').hidden = true; $('#count').textContent = '';
     $('#login-msg').textContent = message || '';
     $('#login').pw.focus();
@@ -31,22 +208,26 @@
      else, so "Hi!!!!!!…" can't push the page sideways and Delete off the screen (it did, 2026-12-01). */
   const opened = new Set();     // the messages showing everything; kept through the 30 s refresh
 
-  function render() {
-    const classes = [...new Map(items.map(m => [m.classId || m.className, m.className || 'Class'])).entries()];
-    $('#filters').hidden = classes.length < 2;
-    $('#filters').innerHTML = [['all', 'All']].concat(classes).map(([id, name]) =>
-      `<button class="drawer-tab${filter === id ? ' on' : ''}" data-filter="${esc(id)}" type="button">${esc(name)}</button>`).join('');
+  // keepPanel: the 30 s refresh leaves the Edit panel alone (a class name half typed in it stays)
+  function render(o) {
+    if (!tabIds().includes(filter)) filter = 'all';
+    [...picked].forEach(id => { if (!items.some(m => m.id === id && inTab(m, filter))) picked.delete(id); });
+    drawTabs();
+    if (!(o && o.keepPanel)) drawClasses();
     const shown = shownItems();
+    drawPicker(shown);
     $('#count').className = 'status' + (items.length ? ' waiting' : '');
     $('#count').textContent = items.length === 1 ? '1 message' : items.length + ' messages';
     const allOpen = shown.length > 0 && shown.every(m => opened.has(m.id));
     $('#expand').hidden = !shown.length;
     $('#expand').textContent = allOpen ? '▴ Compact' : '▾ Expand all';
     $('#expand').dataset.open = allOpen ? '1' : '';
+    const own = prefs.classes.find(k => k.id === filter);
     $('#list').innerHTML = shown.length ? shown.map(rowHtml).join('')
+      : own ? `<div class="empty-card"><b>No one in ${esc(own.name)} yet.</b><br>In All or a grade, tick their messages and press <b>Move to ${esc(own.name)}</b>.</div>`
       : '<div class="empty-card"><b>No messages yet.</b><br>When students press Send, their work shows up here.</div>';
   }
-  const shownItems = () => items.filter(m => filter === 'all' || (m.classId || m.className) === filter);
+  const shownItems = () => items.filter(m => inTab(m, filter));
 
   function rowHtml(m, i) {
     const link = m.link ? C.parseLink(m.link) : null;
@@ -75,10 +256,16 @@
         ${m.message ? `<p class="msg-text">${esc(m.message)}</p>` : ''}
         <div class="msg-actions"><button class="btn small danger" data-delete="${esc(m.id)}" type="button">🗑 Delete</button></div>
       </div>`;
-    return `<article class="msg msg-${esc(m.kind || 'message')}${isOpen ? ' is-open' : ''}" data-id="${esc(m.id)}">
+    // its class's colour (the teacher's class its student is in, else the class it was sent from); a tick box first
+    const own = ownOf(m), color = colorOf(m), isPicked = picked.has(m.id);
+    return `<article class="msg msg-${esc(m.kind || 'message')}${isOpen ? ' is-open' : ''}${color ? ' has-color' : ''}${isPicked ? ' is-picked' : ''}"
+        data-id="${esc(m.id)}"${color ? ` style="${paint(color)}"` : ''}>
       <div class="msg-line">
+        <label class="msg-pick" title="Tick to put ${esc(m.name)} in a class"><input type="checkbox" data-pick="${esc(m.id)}"${isPicked ? ' checked' : ''}
+          aria-label="Tick ${esc(m.name)}’s message"></label>
         <button class="msg-toggle" type="button" data-toggle aria-expanded="${isOpen}" aria-controls="msg-more-${i}"
           title="${isOpen ? 'Show less' : 'Show everything'}"><span class="msg-chev" aria-hidden="true">▸</span><b class="msg-name">${esc(m.name)}</b></button>
+        ${own && filter !== own.id ? `<span class="msg-chip" title="In your class ${esc(own.name)}">${esc(own.name)}</span>` : ''}
         <span class="msg-work-text">${work}${peek}</span>
         ${open}
       </div>
@@ -96,7 +283,9 @@
     }
     $('#login').hidden = true; $('#refresh').hidden = false; $('#lock').hidden = false; $('#note').hidden = false;
     items = r.body.items || [];
-    render();
+    loaded = true;
+    const changed = adoptPrefs(r.body);
+    render({ keepPanel: quiet && !changed });
     route();
   }
 
@@ -113,42 +302,80 @@
   const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work)=/.test(link.url));
   const SIDE_WORD = { rhythm: 'Rhythm', poetry: 'Poem' };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  let viewing = null, colors = null;
+  let viewing = null;
   const viewer = $('#viewer');
   const pageTitle = document.title;
 
-  // the class's colour for the bar, as the students see it (lessons.json); blue until it has been read
-  function colorFor(m) {
-    if (!colors) {
-      colors = {};
-      C.loadPublished().then(d => {
-        (d.classes || []).forEach(k => { colors[k.id] = k.color; colors[k.name] = k.color; });
-        const bar = viewer.querySelector('.player');
-        const shown = viewing && items.find(x => x.id === viewing);
-        if (bar && shown && (colors[shown.classId] || colors[shown.className])) bar.setAttribute('style', C.colorVars(colors[shown.classId] || colors[shown.className]));
-      }).catch(() => { /* blue it is */ });
-    }
-    return colors[m.classId] || colors[m.className] || 'blue';
-  }
   function frameApi(frame, name) {
     try { const w = frame.contentWindow; return w && w[name] ? w[name] : null; } catch (e) { return null; }
   }
 
-  function showViewer(m) {
-    if (viewing === m.id) return;
+  /* ---------- ← → THROUGH EVERYONE'S WORK (2026-12-01, the user: "a left and right arrow, the right arrow moves to
+     the next message up, and the left arrow moves to the next message down … this allows the teacher to quickly look
+     through all the assignments") ----------
+     The arrows walk the work that opens here, in the order of the list as it is showing (the class tab picked),
+     stepping over check-ins and links that open in a new tab. The list is newest first, so → (up) is the next one
+     sent after this and ← (down) the one before; the count between them goes the same way (1 = the first sent).
+     At either end that arrow greys out. The keyboard's ← → do the same while the page (not the work) has the keys,
+     e.g. after pressing an arrow. Each step replaces the place in the browser's history, so Back still goes
+     straight to the Inbox. Every message gets a fresh frame: the apps' openLink keeps some of the last work's look
+     (Song Writer's held layout, Ostinato Builder's show), so one student's work never opens with another's. */
+  const ARROW = {
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+  };
+  function walk() {
+    const list = shownItems();
+    const pool = list.some(x => x.id === viewing) ? list : items;
+    const seq = pool.filter(x => viewable(C.parseLink(x.link)));
+    const at = seq.findIndex(x => x.id === viewing);
+    return { seq, at, up: at > 0 ? seq[at - 1] : null, down: at >= 0 && at < seq.length - 1 ? seq[at + 1] : null };
+  }
+  function drawNav() {
+    const nav = viewer.querySelector('.viewer-nav');
+    if (!nav) return;
+    const w = walk();
+    nav.hidden = w.seq.length < 2 || w.at < 0;
+    if (nav.hidden) return;
+    const set = (dir, to) => {
+      const b = nav.querySelector(`[data-go="${dir}"]`);
+      b.disabled = !to;
+      b.title = to ? `${dir === 'up' ? 'Up' : 'Down'} the list: ${to.name}’s work${to.item ? ' · ' + to.item : ''}`
+        : dir === 'up' ? 'This is the newest' : 'This is the oldest';
+      b.setAttribute('aria-label', to ? `${dir === 'up' ? 'Next message up' : 'Next message down'}: ${to.name}` : b.title);
+    };
+    set('up', w.up);
+    set('down', w.down);
+    nav.querySelector('.viewer-count').textContent = `${w.seq.length - w.at} of ${w.seq.length}`;
+  }
+  function go(dir) {
+    const to = walk()[dir];
+    if (!to) return;
+    history.replaceState(null, '', '#/m/' + encodeURIComponent(to.id));
+    showViewer(to, dir);
+  }
+
+  // from: 'up' / 'down' when an arrow brought it here (that arrow keeps the keys, so the next press goes on)
+  function showViewer(m, from) {
+    if (viewing === m.id) { drawNav(); return; }
     const link = C.parseLink(m.link);
     if (!viewable(link)) { back(); return; }
     stopFrame();
     viewing = m.id;
     const apiName = VIEW_APPS[link.app.name];
     const src = new URL(link.url).pathname + '?embed=preview';
-    const item = m.item || link.app.name;
-    viewer.innerHTML = `<div class="player viewer" style="${C.colorVars(colorFor(m))}">
+    const item = m.item || link.app.name, own = ownOf(m);
+    // the bar in the message's colour (CLASSES): the teacher's class its student is in, else the class it came from
+    viewer.innerHTML = `<div class="player viewer" style="${paint(colorOf(m) || 'blue')}">
       <div class="player-bar"><a class="back" href="#/">◀ Inbox</a>
         <span class="player-title viewer-title"><span class="player-icon">${C.iconHtml(link.app)}</span>
           <span class="viewer-names"><b class="viewer-name">${esc(m.name)}</b>
-            <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''} · ${esc(when(m.at))}</small></span></span>
-        <span class="viewer-sides" role="group" aria-label="Which part" hidden></span></div>
+            <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
+        <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
+        <span class="viewer-nav" role="group" aria-label="Other students' work" hidden>
+          <button type="button" class="viewer-go" data-go="down">${ARROW.down}</button>
+          <span class="viewer-count" aria-live="polite"></span>
+          <button type="button" class="viewer-go" data-go="up">${ARROW.up}</button></span></div>
       ${m.message ? `<div class="player-note">💬 ${esc(m.message)}</div>` : ''}
       <div class="viewer-body">
         <iframe class="player-frame" title="${esc(m.name)}'s work" src="${esc(src)}" allow="autoplay"></iframe>
@@ -156,6 +383,12 @@
     document.body.classList.add('viewing');
     viewer.hidden = false;
     document.title = m.name + '’s work · Inbox';
+    drawNav();
+    if (from) {
+      const nav = viewer.querySelector('.viewer-nav');
+      const b = nav.querySelector(`[data-go="${from}"]:not(:disabled)`) || nav.querySelector('[data-go]:not(:disabled)');
+      if (b) b.focus();
+    }
     const frame = viewer.querySelector('iframe'), wait = viewer.querySelector('.viewer-wait');
     frame.addEventListener('load', async () => {
       let A = null;
@@ -171,7 +404,9 @@
       }
       wait.hidden = true;
       showSides(info, A);
-      try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
+      // the work gets the keys (Space plays, Esc goes back), unless an arrow has them: the teacher is flipping
+      const nav = viewer.querySelector('.viewer-nav');
+      if (!(nav && nav.contains(document.activeElement))) try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
     }, { once: true });
   }
 
@@ -198,11 +433,19 @@
   function hideViewer() {
     if (viewer.hidden && !viewing) return;
     stopFrame();
+    const last = viewing;
     viewing = null;
     viewer.innerHTML = '';
     viewer.hidden = true;
     document.body.classList.remove('viewing');
     document.title = pageTitle;
+    // back in the list where the arrows left off: the last one looked at, in sight and lit for a moment
+    const row = last && [...document.querySelectorAll('#list .msg')].find(a => a.dataset.id === last);
+    if (row) {
+      row.scrollIntoView({ block: 'nearest' });
+      row.classList.add('just-seen');
+      setTimeout(() => row.classList.remove('just-seen'), 1800);
+    }
   }
   function back() { if (location.hash && location.hash !== '#/') location.hash = '#/'; else hideViewer(); }
 
@@ -217,8 +460,17 @@
     }
   }
   window.addEventListener('hashchange', route);
-  // Esc goes back to the Inbox (and from inside the frame: the apps call ClassroomViewer.back)
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && viewing && !document.querySelector('dialog[open]')) { e.preventDefault(); back(); } });
+  // Esc goes back to the Inbox (and from inside the frame: the apps call ClassroomViewer.back); ← → walk the work
+  document.addEventListener('keydown', e => {
+    if (!viewing || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') { e.preventDefault(); back(); return; }
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+        && !(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) {
+      e.preventDefault();
+      go(e.key === 'ArrowRight' ? 'up' : 'down');
+    }
+  });
+  viewer.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(b.dataset.go); });
   window.ClassroomViewer = { back };
 
   $('#login').addEventListener('submit', e => {
@@ -231,8 +483,99 @@
     load();
   });
   $('#refresh').addEventListener('click', () => load());
-  $('#lock').addEventListener('click', () => { forgetPw(); pw = ''; items = []; hideViewer(); showLogin('Locked. The password is forgotten on this computer.'); });
-  $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) { filter = b.dataset.filter; render(); } });
+  $('#lock').addEventListener('click', () => {
+    if (saveTimer) pushPrefs();         // a change to the classes not sent yet goes first (it reads the password now)
+    forgetPw(); pw = ''; items = []; hideViewer(); showLogin('Locked. The password is forgotten on this computer.');
+  });
+  $('#filters').addEventListener('click', e => {
+    if (e.target.closest('#classes-edit')) {
+      editing = !editing;
+      render();
+      if (editing) { const f = document.querySelector('#cp-add [name=cls]'); if (f && !prefs.classes.length) f.focus(); }
+      else $('#classes-edit').focus();
+      return;
+    }
+    const b = e.target.closest('[data-filter]');
+    if (b && b.dataset.filter !== filter) { filter = b.dataset.filter; picked.clear(); render({ keepPanel: true }); }
+  });
+
+  // ✎ Edit's panel: a colour for any class; add, rename, delete the teacher's own
+  $('#classes').addEventListener('click', e => {
+    const dot = e.target.closest('[data-color]');
+    if (dot) {
+      const id = dot.dataset.for, color = dot.dataset.color, own = prefs.classes.find(k => k.id === id), k = core.find(x => x.id === id);
+      if (own) own.color = color;
+      else if (k) { if (color === k.color) delete prefs.colors[id]; else prefs.colors[id] = color; }
+      else return;
+      savePrefs();
+      render();
+      const again = document.querySelector(`#classes [data-for="${CSS.escape(id)}"][data-color="${color}"]`);
+      if (again) again.focus();
+      return;
+    }
+    const rm = e.target.closest('[data-remove]');
+    const k = rm && prefs.classes.find(x => x.id === rm.dataset.remove);
+    if (!k) return;
+    const n = Object.values(prefs.students).filter(v => v === k.id).length;
+    if (!confirm(`Delete the class “${k.name}”?\n\n${n ? (n === 1 ? 'The student in it goes' : `The ${n} students in it go`) + ' back to just All and the class they sent from. ' : ''}No messages are deleted.`)) return;
+    prefs.classes = prefs.classes.filter(x => x !== k);
+    Object.keys(prefs.students).forEach(key => { if (prefs.students[key] === k.id) delete prefs.students[key]; });
+    savePrefs();
+    render();
+  });
+  // rename: when the name box is left or Enter is pressed. Only the tabs and list are drawn again, so a click on
+  // something else in the panel (which is what left the box) still lands
+  $('#classes').addEventListener('change', e => {
+    const inp = e.target.closest('[data-rename]');
+    const k = inp && prefs.classes.find(x => x.id === inp.dataset.rename);
+    if (!k) return;
+    const name = inp.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!name) { inp.value = k.name; return; }
+    if (name !== k.name) { k.name = name; savePrefs(); render({ keepPanel: true }); }
+  });
+  $('#classes').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('[data-rename]')) { e.preventDefault(); e.target.blur(); } });
+  $('#classes').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target.elements.cls, name = f.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!name) { f.focus(); return; }
+    if (core.concat(prefs.classes).some(k => normName(k.name) === normName(name))) { toast(`There is already a class called ${name}`); f.select(); return; }
+    if (prefs.classes.length >= 60) { toast('That’s as many classes as the Inbox keeps'); return; }
+    // the first colour no class has yet
+    const used = new Set(core.map(coreColor).concat(prefs.classes.map(k => k.color)));
+    const color = (PALETTE.find(c => !used.has(c.id)) || PALETTE[prefs.classes.length % PALETTE.length]).id;
+    prefs.classes.push({ id: 'own_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, color });
+    savePrefs();
+    render();
+    const again = document.querySelector('#cp-add [name=cls]');
+    if (again) again.focus();
+  });
+
+  // the tick boxes: one message, or every one shown; then Move to <class>
+  $('#picker').addEventListener('change', e => {
+    if (e.target.id !== 'pick-all') return;
+    shownItems().forEach(m => { if (e.target.checked) picked.add(m.id); else picked.delete(m.id); });
+    render({ keepPanel: true });
+    $('#pick-all').focus();
+  });
+  $('#picker').addEventListener('click', e => {
+    const mv = e.target.closest('[data-move]');
+    if (mv) { moveTo(mv.dataset.move); return; }
+    if (e.target.closest('[data-unpick]')) { picked.clear(); render({ keepPanel: true }); return; }
+    if (e.target.closest('[data-open-edit]')) {
+      editing = true;
+      render();
+      const f = document.querySelector('#cp-add [name=cls]');
+      if (f) { f.scrollIntoView({ block: 'nearest' }); f.focus(); }
+    }
+  });
+  $('#list').addEventListener('change', e => {
+    const box = e.target.closest('[data-pick]');
+    if (!box) return;
+    if (box.checked) picked.add(box.dataset.pick); else picked.delete(box.dataset.pick);
+    const row = box.closest('.msg');
+    if (row) row.classList.toggle('is-picked', box.checked);
+    drawPicker(shownItems());
+  });
   $('#expand').addEventListener('click', () => {
     const shown = shownItems();
     if ($('#expand').dataset.open) shown.forEach(m => opened.delete(m.id));
@@ -242,8 +585,8 @@
   $('#list').addEventListener('click', async e => {
     const b = e.target.closest('[data-delete]');
     if (!b) {
-      // anywhere on the line but its Open button opens / closes the rest
-      const line = !e.target.closest('a') && e.target.closest('.msg-line');
+      // anywhere on the line but its Open button and its tick box opens / closes the rest
+      const line = !e.target.closest('a, .msg-pick') && e.target.closest('.msg-line');
       if (!line) return;
       if (!e.target.closest('[data-toggle]') && String(window.getSelection ? window.getSelection() : '').length) return;   // selecting text
       const id = line.parentElement.dataset.id;
