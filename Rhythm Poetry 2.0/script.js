@@ -6021,6 +6021,9 @@
 
        current()       { title, side } of the song on screen
        link({ name })  a promise of { link, title, item, side, blank }
+       startOver()     Clear All: the open lesson back the way the
+                       teacher sent it → { ok, count }, or null when no
+                       lesson is open (2026-12-01, startLessonOver)
      ------------------------------------------------------------------ */
   function studentWorkLink(opts) {
     const name = String((opts && opts.name) || '').trim().slice(0, 40);
@@ -6060,7 +6063,8 @@
         title: isSandboxId(getCurrentSongId()) ? '' : (getCurrentSongTitle() || '').trim(),
         side: currentMode
       }),
-      link: studentWorkLink
+      link: studentWorkLink,
+      startOver: () => startLessonOver()
     };
   }
 
@@ -9744,6 +9748,21 @@
     saveStoredLibrary(library);
     if (id === getCurrentSongId()) loadSongById(id);
     return true;
+  }
+
+  /* Clear All, from the Classroom's app bar (RhythmPoetryWork.startOver,
+     2026-12-01, the user: "a Clear All button that reverts the work to
+     what the teacher sent out"): every exercise of the open lesson back
+     the way the teacher sent it, the one on screen too, at once. Not in a
+     lesson → null, and the Classroom opens the teacher's link again (a
+     shared song is never saved over, so that is the song as it was sent). */
+  function startLessonOver() {
+    if (!lessonMeta || previewing) return null;
+    const sources = readLessonSources();
+    const ids = (lessonMeta.songIds || []).filter(id => sources[id]);
+    if (!ids.length) return null;
+    ids.forEach(id => restoreLessonSong(id));
+    return { ok: true, count: ids.length };
   }
 
   /* ==================================================================

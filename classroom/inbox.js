@@ -18,40 +18,72 @@
 
   function showLogin(message) {
     $('#login').hidden = false; $('#filters').hidden = true; $('#list').innerHTML = ''; $('#note').hidden = true;
-    $('#refresh').hidden = true; $('#lock').hidden = true; $('#count').textContent = '';
+    $('#refresh').hidden = true; $('#lock').hidden = true; $('#expand').hidden = true; $('#count').textContent = '';
     $('#login-msg').textContent = message || '';
     $('#login').pw.focus();
   }
+
+  /* ---------- the list: one line per message (2026-12-01, the user: "a compact version of the messages … with just
+     the student name and their work- so it's all one line. The teacher can then expand the email to see all the
+     other details") ----------
+     The line: ▸ name · their work (what they sent, cut to the line) · Open. Pressing the line opens the rest under
+     it: class, when, lesson, the whole message, Delete. A message as long as you like wraps in there and nowhere
+     else, so "Hi!!!!!!…" can't push the page sideways and Delete off the screen (it did, 2026-12-01). */
+  const opened = new Set();     // the messages showing everything; kept through the 30 s refresh
 
   function render() {
     const classes = [...new Map(items.map(m => [m.classId || m.className, m.className || 'Class'])).entries()];
     $('#filters').hidden = classes.length < 2;
     $('#filters').innerHTML = [['all', 'All']].concat(classes).map(([id, name]) =>
       `<button class="drawer-tab${filter === id ? ' on' : ''}" data-filter="${esc(id)}" type="button">${esc(name)}</button>`).join('');
-    const shown = items.filter(m => filter === 'all' || (m.classId || m.className) === filter);
+    const shown = shownItems();
     $('#count').className = 'status' + (items.length ? ' waiting' : '');
     $('#count').textContent = items.length === 1 ? '1 message' : items.length + ' messages';
-    $('#list').innerHTML = shown.length ? shown.map(m => {
-      const link = m.link ? C.parseLink(m.link) : null;
-      // work: the app the link opens says which (🎼 Song Writer, 📝 Rhythm Poetry)
-      const workIcon = link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
-      const what = m.kind === 'done' ? `<div class="msg-kind done">✅ Did it: <b>${esc(m.item || 'the activity')}</b></div>`
-        : m.kind === 'work' ? `<div class="msg-kind work">${workIcon} Sent their work: <b>${esc(m.item || (link && link.ok ? link.app.name : 'Song Writer'))}</b></div>` : '';
-      const open = !link || !link.ok ? ''
-        : viewable(link) ? `<a class="btn small primary" href="#/m/${encodeURIComponent(m.id)}">${workIcon} Open ${esc(m.name)}'s work</a>`
-        : m.kind === 'work' ? `<a class="btn small primary" href="${esc(link.url)}" target="_blank" rel="noopener">${workIcon} Open ${esc(m.name)}'s work ↗</a>`
-        : `<a class="btn small primary" href="${esc(link.url)}" target="_blank" rel="noopener">Open their ${esc(link.app.name)} ↗</a>`;
-      return `<article class="msg msg-${esc(m.kind || 'message')}" data-id="${esc(m.id)}">
-        <div class="msg-head"><b class="msg-name">${esc(m.name)}</b>
-          <span class="msg-class">${esc(m.className || '')}</span>
+    const allOpen = shown.length > 0 && shown.every(m => opened.has(m.id));
+    $('#expand').hidden = !shown.length;
+    $('#expand').textContent = allOpen ? '▴ Compact' : '▾ Expand all';
+    $('#expand').dataset.open = allOpen ? '1' : '';
+    $('#list').innerHTML = shown.length ? shown.map(rowHtml).join('')
+      : '<div class="empty-card"><b>No messages yet.</b><br>When students press Send, their work shows up here.</div>';
+  }
+  const shownItems = () => items.filter(m => filter === 'all' || (m.classId || m.className) === filter);
+
+  function rowHtml(m, i) {
+    const link = m.link ? C.parseLink(m.link) : null;
+    const isOpen = opened.has(m.id);
+    // work: the app the link opens says which (🎼 Song Writer, 📝 Rhythm Poetry)
+    const workIcon = link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
+    // their work, in the line: what they did or sent; a message on its own is the work
+    const kindish = m.kind === 'done' || m.kind === 'work';
+    const work = m.kind === 'done' ? `✅ Did it: <b>${esc(m.item || 'the activity')}</b>`
+      : m.kind === 'work' ? `${workIcon} <b>${esc(m.item || (link && link.ok ? link.app.name : 'Song Writer'))}</b>`
+      : m.message ? `💬 ${esc(m.message)}`
+      : link && link.ok ? `🔗 A link to their ${esc(link.app.name)}` : '';
+    const peek = kindish && m.message ? `<span class="msg-peek"> · 💬 ${esc(m.message)}</span>` : '';
+    const whose = esc(m.name) + '’s ' + (m.kind === 'work' ? 'work' : link && link.ok ? link.app.name : 'link');
+    const open = !link || !link.ok ? ''
+      : viewable(link) ? `<a class="btn small primary msg-open" href="#/m/${encodeURIComponent(m.id)}" title="Open ${whose}">${workIcon} Open</a>`
+      : `<a class="btn small primary msg-open" href="${esc(link.url)}" target="_blank" rel="noopener" title="Open ${whose} in a new tab">${m.kind === 'work' ? workIcon + ' ' : ''}Open ↗</a>`;
+    // opened: the work said in full (the line cuts a long title), then the message in full
+    const what = m.kind === 'done' ? `✅ Did it: <b>${esc(m.item || 'the activity')}</b>`
+      : m.kind === 'work' ? `${workIcon} Sent their work: <b>${esc(m.item || (link && link.ok ? link.app.name : 'Song Writer'))}</b>` : '';
+    const more = `<div class="msg-more" id="msg-more-${i}">
+        ${what ? `<div class="msg-what">${what}</div>` : ''}
+        <div class="msg-meta">${m.className ? `<span class="msg-class">${esc(m.className)}</span>` : ''}
           <span class="msg-when">${esc(when(m.at))}</span>
-          <button class="btn small danger" data-delete="${esc(m.id)}" type="button">🗑 Delete</button></div>
-        ${m.lesson ? `<div class="msg-lesson">${esc(m.lesson)}</div>` : ''}
-        ${what}
+          ${m.lesson ? `<span class="msg-lesson">${esc(m.lesson)}</span>` : ''}</div>
         ${m.message ? `<p class="msg-text">${esc(m.message)}</p>` : ''}
+        <div class="msg-actions"><button class="btn small danger" data-delete="${esc(m.id)}" type="button">🗑 Delete</button></div>
+      </div>`;
+    return `<article class="msg msg-${esc(m.kind || 'message')}${isOpen ? ' is-open' : ''}" data-id="${esc(m.id)}">
+      <div class="msg-line">
+        <button class="msg-toggle" type="button" data-toggle aria-expanded="${isOpen}" aria-controls="msg-more-${i}"
+          title="${isOpen ? 'Show less' : 'Show everything'}"><span class="msg-chev" aria-hidden="true">▸</span><b class="msg-name">${esc(m.name)}</b></button>
+        <span class="msg-work-text">${work}${peek}</span>
         ${open}
-      </article>`;
-    }).join('') : '<div class="empty-card"><b>No messages yet.</b><br>When students press Send, their work shows up here.</div>';
+      </div>
+      ${isOpen ? more : ''}
+    </article>`;
   }
 
   async function load(quiet) {
@@ -71,13 +103,13 @@
   /* ---------- THE CLASSROOM VIEW (2026-11-29, the user: "instead of opening them in the app and then having that
      shared file now in their app — have the teacher open it in a classroom view. Have the sender's name at the top
      of the file, the teacher looks at it there, and then clicks back in the same way the student would") ----------
-     Rhythm Poetry and Song Writer work opens INSIDE the Inbox, the way an app opens inside the Classroom for a
+     Rhythm Poetry, Song Writer and (2026-12-01) Ostinato Builder work opens INSIDE the Inbox, the way an app opens inside the Classroom for a
      student: a bar with "◀ Inbox" and the sender's name, the app below. The app is its own Preview frame
      (?embed=preview — the frame Rhythm Poetry's and Song Writer's Library previews use): it reads the student's
      link and shows the work, held in the frame's memory only, so nothing is added to the teacher's library and
      nothing the teacher has open changes. #/m/<message id> keeps the place, so the browser's Back works too.
      Any other link still opens in a new tab. */
-  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview' };
+  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview' };
   const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work)=/.test(link.url));
   const SIDE_WORD = { rhythm: 'Rhythm', poetry: 'Poem' };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -161,7 +193,7 @@
   function stopFrame() {
     const frame = viewer.querySelector('iframe');
     if (!frame) return;
-    ['RhythmPoetryPreview', 'SongWriterPreview'].forEach(n => { const A = frameApi(frame, n); if (A && A.stop) try { A.stop(); } catch (e) { /* fine */ } });
+    Object.values(VIEW_APPS).forEach(n => { const A = frameApi(frame, n); if (A && A.stop) try { A.stop(); } catch (e) { /* fine */ } });
   }
   function hideViewer() {
     if (viewer.hidden && !viewing) return;
@@ -201,14 +233,32 @@
   $('#refresh').addEventListener('click', () => load());
   $('#lock').addEventListener('click', () => { forgetPw(); pw = ''; items = []; hideViewer(); showLogin('Locked. The password is forgotten on this computer.'); });
   $('#filters').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) { filter = b.dataset.filter; render(); } });
+  $('#expand').addEventListener('click', () => {
+    const shown = shownItems();
+    if ($('#expand').dataset.open) shown.forEach(m => opened.delete(m.id));
+    else shown.forEach(m => opened.add(m.id));
+    render();
+  });
   $('#list').addEventListener('click', async e => {
     const b = e.target.closest('[data-delete]');
-    if (!b) return;
+    if (!b) {
+      // anywhere on the line but its Open button opens / closes the rest
+      const line = !e.target.closest('a') && e.target.closest('.msg-line');
+      if (!line) return;
+      if (!e.target.closest('[data-toggle]') && String(window.getSelection ? window.getSelection() : '').length) return;   // selecting text
+      const id = line.parentElement.dataset.id;
+      if (opened.has(id)) opened.delete(id); else opened.add(id);
+      render();
+      // from the keyboard (Enter / Space on the name), keep the place: the line was drawn again
+      const again = e.detail === 0 && [...document.querySelectorAll('#list .msg')].find(a => a.dataset.id === id);
+      if (again) again.querySelector('[data-toggle]').focus();
+      return;
+    }
     const m = items.find(x => x.id === b.dataset.delete);
     if (!m || !confirm(`Delete ${m.name}'s message? This can't be undone.`)) return;
     b.disabled = true;
     const r = await C.mailbox('/inbox/' + encodeURIComponent(m.id), { method: 'DELETE', password: pw });
-    if (r.ok) { items = items.filter(x => x !== m); render(); }
+    if (r.ok) { items = items.filter(x => x !== m); opened.delete(m.id); render(); }
     else { b.disabled = false; alert(r.body.error || 'Couldn\'t delete it. Try again.'); }
   });
   setInterval(() => { if (pw && document.visibilityState === 'visible') load(true); }, 30000);

@@ -106,7 +106,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .player-icon img { width: 26px; height: 26px; }
 .own-tab { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; color: #fff; text-decoration: none; font-weight: 800; background: rgba(255,255,255,0.15); }
 .own-tab:hover { background: rgba(255,255,255,0.3); }
-.player-note { flex: none; background: var(--soft); color: var(--ink); padding: 0.4rem 1rem; font-weight: 600; }
+.player-note { flex: none; background: var(--soft); color: var(--ink); padding: 0.4rem 1rem; font-weight: 600; overflow-wrap: anywhere; }
 .player-frame { flex: 1; width: 100%; border: 0; background: #fff; display: block; }
 .player > .lesson { flex: 1; }
 
@@ -216,15 +216,32 @@ textarea.field { resize: vertical; min-height: 2.6rem; }
 .login-card { max-width: 420px; }
 .remember { display: flex; gap: 0.5rem; align-items: center; margin: 0.6rem 0 0.2rem; color: var(--muted); }
 .inbox-filters { margin-bottom: -1rem; }
-#list { display: grid; gap: 0.8rem; }
-.msg { background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 0.9rem 1rem; box-shadow: var(--shadow); display: grid; gap: 0.4rem; justify-items: start; }
-.msg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; width: 100%; }
-.msg-name { font-family: var(--heading); font-size: 1.3rem; font-weight: 600; }
+/* one line per message; pressing it opens the rest under it (inbox.js rowHtml). minmax(0, 1fr) + min-width: 0 keep
+   a long word ("Hi!!!!!!…") from stretching the page sideways: it is cut to the line, and wraps when opened. */
+.t-main.inbox { grid-template-columns: minmax(0, 1fr); }
+#list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+.msg { min-width: 0; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.msg-line { display: flex; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.3rem 0.6rem 0.3rem 0.2rem; cursor: pointer; }
+.msg-line:hover { background: #f8fafc; border-radius: 10px; }
+.msg-toggle { flex: 0 1 auto; max-width: 40%; min-width: 0; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 36px; padding: 0 0.4rem;
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer; text-align: left; }
+.msg-toggle:focus-visible { outline: 2px solid #0284c7; outline-offset: 1px; }
+.msg-toggle:hover .msg-chev { color: var(--text); }
+.msg-chev { flex: none; width: 1rem; text-align: center; color: #64748b; font-size: 1.05rem; line-height: 1; transition: transform 0.15s; }
+.msg.is-open .msg-chev { transform: rotate(90deg); }
+.msg-name { min-width: 0; font-family: var(--heading); font-size: 1.15rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-work-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-peek { color: var(--muted); }
+.msg.is-open .msg-peek { display: none; }
+.msg-open { flex: none; white-space: nowrap; }
+.msg-more { display: grid; gap: 0.45rem; justify-items: start; padding: 0.15rem 1rem 0.8rem 2.1rem; min-width: 0; }
+.msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; }
 .msg-class { padding: 0.1rem 0.6rem; border-radius: 999px; background: #e0f2fe; color: #0c4a6e; font-weight: 700; font-size: 0.85rem; }
-.msg-when { color: var(--muted); font-size: 0.9rem; flex: 1; }
-.msg-lesson { color: var(--muted); font-weight: 600; font-size: 0.9rem; }
-.msg-text { white-space: pre-wrap; font-size: 1.05rem; }
-.msg-kind { font-size: 1.05rem; }
+.msg-when { color: var(--muted); font-size: 0.9rem; }
+.msg-lesson { color: var(--muted); font-weight: 600; font-size: 0.9rem; overflow-wrap: anywhere; }
+/* the whole message, wrapped; a very long one scrolls in its box so Delete stays close */
+.msg-text { max-width: 100%; max-height: 16em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; background: #f8fafc; border-radius: 10px; padding: 0.5rem 0.75rem; }
+.msg-what { overflow-wrap: anywhere; }
 .msg-done { border-left: 6px solid #16a34a; }
 .msg-work { border-left: 6px solid #7c3aed; }
 
@@ -237,8 +254,10 @@ body.viewing .t-top, body.viewing .t-main { display: none; }
 .viewer .player-bar { flex-wrap: wrap; row-gap: 0.35rem; }
 .viewer-title { gap: 0.6rem; flex: 1 1 11rem; }
 .viewer-names { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.viewer-name { font-size: 1.4rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-.viewer-sub { font-family: var(--body); font-weight: 600; font-size: 0.85rem; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; }
+.viewer-name { font-size: 1.4rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-sub { font-family: var(--body); font-weight: 600; font-size: 0.85rem; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* their message over the work: wraps, and a very long one scrolls in a few lines instead of pushing the work down */
+.viewer .player-note { max-height: 6.6em; overflow-y: auto; white-space: pre-wrap; }
 .viewer-sides { flex: none; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,0.22); }
 .viewer-sides[hidden] { display: none; }
 .viewer-sides button { border: 0; border-radius: 999px; min-height: 34px; padding: 0.3rem 0.9rem; font: inherit; font-weight: 800; color: #fff; background: transparent; cursor: pointer; }
@@ -259,6 +278,19 @@ dialog.send-dialog label { display: grid; gap: 0.3rem; font-weight: 700; }
 .send-btn .send-short { display: none; }
 @media (max-width: 560px) { .send-btn .send-word { display: none; } .send-btn .send-short { display: inline; } }
 
+/* Clear All, from the app bar (student.js openClearDialog): back the way the teacher sent it */
+.clear-btn { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px; padding: 0.4rem 0.95rem; border-radius: 999px;
+  border: 2px solid rgba(255,255,255,0.85); background: transparent; color: #fff; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.clear-btn:hover, .clear-btn:focus-visible { background: rgba(255,255,255,0.2); outline: none; }
+.clear-btn .clear-short { display: none; }
+@media (max-width: 560px) { .clear-btn .clear-word { display: none; } .clear-btn .clear-short { display: inline; } .clear-btn { padding: 0.4rem 0.7rem; } }
+dialog.clear-dialog { width: min(420px, calc(100vw - 2rem)); }
+.btn.warn { background: #dc2626; border-color: #dc2626; color: #fff; }
+.btn.warn:hover { background: #b91c1c; border-color: #b91c1c; }
+.cl-toast { position: fixed; left: 50%; bottom: 1.5rem; z-index: 50; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none;
+  padding: 0.6rem 1.2rem; border-radius: 999px; background: #0f172a; color: #fff; font-weight: 700; box-shadow: var(--shadow-up); transition: opacity 0.2s, transform 0.2s; }
+.cl-toast.on { opacity: 1; transform: translate(-50%, 0); }
+
 @media (max-width: 700px) {   /* phones: the header scrolls away instead of covering half the screen */
   .t-top { position: static; padding: 0.7rem 1rem; }
   .t-top > div:first-child { min-width: 0; }
@@ -269,7 +301,8 @@ dialog.send-dialog label { display: grid; gap: 0.3rem; font-weight: 700; }
   .t-item-btns { width: 100%; justify-content: flex-end; }
 }
 
-dialog.t-dialog { border: none; border-radius: 18px; padding: 1.5rem; max-width: 480px; box-shadow: 0 30px 60px rgba(15,23,42,0.3); }
+/* margin: auto puts it back in the middle of the screen (the reset at the top takes every margin away) */
+dialog.t-dialog { margin: auto; border: none; border-radius: 18px; padding: 1.5rem; max-width: 480px; box-shadow: 0 30px 60px rgba(15,23,42,0.3); }
 dialog.t-dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
 dialog.t-dialog h2 { font-family: var(--heading); font-weight: 600; margin-bottom: 0.5rem; }
 dialog.t-dialog p { margin-bottom: 0.8rem; }

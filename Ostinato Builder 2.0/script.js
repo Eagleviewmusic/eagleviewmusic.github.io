@@ -9838,6 +9838,66 @@
 
   function lessonHasSource(id) { return !!readLessonSources()[id]; }
 
+  /* ---- CLEAR ALL, FOR THE CLASSROOM  (window.OstinatoBuilderWork) ----
+     2026-12-01, the user: "a Clear All button that reverts the work to
+     what the teacher sent out". The Classroom (eagleviewmusic.com/
+     classroom/) opens this app in a frame; its Clear All asks here:
+       startOver()  every ostinato of the open lesson back the way the
+                    teacher sent it, the one on screen too, at once
+                    → { ok, count }; null when no lesson is open (the
+                    Classroom then opens the teacher's link again: a
+                    shared ostinato is never saved over). */
+  function startLessonOver() {
+    if (!lessonMeta || previewing) return null;
+    const sources = readLessonSources();
+    const ids = (lessonMeta.songIds || []).filter(id => sources[id]);
+    if (!ids.length) return null;
+    ids.forEach(id => restoreLessonSong(id));
+    return { ok: true, count: ids.length };
+  }
+  /* ---- STUDENT WORK FOR THE CLASSROOM  (window.OstinatoBuilderWork) ----
+     2026-12-01, the user: Rhythm Poetry's "Send to the Teacher" sends a
+     copy the teacher opens in the Classroom Inbox; Ostinato Builder's
+     must too. As Rhythm Poetry's (RhythmPoetryWork): the Classroom's Send
+     button asks here for a link to what the student has on screen, saved
+     or not. An ordinary #song= link, made the way Make a link makes one,
+     with the same three differences, so opening it is safe for the
+     teacher:
+       - a fresh id of its own, never the lesson's or the sandbox's;
+       - the title says whose it is: "6/8 Ostinato Beat — Maya";
+       - no layout: it must not change the teacher's Layout Settings.
+     How it is spoken (syllables, words) travels, as it always does.
+     Nothing here saves, copies or opens anything.
+
+       current()       { title } of the ostinato on screen ('' = sandbox)
+       link({ name })  a promise of { link, title, item, blank }
+       startOver()     Clear All (above) */
+  function studentWorkLink(opts) {
+    const name = String((opts && opts.name) || '').trim().slice(0, 40);
+    const record = snapshot();
+    const item = (!isSandbox(song.id) && String(record.title || '').trim()) || 'Ostinato';
+    const now = Date.now();
+    record.id = EVM.newId('work');
+    record.title = name ? item + ' — ' + name : item;
+    record.createdAt = now;
+    record.updatedAt = now;
+    ['received', 'receivedAt', 'derivedFrom', 'book', 'layout', 'sandbox'].forEach(k => { delete record[k]; });
+    record.show = speechShow();
+    const base = window.location.origin + window.location.pathname;
+    return packSong(record).then(packed => ({
+      link: base + '#song=' + packed, title: record.title, item: item, blank: songKey(record) === null
+    }));
+  }
+
+  if (!EMBEDDED) {
+    window.OstinatoBuilderWork = {
+      version: 1,
+      current: () => ({ title: isSandbox(song.id) ? '' : String(song.title || '').trim() }),
+      link: studentWorkLink,
+      startOver: () => startLessonOver()
+    };
+  }
+
 
   /* ==================================================================
      SET UP FOR STUDENTS
@@ -11126,6 +11186,9 @@
        open(id, recJson)  the record filed under that id, read fresh from
                           the library (recJson: the window's own copy, for
                           a record this frame cannot see) → true / false
+       openLink(url)      a student's #song= link, for the Classroom Inbox
+                          (2026-12-01), held in memory → promise of
+                          { ok, title }
        stop()             silence
      ================================================================== */
   if (PREVIEW) {
@@ -11148,7 +11211,12 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         quiet();
-        try { if (window.parent.OstinatoBoxes) window.parent.OstinatoBoxes.closePreview(); } catch (err) {}
+        // the Library's Preview window, or the Classroom Inbox's view
+        try {
+          const host = window.parent;
+          if (host.OstinatoBoxes) host.OstinatoBoxes.closePreview();
+          else if (host.ClassroomViewer) host.ClassroomViewer.back();
+        } catch (err) {}
         return;
       }
       if (e.code === 'Space' || e.key === ' ') {
@@ -11177,6 +11245,41 @@
         try { if (!openSong(id)) return false; } catch (e) { console.error('OstinatoPreview.open:', e); return false; }
         if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
         return true;
+      },
+      /* A #song= link, the way the Classroom Inbox shows a student's work
+         (classroom/inbox.js, 2026-12-01 — as Rhythm Poetry's). Held in this
+         frame's memory only (the guest layer): nothing is filed in the
+         teacher's library. Shown with the student's syllables and words,
+         as they had them. → promise of { ok, title } */
+      async openLink(url) {
+        quiet();
+        let raw = null;
+        try {
+          const u = new URL(String(url), window.location.href);
+          raw = new URLSearchParams(u.hash.replace(/^#/, '')).get('song') || u.searchParams.get('song');
+        } catch (e) { return { ok: false }; }
+        if (!raw) return { ok: false };
+        let data = null;
+        if (raw.charAt(0) === '~') {
+          if (!canPack) return { ok: false };
+          try {
+            const bytes = await streamBytes(fromBase64Url(raw.slice(1)), new DecompressionStream('deflate'));
+            data = JSON.parse(new TextDecoder().decode(bytes));
+          } catch (e) { return { ok: false }; }
+        } else data = decodeSong(raw);
+        if (!data || !Array.isArray(data.tracks)) return { ok: false };
+        const lib = getStoredLibrary();
+        const id = 'preview_work';
+        lib[id] = normalizeSong(Object.assign({}, data, {
+          id, isCustom: true, received: true, receivedAt: Date.now()
+        }));
+        delete lib[id].layout;
+        saveStoredLibrary(lib);
+        try { if (!openSong(id)) return { ok: false }; } catch (e) { console.error('OstinatoPreview.openLink:', e); return { ok: false }; }
+        const spoken = speechShowFrom(data.show);
+        if (spoken) { adoptLayoutShow(spoken); render(); }
+        if (stage) { stage.scrollTop = 0; stage.scrollLeft = 0; }
+        return { ok: true, title: song.title || '' };
       },
       stop: quiet
     };

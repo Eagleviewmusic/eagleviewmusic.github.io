@@ -101,6 +101,7 @@
 
   // One thing, open inside the Classroom. The frame is kept when the screen is drawn again for the same thing.
   // sendable: the lesson lets students send work back → "Send to the Teacher" at the top right.
+  // Every thing open in the frame has ↺ Clear All beside it (2026-12-01): back the way the teacher sent it.
   // (The ↗ "open in its own tab" button was taken out 2026-11-23, the user's ask: students stay in the Classroom.)
   function showPlayer(c, it, backHref, backLabel, sendable) {
     const link = C.parseLink(it.url);
@@ -109,24 +110,96 @@
     if (key === openFrameKey && root.querySelector('.player')) return;
     openFrameKey = key;
     const title = esc(it.title || app.name);
+    const framed = link.ok && link.framePath;
     const bar = `<div class="player-bar" style="${C.colorVars(c.color)}"><a class="back" href="${backHref}">◀ ${esc(backLabel)}</a>
       <span class="player-title"><span class="player-icon">${C.iconHtml(app)}</span>${title}</span>
-      ${sendable && link.ok && link.framePath ? '<button class="send-btn" type="button">📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>' : ''}</div>`;
-    if (link.ok && link.framePath) {
+      ${framed ? '<button class="clear-btn" type="button" title="Put it back the way your teacher sent it">↺ <span class="clear-word">Clear All</span><span class="clear-short">Clear</span></button>' : ''}
+      ${sendable && framed ? '<button class="send-btn" type="button">📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>' : ''}</div>`;
+    if (framed) {
       root.innerHTML = `<div class="player">${bar}
         ${it.note ? `<div class="player-note">${esc(it.note)}</div>` : ''}
         <iframe class="player-frame" title="${title}" src="${esc(link.framePath)}"
           allow="autoplay; fullscreen; microphone; camera; midi; clipboard-read; clipboard-write"></iframe></div>`;
-      const frame = root.querySelector('.player-frame');
-      frame.addEventListener('load', () => { try { frame.contentWindow.focus(); } catch (e) { /* fine */ } });
+      focusOnLoad(root.querySelector('.player-frame'));
+      // the frame is looked up at the press: Clear All may have put a fresh one in its place
       const sendBtn = root.querySelector('.send-btn');
-      if (sendBtn) sendBtn.addEventListener('click', () => openSendDialog(c, it, frame));
+      if (sendBtn) sendBtn.addEventListener('click', () => openSendDialog(c, it, root.querySelector('.player-frame')));
+      root.querySelector('.clear-btn').addEventListener('click', () => openClearDialog(c, it, link));
     } else {
       root.innerHTML = `<div class="player">${bar}<main class="lesson"><div class="empty-card">
         ${link.ok ? `<b>This one opens in its own tab.</b><br><a class="big-btn" href="${esc(link.url)}" target="_blank" rel="noopener">Open ${title}</a>`
                   : '<b>This link doesn\'t work.</b><br>Tell Mr. Walby.'}</div></main></div>`;
     }
     document.title = (it.title || app.name) + ' · The Classroom';
+  }
+  function focusOnLoad(frame) {
+    frame.addEventListener('load', () => { try { frame.contentWindow.focus(); } catch (e) { /* fine */ } });
+  }
+
+  /* ---------- Clear All (2026-12-01, the user: "a Clear All button that reverts the work to what the teacher
+     sent out … when I show the kids how to do something and I change it … I need to change it back. If a kid goes
+     crazy and messes it all up, they need a way to return to the original version of what was assigned") ----------
+     The apps keep a lesson's work on the computer (a student who comes back finds yesterday's work), and keep the
+     teacher's untouched copy beside it: Clear All puts every exercise of the lesson back from that copy, the one
+     on screen too (Rhythm Poetry: RhythmPoetryWork.startOver, Ostinato Builder: OstinatoBuilderWork.startOver,
+     Song Writer: its own Start again, SW.lessons.restoreSong, for each exercise). Anything else (a shared song,
+     which is never saved over; an app that keeps no work) opens the teacher's link again in a fresh frame. */
+  function startOverIn(frame) {
+    let w = null;
+    try { w = frame && frame.contentWindow; } catch (e) { return false; }
+    if (!w) return false;
+    try {
+      const A = w.RhythmPoetryWork || w.OstinatoBuilderWork;
+      if (A && typeof A.startOver === 'function') { const r = A.startOver(); return !!(r && r.ok); }
+      const L = w.SW && w.SW.lessons;
+      const meta = L && typeof L.meta === 'function' && L.meta();
+      if (meta && Array.isArray(meta.songIds) && typeof L.restoreSong === 'function' && !(L.isPreviewing && L.isPreviewing())) {
+        return meta.songIds.slice().filter(id => L.restoreSong(id)).length > 0;
+      }
+    } catch (e) { console.error('Clear All:', e); }
+    return false;
+  }
+  function freshFrame(src) {
+    const old = root.querySelector('.player-frame');
+    if (!old) return;
+    const fresh = old.cloneNode(false);
+    fresh.src = src;
+    focusOnLoad(fresh);
+    old.replaceWith(fresh);
+  }
+  function openClearDialog(c, it, link) {
+    const thing = it.title || link.app.name;
+    const old = document.querySelector('dialog.clear-dialog');
+    if (old) old.remove();
+    const dlg = document.createElement('dialog');
+    dlg.className = 't-dialog clear-dialog';
+    dlg.style.cssText = C.colorVars(c.color);
+    dlg.innerHTML = `<form method="dialog">
+      <h2>↺ Clear All?</h2>
+      <p><b>“${esc(thing)}”</b> goes back to the way your teacher sent it. Everything you changed in it will be gone.</p>
+      <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn warn" type="submit">↺ Clear All</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.close(); dlg.remove(); try { root.querySelector('.player-frame').contentWindow.focus(); } catch (e) { /* fine */ } };
+    dlg.querySelector('[data-cancel]').addEventListener('click', close);
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    dlg.querySelector('form').addEventListener('submit', e => {
+      e.preventDefault();
+      const frame = root.querySelector('.player-frame');
+      if (!startOverIn(frame)) freshFrame(link.framePath);
+      close();
+      flash('↺ Back to the way your teacher sent it');
+    });
+    dlg.showModal();
+    dlg.querySelector('[data-cancel]').focus();     // Enter on a stray press must not clear anything
+  }
+  function flash(text) {
+    let t = document.querySelector('.cl-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'cl-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = text;
+    t.classList.add('on');
+    clearTimeout(flash.timer);
+    flash.timer = setTimeout(() => t.classList.remove('on'), 2800);
   }
 
   /* ---------- Send to the Teacher, from the app bar ----------
@@ -135,10 +208,14 @@
      Song Writer in the frame (same site, so the Classroom can read it).
      In Rhythm Poetry the rhythm or poem on screen goes with it: Rhythm Poetry's own #song= link, made by the app
      (window.RhythmPoetryWork, added 2026-11-29): the teacher opens it as a read-only shared song, "Exercise — Name".
+     In Ostinato Builder the ostinato on screen goes with it the same way (window.OstinatoBuilderWork.link,
+     2026-12-01): an #song= link the Inbox opens in its classroom view.
      Any other app sends a check-in ("did it"). */
-  function rhythmPoetryIn(frame) {
-    try { const w = frame.contentWindow, R = w && w.RhythmPoetryWork; return R && R.version >= 1 && typeof R.link === 'function' ? R : null; } catch (e) { return null; }
+  function workApiIn(frame, name) {
+    try { const w = frame.contentWindow, R = w && w[name]; return R && R.version >= 1 && typeof R.link === 'function' ? R : null; } catch (e) { return null; }
   }
+  const rhythmPoetryIn = frame => workApiIn(frame, 'RhythmPoetryWork');
+  const ostinatoIn = frame => workApiIn(frame, 'OstinatoBuilderWork');
   function songWriterIn(frame) {
     try { const w = frame.contentWindow; return w && w.SW && w.SW.library && w.SW.score && w.SW.settings ? w : null; } catch (e) { return null; }
   }
@@ -175,15 +252,17 @@
 
   function openSendDialog(c, it, frame) {
     const sw = songWriterIn(frame);
-    const rp = sw ? null : rhythmPoetryIn(frame);
+    const ob = sw ? null : ostinatoIn(frame);
+    const rp = sw || ob ? null : rhythmPoetryIn(frame);
     let songTitle = '', rpNow = null;
     try { songTitle = sw ? sw.SW.library.currentTitle() : ''; } catch (e) { /* fine */ }
-    try { rpNow = rp ? rp.current() : null; } catch (e) { /* fine */ }
+    try { rpNow = rp ? rp.current() : ob ? ob.current() : null; } catch (e) { /* fine */ }
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
-    const rpWord = rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
+    const rpWord = ob ? 'ostinato' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
+    const icon = ob ? '🥁' : '📝';
     const what = sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
-      : rp ? (rpNow && rpNow.title ? `📝 Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
-                                   : `📝 Your ${rpWord} goes with it, so your teacher can see what you made.`)
+      : rp || ob ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
+                                         : `${icon} Your ${rpWord} goes with it, so your teacher can see what you made.`)
       : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`;
     const old = document.querySelector('dialog.send-dialog');
     if (old) old.remove();
@@ -222,9 +301,9 @@
           msg.className = 'send-msg bad'; msg.textContent = 'Your song couldn\'t be packed up. Try again, or tell your teacher.';
           return;
         }
-      } else if (rp) {
+      } else if (rp || ob) {
         try {
-          const work = await rp.link({ name });
+          const work = await (rp || ob).link({ name });
           if (!work || !/^https?:\/\//.test(work.link || '')) throw new Error('no link');
           body.kind = 'work'; body.link = work.link; body.item = work.item || thing;
         } catch (err) {
@@ -235,7 +314,7 @@
       }
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
-        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}.${sw || rp ? ' You can keep working: send again any time.' : ''}</p>
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}.${sw || rp || ob ? ' You can keep working: send again any time.' : ''}</p>
           <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
         form.querySelector('[data-cancel]').addEventListener('click', close);
         form.querySelector('[data-cancel]').focus();
