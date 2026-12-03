@@ -30,6 +30,25 @@
    site?"). window.EVM_PREVIEW says which of the two it is, and the page
    gets html.preview-embed before anything is drawn.
 
+   IN THE MUSIC STAND (?embed=music-stand, 2026-12-02)
+
+   The Music Stand (../Music Stand/, README "The bridge") shows a song in
+   its top pane, beside an ostinato, and plays both on one clock
+   (js/stand-bridge.js). The same guest rules again — it reads the
+   library and writes nothing — so the same layer, and EVM_STUDIO_EMBED
+   is set as for the studio. window.EVM_MUSIC_STAND says it is the stand,
+   and the page gets html.stand-embed before anything is drawn.
+
+   One thing more: THE STAND'S CLOCK. The stand owns the only
+   AudioContext and every pane plays into it (README "Timing"). This
+   app's sound engine (lib/audio.js, the Virtual Keyboard's, shared by
+   many apps) makes its own context the first time it is woken, with
+   `new AudioContext()`. So inside the stand that constructor is swapped
+   for one that hands back the stand's context instead, seen through a
+   view whose `destination` is the pane's own output (EVM_STAND_AUDIO,
+   filled in by js/stand-bridge.js attachAudio). The shared engine is not
+   touched, and outside the stand none of this happens.
+
    WHEN THE BROWSER REFUSES STORAGE (2026-11-04, the user's report)
 
    A page embedded in another site (a Google Site) can be refused storage
@@ -69,11 +88,12 @@
     }
   }
 
-  let embedded = false, preview = false;
+  let embedded = false, preview = false, stand = false;
   try {
     const as = new URLSearchParams(window.location.search).get('embed');
-    embedded = (as === 'studio' || as === 'preview') && window.parent !== window;
+    embedded = (as === 'studio' || as === 'preview' || as === 'music-stand') && window.parent !== window;
     preview = embedded && as === 'preview';
+    stand = embedded && as === 'music-stand';
   } catch (e) {}
   const refusedNow = !embedded && refused();
   if (!embedded && !refusedNow) return;
@@ -109,5 +129,48 @@
   if (preview) {
     window.EVM_PREVIEW = true;
     document.documentElement.classList.add('preview-embed');
+  }
+  if (stand) {
+    window.EVM_MUSIC_STAND = true;
+    document.documentElement.classList.add('stand-embed');
+    /* THE STAND'S CLOCK (above). `view` is the stand's context as this pane
+       sees it, set by attachAudio; `need` asks the stand for it, should the
+       engine wake before the stand has handed it over (it never should —
+       nothing in a pane is pressed — but a context of the pane's own would
+       play outside the stand's mixer and clock for good). */
+    const Real = window.AudioContext || window.webkitAudioContext;
+    const A = window.EVM_STAND_AUDIO = { view: null, need: null };
+    function StandAudioContext(opts) {
+      if (!A.view && typeof A.need === 'function') { try { A.need(); } catch (e) {} }
+      if (A.view) return A.view;
+      return new Real(opts);
+    }
+    if (Real) {
+      window.AudioContext = StandAudioContext;
+      if (window.webkitAudioContext) window.webkitAudioContext = StandAudioContext;
+    }
+
+    /* NOTHING IS PRESSED IN THE PANE: a song there is shown and played,
+       never changed (js/stand-bridge.js). Set up here, before any of the
+       app's own listeners, so none of them hears a press first. As in
+       Ostinato Builder's pane, only a click's own action is cancelled, so
+       a scrollbar still drags; a wheel and a finger still scroll. Keys go
+       up to the stand (Space plays from anywhere). */
+    const swallow = e => {
+      e.stopImmediatePropagation();
+      if (e.type === 'click' || e.type === 'dblclick' || e.type === 'contextmenu') e.preventDefault();
+    };
+    ['click', 'dblclick', 'contextmenu', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']
+      .forEach(type => window.addEventListener(type, swallow, { capture: true, passive: false }));
+    ['keydown', 'keyup', 'keypress'].forEach(type => window.addEventListener(type, e => {
+      e.stopImmediatePropagation();
+      const bridge = window.MusicStandBridge;
+      if (type !== 'keydown' || !bridge || typeof bridge.onHostKey !== 'function') return;
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Escape' || /^[1-4]$/.test(e.key || '')) e.preventDefault();
+      try {
+        bridge.onHostKey({ key: e.key, code: e.code, shiftKey: e.shiftKey,
+          metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey });
+      } catch (err) { console.error(err); }
+    }, true));
   }
 })();

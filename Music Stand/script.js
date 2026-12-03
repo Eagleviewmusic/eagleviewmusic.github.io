@@ -3,6 +3,9 @@
    ------------------------------------------------------------
    A bridge between Rhythm Poetry 2.0 and Ostinato Builder 2.0:
    a poem on one side, an ostinato on the other, one play button.
+   Since 2026-12-02 the poem's side can hold a song from Song Writer
+   3.5 instead (the user: "make it so Song Writer and Ostinato Builder
+   can work together in the Music Stand") — see THE APPS.
 
    Three ideas carry it:
 
@@ -33,25 +36,48 @@
   'use strict';
 
   /* ==================================================================
-     THE TWO APPS
-     Written as data so a third can be added later without the rest of
-     this file knowing it is there — each side is only ever reached
-     through its bridge.
+     THE APPS
+     Written as data, so a third could join without the rest of this
+     file knowing it is there — each side is only ever reached through
+     its bridge. And one did (2026-12-02): Song Writer.
+
+     Three sides, two on the stand. The TOP side — the LEAD, the piece
+     the ostinato goes round under — holds a poem from Rhythm Poetry OR
+     a song from Song Writer (the user's call when asked: the song takes
+     the poem's place; two panes, never three). `state.lead` says which,
+     and onStand() is the two sides showing. Opening a song puts the
+     poem away (and the other way round). A song is shown and played
+     only — it is written in Song Writer, and a library song follows it
+     there (the user, also when asked).
      ================================================================== */
 
-  const SIDES = ['poem', 'ost'];
+  const ALL_SIDES = ['poem', 'song', 'ost'];
+  const LEADS = ['poem', 'song'];
+  const isLead = side => LEADS.indexOf(side) !== -1;
 
   const APPS = {
     poem: {
       app: 'rhythm-poetry',
       name: 'Rhythm Poetry',
       noun: 'poem',
+      a: 'a poem',
+      Kind: 'Poem',
       url: '../Rhythm Poetry 2.0/index.html'
+    },
+    song: {
+      app: 'song-writer',
+      name: 'Song Writer',
+      noun: 'song',
+      a: 'a song',
+      Kind: 'Song',
+      url: '../Song Writer 3.5/index.html'
     },
     ost: {
       app: 'ostinato-builder',
       name: 'Ostinato Builder',
       noun: 'ostinato',
+      a: 'an ostinato',
+      Kind: 'Ostinato',
       url: '../Ostinato Builder 2.0/index.html'
     }
   };
@@ -59,6 +85,12 @@
   const BPM_MIN = 30, BPM_MAX = 300;
   const SESSION_KEY  = 'music_stand_session_v1';
   const PAIRINGS_KEY = 'music_stand_pairings_v1';
+  /* A LESSON's music as the teacher sent it, for Clear All (see A LESSON) */
+  const LESSON_SOURCES_KEY = 'music_stand_lesson_sources_v1';
+  /* THE INBOX'S VIEW (?embed=preview, 2026-12-03): index.html has already
+     swapped this page's storage for a read-through layer, so nothing here
+     is saved — see MusicStandPreview. */
+  const PREVIEW = !!window.MUSIC_STAND_PREVIEW;
 
   /* This app was the Poetry Ostinato Player ("the POP") and kept its work
      under pop_*. Carry that over once; the old keys are left in place so
@@ -104,11 +136,15 @@
        and under an ostinato it is thin. Rhythm Poetry has the same
        switch, and this one is simply that switch reached from here. */
     wordsStrength: 1,
-    mute: { poem: false, ost: false },
+    /* what is on top: the poem, or a song (THE APPS) */
+    lead: 'poem',
+    /* a lesson from a teacher's link (A LESSON): { id, title, edit } or null */
+    lesson: null,
+    mute: { poem: false, song: false, ost: false },
     /* per voice, keyed by the voice id the bridge gives. The steady beat
        starts muted: with an ostinato underneath, it is already there. */
-    voiceMute: { poem: { beat: true }, ost: {} },
-    vol: { poem: 100, ost: 100 },
+    voiceMute: { poem: { beat: true }, song: {}, ost: {} },
+    vol: { poem: 100, song: 100, ost: 100 },
     /* Editing in the panes. A mode of the stand rather than of a pane:
        what is being worked on is the pairing, and reaching for the other
        score is part of that. Kept with the session, not with the pairing
@@ -121,13 +157,20 @@
        INTO ONE SCREEN. The split is kept per arrangement still: a size
        chosen for two scores one above the other means nothing once they
        sit side by side. */
-    layout: { arrange: 'auto', first: 'poem', show: 'both',
+    /* `first` and `show` name the top side as 'lead' — whichever of the
+       poem and a song is on it ('poem' until 2026-12-02; read as 'lead') */
+    layout: { arrange: 'auto', first: 'lead', show: 'both',
               split: { stacked: 'auto', side: 'auto' } },
     views: {
       poem: { sizeMode: 'page', zoomPct: 100, measuresPerLine: 'auto',
               textPct: 100, lyricFont: 'rounded',
               showDots: true, easyMode: false, showMeasureNumbers: true, followPlayback: true,
               lightBeats: false, lightNotes: true },
+      /* Song Writer's pane (its bridge's VIEW: js/stand-bridge.js). It
+         follows along, so it is drawn across the pane and scrolls; Size is
+         a share of that. */
+      song: { page: 'notation', sizePct: 100, textPct: 100, lyricFont: 'rounded',
+              noteNames: 'off', playLight: 'note', showLane: true, colours: true, followScroll: true },
       /* `Lines` with the number left to the stand: in a pane the whole
          ostinato should be on show — a pane that turns its own pages
          under a stand that is already turning them is one page too many
@@ -142,11 +185,11 @@
        while src is 'library'. A song edited here is no longer the library
        song, so it becomes 'data': `origin` remembers where it came from,
        which is all that is needed to put it back. */
-    songs: { poem: null, ost: null }
+    songs: { poem: null, song: null, ost: null }
   };
 
   const sides = {};
-  SIDES.forEach(side => {
+  ALL_SIDES.forEach(side => {
     sides[side] = {
       frame: $('frame-' + side),
       empty: $('empty-' + side),
@@ -154,9 +197,14 @@
       pane: $('pane-' + side),
       bridge: null,
       info: null,
-      pending: null
+      pending: null,
+      booted: false
     };
   });
+
+  /* The top side, and the two sides on the stand. */
+  function lead() { return state.lead; }
+  function onStand() { return [state.lead, 'ost']; }
 
 
   /* ==================================================================
@@ -204,6 +252,7 @@
   function sessionRecord() {
     return Object.assign(settingsRecord(), {
       v: 2,
+      lead: state.lead,
       name: state.name,
       pairingId: state.pairingId,
       autoSave: state.autoSave,
@@ -224,7 +273,7 @@
     if (typeof src.loop === 'boolean') state.loop = src.loop;
     if (src.wordsSound === 'drum' || src.wordsSound === 'tone') state.wordsSound = src.wordsSound;
     if ([1, 2, 3].indexOf(src.wordsStrength) !== -1) state.wordsStrength = src.wordsStrength;
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       if (src.mute && typeof src.mute[side] === 'boolean') state.mute[side] = src.mute[side];
       if (src.voiceMute && src.voiceMute[side] && typeof src.voiceMute[side] === 'object') {
         state.voiceMute[side] = Object.assign({}, src.voiceMute[side]);
@@ -237,8 +286,10 @@
     if (!src || typeof src !== 'object') return;
     const L = state.layout;
     if (['auto', 'side', 'stacked'].indexOf(src.arrange) !== -1) L.arrange = src.arrange;
-    if (src.first === 'poem' || src.first === 'ost') L.first = src.first;
-    if (['both', 'poem', 'ost'].indexOf(src.show) !== -1) L.show = src.show;
+    // 'poem' was the top side's name until a song could be there too (2026-12-02)
+    const top = v => (v === 'poem' ? 'lead' : v);
+    if (top(src.first) === 'lead' || src.first === 'ost') L.first = top(src.first);
+    if (['both', 'lead', 'ost'].indexOf(top(src.show)) !== -1) L.show = top(src.show);
     const ok = v => v === 'auto' || (typeof v === 'number' && v > 0 && v < 1);
     if (src.split && typeof src.split === 'object') {
       ['stacked', 'side'].forEach(k => { if (ok(src.split[k])) L.split[k] = src.split[k]; });
@@ -250,7 +301,7 @@
 
   function adoptViews(src) {
     if (!src || typeof src !== 'object') return;
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       if (src[side] && typeof src[side] === 'object') {
         Object.keys(state.views[side]).forEach(k => {
           if (src[side][k] !== undefined) state.views[side][k] = src[side][k];
@@ -281,14 +332,21 @@
     return encodeURI(APPS[side].url) + '?embed=music-stand';
   }
 
+  /* A frame is the whole app, so it is loaded when it is first wanted:
+     the two on the stand at start-up, and the other top side the first
+     time it is reached for (its picker, a link, an arrangement). */
   function bootFrame(side) {
     const s = sides[side];
+    if (s.booted) return;
+    s.booted = true;
     s.frame.addEventListener('load', () => connect(side));
     s.frame.src = frameUrl(side);
+  }
+  ALL_SIDES.forEach(side => {
     document.querySelectorAll('[data-make="' + side + '"]').forEach(a => {
       a.href = encodeURI(APPS[side].url);
     });
-  }
+  });
 
   function connect(side) {
     const s = sides[side];
@@ -309,6 +367,10 @@
     /* An instrument picture pressed in the ostinato pane: the same
        picker the mixer's pictures open. */
     if (side === 'ost') bridge.onInstrumentPick = voice => openInstrumentSheet(voice, false);
+    /* Song Writer's sound engine wakes on its own first note, and must
+       wake on the stand's context (its js/embed.js): should it ever wake
+       before the stand has handed the context over, it asks for it. */
+    bridge.onNeedAudio = () => { if (ensureAudio()) attachSide(side); };
     /* A badge pressed in a pane. Not an edit — the piece is untouched;
        what moved is this stand's mixer, so that is all that is written
        down. The pane has already changed its own badge. */
@@ -332,8 +394,10 @@
       /* A frame that reloads (it never should, but a browser may) comes
          back holding its own last song; put ours back. */
       const song = state.songs[side];
-      if (song) loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true });
+      if (song) loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true, keepLead: true });
     }
+    // the picker may be open on this app, waiting for it
+    if (pickerSheet.classList.contains('open') && picker.side === side) renderPickerList();
   }
 
   /* The apps' sandboxes are scratch work kept beside the library, under
@@ -344,7 +408,7 @@
      app in another tab, it is opened again here — straight away when
      nothing is playing, or at the next Stop. */
   window.addEventListener('storage', e => {
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const s = sides[side], song = state.songs[side];
       if (!s.bridge || !song || song.src !== 'library' || e.key !== s.bridge.libraryKey) return;
       if (isPlaying()) { s.stale = true; return; }
@@ -355,7 +419,7 @@
   function reopen(side) {
     const song = state.songs[side];
     sides[side].stale = false;
-    if (song) loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true });
+    if (song) loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true, keepLead: true });
   }
 
   function showStatus(side, text) {
@@ -381,7 +445,12 @@
   function loadInto(side, entry, opts) {
     const o = opts || {};
     const s = sides[side];
+    /* A poem or a song chosen for the top puts the other one away —
+       unless the caller has already said what is on top (an arrangement
+       opening, a frame putting back its own song). */
+    if (isLead(side) && side !== state.lead && !o.keepLead) setLead(side);
     if (!s.bridge) {
+      bootFrame(side);
       /* Held until the frame is ready. What to open is written down now,
          so a page closed before then does not forget it. */
       s.pending = () => loadInto(side, entry, opts);
@@ -427,11 +496,11 @@
     if (o.settle) settleStored(o.settle, side);
 
     if (!o.keepMutes) resetVoiceMutes(side, info);
-    if (!o.keepTempo && (side === 'poem' || !state.songs.poem)) setBpm(info.bpm, { quiet: true });
+    if (!o.keepTempo && (side === lead() || !state.songs[lead()])) setBpm(info.bpm, { quiet: true });
 
     s.empty.hidden = true;
     requestAnimationFrame(() => safe(() => s.bridge.refit()));
-    if (side === 'poem') resplitWhenFontsSettle('poem');
+    if (isLead(side)) resplitWhenFontsSettle(side);
 
     refreshHeads();
     renderMixer();
@@ -457,8 +526,45 @@
     } else {
       const m = {};
       (info.voices || []).forEach(v => { if (v.muted) m[v.id] = true; });
-      state.voiceMute.ost = m;
+      state.voiceMute[side] = m;
     }
+  }
+
+  /* ---- what is on top: the poem, or a song ----
+     The one not on top leaves the stand: its pane is moved out of the way
+     (style.css, data-lead) and its song is cleared, so an arrangement
+     never holds a poem and a song at once. Its frame stays loaded, ready
+     for the next time. */
+  function setLead(side) {
+    if (!isLead(side) || side === state.lead) return;
+    if (isPlaying()) stopPlayback();
+    const was = state.lead;
+    state.lead = side;
+    bootFrame(side);
+    if (state.songs[was]) clearSide(was);
+    applyLead();
+    forgetShapes();
+    refreshHeads();
+    renderMixer();
+    syncViewPops();
+    applyArrangement();
+    scheduleSplit();
+    saveSession();
+  }
+
+  /* Everything on the page that says which is on top. */
+  function applyLead() {
+    const L0 = state.lead;
+    panesEl.dataset.lead = L0;
+    document.body.dataset.lead = L0;
+    $('show-lead-label').textContent = APPS[L0].Kind;
+    const tab = document.querySelector('[data-show-tab="lead"]');
+    if (tab) tab.title = 'The ' + APPS[L0].noun + ' alone';
+    $('first-lead').textContent = APPS[L0].Kind + ' first';
+    $('readout-lead').className = 'readout-part ' + L0;
+    document.querySelectorAll('.mixer-col.poem, .mixer-col.song').forEach(col => {
+      col.hidden = !col.classList.contains(L0);
+    });
   }
 
   /* ==================================================================
@@ -480,12 +586,12 @@
     /* Editing while the music runs would be writing under the plan the
        conductor is already reading from. */
     if (on && isPlaying()) stopPlayback();
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const b = sides[side].bridge;
       if (b) safe(() => { b.editable = on; });
     });
     /* Controls appear on the score and the score changes size with them. */
-    SIDES.forEach(side => safe(() => sides[side].bridge && sides[side].bridge.refit()));
+    onStand().forEach(side => safe(() => sides[side].bridge && sides[side].bridge.refit()));
     scheduleSplit();
     saveSession();
   }
@@ -565,9 +671,9 @@
   }
 
   function refreshHeads() {
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const info = state.songs[side] ? sides[side].info : null;
-      $(side + '-title').textContent = info ? info.title : 'Choose ' + (side === 'poem' ? 'a poem' : 'an ostinato');
+      $(side + '-title').textContent = info ? info.title : 'Choose ' + APPS[side].a;
       let meta = '';
       if (info && info.sections) {
         // an ostinato in sections: how many, and how they follow one another
@@ -582,7 +688,7 @@
       const src = sourceOf(side);
       $(side + '-src').textContent = src.word;
       sides[side].pane.querySelector('.pane-title').title = src.title
-        || ('Choose ' + (side === 'poem' ? 'a poem' : 'an ostinato'));
+        || ('Choose ' + APPS[side].a);
 
       /* Said in the heading rather than left to be noticed: from here on
          this is not the song that is in the app, and anyone coming back
@@ -597,6 +703,7 @@
       chip.title = revertable
         ? 'Changed on the stand. The ' + APPS[side].noun + ' in '
           + APPS[side].name + ' is untouched — press to go back to it.'
+        : state.lesson ? 'Changed on the stand. Your changes are kept on this computer.'
         : 'Changed on the stand. Save the arrangement to keep these changes.';
 
       sides[side].pane.classList.toggle('muted', state.mute[side]);
@@ -609,7 +716,8 @@
        Nothing is wrong — an ostinato crossing the bar line is a thing
        composers do on purpose — but it should not come as a surprise. */
     const note = $('meter-note');
-    const p = state.songs.poem && sides.poem.info;
+    const top = lead(), topNoun = APPS[top].noun;
+    const p = state.songs[top] && sides[top].info;
     const q = state.songs.ost && sides.ost.info;
     let text = '', title = '';
     if (p && q) {
@@ -618,8 +726,8 @@
         title = 'One side is in simple time and the other in compound. The beats line up; the notes between them do not.';
       } else if (p.beatsPerMeasure !== q.beatsPerMeasure) {
         text = q.beatsPerMeasure + ' beats against ' + p.beatsPerMeasure;
-        title = 'The ostinato’s bars are ' + q.beatsPerMeasure + ' beats long and the poem’s are '
-              + p.beatsPerMeasure + ', so the ostinato will cross the poem’s bar lines.';
+        title = 'The ostinato’s bars are ' + q.beatsPerMeasure + ' beats long and the ' + topNoun + '’s are '
+              + p.beatsPerMeasure + ', so the ostinato will cross the ' + topNoun + '’s bar lines.';
       }
     }
     note.textContent = text;
@@ -755,7 +863,7 @@
       audio.timed = makeTimedContext(ctx);
       audio.master = ctx.createGain();
       audio.master.connect(ctx.destination);
-      SIDES.forEach(side => {
+      ALL_SIDES.forEach(side => {
         const g = ctx.createGain();
         g.connect(audio.master);
         audio.gain[side] = g;
@@ -773,7 +881,7 @@
   }
 
   function openGates() {
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const gate = audio.ctx.createGain();
       gate.connect(audio.gain[side]);
       audio.gate[side] = gate;
@@ -784,7 +892,7 @@
   function closeGates() {
     if (!audio.ctx) return;
     const t = audio.ctx.currentTime;
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const gate = audio.gate[side];
       if (!gate) return;
       gate.gain.setValueAtTime(gate.gain.value, t);
@@ -796,14 +904,14 @@
   /* Squared, so the slider's travel is spread evenly to the ear. */
   function applyVolumes() {
     if (!audio.ctx) return;
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const v = state.vol[side] / 100;
       audio.gain[side].gain.setTargetAtTime(v * v, audio.ctx.currentTime, 0.02);
     });
   }
 
   /* The count-in. Plain and quiet, like Ostinato Builder's metronome, and
-     through the poem's gate so Stop silences it with everything else. */
+     through the top side's gate so Stop silences it with everything else. */
   function playClick(strong, time) {
     const ctx = audio.ctx;
     if (!ctx) return;
@@ -816,7 +924,7 @@
     gain.gain.linearRampToValueAtTime(strong ? 0.16 : 0.09, t + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
     osc.connect(gain);
-    gain.connect(audio.gate.poem || audio.master);
+    gain.connect(audio.gate[lead()] || audio.master);
     osc.start(t);
     osc.stop(t + 0.06);
   }
@@ -875,7 +983,8 @@
         count-in   C beats of clicks, if asked for
         intro      L beats of ostinato alone (its first section, L times
                    round — the whole ostinato, when it has only one)
-        T0         the poem's first downbeat
+        T0         the top piece's first downbeat (the poem's, or the
+                   song's: `main` below is whichever is on top)
         passes     the poem, then again if looping; the ostinato starts
                    again at every pass's downbeat, so its bar 1 always
                    lands on the poem's bar 1
@@ -952,7 +1061,13 @@
         voice: ev.voice,
         key: String(ev.voice),
         hold: (ev.holdTicks || 0) / bt,
-        gap: (ev.gapTicks || 0) / bt
+        gap: (ev.gapTicks || 0) / bt,
+        /* The timeline's own note, handed back when it sounds — Song
+           Writer's carries its pitches. A CUE is no sound, only a moment
+           for the pane to show (Song Writer lights each column as it is
+           heard, between the beats too): show(), muted or not. */
+        event: ev,
+        cue: !!ev.cue
       });
     });
     /* Which section each beat is in, and which beat of it, for an
@@ -989,29 +1104,34 @@
     return !!(info && info.sections && info.sections.mode === 'loop');
   }
 
+  /* `main` is the top piece — the poem, or the song — and `side` says
+     which; `lead` (an older name) is whichever piece counts the count-in:
+     the top one, or the ostinato when it is alone. */
   function buildPlan() {
-    const poem = sidePlan('poem');
+    const side = lead();
+    const main = sidePlan(side);
     const ost = sidePlan('ost');
-    if (!poem && !ost) return null;
+    if (!main && !ost) return null;
 
-    const lead = poem || ost;
+    const first = main || ost;
     /* one bar of the lead piece — two of a bar of two (EVMCountIn.beats) */
-    const C = state.countIn ? EVMCountIn.beats(lead.bpb) : 0;
-    const pk = poem ? poem.pickup : 0;
-    const L = (poem && ost) ? state.leadIn * ost.first : 0;
+    const C = state.countIn ? EVMCountIn.beats(first.bpb) : 0;
+    const pk = main ? main.pickup : 0;
+    const L = (main && ost) ? state.leadIn * ost.first : 0;
     let T0 = C + L;
-    if (poem && L === 0) T0 = Math.max(T0, pk);
+    if (main && L === 0) T0 = Math.max(T0, pk);
 
     return {
-      poem: poem,
+      side: side,
+      main: main,
       ost: ost,
-      lead: lead,
+      lead: first,
       C: C,
       L: L,
       T0: T0,
       pk: pk,
-      poemStart: poem ? T0 - pk : Infinity,
-      ostStart: ost ? (poem ? T0 - L : T0) : Infinity,
+      mainStart: main ? T0 - pk : Infinity,
+      ostStart: ost ? (main ? T0 - L : T0) : Infinity,
       ostFrom: -Infinity    // where a Looped ostinato last changed section
     };
   }
@@ -1020,17 +1140,17 @@
      silent. `end` marks the first beat past the end, when not looping. */
   function resolveBeat(plan, g) {
     const r = { pb: null, ob: null, pass: 0, click: 0, end: false };
-    const firstSound = Math.min(plan.poemStart, plan.ostStart);
+    const firstSound = Math.min(plan.mainStart, plan.ostStart);
 
     if (g < firstSound) {
       if (g < plan.C) r.click = g % plan.lead.bpb === 0 ? 2 : 1;
       return r;
     }
 
-    const poem = plan.poem, ost = plan.ost;
+    const poem = plan.main, ost = plan.ost;
     if (poem) {
-      if (g >= plan.poemStart) {
-        const rel = g - plan.poemStart;
+      if (g >= plan.mainStart) {
+        const rel = g - plan.mainStart;
         const k = Math.floor(rel / poem.n);
         if (!state.loop && k >= 1) { r.end = true; return r; }
         r.pass = k;
@@ -1044,7 +1164,7 @@
           /* Each pass of the poem starts the ostinato again — unless it is
              a whole order of sections, which would then never get past
              the ones that fit in one pass; that goes on through, from T0. */
-          const k = Math.floor((g - plan.poemStart) / poem.n);
+          const k = Math.floor((g - plan.mainStart) / poem.n);
           const base = ost.runsOn ? plan.T0 : plan.T0 + k * poem.n;
           r.ob = mod(g - Math.max(base, plan.ostFrom), ost.n);
         }
@@ -1085,7 +1205,7 @@
       items.push({ frac: 0, kind: 'end' });
       return items;
     }
-    if (r.pb != null) plan.poem.byBeat[r.pb].forEach(ev => items.push({ frac: ev.frac, kind: 'poem', ev: ev }));
+    if (r.pb != null) plan.main.byBeat[r.pb].forEach(ev => items.push({ frac: ev.frac, kind: 'main', ev: ev }));
     if (r.ob != null) plan.ost.byBeat[r.ob].forEach(ev => items.push({ frac: ev.frac, kind: 'ost', ev: ev }));
     items.push({ frac: 0, kind: 'beat', r: r });
     items.sort((a, b) => a.frac - b.frac || (a.kind === 'beat') - (b.kind === 'beat'));
@@ -1137,7 +1257,7 @@
   }
 
   function dispatch(g, item, time) {
-    if (item.kind === 'poem') soundPoem(item.ev, time);
+    if (item.kind === 'main') soundMain(item.ev, time);
     else if (item.kind === 'ost') soundOst(item.ev, time);
     else if (item.kind === 'beat') {
       if (item.r.click) playClick(item.r.click === 2, time);
@@ -1155,12 +1275,22 @@
     }
   }
 
-  function soundPoem(ev, time) {
-    if (state.mute.poem || state.voiceMute.poem[ev.key]) return;
-    const b = sides.poem.bridge;
+  /* The top piece's note. A poem is told how to sound (Pitch or Drum,
+     and how strong); a song sounds as Song Writer would, from the note it
+     handed over. A cue is shown, not sounded — when it is heard, whether
+     or not its voice is muted. */
+  function soundMain(ev, time) {
+    const side = play.plan.side;
+    const b = sides[side].bridge;
     if (!b) return;
-    const opts = { holdMs: ev.hold * play.spb * 1000, style: state.wordsSound,
-                   strength: state.wordsStrength };
+    if (ev.cue) {
+      if (typeof b.show === 'function') later(heardAt(time), () => b.show(ev.event));
+      return;
+    }
+    if (state.mute[side] || state.voiceMute[side][ev.key]) return;
+    const opts = side === 'poem'
+      ? { holdMs: ev.hold * play.spb * 1000, style: state.wordsSound, strength: state.wordsStrength }
+      : { holdMs: ev.hold * play.spb * 1000, event: ev.event };
     safe(() => audio.timed.soundAt(time, () => b.sound(ev.voice, opts)));
   }
 
@@ -1173,7 +1303,8 @@
   }
 
   function onBeat(g, r) {
-    if (sides.poem.bridge && state.songs.poem) safe(() => sides.poem.bridge.highlight(r.pb == null ? -1 : r.pb));
+    const top = play.plan ? play.plan.side : lead();
+    if (sides[top].bridge && state.songs[top]) safe(() => sides[top].bridge.highlight(r.pb == null ? -1 : r.pb));
     if (sides.ost.bridge && state.songs.ost) {
       /* in sections, the beat of its own section — which the pane brings
          on screen first, if it is not showing */
@@ -1195,7 +1326,7 @@
   async function startPlayback() {
     const plan = buildPlan();
     if (!plan) {
-      toast('Choose a poem or an ostinato first');
+      toast('Choose ' + APPS[lead()].a + ' or an ostinato first');
       return;
     }
     const ctx = ensureAudio();
@@ -1246,7 +1377,7 @@
   /* The clicks actually sounded: the count-in, less any beat a pickup
      has already taken — the pickup comes in on the count's last beat. */
   function countClicks(plan) {
-    return Math.max(0, Math.min(plan.C, plan.poemStart, plan.ostStart));
+    return Math.max(0, Math.min(plan.C, plan.mainStart, plan.ostStart));
   }
 
   /* The card, lit from the plan: each number as its click is heard, and
@@ -1270,18 +1401,18 @@
     play.pump = null;
     clearTimers();
     if (was) closeGates();
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const b = sides[side].bridge;
       if (b && state.songs[side]) safe(() => b.stop());
     });
-    ['readout-poem', 'readout-ost', 'where-poem', 'where-ost'].forEach(id => { $(id).textContent = ''; });
+    ['readout-lead', 'readout-ost', 'where-poem', 'where-song', 'where-ost'].forEach(id => { $(id).textContent = ''; });
     play.ostQueue = -1;
     play.ostSection = -1;
     // a Looped ostinato may have stopped on another section than it started on
     if (sides.ost.bridge && state.songs.ost) sides.ost.info = safe(() => sides.ost.bridge.info(), sides.ost.info);
     renderOstSections();
     setPlayGlyph(false);
-    SIDES.forEach(side => { if (sides[side].stale) reopen(side); });
+    ALL_SIDES.forEach(side => { if (sides[side].stale) reopen(side); });
   }
 
   function togglePlayback() {
@@ -1313,19 +1444,19 @@
   function updateReadout(g, r) {
     const plan = play.plan;
     if (!plan) return;
-    const poemEl = $('readout-poem'), ostEl = $('readout-ost');
+    const poemEl = $('readout-lead'), ostEl = $('readout-ost');
     let p = '', o = '';
 
     if (r.click) {
       const count = 'Count-in ' + (g + 1);
-      if (plan.poem) p = count; else o = count;
+      if (plan.main) p = count; else o = count;
     }
-    if (plan.poem && !r.click) {
+    if (plan.main && !r.click) {
       if (r.pb == null) p = 'Intro';
       else if (r.pb < plan.pk) p = 'Pickup';
       else {
-        const bar = Math.floor((r.pb - plan.pk) / plan.poem.bpb) + 1;
-        p = 'Bar ' + bar + ' of ' + barsOf(plan.poem.info) + (r.pass > 0 ? ' · round ' + (r.pass + 1) : '');
+        const bar = Math.floor((r.pb - plan.pk) / plan.main.bpb) + 1;
+        p = 'Bar ' + bar + ' of ' + barsOf(plan.main.info) + (r.pass > 0 ? ' · round ' + (r.pass + 1) : '');
       }
     }
     if (plan.ost && r.ob != null) {
@@ -1343,7 +1474,7 @@
     /* The same words in each pane's heading, beside the score they are
        about; the toolbar's copy is for present mode, where the headings
        are hidden. */
-    $('where-poem').textContent = p;
+    $('where-' + plan.side).textContent = p;
     $('where-ost').textContent = o;
   }
 
@@ -1580,14 +1711,14 @@
 
   function renderMixer() {
     refreshSwapOffered();
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const box = $('mixer-' + side);
       box.innerHTML = '';
       const info = state.songs[side] && sides[side].info;
       if (!info) {
         const empty = document.createElement('div');
         empty.className = 'mixer-empty';
-        empty.textContent = side === 'poem' ? 'No poem chosen yet.' : 'No ostinato chosen yet.';
+        empty.textContent = 'No ' + APPS[side].noun + ' chosen yet.';
         box.appendChild(empty);
       } else {
         info.voices.forEach(v => box.appendChild(voiceRow(side, v)));
@@ -1620,7 +1751,7 @@
       STRENGTH_WORDS[state.wordsSound][state.wordsStrength - 1];
   }
 
-  SIDES.forEach(side => {
+  ALL_SIDES.forEach(side => {
     $('vol-' + side).addEventListener('input', e => {
       state.vol[side] = Number(e.target.value);
       applyVolumes();
@@ -1703,7 +1834,7 @@
   /* ==================================================================
      LAYOUT
      ------------------------------------------------------------------
-     One number, --split, is the poem's share of the room; order and
+     One number, --split, is the top score's share of the room; order and
      arrangement are attributes. None of it reloads a frame — each app
      sees its window change size and re-fits its own score, the same as
      if the browser had been resized.
@@ -1755,11 +1886,12 @@
     const arrange = effectiveArrange();
     panesEl.dataset.first = state.layout.first;
     panesEl.dataset.show = state.layout.show;
+    panesEl.dataset.lead = state.lead;
 
     $('arrange-auto').classList.toggle('active', state.layout.arrange === 'auto');
     $('arrange-stacked').classList.toggle('active', state.layout.arrange === 'stacked');
     $('arrange-side').classList.toggle('active', state.layout.arrange === 'side');
-    $('first-poem').classList.toggle('active', state.layout.first === 'poem');
+    $('first-lead').classList.toggle('active', state.layout.first === 'lead');
     $('first-ost').classList.toggle('active', state.layout.first === 'ost');
     document.querySelectorAll('[data-show-tab]').forEach(b => {
       const on = b.dataset.showTab === state.layout.show;
@@ -1809,7 +1941,7 @@
   }
 
   function paneHeadHeight() {
-    const head = sides.poem.pane.querySelector('.pane-head');
+    const head = sides[lead()].pane.querySelector('.pane-head');
     return (head && head.offsetParent ? head.offsetHeight : 0) + 2;
   }
 
@@ -1845,14 +1977,15 @@
     const across = geo.side ? sz.h : sz.w,    padAcross = geo.side ? sz.padH : sz.padW;
     const cap = Math.min(sz.maxScale, Math.max(0.05, (geo.cross - padAcross) / across));
 
+    const scrolls = !!sz.scrolls;
     if (sz.mode === 'fixed') {
-      return { size: () => along * sz.fixedScale + padAlong, drawn: () => sz.fixedScale };
+      return { size: () => along * sz.fixedScale + padAlong, drawn: () => sz.fixedScale, scrolls };
     }
     if (sz.mode === 'fit' && !geo.side) {
-      return { size: () => along * cap + padAlong, drawn: () => cap };
+      return { size: () => along * cap + padAlong, drawn: () => cap, scrolls };
     }
     const top = sz.mode === 'fit' ? sz.maxScale : cap;
-    return { size: s => along * Math.min(s, top) + padAlong, drawn: s => Math.min(s, top) };
+    return { size: s => along * Math.min(s, top) + padAlong, drawn: s => Math.min(s, top), scrolls };
   }
 
   function sizingOf(side) {
@@ -1863,11 +1996,12 @@
 
   /* Whether the shape of a score is the stand's to choose. Asking for
      `auto` is what hands it over; naming a number in the View menu takes
-     it back, and then there is one shape and it is the user's. */
+     it back, and then there is one shape and it is the user's. A song has
+     one shape: it fills its pane's width and scrolls along. */
   function shapeFree(side) {
-    return side === 'poem'
-      ? state.views.poem.measuresPerLine === 'auto'
-      : state.views.ost.measuresPerPage === 'auto' && state.views.ost.layout === 'systems';
+    if (side === 'poem') return state.views.poem.measuresPerLine === 'auto';
+    if (side === 'ost') return state.views.ost.measuresPerPage === 'auto' && state.views.ost.layout === 'systems';
+    return false;
   }
 
   /* The shapes a score offers, as whole sizings. A score that offers
@@ -1880,9 +2014,9 @@
     return sz.layouts.map(L => Object.assign({}, sz, { n: L.n, w: L.w, h: L.h }));
   }
 
-  /* The largest common scale both fit at, the poem's share of the room
-     there, and how big the smaller of the two is then drawn — which is
-     what every choice here is judged by. */
+  /* The largest common scale both fit at, the top score's share of the
+     room there, and how big the smaller of the two is then drawn — which
+     is what every choice here is judged by. */
   function solveSplit(cp, co, geo) {
     const chrome = geo.chrome * 2;
     const total = s => cp.size(s) + co.size(s) + chrome;
@@ -1900,9 +2034,13 @@
       s = lo;
     }
     const spare = Math.max(0, room - total(s));
+    /* Room neither needs is shared out evenly — unless one of them
+       SCROLLS (a song, which follows along: sizing().scrolls). Room is
+       more of the song to it, and only empty paper to the other. */
+    const give = cp.scrolls === co.scrolls ? 0.5 : cp.scrolls ? 1 : 0;
     return {
       least: Math.min(cp.drawn(s), co.drawn(s)),
-      share: (cp.size(s) + geo.chrome + spare / 2) / room
+      share: (cp.size(s) + geo.chrome + spare * give) / room
     };
   }
 
@@ -1931,16 +2069,17 @@
     if (cand.least < best.least * (1 - TIE)) return false;
     const now = effectiveArrange();
     if (cand.arrange !== best.arrange) return cand.arrange === now;
-    if (cand.poemN !== best.poemN) return (cand.poemN || 0) > (best.poemN || 0);
+    if (cand.leadN !== best.leadN) return (cand.leadN || 0) > (best.leadN || 0);
     return (cand.ostN || 0) > (best.ostN || 0);
   }
 
   function solveLayout() {
-    if (!state.songs.poem || !state.songs.ost) return null;
-    const sp = sizingOf('poem'), so = sizingOf('ost');
+    const top = lead();
+    if (!state.songs[top] || !state.songs.ost) return null;
+    const sp = sizingOf(top), so = sizingOf('ost');
     if (!sp || !so) return null;
 
-    const poems = shapeMenu('poem', sp), osts = shapeMenu('ost', so);
+    const poems = shapeMenu(top, sp), osts = shapeMenu('ost', so);
     let best = null;
     arrangeChoices().forEach(arrange => {
       const geo = paneGeometry(arrange);
@@ -1948,7 +2087,7 @@
         const cp = sizeCurve(P, geo);
         osts.forEach(O => {
           const r = solveSplit(cp, sizeCurve(O, geo), geo);
-          const cand = { arrange: arrange, poemN: P.n, ostN: O.n,
+          const cand = { arrange: arrange, leadN: P.n, ostN: O.n,
                          least: r.least, share: clamp(r.share, 0.15, 0.85) };
           if (better(cand, best)) best = cand;
         });
@@ -1960,10 +2099,10 @@
   /* The shape each score was promised. Asked for only when it changes —
      a setView rebuilds the score in the frame, and rebuilding it on every
      re-fit would make a drag of the line into a slideshow. */
-  const shownShape = { poem: null, ost: null };
+  const shownShape = { poem: null, song: null, ost: null };
 
   function askForShape(side, n) {
-    if (n == null || shownShape[side] === n) return;
+    if (n == null || side === 'song' || shownShape[side] === n) return;
     const b = sides[side].bridge;
     if (!b) return;
     shownShape[side] = n;
@@ -1974,7 +2113,7 @@
       : { layout: 'systems', measuresPerPage: n }));
   }
 
-  function forgetShapes() { shownShape.poem = null; shownShape.ost = null; }
+  function forgetShapes() { shownShape.poem = null; shownShape.song = null; shownShape.ost = null; }
 
   /* ---- a narrow screen ----
      Nothing is shared, so there is nothing to solve: each score is drawn
@@ -2010,7 +2149,7 @@
 
   function applyNarrow() {
     const headH = paneHeadHeight();
-    SIDES.forEach(side => {
+    onStand().forEach(side => {
       const pane = sides[side].pane;
       if (!state.songs[side]) { pane.style.height = ''; return; }
       const sz = sizingOf(side);
@@ -2030,7 +2169,7 @@
   }
 
   function clearNarrow() {
-    SIDES.forEach(side => { sides[side].pane.style.height = ''; });
+    ALL_SIDES.forEach(side => { sides[side].pane.style.height = ''; });
   }
 
   /* Put the answer on the screen. The arrangement is an attribute and the
@@ -2046,7 +2185,7 @@
       if (best) {
         if (state.layout.arrange === 'auto') applyArrangeAttrs(best.arrange);
         if (split === 'auto') split = best.share;
-        askForShape('poem', best.poemN);
+        askForShape(lead(), best.leadN);
         askForShape('ost', best.ostN);
       }
     }
@@ -2066,7 +2205,7 @@
      for them means solving against sizes that are one step out of date.
      Asking is cheap and it is exact. */
   function refitAll() {
-    SIDES.forEach(side => {
+    onStand().forEach(side => {
       if (sides[side].bridge && state.songs[side]) safe(() => sides[side].bridge.refit());
     });
   }
@@ -2104,7 +2243,7 @@
   $('arrange-auto').addEventListener('click', () => setLayout({ arrange: 'auto' }));
   $('arrange-stacked').addEventListener('click', () => setLayout({ arrange: 'stacked' }));
   $('arrange-side').addEventListener('click', () => setLayout({ arrange: 'side' }));
-  $('first-poem').addEventListener('click', () => setLayout({ first: 'poem' }));
+  $('first-lead').addEventListener('click', () => setLayout({ first: 'lead' }));
   $('first-ost').addEventListener('click', () => setLayout({ first: 'ost' }));
   $('split-auto').addEventListener('click', () => setLayout({ split: 'auto' }));
   $('split-even').addEventListener('click', () => setLayout({ split: 0.5 }));
@@ -2114,7 +2253,7 @@
 
   /* ---- dragging the line between them ---- */
 
-  function poemShareAt(clientX, clientY) {
+  function leadShareAt(clientX, clientY) {
     const rect = panesEl.getBoundingClientRect();
     const cs = getComputedStyle(panesEl);
     const side = effectiveArrange() === 'side';
@@ -2123,7 +2262,7 @@
     const half = (side ? divider.offsetWidth : divider.offsetHeight) / 2;
     let firstShare = ((side ? clientX : clientY) - start - half) / room;
     firstShare = clamp(firstShare, 0.12, 0.88);
-    return state.layout.first === 'poem' ? firstShare : 1 - firstShare;
+    return state.layout.first === 'lead' ? firstShare : 1 - firstShare;
   }
 
   divider.addEventListener('pointerdown', e => {
@@ -2132,7 +2271,7 @@
     divider.setPointerCapture(e.pointerId);
     document.body.classList.add('dragging');
     const move = ev => {
-      setSplit(Math.round(poemShareAt(ev.clientX, ev.clientY) * 1000) / 1000);
+      setSplit(Math.round(leadShareAt(ev.clientX, ev.clientY) * 1000) / 1000);
       applySplit();
     };
     const up = () => {
@@ -2165,7 +2304,7 @@
       ? (solved ? solved.share : 0.5)
       : currentSplit();
     const towardFirst = e.key === back ? -0.03 : 0.03;
-    const delta = state.layout.first === 'poem' ? towardFirst : -towardFirst;
+    const delta = state.layout.first === 'lead' ? towardFirst : -towardFirst;
     setLayout({ split: Math.round(clamp(current + delta, 0.12, 0.88) * 1000) / 1000 });
   });
 
@@ -2213,7 +2352,7 @@
     forgetShapes();
     syncViewPops();
     scheduleSplit();
-    if (side === 'poem' && 'lyricFont' in patch) resplitWhenFontsSettle('poem');
+    if (isLead(side) && 'lyricFont' in patch) resplitWhenFontsSettle(side);
     saveSession();
   }
 
@@ -2267,6 +2406,17 @@
       b.classList.toggle('on', !!ob[b.dataset.obSwitch]);
     });
     syncDotsSeg('ost');
+
+    const sw = state.views.song;
+    document.querySelectorAll('[data-sw-page]').forEach(b => b.classList.toggle('active', b.dataset.swPage === sw.page));
+    document.querySelectorAll('[data-sw-names]').forEach(b => b.classList.toggle('active', b.dataset.swNames === sw.noteNames));
+    document.querySelectorAll('[data-sw-light]').forEach(b => b.classList.toggle('active', b.dataset.swLight === sw.playLight));
+    document.querySelectorAll('#sw-font [data-font]').forEach(b => b.classList.toggle('active', b.dataset.font === sw.lyricFont));
+    document.querySelectorAll('[data-sw-switch]').forEach(b => b.classList.toggle('on', !!sw[b.dataset.swSwitch]));
+    $('sw-size').value = String(sw.sizePct);
+    $('sw-size-val').textContent = sw.sizePct + '%';
+    $('sw-text').value = String(sw.textPct);
+    $('sw-text-val').textContent = sw.textPct + '%';
   }
 
   /* The dots above each beat, three ways — the same three the dots
@@ -2335,6 +2485,34 @@
       const k = b.dataset.obSwitch;
       setView('ost', { [k]: !state.views.ost[k] });
     });
+  });
+
+  // the song's (Song Writer's bridge reads these: js/stand-bridge.js setView)
+  document.querySelectorAll('[data-sw-page]').forEach(b => {
+    b.addEventListener('click', () => setView('song', { page: b.dataset.swPage }));
+  });
+  document.querySelectorAll('[data-sw-names]').forEach(b => {
+    b.addEventListener('click', () => setView('song', { noteNames: b.dataset.swNames }));
+  });
+  document.querySelectorAll('[data-sw-light]').forEach(b => {
+    b.addEventListener('click', () => setView('song', { playLight: b.dataset.swLight }));
+  });
+  document.querySelectorAll('#sw-font [data-font]').forEach(b => {
+    b.addEventListener('click', () => setView('song', { lyricFont: b.dataset.font }));
+  });
+  document.querySelectorAll('[data-sw-switch]').forEach(b => {
+    b.addEventListener('click', () => {
+      const k = b.dataset.swSwitch;
+      setView('song', { [k]: !state.views.song[k] });
+    });
+  });
+  $('sw-size').addEventListener('input', e => {
+    $('sw-size-val').textContent = e.target.value + '%';
+    setView('song', { sizePct: Number(e.target.value) });
+  });
+  $('sw-text').addEventListener('input', e => {
+    $('sw-text-val').textContent = e.target.value + '%';
+    setView('song', { textPct: Number(e.target.value) });
   });
 
 
@@ -2422,24 +2600,47 @@
 
   /* ---- choosing a song for one side ---- */
 
-  const picker = { side: 'poem', filter: 'poetry' };
+  const picker = { side: 'poem', filter: 'poetry', tab: 'library' };
   const pickerSheet = $('picker-sheet');
 
+  /* For the top side the sheet opens on what is there now — or on the
+     app the button named (an empty pane offers the other one) — with a
+     switch above it between Rhythm Poetry's poems and Song Writer's
+     songs. Taking one puts it on top (loadInto → setLead). */
   function openPicker(side, tab) {
-    picker.side = side;
-    const sheet = pickerSheet.querySelector('.sheet');
-    sheet.style.setProperty('--side', side === 'poem' ? 'var(--poem)' : 'var(--ost)');
-    $('picker-heading').textContent = side === 'poem' ? 'Choose a poem' : 'Choose an ostinato';
-    $('picker-app-name').textContent = APPS[side].name;
-    $('picker-filter').hidden = side !== 'poem';
+    if (state.lesson) { toast('Your teacher chose the music for this lesson'); return; }
+    picker.tab = tab || 'library';
+    setPickerSide(side);
     $('link-status').textContent = '';
     $('link-status').className = 'status-msg';
-    showPickerTab(tab || 'library');
+    showPickerTab(picker.tab);
     openSheet(pickerSheet);
     if (tab === 'link') setTimeout(() => $('link-input').focus(), 40);
   }
 
+  function setPickerSide(side) {
+    picker.side = side;
+    bootFrame(side);
+    const sheet = pickerSheet.querySelector('.sheet');
+    sheet.style.setProperty('--side', 'var(--' + side + ')');
+    $('picker-heading').textContent = 'Choose ' + APPS[side].a;
+    $('picker-app-name').textContent = APPS[side].name;
+    $('picker-filter').hidden = side !== 'poem';
+    $('picker-app').hidden = !isLead(side);
+    document.querySelectorAll('#picker-app [data-app-side]').forEach(b => {
+      b.classList.toggle('active', b.dataset.appSide === side);
+    });
+  }
+
+  document.querySelectorAll('#picker-app [data-app-side]').forEach(b => {
+    b.addEventListener('click', () => {
+      setPickerSide(b.dataset.appSide);
+      showPickerTab(picker.tab);
+    });
+  });
+
   function showPickerTab(tab) {
+    picker.tab = tab;
     $('picker-tab-library').classList.toggle('active', tab === 'library');
     $('picker-tab-link').classList.toggle('active', tab === 'link');
     $('picker-library').hidden = tab !== 'library';
@@ -2466,6 +2667,7 @@
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
     shared: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     poem: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    song: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     ost: '<circle cx="6" cy="17" r="3"/><circle cx="18" cy="15" r="3"/><path d="M9 17V5l12-2v12"/><path d="M9 9l12-2"/>',
     pair: '<rect x="3" y="4.5" width="8" height="15" rx="2"/><rect x="13" y="4.5" width="8" height="15" rx="2"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>'
@@ -2579,7 +2781,7 @@
     if (side === 'poem') songs = songs.filter(s => s.kind === picker.filter);
 
     const current = state.songs[side];
-    const color = side === 'poem' ? 'var(--poem)' : 'var(--ost)';
+    const color = 'var(--' + side + ')';
     const add = (group, items) => items.forEach(song => {
       const isCurrent = !!current && current.src === 'library' && current.id === song.id;
       group.appendChild(songRow(song, isCurrent, () => {
@@ -2599,11 +2801,11 @@
     if (scratch.length) add(libGroup(list, 'sandbox', 'Sandbox — scratch work'), scratch);
     Object.keys(books).sort((a, b) => a.localeCompare(b)).forEach(book => add(libGroup(list, 'book', book), books[book]));
     if (shared.length) add(libGroup(list, 'shared', 'Shared with you'), shared);
-    const yours = libGroup(list, side, side === 'ost' ? 'Your ostinatos'
+    const yours = libGroup(list, side, side === 'ost' ? 'Your ostinatos' : side === 'song' ? 'Your songs'
       : picker.filter === 'rhythm' ? 'Your rhythms' : 'Your poems', { color: color });
     if (mine.length) add(yours, mine);
     else libEmpty(yours, 'None of your own yet — make one in ' + APPS[side].name + ' and it appears here.');
-    if (theirs.length) add(libGroup(list, 'star', side === 'poem' ? 'Examples' : 'Starters'), theirs);
+    if (theirs.length) add(libGroup(list, 'star', side === 'ost' ? 'Starters' : 'Examples'), theirs);
 
     foot.textContent = 'This is your ' + APPS[side].name + ' library in this browser. Songs are opened, never changed. '
       + 'A song opened from here stays linked: change it in ' + APPS[side].name + ' and it changes on the stand.';
@@ -2666,7 +2868,9 @@
 
   /* Which side a payload belongs to is read from its shape, not from the
      address it came from: an ostinato has tracks, a poem or rhythm has a
-     poetry or rhythm state. Either app's link can be pasted anywhere. */
+     poetry or rhythm state, a song has a score (Song Writer 2.0 on; 1.0's
+     links held its text as `content`). Any app's link can be pasted
+     anywhere. */
   function classify(key, data) {
     if (key === 'lesson') {
       return { error: 'That is a lesson link, which holds a whole set of songs. Open it in its app and share the one song you want.' };
@@ -2677,7 +2881,8 @@
     if (key === 'pair' || data.stand || data.pop) return { kind: 'pair', data: data };
     if (Array.isArray(data.tracks)) return { kind: 'ost', data: data };
     if (data.poetryState || data.rhythmState || Array.isArray(data.words)) return { kind: 'poem', data: data };
-    return { error: 'That link opened, but it is not a poem or an ostinato.' };
+    if ((data.score && typeof data.score === 'object') || typeof data.content === 'string') return { kind: 'song', data: data };
+    return { error: 'That link opened, but it is not a poem, a song or an ostinato.' };
   }
 
   async function parseLink(text) {
@@ -2702,7 +2907,8 @@
     if (parsed.kind === 'pair') { closeSheet(pickerSheet); return openLinkPairing(parsed.data); }
     const ok = loadInto(parsed.kind, { data: parsed.data });
     if (ok && opts && opts.from && opts.from !== parsed.kind) {
-      toast('That link is ' + (parsed.kind === 'poem' ? 'a poem' : 'an ostinato') + ' — it is open on that side');
+      toast('That link is ' + APPS[parsed.kind].a + ' — it is open '
+        + (isLead(parsed.kind) && isLead(opts.from) ? 'on top' : 'on that side'));
     }
     return ok;
   }
@@ -2725,6 +2931,7 @@
      straight to the side it belongs to. */
   document.addEventListener('paste', async e => {
     const t = e.target;
+    if (state.lesson || PREVIEW) return;            // a lesson keeps its music; the Inbox's view only shows
     if (t && t.matches && t.matches('input, textarea')) return;
     const text = e.clipboardData && e.clipboardData.getData('text');
     if (!text || !/song=|pair=/.test(text)) return;
@@ -2811,7 +3018,8 @@
       isCustom: true,
       createdAt: created,
       updatedAt: Number(rec.updatedAt) || Number(rec.savedAt) || created,
-      songs: { poem: cleanSong(rec.songs && rec.songs.poem), ost: cleanSong(rec.songs && rec.songs.ost) },
+      songs: { poem: cleanSong(rec.songs && rec.songs.poem), song: cleanSong(rec.songs && rec.songs.song),
+               ost: cleanSong(rec.songs && rec.songs.ost) },
       settings: rec.settings && typeof rec.settings === 'object' ? clone(rec.settings) : {}
     };
     /* how each pane is shown (dots or EASY, text size, lyric font…) —
@@ -2865,7 +3073,11 @@
   function pairingKey(rec) {
     if (!rec) return null;
     const songs = { poem: songContent(rec.songs && rec.songs.poem), ost: songContent(rec.songs && rec.songs.ost) };
-    if (!songs.poem && !songs.ost) return null;
+    /* a song only when there is one, so every arrangement made before
+       songs could be on the stand keeps the key it had */
+    const song = songContent(rec.songs && rec.songs.song);
+    if (song) songs.song = song;
+    if (!songs.poem && !songs.ost && !songs.song) return null;
     return EVM.stableStringify({ songs: songs, settings: settingsContent(rec.settings) });
   }
 
@@ -2904,7 +3116,7 @@
      the time the pairing is next used. The stand's own sandbox stays live. */
   function pairingSongs() {
     const songs = clone(state.songs);
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const song = songs[side];
       if (song && isSandboxId(song.id)) { song.src = 'data'; song.id = null; }
     });
@@ -2920,7 +3132,7 @@
   }
 
   function standTitles() {
-    return SIDES.map(side => state.songs[side] && state.songs[side].title).filter(Boolean);
+    return onStand().map(side => state.songs[side] && state.songs[side].title).filter(Boolean);
   }
 
   /* ---- saving ----
@@ -2976,22 +3188,31 @@
 
   /* Everything a pairing does not say goes back to the stand's defaults,
      so one pairing's count-in cannot leak into the next. */
+  /* What an arrangement has on top: a song if it holds one, else the
+     poem (an empty one keeps whatever is on top now). */
+  function leadOf(songs) {
+    const has = side => !!(songs && songs[side] && (songs[side].data || songs[side].id));
+    return has('song') ? 'song' : has('poem') ? 'poem' : state.lead;
+  }
+
   function applyPairing(songs, settings, id, views) {
     if (isPlaying()) stopPlayback();
     adoptSettings(Object.assign(clone(DEFAULT_SETTINGS), settings || {}));
+    setLead(leadOf(songs));
     /* A pairing saved before it kept its views leaves the panes as they are. */
     if (views && typeof views === 'object') {
       adoptViews(views);
       forgetShapes();
-      SIDES.forEach(side => {
+      ALL_SIDES.forEach(side => {
         const b = sides[side].bridge;
         if (b) safe(() => b.setView(viewFor(side)));
       });
     }
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const song = songs && songs[side];
-      if (song && (song.data || song.id)) {
-        loadInto(side, song, { keepTempo: true, keepMutes: true, settle: id || null });
+      // the top holds one of the two: a poem kept beside a song (a hand-made record) stays off the stand
+      if (song && (song.data || song.id) && (side === 'ost' || side === state.lead)) {
+        loadInto(side, song, { keepTempo: true, keepMutes: true, settle: id || null, keepLead: true });
       } else {
         clearSide(side);
       }
@@ -3040,6 +3261,7 @@
   const ICON_COPY = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>';
 
   function chipKicker() {
+    if (state.lesson) return 'Lesson';
     if (!state.pairingId) return 'Sandbox';
     if (state.shared) return state.book || 'Shared';
     return 'Library';
@@ -3058,10 +3280,11 @@
       ? 'Sandbox — scratch work, kept between visits but not in your library'
       : (state.shared ? 'Shared with you: ' : 'Library: ') + label;
 
-    $('sandbox-clear-btn').hidden = !sandbox;
+    $('sandbox-clear-btn').hidden = !sandbox || !!state.lesson;
+    if (state.lesson) chip.title = 'A lesson from your teacher. Your changes are kept on this computer.';
 
     const t = $('autosave-toggle');
-    t.hidden = sandbox;
+    t.hidden = sandbox || !!state.lesson;
     if (!sandbox) {
       const on = state.autoSave && !state.shared;
       t.classList.toggle('is-off', !on);
@@ -3113,7 +3336,7 @@
     if (!state.pairingId) {
       if (isPlaying()) stopPlayback();
       adoptSettings(clone(DEFAULT_SETTINGS));
-      SIDES.forEach(clearSide);
+      ALL_SIDES.forEach(clearSide);
       syncAll();
       saveSession();
     }
@@ -3130,7 +3353,8 @@
 
   function pairBadge(rec) {
     const frag = document.createDocumentFragment();
-    SIDES.forEach(side => {
+    const top = rec.songs && rec.songs.song && (rec.songs.song.data || rec.songs.song.id) ? 'song' : 'poem';
+    [top, 'ost'].forEach(side => {
       const i = document.createElement('i');
       i.className = side + (rec.songs && rec.songs[side] ? ' on' : '');
       frag.appendChild(i);
@@ -3139,7 +3363,7 @@
   }
 
   function pairSub(rec) {
-    const parts = SIDES.map(side => rec.songs && rec.songs[side] && rec.songs[side].title).filter(Boolean);
+    const parts = ALL_SIDES.map(side => rec.songs && rec.songs[side] && rec.songs[side].title).filter(Boolean);
     const bpm = rec.settings && rec.settings.bpm;
     return (parts.join(' + ') || 'Nothing on the stand yet') + (bpm ? ' · ' + bpm + ' BPM' : '');
   }
@@ -3209,7 +3433,7 @@
     const mine = ids.filter(id => !lib[id].received);
     const g = libGroup(list, 'pair', 'Your arrangements', { color: 'var(--ink)' });
     if (mine.length) mine.forEach(id => g.appendChild(pairRow(lib[id])));
-    else libEmpty(g, 'Nothing saved yet. Put a poem and an ostinato on the stand, then Save as… to keep them together.');
+    else libEmpty(g, 'Nothing saved yet. Put a poem or a song and an ostinato on the stand, then Save as… to keep them together.');
   }
 
   function pairRow(rec) {
@@ -3291,8 +3515,8 @@
       : mode === 'new' ? ''
       : (state.name || standTitles().join(' + '));
     input.classList.remove('input-error');
-    if (mode !== 'rename' && mode !== 'new' && !state.songs.poem && !state.songs.ost) {
-      toast('Put a poem or an ostinato on the stand first');
+    if (mode !== 'rename' && mode !== 'new' && !state.songs[lead()] && !state.songs.ost) {
+      toast('Put ' + APPS[lead()].a + ' or an ostinato on the stand first');
       return;
     }
     openSheet(nameSheet);
@@ -3341,7 +3565,7 @@
     const id = EVM.newId('pair');
     if (mode === 'new') {
       lib[id] = { id: id, title: name, isCustom: true, createdAt: now, updatedAt: now,
-                  songs: { poem: null, ost: null }, settings: clone(DEFAULT_SETTINGS) };
+                  songs: { poem: null, song: null, ost: null }, settings: clone(DEFAULT_SETTINGS) };
       writeLibrary(lib);
       closeSheet(nameSheet);
       closeSheet(pairSheet);
@@ -3377,7 +3601,7 @@
   $('name-input').addEventListener('keydown', e => { if (e.key === 'Enter') confirmName(); });
   $('name-input').addEventListener('input', () => $('name-input').classList.remove('input-error'));
 
-  $('pair-chip').addEventListener('click', openPairSheet);
+  $('pair-chip').addEventListener('click', () => { if (!state.lesson) openPairSheet(); });
   $('pair-new').addEventListener('click', () => openNameSheet('new'));
   $('pair-saveas').addEventListener('click', () => openNameSheet(state.shared ? 'copy' : 'saveAs'));
   $('pair-share-open').addEventListener('click', openShareSheet);
@@ -3396,8 +3620,8 @@
   }
 
   function makeShareLink() {
-    if (!state.songs.poem && !state.songs.ost) {
-      toast('Put a poem or an ostinato on the stand first');
+    if (!state.songs[lead()] && !state.songs.ost) {
+      toast('Put ' + APPS[lead()].a + ' or an ostinato on the stand first');
       return null;
     }
     flushSession();
@@ -3406,6 +3630,7 @@
       title: state.name || standTitles().join(' + '),
       poem: songPayload('poem'),
       ost: songPayload('ost'),
+      song: songPayload('song'),
       settings: settingsRecord(),
       views: clone(state.views)
     };
@@ -3424,13 +3649,14 @@
      here", not "add a pairing" — then opened, read-only. */
   function openLinkPairing(data, opts) {
     const o = opts || {};
+    if (data && data.lesson && lessonIdOf(data)) return openLessonLink(data, o);
     const songs = {};
-    SIDES.forEach(side => {
+    ALL_SIDES.forEach(side => {
       const d = data && data[side];
       if (d && typeof d === 'object') songs[side] = { src: 'data', title: typeof d.title === 'string' ? d.title : '', data: d };
     });
-    if (!songs.poem && !songs.ost) { toast('That arrangement link has nothing in it'); return false; }
-    const titles = SIDES.map(side => songs[side] && songs[side].title).filter(Boolean);
+    if (!songs.poem && !songs.song && !songs.ost) { toast('That arrangement link has nothing in it'); return false; }
+    const titles = ALL_SIDES.map(side => songs[side] && songs[side].title).filter(Boolean);
     const base = {
       title: typeof data.title === 'string' && data.title.trim() ? data.title : (titles.join(' + ') || 'Shared arrangement'),
       songs: songs,
@@ -3466,6 +3692,169 @@
       kept: 'Opened “' + t + '” — you already have a newer version'
     }[result.action] || 'Opened “' + t + '”');
     return true;
+  }
+
+  /* ==================================================================
+     A LESSON (2026-12-03, the user: "a student link that uses Starter 6/8
+     Beat and Over the River and Through the Woods. The edit feature should
+     be on, allowing students to edit the rhythms and change the instrument
+     sounds, and change the tempo over all, but [not the] ability to choose
+     a different song or beat … after the students edit the ostinato
+     builder section, I need the send to teacher button to send that file
+     to the teacher so I can easily open and play it")
+     ------------------------------------------------------------------
+     An arrangement link whose payload carries `lesson: { id, title, edit }`
+     (made by hand or by a tool; the stand has no button for it yet).
+       - Its music stays put: no picker, no library, no pasted links. Everything
+         else is the student's: Edit the scores (on to start when `edit`), the
+         instruments, the tempo, the mixer, the view.
+       - The student's work is kept on their computer: the lesson is filed
+         once as an ordinary arrangement `lesson_<id>` with auto-save on, and
+         the same link opens it again, changes and all. The teacher's version
+         is kept beside it (LESSON_SOURCES_KEY) for Clear All; a link whose
+         music the teacher has since changed starts the student again from it.
+       - The Classroom's Send to the Teacher packs what is on the stand into
+         an ordinary arrangement link (MusicStandWork.link), which the
+         Classroom Inbox opens in this page's ?embed=preview view.
+     ================================================================== */
+
+  function lessonIdOf(data) {
+    const raw = data && data.lesson && typeof data.lesson === 'object' ? data.lesson.id : null;
+    const s = String(raw || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+    return s ? 'lesson_' + s : null;
+  }
+  function lessonTitle(data) {
+    const t = data.lesson && typeof data.lesson.title === 'string' && data.lesson.title.trim()
+      ? data.lesson.title : typeof data.title === 'string' ? data.title : '';
+    return t.trim().slice(0, 60) || 'Lesson';
+  }
+  // what the teacher sent, as content: a change to any of it is a new version of the lesson
+  function lessonKey(data) {
+    return EVM.stableStringify({ poem: data.poem || null, song: data.song || null, ost: data.ost || null,
+                                 settings: data.settings || {}, views: data.views || null });
+  }
+  function lessonRecord(data, lid) {
+    const songs = {};
+    ALL_SIDES.forEach(side => {
+      const d = data[side];
+      if (d && typeof d === 'object') songs[side] = { src: 'data', title: typeof d.title === 'string' ? d.title : '', data: clone(d) };
+    });
+    const now = Date.now();
+    return normalizePairing({ title: lessonTitle(data), songs: songs,
+      settings: data.settings && typeof data.settings === 'object' ? data.settings : {},
+      views: data.views && typeof data.views === 'object' ? data.views : undefined,
+      createdAt: now, updatedAt: now }, lid);
+  }
+
+  function openLessonLink(data, opts) {
+    const o = opts || {};
+    const lid = lessonIdOf(data);
+    if (!lid || !(data.poem || data.song || data.ost)) return false;
+    if (!o.boot) flushSession();
+    const key = lessonKey(data);
+    const sources = readJSON(LESSON_SOURCES_KEY) || {};
+    const lib = readLibrary();
+    if (!lib[lid] || !sources[lid] || sources[lid].key !== key) {
+      lib[lid] = lessonRecord(data, lid);
+      if (!writeLibrary(lib)) return false;
+      sources[lid] = { key: key, data: clone(data), at: Date.now() };
+      writeJSON(LESSON_SOURCES_KEY, sources);
+    }
+    state.lesson = { id: lid, title: lessonTitle(data), edit: data.lesson.edit !== false };
+    openPairingRecord(lid, { noFlush: true, quiet: true, autoSave: true });
+    applyLesson();
+    return true;
+  }
+
+  function applyLesson() {
+    document.body.classList.toggle('lesson', !!state.lesson);
+    if (state.lesson && state.lesson.edit) setEditing(true);
+    refreshLibraryChrome();
+  }
+
+  /* Clear All: the teacher's version again, over the student's work. */
+  function startLessonOver() {
+    if (!state.lesson) return { ok: false };
+    const src = (readJSON(LESSON_SOURCES_KEY) || {})[state.lesson.id];
+    if (!src || !src.data) return { ok: false };
+    if (isPlaying()) stopPlayback();
+    const lib = readLibrary();
+    lib[state.lesson.id] = lessonRecord(src.data, state.lesson.id);
+    if (!writeLibrary(lib)) return { ok: false };
+    openPairingRecord(state.lesson.id, { noFlush: true, quiet: true, autoSave: true });
+    applyLesson();
+    return { ok: true };
+  }
+
+  /* What goes to the teacher: everything on the stand now, as an ordinary
+     arrangement link — both scores whole (the student's ostinato as they
+     left it), the tempo, the sound and the view — under "Lesson — Name",
+     with an id of its own, so the teacher's copy never meets the lesson. */
+  async function studentWorkLink(name) {
+    flushSession();
+    const item = (state.lesson ? state.lesson.title : state.name) || standTitles().join(' + ') || 'Music Stand';
+    const who = String(name || '').trim().slice(0, 40);
+    const now = Date.now();
+    const payload = {
+      stand: 1,
+      id: EVM.newId('work'), createdAt: now, updatedAt: now,
+      title: (item + (who ? ' — ' + who : '')).slice(0, 60),
+      poem: songPayload('poem'),
+      song: songPayload('song'),
+      ost: songPayload('ost'),
+      settings: settingsRecord(),
+      views: clone(state.views)
+    };
+    if (!payload.poem && !payload.song && !payload.ost) return { link: '', title: item, item: item, blank: true };
+    const packed = await packLink(payload);
+    return { link: window.location.origin + window.location.pathname + '#pair=' + packed,
+             title: payload.title, item: item, blank: false };
+  }
+
+  /* The Classroom's hooks (classroom/student.js: Send to the Teacher, Clear All). */
+  if (!PREVIEW) {
+    window.MusicStandWork = {
+      version: 1,
+      current: () => ({ title: (state.lesson ? state.lesson.title : state.name) || standTitles().join(' + ') }),
+      link: opts => studentWorkLink(opts && opts.name),
+      startOver: () => startLessonOver()
+    };
+  }
+
+  /* THE INBOX'S VIEW: the Classroom Inbox (and a student's 📁 My Work) opens
+     this page as ?embed=preview and hands it the link a student sent. It is
+     shown and played, held in memory only (index.html's storage layer):
+     nothing is filed in the teacher's own stand, and the stand the teacher
+     has open elsewhere does not change. Esc goes back to the list. */
+  if (PREVIEW) {
+    window.MusicStandPreview = {
+      version: 1,
+      async openLink(url) {
+        let data = null;
+        try {
+          const u = new URL(String(url), window.location.href);
+          const raw = new URLSearchParams(u.hash.replace(/^#/, '')).get('pair') || u.searchParams.get('pair');
+          data = raw ? await readLinkData(raw) : null;
+        } catch (e) { data = null; }
+        if (!data || typeof data !== 'object') return { ok: false };
+        const songs = {};
+        ALL_SIDES.forEach(side => {
+          const d = data[side];
+          if (d && typeof d === 'object') songs[side] = { src: 'data', title: typeof d.title === 'string' ? d.title : '', data: d };
+        });
+        if (!songs.poem && !songs.song && !songs.ost) return { ok: false };
+        state.pairingId = null;
+        state.name = typeof data.title === 'string' ? data.title : '';
+        state.shared = false;
+        state.book = '';
+        state.autoSave = false;
+        state.lesson = null;
+        setEditing(false);
+        applyPairing(songs, data.settings, null, data.views);
+        return { ok: true, title: state.name };
+      },
+      stop() { if (isPlaying()) stopPlayback(); }
+    };
   }
 
   /* ---- Share & backup ---- */
@@ -3609,7 +3998,7 @@
 
   $('reset-btn').addEventListener('click', () => {
     if (!confirm('Delete every arrangement you have saved, and clear the sandbox?\n\n'
-      + 'The poems and ostinatos in Rhythm Poetry and Ostinato Builder are not touched. This cannot be undone.')) return;
+      + 'The poems, songs and ostinatos in Rhythm Poetry, Song Writer and Ostinato Builder are not touched. This cannot be undone.')) return;
     writeLibrary({});
     if (isPlaying()) stopPlayback();
     state.pairingId = null;
@@ -3618,7 +4007,7 @@
     state.book = '';
     state.autoSave = false;
     adoptSettings(clone(DEFAULT_SETTINGS));
-    SIDES.forEach(clearSide);
+    ALL_SIDES.forEach(clearSide);
     syncAll();
     flushSession();
     renderExportList();
@@ -3768,8 +4157,9 @@
   }
 
   /* Two taps to undo a piece of work: the first turns the chip into the
-     question, the way the pairing list's delete does. */
-  SIDES.forEach(side => {
+     question, the way the pairing list's delete does. (A song is never
+     edited here, so its chip never shows; it is wired all the same.) */
+  ALL_SIDES.forEach(side => {
     const chip = $(side + '-edited');
     chip.addEventListener('click', () => {
       const song = state.songs[side];
@@ -3817,6 +4207,11 @@
       if (sheet) closeSheet(sheet);
       else if (openPop) closePopovers();
       else if (presenting) setPresent(false);
+      else if (PREVIEW) {
+        // the Inbox's view (or My Work): Esc goes back to the list, as in the apps' previews
+        if (isPlaying()) stopPlayback();
+        try { if (window.parent.ClassroomViewer) window.parent.ClassroomViewer.back(); } catch (e) { /* fine */ }
+      }
       else if (isPlaying()) stopPlayback();
     }
   }
@@ -3865,6 +4260,7 @@
      ================================================================== */
 
   function syncAll() {
+    applyLead();
     bpmValue.textContent = String(state.bpm);
     syncSequence();
     syncViewPops();
@@ -3877,11 +4273,14 @@
   /* A pairing link wins over the last session: following a link is a
      deliberate act. Either way the songs are queued, and each opens the
      moment its frame is ready. */
-  const session = readJSON(SESSION_KEY);
+  const session = PREVIEW ? null : readJSON(SESSION_KEY);
   if (session) {
     adoptSettings(session);
     adoptLayout(session.layout);
     adoptViews(session.views);
+    // what was on top: said since 2026-12-02; a session from before had a poem there
+    const ss = session.songs || {};
+    state.lead = ss.song && (ss.song.data || ss.song.id) ? 'song' : isLead(session.lead) ? session.lead : 'poem';
   }
 
   /* Before the frames are booted, so each connects already knowing. */
@@ -3922,8 +4321,8 @@
     if (!session || session.pairingId || !session.songs) return;
     const lib = readLibrary();
     if (lib[SANDBOX_ID]) return;
-    const songs = { poem: cleanSong(session.songs.poem), ost: cleanSong(session.songs.ost) };
-    if (!songs.poem && !songs.ost) return;
+    const songs = { poem: cleanSong(session.songs.poem), song: cleanSong(session.songs.song), ost: cleanSong(session.songs.ost) };
+    if (!songs.poem && !songs.song && !songs.ost) return;
     const now = Date.now();
     lib[SANDBOX_ID] = { id: SANDBOX_ID, title: SANDBOX_TITLE, isCustom: true, createdAt: now, updatedAt: now,
                         songs: songs, settings: Object.assign(clone(DEFAULT_SETTINGS), settingsRecord()) };
@@ -3936,7 +4335,9 @@
   window.addEventListener('hashchange', () => {
     if (/[#&]pair=/.test(window.location.hash)) window.location.reload();
   });
-  if (linkPair) {
+  if (PREVIEW) {
+    /* the Inbox's view: an empty stand until MusicStandPreview.openLink */
+  } else if (linkPair) {
     openLinkPairing(linkPair, { boot: true });
   } else if (session) {
     /* What was on the stand last time, saved or not. The pairing it
@@ -3949,10 +4350,10 @@
     state.shared = !!(id && lib[id].received);
     state.book = state.shared && lib[id].book ? String(lib[id].book) : '';
     state.autoSave = !!(id && !state.shared && session.autoSave === true);
-    SIDES.forEach(side => {
+    onStand().forEach(side => {
       const song = session.songs && session.songs[side];
       if (song && (song.data || song.id)) {
-        loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true });
+        loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true, keepLead: true });
       }
     });
   } else {
@@ -3960,16 +4361,19 @@
     const sb = readLibrary()[SANDBOX_ID];
     if (sb) {
       adoptSettings(Object.assign(clone(DEFAULT_SETTINGS), sb.settings || {}));
-      SIDES.forEach(side => {
+      state.lead = leadOf(sb.songs);
+      onStand().forEach(side => {
         const song = sb.songs[side];
-        if (song) loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true });
+        if (song) loadInto(side, song, { keepTempo: true, keepMutes: true, quiet: true, keepLead: true });
       });
     }
   }
 
-  connectShelf();
+  if (!PREVIEW) connectShelf();
   syncAll();
   document.body.classList.add('booting');
   setTimeout(endBooting, 3000);        // never leave the scores hidden
-  SIDES.forEach(bootFrame);
+  // the two on the stand; the other top side's app loads the first time it is wanted
+  // (the Inbox's view loads only what the work it is given needs)
+  if (!PREVIEW) onStand().forEach(bootFrame);
 })();

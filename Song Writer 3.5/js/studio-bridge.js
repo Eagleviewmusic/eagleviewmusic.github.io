@@ -205,5 +205,7 @@
     }
   }
 
-  window.SongWriterStudio = { version: 1, listSongs, open, load };
+  /* plan, liveLibrary: also read by js/stand-bridge.js (the Music Stand, 2026-12-02), which plays
+     the song on the page from the same plan, so the two can never hear a song differently */
+  window.SongWriterStudio = { version: 1, listSongs, open, load, plan, liveLibrary };
 })();

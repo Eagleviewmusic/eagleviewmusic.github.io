@@ -10,6 +10,36 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    /* THE INBOX'S VIEW (?embed=preview, 2026-12-03): the Classroom Inbox — and a
+       student's 📁 My Work — open the stand in a frame to show work a student
+       sent. There the stand is a guest: localStorage is swapped, before any
+       other script runs, for a layer that reads the real storage and keeps
+       every write in memory, so nothing of the teacher's own stand changes
+       (script.js MusicStandPreview). If the swap does not take, the stand
+       offers no preview and the Inbox says it could not open the work. */
+    (function () {
+      try {
+        if (new URLSearchParams(location.search).get('embed') !== 'preview' || window.parent === window) return;
+        var real = null;
+        try { real = window.localStorage; } catch (e) { real = null; }
+        var writes = new Map();
+        var layer = {
+          getItem: function (k) { k = String(k); if (writes.has(k)) return writes.get(k); try { return real ? real.getItem(k) : null; } catch (e) { return null; } },
+          setItem: function (k, v) { writes.set(String(k), String(v)); },
+          removeItem: function (k) { writes.set(String(k), null); },
+          clear: function () { writes.clear(); },
+          key: function (i) { try { return real ? real.key(i) : null; } catch (e) { return null; } },
+          get length() { try { return real ? real.length : 0; } catch (e) { return 0; } }
+        };
+        Object.defineProperty(window, 'localStorage', { value: layer, configurable: true });
+        if (window.localStorage === layer) {
+          window.MUSIC_STAND_PREVIEW = true;
+          document.documentElement.classList.add('preview-embed');
+        }
+      } catch (e) { /* not a guest after all: no preview */ }
+    })();
+  </script>
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <link rel="stylesheet" href="style.css">
@@ -70,13 +100,14 @@
     </span>
   </div>
 
-  <!-- What is on the stand: the poem, both, or the ostinato. The
-       stand's version of Rhythm Poetry's Rhythm / Poetry switch. -->
+  <!-- What is on the stand: the top side (the poem, or a song), both,
+       or the ostinato. The stand's version of Rhythm Poetry's Rhythm /
+       Poetry switch. The first tab's word follows what is on top. -->
   <div class="show-switch" role="tablist" aria-label="What is on the stand">
-    <button class="show-tab" data-show-tab="poem" role="tab" title="The poem alone">
-      <span class="show-dot poem"></span><span class="show-label">Poem</span>
+    <button class="show-tab" data-show-tab="lead" role="tab" title="The poem alone">
+      <span class="show-dot lead"></span><span class="show-label" id="show-lead-label">Poem</span>
     </button>
-    <button class="show-tab" data-show-tab="both" role="tab" title="The poem and the ostinato together">
+    <button class="show-tab" data-show-tab="both" role="tab" title="The top score and the ostinato together">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="8" height="15" rx="2"/><rect x="13" y="4.5" width="8" height="15" rx="2"/></svg>
       <span class="show-label">Both</span>
     </button>
@@ -98,7 +129,7 @@
       <span class="autosave-label" id="autosave-label">Auto-save</span>
     </button>
     <button class="pair-chip" id="pair-chip" title="Library">
-      <span class="pair-chip-dots" aria-hidden="true"><span class="dot poem"></span><span class="dot ost"></span></span>
+      <span class="pair-chip-dots" aria-hidden="true"><span class="dot lead"></span><span class="dot ost"></span></span>
       <span class="pair-chip-text">
         <span class="pair-chip-kicker" id="pair-chip-kicker">Sandbox</span>
         <span class="pair-chip-label" id="pair-chip-label">New arrangement</span>
@@ -109,12 +140,15 @@
 </header>
 
 <!-- ============================================================
-     THE TWO PANES
+     THE PANES
      Each is the real app, in a frame, showing the score and
      nothing else. The Music Stand decides their size and order; the app
      decides how its own score fits the room it is given.
+     Two are on the stand at once: the top one holds a poem (Rhythm
+     Poetry) OR a song (Song Writer, 2026-12-02) — data-lead says
+     which — and the ostinato goes under either.
      ============================================================ -->
-<main class="panes" id="panes" data-arrange="side" data-first="poem" data-show="both">
+<main class="panes" id="panes" data-arrange="side" data-first="lead" data-show="both" data-lead="poem">
 
   <section class="pane" id="pane-poem" data-side="poem" aria-label="Poem">
     <div class="pane-head">
@@ -152,8 +186,54 @@
             <button class="btn" data-pick="poem" data-tab="link">Paste a link</button>
           </div>
           <a class="empty-make" data-make="poem" target="_blank" rel="noopener">Write a new one in Rhythm Poetry ↗</a>
+          <button class="empty-other" data-pick="song" data-tab="library">Or put a song from Song Writer here</button>
         </div>
         <div class="empty-status" id="status-poem" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- A song from Song Writer, in the poem's place: view and play only
+       (the user, 2026-12-02) — it follows along as it plays. -->
+  <section class="pane" id="pane-song" data-side="song" aria-label="Song">
+    <div class="pane-head">
+      <span class="pane-dot"></span>
+      <button class="pane-title" data-pick="song" title="Choose a different song">
+        <span class="pane-title-text">
+          <span class="pane-kicker"><span class="pane-kind">Song</span><span class="pane-src" id="song-src"></span></span>
+          <span class="pane-title-label" id="song-title">Choose a song</span>
+        </span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <span class="pane-meta" id="song-meta"></span>
+      <button class="edited-chip" id="song-edited" data-side="song" hidden>Edited here</button>
+      <span class="pane-spacer"></span>
+      <span class="pane-where" id="where-song"></span>
+      <button class="icon-btn pane-mute" data-side="song" title="Mute the song" aria-pressed="false">
+        <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m17 9 4 6"/><path d="m21 9-4 6"/></svg>
+      </button>
+      <button class="icon-btn pane-view" data-side="song" title="How the song is shown">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+    <div class="pane-body">
+      <iframe class="pane-frame" id="frame-song" title="Song Writer"></iframe>
+      <div class="pane-empty" id="empty-song">
+        <div class="empty-card">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <h2>Choose a song</h2>
+          <p>Open one from your Song Writer library, or paste the link you shared from it.</p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" data-pick="song" data-tab="library">Open the library</button>
+            <button class="btn" data-pick="song" data-tab="link">Paste a link</button>
+          </div>
+          <a class="empty-make" data-make="song" target="_blank" rel="noopener">Write a new one in Song Writer ↗</a>
+          <button class="empty-other" data-pick="poem" data-tab="library">Or put a poem from Rhythm Poetry here</button>
+        </div>
+        <div class="empty-status" id="status-song" hidden></div>
       </div>
     </div>
   </section>
@@ -225,8 +305,8 @@
     </button>
 
     <!-- Beside Play, where Ostinato Builder keeps its own: round again
-         when the poem ends, or stop. -->
-    <button class="loop-btn" id="loop-btn" aria-pressed="true" title="Go round again when the poem ends">
+         when the poem (or song) ends, or stop. -->
+    <button class="loop-btn" id="loop-btn" aria-pressed="true" title="Go round again at the end">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
     </button>
 
@@ -256,7 +336,7 @@
     <!-- Where the music is, while it plays. In the pane headings
          normally; here only in present mode, where they are hidden. -->
     <div class="readout" id="readout" aria-live="off">
-      <span class="readout-part poem" id="readout-poem"></span>
+      <span class="readout-part poem" id="readout-lead"></span>
       <span class="readout-part ost" id="readout-ost"></span>
     </div>
 
@@ -306,7 +386,7 @@
   <div class="pop-section">
     <div class="pop-label">Order</div>
     <div class="seg seg-wide" role="group">
-      <button class="seg-btn" id="first-poem">Poem first</button>
+      <button class="seg-btn" id="first-lead">Poem first</button>
       <button class="seg-btn" id="first-ost">Ostinato first</button>
     </div>
   </div>
@@ -360,18 +440,24 @@
       <p class="pop-note" id="strength-note">One voice on every note.</p>
       <label class="vol"><span>Volume</span><input type="range" min="0" max="100" id="vol-poem"></label>
     </div>
+    <div class="mixer-col song" hidden>
+      <div class="mixer-head"><span class="pane-dot"></span>Song Writer</div>
+      <div class="mixer-voices" id="mixer-song"></div>
+      <p class="pop-note">The song plays in the sounds chosen in Song Writer’s own Sound menu.</p>
+      <label class="vol"><span>Volume</span><input type="range" min="0" max="100" id="vol-song"></label>
+    </div>
     <div class="mixer-col ost">
       <div class="mixer-head"><span class="pane-dot"></span>Ostinato Builder</div>
       <div class="mixer-voices" id="mixer-ost"></div>
       <p class="pop-note" id="mixer-ost-note" hidden>Tap a picture to change the instrument.</p>
       <div class="pop-label small">Intro — plays alone first</div>
-      <div class="seg seg-wide" role="group" id="leadin-seg" aria-label="How many times the ostinato plays before the poem">
+      <div class="seg seg-wide" role="group" id="leadin-seg" aria-label="How many times the ostinato plays before the poem or song">
         <button class="seg-btn" data-leadin="0">Off</button>
         <button class="seg-btn" data-leadin="1">1×</button>
         <button class="seg-btn" data-leadin="2">2×</button>
         <button class="seg-btn" data-leadin="4">4×</button>
       </div>
-      <p class="pop-note">A poem with a pickup comes in on the intro’s last beat. An ostinato in sections plays its first section as the intro.</p>
+      <p class="pop-note">A poem or song with a pickup comes in on the intro’s last beat. An ostinato in sections plays its first section as the intro.</p>
       <label class="vol"><span>Volume</span><input type="range" min="0" max="100" id="vol-ost"></label>
     </div>
   </div>
@@ -425,6 +511,55 @@
   <div class="pop-section switches">
     <button class="switch-row" data-rp-switch="showMeasureNumbers"><span>Bar numbers</span><span class="switch"></span></button>
     <button class="switch-row" data-rp-switch="followPlayback"><span>Follow along</span><span class="switch"></span></button>
+  </div>
+</div>
+
+<!-- View: song (Song Writer). Kept per pane by the stand, never written
+     to Song Writer's own settings. -->
+<div class="popover" id="view-song-pop" role="dialog" aria-label="How the song is shown">
+  <div class="pop-section">
+    <div class="pop-label">Page</div>
+    <div class="seg seg-wide" role="group" aria-label="Page">
+      <button class="seg-btn" data-sw-page="pitch" title="The coloured note blocks">Pitch</button>
+      <button class="seg-btn" data-sw-page="notation" title="The staff">Notation</button>
+      <button class="seg-btn" data-sw-page="rhythm" title="Rhythm Poetry’s circles over the song">Rhythm</button>
+    </div>
+  </div>
+  <div class="pop-section">
+    <label class="slider-row"><span>Size</span><input type="range" min="50" max="160" step="5" id="sw-size"><span class="slider-val" id="sw-size-val">100%</span></label>
+    <p class="pop-note">The song is drawn across the whole pane and scrolls along as it plays.</p>
+  </div>
+  <div class="pop-section">
+    <div class="pop-label">Words</div>
+    <label class="slider-row"><span>Text size</span><input type="range" min="60" max="250" step="5" id="sw-text"><span class="slider-val" id="sw-text-val">100%</span></label>
+    <div class="chips" id="sw-font" role="group" aria-label="Lyric font">
+      <button class="chip-btn" data-font="rounded">Rounded</button>
+      <button class="chip-btn" data-font="reader">Early reader</button>
+      <button class="chip-btn" data-font="clear">Big &amp; clear</button>
+      <button class="chip-btn" data-font="story">Storybook</button>
+    </div>
+  </div>
+  <div class="pop-section">
+    <div class="pop-label">Note names</div>
+    <div class="seg seg-wide" role="group" aria-label="Note names">
+      <button class="seg-btn" data-sw-names="off">Off</button>
+      <button class="seg-btn" data-sw-names="letter">Letters</button>
+      <button class="seg-btn" data-sw-names="sol">Solfège</button>
+    </div>
+  </div>
+  <div class="pop-section">
+    <div class="pop-label">While it plays, light up</div>
+    <div class="seg seg-wide" role="group" aria-label="While it plays, light up">
+      <button class="seg-btn" data-sw-light="note">Note</button>
+      <button class="seg-btn" data-sw-light="box">Box</button>
+      <button class="seg-btn" data-sw-light="both">Both</button>
+      <button class="seg-btn" data-sw-light="off">Off</button>
+    </div>
+  </div>
+  <div class="pop-section switches">
+    <button class="switch-row" data-sw-switch="showLane"><span>Chords</span><span class="switch"></span></button>
+    <button class="switch-row" data-sw-switch="colours"><span>Section colors</span><span class="switch"></span></button>
+    <button class="switch-row" data-sw-switch="followScroll"><span>Follow along</span><span class="switch"></span></button>
   </div>
 </div>
 
@@ -488,6 +623,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
+    <!-- The top side holds a poem or a song: which app to choose from. -->
+    <div class="seg seg-wide picker-app" id="picker-app" role="group" aria-label="What goes on top" hidden>
+      <button class="seg-btn" data-app-side="poem"><span class="show-dot" style="background:var(--poem)"></span>A poem · Rhythm Poetry</button>
+      <button class="seg-btn" data-app-side="song"><span class="show-dot" style="background:var(--song)"></span>A song · Song Writer</button>
+    </div>
     <div class="seg seg-wide sheet-tabs" role="tablist">
       <button class="seg-btn" id="picker-tab-library" role="tab">From your library</button>
       <button class="seg-btn" id="picker-tab-link" role="tab">Paste a link</button>
@@ -509,7 +649,7 @@
         <span class="status-msg" id="link-status"></span>
         <button class="btn btn-primary" id="link-open">Open it</button>
       </div>
-      <p class="pop-note">A link from either app works here — it goes to the side it belongs to. So does an arrangement link.</p>
+      <p class="pop-note">A link from any of the three apps works here — it goes to the side it belongs to. So does an arrangement link.</p>
     </div>
   </div>
 </div>
@@ -644,7 +784,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
         Start over
       </div>
-      <p class="card-desc">Deletes every arrangement you have saved and clears the sandbox. The poems and ostinatos in Rhythm Poetry and Ostinato Builder are not touched.</p>
+      <p class="card-desc">Deletes every arrangement you have saved and clears the sandbox. The poems, songs and ostinatos in Rhythm Poetry, Song Writer and Ostinato Builder are not touched.</p>
       <button class="btn btn-danger" id="reset-btn">Delete every arrangement</button>
       <span class="status-msg" id="reset-status"></span>
     </div>
@@ -661,22 +801,22 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <p class="help-side-note">The Music Stand plays a poem from Rhythm Poetry and an ostinato from Ostinato Builder together, on one beat.</p>
+    <p class="help-side-note">The Music Stand plays a poem from Rhythm Poetry — or a song from Song Writer — and an ostinato from Ostinato Builder together, on one beat.</p>
     <ul class="help-list">
       <li><span class="help-key">♪</span>
-        <div><b>Choose the music</b> by tapping the name at the top of each score. Pick from that app&rsquo;s Library, or paste a link.</div></li>
+        <div><b>Choose the music</b> by tapping the name at the top of each score. Pick from that app&rsquo;s Library, or paste a link. The top score can be a poem or a song: switch between them at the top of its list.</div></li>
       <li><span class="help-key">▶</span>
-        <div><b>Play</b> starts both together. <span class="help-key">⟲</span> <b>Loop</b> goes round again when the poem ends.</div></li>
+        <div><b>Play</b> starts both together. <span class="help-key">⟲</span> <b>Loop</b> goes round again when the poem or song ends. A song follows along, scrolling to the line being played.</div></li>
       <li><span class="help-key">🎚</span>
         <div><b>Mixer</b> has the count-in, an intro where the ostinato plays alone first, and every voice on or off. Tap an instrument&rsquo;s picture to change it.</div></li>
       <li><span class="help-key">👁</span>
         <div><b>View</b> sets side by side or stacked, which score comes first, and their sizes. Drag the line between the scores to resize; double-click it to let the stand choose.</div></li>
       <li><span class="help-key">✎</span>
-        <div><b>Edit the scores</b> (in View) lets you change either score right here. Changes stay on the stand, and the apps are not touched.</div></li>
+        <div><b>Edit the scores</b> (in View) lets you change a poem or an ostinato right here. Changes stay on the stand, and the apps are not touched. A song is changed in Song Writer, and follows it here.</div></li>
       <li><span class="help-key">🔊</span>
         <div><b>The eye and speaker on each score</b> set how it is shown, and mute it.</div></li>
       <li><span class="help-key">📚</span>
-        <div><b>Library</b> saves the pair as an arrangement and shares it by link.</div></li>
+        <div><b>Library</b> saves the two as an arrangement and shares it by link.</div></li>
       <li><span class="help-key">⛶</span>
         <div><b>Present</b> shows just the two scores, full screen. Press <span class="help-key">Esc</span> to come back.</div></li>
       <li><span class="help-key">␣</span>

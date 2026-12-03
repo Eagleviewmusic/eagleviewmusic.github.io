@@ -156,7 +156,7 @@
     try { w = frame && frame.contentWindow; } catch (e) { return false; }
     if (!w) return false;
     try {
-      const A = w.RhythmPoetryWork || w.OstinatoBuilderWork;
+      const A = w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork;
       if (A && typeof A.startOver === 'function') { const r = A.startOver(); return !!(r && r.ok); }
       const L = w.SW && w.SW.lessons;
       const meta = L && typeof L.meta === 'function' && L.meta();
@@ -223,6 +223,8 @@
   }
   const rhythmPoetryIn = frame => workApiIn(frame, 'RhythmPoetryWork');
   const ostinatoIn = frame => workApiIn(frame, 'OstinatoBuilderWork');
+  // the Music Stand (2026-12-03): what is on the stand goes with it — an arrangement link (#pair=~) the Inbox opens and plays
+  const musicStandIn = frame => workApiIn(frame, 'MusicStandWork');
   function songWriterIn(frame) {
     try { const w = frame.contentWindow; return w && w.SW && w.SW.library && w.SW.score && w.SW.settings ? w : null; } catch (e) { return null; }
   }
@@ -259,16 +261,17 @@
 
   function openSendDialog(c, it, frame) {
     const sw = songWriterIn(frame);
-    const ob = sw ? null : ostinatoIn(frame);
-    const rp = sw || ob ? null : rhythmPoetryIn(frame);
+    const ms = sw ? null : musicStandIn(frame);
+    const ob = sw || ms ? null : ostinatoIn(frame);
+    const rp = sw || ms || ob ? null : rhythmPoetryIn(frame);
     let songTitle = '', rpNow = null;
     try { songTitle = sw ? sw.SW.library.currentTitle() : ''; } catch (e) { /* fine */ }
-    try { rpNow = rp ? rp.current() : ob ? ob.current() : null; } catch (e) { /* fine */ }
+    try { rpNow = rp ? rp.current() : ms ? ms.current() : ob ? ob.current() : null; } catch (e) { /* fine */ }
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
-    const rpWord = ob ? 'ostinato' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
-    const icon = ob ? '🥁' : '📝';
+    const rpWord = ms ? 'music stand' : ob ? 'ostinato' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
+    const icon = ms ? '🎵' : ob ? '🥁' : '📝';
     const what = sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
-      : rp || ob ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
+      : rp || ms || ob ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
                                          : `${icon} Your ${rpWord} goes with it, so your teacher can see what you made.`)
       : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`;
     const old = document.querySelector('dialog.send-dialog');
@@ -308,9 +311,9 @@
           msg.className = 'send-msg bad'; msg.textContent = 'Your song couldn\'t be packed up. Try again, or tell your teacher.';
           return;
         }
-      } else if (rp || ob) {
+      } else if (rp || ms || ob) {
         try {
-          const work = await (rp || ob).link({ name });
+          const work = await (rp || ms || ob).link({ name });
           if (!work || !/^https?:\/\//.test(work.link || '')) throw new Error('no link');
           body.kind = 'work'; body.link = work.link; body.item = work.item || thing;
         } catch (err) {
@@ -323,7 +326,7 @@
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
         keepCopy(body, r);
-        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${sw || rp || ob ? ' You can keep working: send again any time.' : ''}</p>
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${sw || rp || ms || ob ? ' You can keep working: send again any time.' : ''}</p>
           <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
         form.querySelector('[data-cancel]').addEventListener('click', close);
         form.querySelector('[data-cancel]').focus();
@@ -352,8 +355,8 @@
      Work has been looked at. */
   const WORK_KEY = 'classroom_my_work_v1';
   const WORK_MAX = 150, WORK_BYTES = 1000000, DAY = 86400000;
-  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview' };
-  const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work)=/.test(link.url));
+  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview', 'Music Stand': 'MusicStandPreview' };
+  const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work|pair)=/.test(link.url));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   function readWork() {

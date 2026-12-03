@@ -2158,6 +2158,23 @@ html.preview-embed .chord-strip,
 html.preview-embed .keyboard-dock,
 html.preview-embed .dock-corner { display: none !important; }
 
+/* the Music Stand's top pane (?embed=music-stand, js/stand-bridge.js, 2026-12-02): the
+   music and nothing else — the stand has the Play button, the tempo and the mixer. The
+   song follows along in its pane, so it starts at the top rather than centred, with a
+   little room under the last line for the follow scroll to bring it up. */
+html.stand-embed body { background: var(--paper); }
+html.stand-embed .present-bar,
+html.stand-embed .toast,
+html.stand-embed .eb-rail,
+html.stand-embed #part-strip,
+html.stand-embed .chord-strip,
+html.stand-embed .keyboard-dock,
+html.stand-embed .dock-corner,
+html.stand-embed .note-tools { display: none !important; }
+html.stand-embed body.present-mode .stage { padding: 12px 14px 40px; }
+html.stand-embed body.present-mode .notation-container { justify-content: flex-start; min-height: 0; }
+html.stand-embed body { cursor: default; }
+
 /* ---- cards ---- */
 .card { padding: 17px; margin-bottom: 14px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--hairline); }
 .card-danger { background: var(--danger-soft); border-color: #EED4CF; }

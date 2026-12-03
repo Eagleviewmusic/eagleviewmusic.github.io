@@ -172,7 +172,7 @@
        edited since, so it never goes out of date quietly (pairingUpdated). */
     {
       app: 'music-stand', name: 'Music Stand', key: 'music_stand_pairings_v1',
-      reserved: id => id === 'sandbox',
+      reserved: id => id === 'sandbox' || /^lesson_/.test(id),    // lesson_: a lesson link's copy (the stand's A LESSON)
       kind: () => 'pairing',
       blank: rec => !PAIR_SIDES.some(side => hasSong(rec.songs && rec.songs[side])),
       data: rec => pairingData(rec),
@@ -181,7 +181,7 @@
         const s = rec.songs && rec.songs[side];
         if (!hasSong(s)) return null;
         const live = linkedRecord(side, s);
-        return (live && live.title) || s.title || (side === 'poem' ? 'a poem' : 'an ostinato');
+        return (live && live.title) || s.title || ({ poem: 'a poem', song: 'a song', ost: 'an ostinato' })[side];
       }).filter(Boolean).join(' + '),
       parts: rec => PAIR_SIDES.map(side => {
         const s = rec.songs && rec.songs[side];
@@ -213,9 +213,13 @@
      version — and falls back to the copy the stand kept if the song has
      gone. Everything published is a copy: { src: 'data', title, data }.
      ------------------------------------------------------------------ */
-  const PAIR_SIDES = ['poem', 'ost'];
+  /* The stand's top side holds a poem OR a song (Song Writer, 2026-12-02):
+     a song is frozen and published the same way, from Song Writer 3.5's
+     library. */
+  const PAIR_SIDES = ['poem', 'song', 'ost'];
   const PAIR_APPS = {
     poem: { app: 'rhythm-poetry', key: 'rhythm_poetry_song_library_v3' },
+    song: { app: 'song-writer', key: 'song_writer_35_library_v1' },
     ost:  { app: 'ostinato-builder', key: 'ostinato_builder_library_v1' }
   };
   const SONG_HEADER = ['id', 'createdAt', 'updatedAt', 'isCustom', 'received', 'receivedAt',
@@ -250,7 +254,11 @@
 
   function pairingData(rec) {
     const songs = {};
-    PAIR_SIDES.forEach(side => { songs[side] = frozenSong(side, rec.songs && rec.songs[side]); });
+    PAIR_SIDES.forEach(side => {
+      const frozen = frozenSong(side, rec.songs && rec.songs[side]);
+      // a song only when there is one, so an arrangement published before keeps its shape
+      if (frozen || side !== 'song') songs[side] = frozen;
+    });
     const out = { songs: songs, settings: rec.settings || {} };
     // how each pane is shown — dots or EASY, text size, lyric font…
     if (rec.views && typeof rec.views === 'object') out.views = rec.views;
@@ -530,10 +538,13 @@
     const partItems = (item.parts || []).map(k => items.find(i => i.app + '|' + i.id === k))
       .filter(i => i && !i.blank);
     if (item.app === 'music-stand' && s !== 'blank') {
+      // its top side: a poem, or (2026-12-02) a song from Song Writer
+      const songs = (item.record && item.record.songs) || {};
+      const top = hasSong(songs.song) ? 'song' : 'poem';
       const t = document.createElement('span');
       t.className = 'tag';
-      t.textContent = 'Carries its poem & ostinato';
-      t.title = 'Students need only this file: the poem and the ostinato travel inside it, as they are now in your apps.';
+      t.textContent = 'Carries its ' + top + ' & ostinato';
+      t.title = 'Students need only this file: the ' + top + ' and the ostinato travel inside it, as they are now in your apps.';
       tags.appendChild(t);
     }
     if (partItems.length) {

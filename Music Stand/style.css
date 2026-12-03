@@ -3,9 +3,12 @@
 
    The frame around two apps. Its own colours are deliberately
    neutral: the two panes carry the identities, each in its own
-   app's accent — Rhythm Poetry's orange for the poem, Ostinato
-   Builder's indigo for the ostinato — so a glance says which
-   side is which. The brand mark is the one place the two meet.
+   app's accent — Rhythm Poetry's orange for the poem, Song
+   Writer's plum for a song (which takes the poem's place,
+   2026-12-02), Ostinato Builder's indigo for the ostinato — so a
+   glance says which side is which. The brand mark is the one
+   place they meet. `--lead` is whichever of poem and song is on
+   the stand (body[data-lead]).
 
    The FORMS are the apps' own, so that moving between the three
    feels like one family: the top bar's home link, centre switch
@@ -31,6 +34,10 @@
   --poem-soft:   #FCE8DD;
   --ost:         #5B4BD6;
   --ost-soft:    #E6E3FA;
+  --song:        #9C168E;      /* Song Writer's plum */
+  --song-soft:   #F6E3F3;
+  --lead:        var(--poem);  /* the top side: the poem, or a song */
+  --lead-soft:   var(--poem-soft);
 
   --danger:      #C73A4E;
   --danger-soft: #FBE9EC;
@@ -127,10 +134,12 @@ svg[viewBox] { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap
 html.in-iframe .home-link { display: none; }
 
 .brand { display: flex; align-items: center; gap: 8px; flex: none; }
-/* The mark is the two panes on one stand: the poem's sheet in Rhythm
-   Poetry's orange, the ostinato's in Ostinato Builder's indigo. */
+/* The mark is the two panes on one stand: the top sheet in the colour
+   of what is on it (Rhythm Poetry's orange, or Song Writer's plum), the
+   ostinato's in Ostinato Builder's indigo. */
+body[data-lead="song"] { --lead: var(--song); --lead-soft: var(--song-soft); }
 .brand-mark { width: 28px; height: 28px; flex: none; }
-.brand-mark .sheet-poem { fill: var(--poem); }
+.brand-mark .sheet-poem { fill: var(--lead); }
 .brand-mark .sheet-ost  { fill: var(--ost); }
 .brand-mark .stand-line { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .brand-mark .staff-line { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; opacity: .85; }
@@ -167,10 +176,10 @@ html.in-iframe .home-link { display: none; }
 .show-tab svg { width: 18px; height: 18px; }
 .show-tab:hover, .show-tab:active { color: var(--ink); }
 .show-tab.active { background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); }
-.show-tab[data-show-tab="poem"].active { color: var(--poem); }
+.show-tab[data-show-tab="lead"].active { color: var(--lead); }
 .show-tab[data-show-tab="ost"].active  { color: var(--ost); }
 .show-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.show-dot.poem { background: var(--poem); }
+.show-dot.lead { background: var(--lead); }
 .show-dot.ost  { background: var(--ost); }
 
 /* --- where the work is going --- */
@@ -254,7 +263,7 @@ html.in-iframe .home-link { display: none; }
 .pair-chip:hover, .pair-chip:active { background: var(--ground-2); }
 .pair-chip-dots { display: flex; flex-direction: column; gap: 3px; flex: none; }
 .pair-chip-dots .dot { width: 8px; height: 8px; border-radius: 50%; }
-.pair-chip-dots .dot.poem { background: var(--poem); }
+.pair-chip-dots .dot.lead { background: var(--lead); }
 .pair-chip-dots .dot.ost  { background: var(--ost); }
 .pair-chip-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; text-align: left; }
 .pair-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -333,11 +342,11 @@ html.in-iframe .home-link { display: none; }
    Builder. The stand has no accent of its own, so the tint is its two
    sides, softly — the Play button's colours. */
 .tool-btn.present-btn {
-  background: linear-gradient(135deg, var(--poem-soft), var(--ost-soft));
+  background: linear-gradient(135deg, var(--lead-soft), var(--ost-soft));
   border-color: transparent;
 }
 .tool-btn.present-btn:hover {
-  background: linear-gradient(135deg, var(--poem), var(--ost));
+  background: linear-gradient(135deg, var(--lead), var(--ost));
   border-color: transparent;
   color: #fff;
 }
@@ -417,10 +426,18 @@ body.editing .editing-flag { display: inline-block; }
 
 /* ============================================================
    THE PANES
-   Sizes come from one number, --split: the poem's share of the
-   room. The ostinato takes what is left. Order and arrangement
-   are attributes on #panes, so switching either is a restyle,
-   never a rebuild — the frames are never reloaded.
+   Sizes come from one number, --split: the top side's share of
+   the room (the poem's, or the song's). The ostinato takes what
+   is left. Order and arrangement are attributes on #panes, so
+   switching either is a restyle, never a rebuild — the frames
+   are never reloaded.
+
+   There are three panes and two are ever on the stand: the poem's
+   and the song's take turns at the top (data-lead). The one not
+   on the stand is moved out of the way rather than hidden with
+   display: none — an app in a frame that cannot be measured
+   cannot lay its score out — so it keeps a size of its own,
+   off-screen, ready to come back.
    ============================================================ */
 
 .panes {
@@ -448,10 +465,17 @@ body.editing .editing-flag { display: inline-block; }
   overflow: hidden;
   position: relative;
 }
-#pane-poem { flex: var(--split) 1 0; }
+#pane-poem, #pane-song { flex: var(--split) 1 0; }
 #pane-ost  { flex: calc(1 - var(--split)) 1 0; }
 .pane[data-side="poem"] { --side: var(--poem); --side-soft: var(--poem-soft); }
+.pane[data-side="song"] { --side: var(--song); --side-soft: var(--song-soft); }
 .pane[data-side="ost"]  { --side: var(--ost);  --side-soft: var(--ost-soft); }
+.panes[data-lead="song"] #pane-poem,
+.panes:not([data-lead="song"]) #pane-song {
+  position: absolute; left: -30000px; top: 0;
+  width: 900px; height: 600px;
+  visibility: hidden; pointer-events: none;
+}
 .pane::before {
   content: '';
   position: absolute; left: 0; right: 0; top: 0;
@@ -460,10 +484,12 @@ body.editing .editing-flag { display: inline-block; }
   z-index: 1;
 }
 
-.panes[data-show="poem"] #pane-ost,
-.panes[data-show="ost"] #pane-poem,
+.panes[data-show="lead"] #pane-ost,
+.panes[data-show="ost"][data-lead="poem"] #pane-poem,
+.panes[data-show="ost"][data-lead="song"] #pane-song,
 .panes:not([data-show="both"]) .divider { display: none; }
-.panes[data-show="poem"] #pane-poem,
+.panes[data-show="lead"] #pane-poem,
+.panes[data-show="lead"] #pane-song,
 .panes[data-show="ost"] #pane-ost { flex: 1 1 0; }
 
 .pane-head {
@@ -646,6 +672,17 @@ body.dragging.arrange-side { cursor: col-resize; }
   text-decoration: none;
 }
 .empty-make:hover { text-decoration: underline; }
+/* the top pane takes a poem or a song: the other one, offered quietly */
+.empty-other {
+  display: block;
+  margin: 8px auto 0;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  border-radius: 8px;
+}
+.empty-other:hover { color: var(--ink); background: var(--ground); }
 /* In a short pane the card keeps only what is needed to act on it. */
 .pane-body { container-type: size; }
 @container (max-height: 330px) {
@@ -732,7 +769,7 @@ body.dragging .grip { background: var(--ink-2); transform: scale(1.15); }
   flex: none;
   display: grid; place-items: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--poem), var(--ost));
+  background: linear-gradient(135deg, var(--lead), var(--ost));
   color: #fff;
   box-shadow: 0 3px 0 rgba(0,0,0,.13);
   transition: transform .12s, box-shadow .12s;
@@ -841,6 +878,7 @@ body.dragging .grip { background: var(--ink-2); transform: scale(1.15); }
 }
 .readout-part:empty { display: none; }
 .readout-part.poem { background: var(--poem-soft); color: #9A3F16; }
+.readout-part.song { background: var(--song-soft); color: #74106A; }
 .readout-part.ost  { background: var(--ost-soft);  color: #3B2FA0; }
 
 .present-exit { display: none; }
@@ -941,6 +979,8 @@ body.dragging .grip { background: var(--ink-2); transform: scale(1.15); }
 /* mixer */
 .mixer-col { flex: 1; min-width: 0; }
 .mixer-col.poem { --side: var(--poem); --side-soft: var(--poem-soft); }
+.mixer-col.song { --side: var(--song); --side-soft: var(--song-soft); }
+.mixer-col[hidden] { display: none; }
 .mixer-col.ost  { --side: var(--ost);  --side-soft: var(--ost-soft); }
 .mixer-head {
   display: flex; align-items: center; gap: 8px;
@@ -1048,6 +1088,10 @@ button.voice-pic:hover { border-color: var(--side); background: var(--side-soft)
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 18px; }
 .picker-pane { display: flex; flex-direction: column; gap: 12px; }
 .picker-filter { margin-bottom: 2px; }
+/* the top side: a poem or a song (2026-12-02) */
+.picker-app { margin-bottom: 10px; }
+.picker-app[hidden] { display: none; }
+.picker-app .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .picker-foot { margin: 4px 0 0; }
 
 /* ---- the library: what is open ---- */
@@ -1138,6 +1182,7 @@ button.lib-row { width: 100%; text-align: left; cursor: pointer; }
 .pair-badge { display: flex; gap: 4px; align-items: center; justify-content: center; }
 .pair-badge i { width: 9px; height: 9px; border-radius: 50%; background: var(--hairline-2); }
 .pair-badge i.poem.on { background: var(--poem); }
+.pair-badge i.song.on { background: var(--song); }
 .pair-badge i.ost.on  { background: var(--ost); }
 
 .lib-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -1430,6 +1475,7 @@ body.present .present-exit svg { width: 17px; height: 17px; }
     gap: var(--gutter);
   }
   body.narrow #pane-poem,
+  body.narrow #pane-song,
   body.narrow #pane-ost { flex: 0 0 auto; }
   /* nothing to drag when nothing is being shared */
   body.narrow .divider { display: none; }
@@ -1448,7 +1494,7 @@ body.present .present-exit svg { width: 17px; height: 17px; }
   margin: 0 0 16px;
   padding: 12px 15px;
   border-radius: var(--r-md);
-  background: linear-gradient(135deg, var(--poem-soft), var(--ost-soft));
+  background: linear-gradient(135deg, var(--lead-soft), var(--ost-soft));
   font-size: 14px;
   line-height: 1.55;
   color: var(--ink);
@@ -1495,3 +1541,22 @@ body.present .present-exit svg { width: 17px; height: 17px; }
 }
 .pop-link svg { width: 16px; height: 16px; flex: none; }
 .pop-link:hover { background: var(--ground); color: var(--ink); }
+
+
+/* ============================================================
+   A LESSON (script.js A LESSON, 2026-12-03): the teacher chose the
+   music, so the song chips do not open a picker and the library
+   chip only says what this is. Everything else works.
+   ============================================================ */
+body.lesson .pane-title { cursor: default; }
+body.lesson .pane-title:hover, body.lesson .pane-title:active { background: none; }
+body.lesson .pane-title > svg,
+body.lesson .pair-chip .caret { display: none; }
+body.lesson .pair-chip { cursor: default; }
+body.lesson .pair-chip:hover, body.lesson .pair-chip:active { background: var(--ground); }
+
+/* THE INBOX'S VIEW (?embed=preview): the work and the transport — no way
+   home, no library, no editing (it is a look at what a student sent). */
+html.preview-embed .home-link,
+html.preview-embed .chip-cluster,
+html.preview-embed #edit-btn { display: none !important; }

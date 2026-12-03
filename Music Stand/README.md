@@ -3,6 +3,15 @@
 A bridge between **Rhythm Poetry 2.0** and **Ostinato Builder 2.0**: a poem on
 one side, an ostinato on the other, and one play button for both.
 
+**And Song Writer 3.5 (2026-12-02).** The top side — the poem's — can hold a
+**song** from Song Writer instead, so a song and an ostinato play together. The
+user's choices when asked: the song **takes the poem's place** (two panes, never
+three: opening a song puts the poem away, and the other way round); it
+**follows along**, drawn across its pane at a readable size and scrolling to the
+line being played, rather than shrunk to fit; and it is **view and play only**
+(a song is written in Song Writer, and a library song follows it there). See
+*A song on top* below.
+
 The Music Stand does not reimplement either app. Each side of the screen is the real
 app in a frame, opened in an embedded mode (`?embed=music-stand`). The app draws its
 own score and makes its own sounds; the Music Stand chooses the songs, sizes the
@@ -55,7 +64,13 @@ Claude Apps/
   Music Stand/
   Rhythm Poetry 2.0/
   Ostinato Builder 2.0/
+  Song Writer 3.5/
+  virtual-keyboard/samples/   (Song Writer's recorded instruments, read by path)
 ```
+
+A frame is loaded when it is first wanted: the two on the stand at start-up,
+and the other top side (Rhythm Poetry or Song Writer) the first time it is
+reached for — its picker, a link, an arrangement.
 
 The paths are in `APPS` at the top of `script.js`. `lib/evm-library.js` is a
 byte-identical copy of `EVM Library/evm-library.js` (checked by that folder's
@@ -96,6 +111,77 @@ themselves.
 The last session is kept in `music_stand_session_v1`. (Both keys were `pop_*` when
 this app was the Poetry Ostinato Player; they are copied across once, and old
 `?pair=` links, which mark themselves `pop`, still open.)
+
+## A song on top
+
+`state.lead` is `'poem'` or `'song'`: which of the two is on top. `onStand()`
+is the two sides showing; `ALL_SIDES` (`poem`, `song`, `ost`) is every side the
+stand keeps state for. The song's pane is a third `<section>`, `#pane-song`; the
+one not on top is moved off-screen (`#panes[data-lead]`), never `display: none`,
+so its app can still lay out. `body[data-lead]` gives `--lead` the right colour
+(Song Writer's plum `--song`, or the poem's orange) for the top switch, the mark,
+the chip and Present.
+
+- **Choosing.** The top pane's picker has a switch over the list, *A poem ·
+  Rhythm Poetry | A song · Song Writer*; an empty top pane offers the other one
+  under its buttons. Taking one puts it on top (`loadInto` → `setLead`, which
+  clears the other). A pasted Song Writer link (`#song=` with a `score`, or 1.0's
+  `content`) goes on top from any picker or a paste anywhere.
+- **Playing.** The conductor's top piece is `plan.main` on side `plan.side` (it
+  was `plan.poem`): count-in, intro, pickup and loop work as for a poem. A
+  song's timeline carries each note's pitches, so the stand hands the note back
+  (`sound(voice, { holdMs, event })`), and **cues** — one per column of the part
+  on its page, rests too — that the stand gives to `show(event)` as each is
+  heard, muted or not, so the words light (and the page scrolls) even when the
+  class sings over a muted melody.
+- **The Mixer** shows a *Song Writer* column in the poem's place: Melody (or
+  each part by name) and Chords, each on or off, and the volume. Its sounds are
+  the ones chosen in Song Writer's Sound menu.
+- **View** (the eye on its pane): Page (Pitch · Notation · Rhythm), Size, Text
+  size, Lyric font, Note names, Light up (Note · Box · Both · Off), Chords,
+  Section colors, Follow along — per pane, never written to Song Writer.
+- **Layout.** A song answers `sizing()` with a window onto it — two rows of
+  music at a nominal 1000 px wide — and `scrolls: true`. The solver then gives
+  it the room the ostinato does not need (`solveSplit`, `give`), since more room
+  is more of the song to it and only empty paper to the ostinato. Its width is
+  never measured: a song re-flows to the width it is given, and measured in a
+  thin pane it looked tall and thin, so the solver squeezed it thinner (seen on
+  a portrait tablet).
+- **Editing.** None: `editable` is accepted and ignored, and the pane swallows
+  every press. The help says a song is changed in Song Writer.
+
+## A lesson (2026-12-03)
+
+An arrangement link whose payload carries `lesson: { id, title, edit }` opens as
+a **lesson** (script.js *A LESSON*). The user asked for one the night before a
+class: *Over the River and Through the Woods* (Song Writer) over *Starter 6/8
+Beat* (Ostinato Builder), editing on, students free to change the rhythms, the
+instruments and the tempo but not to choose other music, and their work sent to
+the teacher from the Classroom.
+
+- **The music stays put**: no picker (the song chips say *Your teacher chose the
+  music for this lesson*), no library chip, no pasted links. Everything else is
+  the student's: Edit the scores (on at the start when `edit`), instruments,
+  tempo, mixer, view.
+- **The student's work is kept** in their browser: the lesson is filed once as
+  an ordinary arrangement `lesson_<id>` with auto-save on, and the same link
+  opens it again with their changes. The teacher's version is kept beside it
+  (`music_stand_lesson_sources_v1`); a link whose music has changed since starts
+  the student over from the new version. The Librarian never publishes
+  `lesson_` records.
+- **The Classroom's hooks** (`window.MusicStandWork`): `current()`,
+  `link({ name })` — everything on the stand as an ordinary `#pair=~` link
+  titled *Lesson — Name*, with an id of its own — and `startOver()` for
+  Clear All.
+- **The Inbox's view** (`?embed=preview`, `window.MusicStandPreview`):
+  `openLink(url)` shows and plays a sent arrangement. index.html swaps the page's
+  storage for a read-through layer before any script runs, so nothing is filed
+  in the teacher's own stand. Esc goes back (`parent.ClassroomViewer.back()`).
+  The Classroom's `student.js` and `inbox.js` list it in `VIEW_APPS` and treat
+  `#pair=` links as viewable.
+
+The stand has no button that makes a lesson link yet; the first one was built
+by hand (a script packing the two Teacher Library files).
 
 ## Arrangements — the stand's library
 
@@ -164,7 +250,8 @@ reserved id `sandbox` (like the apps' sandboxes: in the map, never an item).
   "songs": {
     "poem": { "src": "library", "id": "hickory-dickory-dock", "title": "…", "data": { …Rhythm Poetry's share record… } },
     "ost":  { "src": "data", "id": null, "title": "…", "data": { …Ostinato Builder's share record… },
-              "edited": true, "origin": { "src": "library", "id": "…" } }
+              "edited": true, "origin": { "src": "library", "id": "…" } },
+    "song": null                                       // or, in the poem's place, a Song Writer song
   },
   "settings": { "bpm": 92, "countIn": false, "leadIn": 1, "loop": true,
                 "wordsSound": "tone", "wordsStrength": 1,
@@ -177,7 +264,11 @@ reserved id `sandbox` (like the apps' sandboxes: in the map, never an item).
   Links, and anything published, carry copies only.
 - **The content key** (what "the same arrangement" means) is both songs' `data`
   (ids and dates left out) and the settings. Blank = nothing on either side,
-  which is never filed.
+  which is never filed. A `song` counts only when there is one, so the key of
+  every arrangement made before songs could be on the stand is unchanged.
+- An arrangement holds a poem or a song on top, never both; one with a song
+  opens with the song on top (`leadOf`). A share link carries `song` beside
+  `poem` and `ost`.
 - `updatedAt` moves only when that key or the title changes (`EVMLibrary.stamp`).
 - Opening an arrangement lets the apps tidy the copies inside it; the stored copy
   takes the tidied form without being called a change. An arrangement that arrived
@@ -209,7 +300,8 @@ the **Librarian**, into a **book**, and students take the book off the shelf.
 
 **One file is everything.** An arrangement links to songs in the teacher's own
 Rhythm Poetry and Ostinato Builder, which no student has, so what is published
-carries both songs **whole**. When the Librarian publishes an arrangement it freezes
+carries both songs **whole** (a song from Song Writer 3.5's library the same
+way as a poem). When the Librarian publishes an arrangement it freezes
 each linked song into a copy from the app's library as it is at that moment
 (the version the stand itself would open), falling back to the copy the stand
 kept if the song has gone. The envelope is `{ app: 'music-stand', kind:
@@ -403,16 +495,18 @@ it too and adding an entry to `APPS`.
 
 | member | what it does |
 | --- | --- |
-| `app`, `version` | `'rhythm-poetry'` / `'ostinato-builder'`, `1` |
+| `app`, `version` | `'rhythm-poetry'` / `'ostinato-builder'` / `'song-writer'`, `1` |
 | `libraryKey` | the `localStorage` key of the app's library (for live updates) |
 | `listSongs()` | `[{ id, title, kind, meter, bpm, measures?, isCustom, createdAt, updatedAt, received, book, preview, sandbox? }]` — the live library, then any sandbox, flagged `sandbox: true` (a sandbox is not a library song: it is not among the app's own lists, so it is offered separately). `received` and `book` let the picker group songs the way the app does: shared with you, and the Teacher Library book a song came in |
 | `openLibrarySong(id)` | open a library song; returns `info()` or `null` |
 | `loadSong(record)` | open a song record (a share-link payload, or a copy the stand kept); a `layout` in it is applied, in memory, as the piece's own; returns `info()` or `null` |
 | `snapshot()` | the open song as a record, the same shape the app shares, plus `layout: { layout }` — the build rules it is shown with (EASY's rhythm choices among them), not the dots/EASY switch |
 | `info()` | `{ title, kind, meter, bpm, beatsPerMeasure, beatTicks, pickupBeats, totalBeats, voices:[{ id, label, image?, muted? }] }`. Ostinato Builder adds `sections`: `null` for one section, else `{ count, bars:[…], mode: 'loop'\|'continuous'\|'arranged', order:[[section, times]…], end: 'repeat'\|'stop', current }` — `totalBeats` is then the section on screen's |
-| `timeline(opts?)` | `{ beatTicks, totalBeats, notes:[{ tick, voice, holdTicks?, gapTicks? }], passes? }` — one pass, every voice, muted ones included. Ostinato Builder's pass is the piece **once through, as it is set to play**: Continuous is every section in turn from the first, Arranged is its order, Looped is the section on screen. `passes:[{ section, beat, beats }]` says which section each stretch is. `opts`: `{ section: k }` for one section alone, `{ play: 'loop'\|'continuous'\|'arranged' }` for another way through |
+| `timeline(opts?)` | `{ beatTicks, totalBeats, notes:[{ tick, voice, holdTicks?, gapTicks?, cue? }], passes? }` — a note is handed back to `sound()` as `opts.event` (Song Writer's carry their pitches); a note with `cue: true` is not a sound but a moment to show, given to `show()` (Song Writer: each column of its page). It is one pass, every voice, muted ones included. Ostinato Builder's pass is the piece **once through, as it is set to play**: Continuous is every section in turn from the first, Arranged is its order, Looped is the section on screen. `passes:[{ section, beat, beats }]` says which section each stretch is. `opts`: `{ section: k }` for one section alone, `{ play: 'loop'\|'continuous'\|'arranged' }` for another way through |
 | `attachAudio(ctx, out)` | use this context and send sound to `out` instead of the speakers |
-| `sound(voice, opts)` | sound one voice **now** (by `ctx.currentTime`). Poem: `{ holdMs, style: 'tone'\|'drum', strength: 1\|2\|3 }`; ostinato: `{ gapMs }` |
+| `sound(voice, opts)` | sound one voice **now** (by `ctx.currentTime`). Poem: `{ holdMs, style: 'tone'\|'drum', strength: 1\|2\|3 }`; ostinato: `{ gapMs }`; song: `{ holdMs, event }` |
+| `show(event)` | song only, optional: a timeline cue has been heard — light it and follow it. Called whether or not the voice or the pane is muted |
+| `onNeedAudio` | song only: set by the Music Stand; the frame calls it if its sound engine wakes before the stand has attached (the stand makes its context and attaches) |
 | `setVoiceMuted(voice, muted)` | ostinato only: show that voice muted in the pane. The mute is the Music Stand's, not the piece's — the song is not changed |
 | `onInstrumentPick` | ostinato only: set by the Music Stand; the frame calls it with the voice when an instrument picture in the pane is pressed |
 | `onVoiceMute` | ostinato only: set by the Music Stand; the frame calls it when a mute badge in the pane is pressed. Not an edit |
@@ -422,9 +516,9 @@ it too and adding an entry to `APPS`.
 | `setSection(k)` | Ostinato Builder: show section `k` (not an edit); returns `info()` or `null` |
 | `stop()` | clear the lights and settle the page |
 | `getView()` / `setView(patch)` | how the score is shown (see `VIEW_KEYS` in each app). Rhythm Poetry's include `textPct` (words 60–250 %) and `lyricFont` (`rounded`, `reader`, `clear`, `story`); the Music Stand's own View menu for the poem sets both, per pane, without touching the app's settings |
-| `sizing()` | `{ w, h, padW, padH, maxScale, mode: 'page'\|'fit'\|'fixed', fixedScale, layouts? }`. `layouts` is `[{ n, w, h }]` — every shape this score could be drawn in, one per number of bars to a line. It is a list of what the score *could* look like, not of what it currently does, so it must not empty out once the stand has chosen from it |
+| `sizing()` | `{ w, h, padW, padH, maxScale, mode: 'page'\|'fit'\|'fixed', fixedScale, layouts?, scrolls? }`. `scrolls`: the score follows along in its pane (a song), so room the other score does not need goes to it. `layouts` is `[{ n, w, h }]` — every shape this score could be drawn in, one per number of bars to a line. It is a list of what the score *could* look like, not of what it currently does, so it must not empty out once the stand has chosen from it |
 | `refit()` | re-fit to the frame. The stand calls this straight after it changes a pane's size rather than waiting for the frame to notice, because the next answer is worked out from what the frames report |
-| `editable` | `false`: all input is swallowed, save for the mute badges. Set it to `true` and the score answers the pointer — see **Editing** below |
+| `editable` | `false`: all input is swallowed, save for the mute badges. Set it to `true` and the score answers the pointer — see **Editing** below. Song Writer accepts it and stays view-only |
 | `onHostKey` | set by the Music Stand; the frame passes keys up so Space works everywhere |
 | `onEdit` | set by the Music Stand; the frame calls it when the score has come out different. Take `snapshot()` and `info()` again on hearing it |
 
@@ -514,4 +608,7 @@ in words.
 - Pitched instruments in the stand's library. The engine there is the
   percussion one; the apps that bring pitched voices have not arrived yet.
 - Starting from a chosen bar; a pause that resumes where it left off.
-- Other apps. The protocol above is the whole of what one needs to provide.
+- Other apps. The protocol above is the whole of what one needs to provide
+  (Song Writer joined with it, 2026-12-02, plus `show` and the cues).
+- Editing a song in its pane, and a poem and a song on the stand together
+  (both asked about and left out by the user, 2026-12-02).
