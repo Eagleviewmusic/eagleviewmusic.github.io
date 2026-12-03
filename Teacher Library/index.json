@@ -1,7 +1,7 @@
 {
   "format": "evm-index",
   "formatVersion": 1,
-  "generatedAt": "2026-11-30T02:47:08.248Z",
+  "generatedAt": "2026-12-03T04:20:51.439Z",
   "items": [
     {
       "app": "music-stand",
@@ -19,6 +19,15 @@
       "title": "Chickenwing beat",
       "updatedAt": 1790256191335,
       "path": "ostinato-builder--song_1790256191335_w1a9.json",
+      "book": "More songs"
+    },
+    {
+      "app": "ostinato-builder",
+      "kind": "ostinato",
+      "id": "song_1796271629970_29o7",
+      "title": "Starter 6/8 Beat",
+      "updatedAt": 1796271629970,
+      "path": "ostinato-builder--song_1796271629970_29o7.json",
       "book": "More songs"
     },
     {

@@ -1,0 +1,355 @@
+{
+  "format": "evm-item",
+  "formatVersion": 1,
+  "app": "ostinato-builder",
+  "kind": "ostinato",
+  "id": "song_1796271629970_29o7",
+  "title": "Starter 6/8 Beat",
+  "createdAt": 1796271629970,
+  "updatedAt": 1796271629970,
+  "book": "More songs",
+  "data": {
+    "bpm": 92,
+    "timeSignatureNumerator": 6,
+    "timeSignatureDenominator": 8,
+    "measures": 4,
+    "tracks": [
+      {
+        "instrument": "bass",
+        "muted": false,
+        "beats": [
+          {
+            "slots": 3,
+            "cells": [
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "links": {}
+      },
+      {
+        "instrument": "hihat",
+        "muted": false,
+        "beats": [
+          {
+            "slots": 3,
+            "cells": [
+              true,
+              true,
+              true
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              true,
+              true,
+              true
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "links": {}
+      },
+      {
+        "instrument": "snare",
+        "muted": false,
+        "beats": [
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              true
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "links": {}
+      },
+      {
+        "instrument": "clap",
+        "muted": false,
+        "beats": [
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              true,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          },
+          {
+            "slots": 3,
+            "cells": [
+              false,
+              false,
+              false
+            ]
+          }
+        ],
+        "links": {}
+      }
+    ],
+    "layout": {
+      "layout": {
+        "v": 1,
+        "easy": {
+          "simple": [
+            "q",
+            "ee",
+            "ssss",
+            "h",
+            "w"
+          ],
+          "compound": [
+            "dq",
+            "eee",
+            "qe",
+            "qre",
+            "dh"
+          ]
+        },
+        "meters": {
+          "simple": [],
+          "compound": [
+            "6/8",
+            "9/8",
+            "12/8"
+          ]
+        },
+        "divide": {
+          "sixteenths": false,
+          "tuplets": false,
+          "subTuplets": false
+        },
+        "cells": {
+          "simple": {},
+          "compound": {}
+        },
+        "joins": {
+          "simple": 8,
+          "compound": 8
+        },
+        "instruments": null
+      },
+      "show": {
+        "dots": true,
+        "easy": false,
+        "barNumbers": true,
+        "beatNumbers": true,
+        "syllables": true,
+        "syllableSystem": "Fruit Rhythms",
+        "words": true
+      }
+    }
+  }
+}
