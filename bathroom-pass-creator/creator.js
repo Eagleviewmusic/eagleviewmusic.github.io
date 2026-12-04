@@ -661,9 +661,9 @@
     }
     renderClassStatus();
   }
+  /* Classes are optional: a grade with none is a choice on its own. */
   function classProblems() {
     if (!S.grades.length) return 'Choose at least one grade first.';
-    if (!liveClasses().length) return 'Add at least one class.';
     return null;
   }
   function emptyGrades() {
@@ -677,9 +677,10 @@
       return;
     }
     var n = liveClasses().length, gaps = emptyGrades();
-    box.className = 'status ' + (gaps.length ? 'warn' : 'good');
+    box.className = 'status good';
+    if (!n) { box.textContent = 'No classes, and that\'s fine: students pick just their grade and go on.'; return; }
     box.textContent = plural(n, 'class', 'classes') + ' in all.' + (gaps.length
-      ? ' ' + gaps.map(gradeLabel).join(', ') + (gaps.length === 1 ? ' has' : ' have') + ' no classes yet, so students won\'t see ' + (gaps.length === 1 ? 'it.' : 'them.')
+      ? ' ' + gaps.map(gradeLabel).join(', ') + (gaps.length === 1 ? ' has' : ' have') + ' no classes, so students there pick just the grade and go on.'
       : '');
   }
   function parseList(text) {
@@ -842,6 +843,12 @@
       return plural(none.length, 'class has', 'classes have') + ' no bathroom turned on: ' +
         none.slice(0, 4).map(function (c) { return c.name.trim(); }).join(', ') + (none.length > 4 ? ', …' : '') + '.';
     }
+    /* A grade with no classes uses its own row of switches. */
+    var bare = emptyGrades().filter(function (g) {
+      var off = S.gradeOff[g.id] || [];
+      return !S.bathrooms.some(function (b) { return off.indexOf(b.id) < 0; });
+    });
+    if (bare.length) return bare.map(gradeLabel).join(', ') + (bare.length === 1 ? ' has' : ' have') + ' no bathroom turned on.';
     return null;
   }
   function renderBathStatus() {
@@ -945,7 +952,7 @@
       { ok: S.tested ? true : (S.form ? 'maybe' : false), text: S.tested ? 'Test row arrived in your spreadsheet' : 'Test row not confirmed yet (recommended)', step: 'form' },
       { ok: !p.school, text: p.school || 'School: ' + S.school.name.trim(), step: 'school' },
       { ok: !p.grades, text: p.grades || S.grades.length + (S.grades.some(function (g) { return !g.std; }) ? ' grades and groups: ' : (S.grades.length === 1 ? ' grade: ' : ' grades: ')) + S.grades.map(function (g) { return g.name.trim(); }).join(', '), step: 'grades' },
-      { ok: p.classes ? false : (gaps.length ? 'maybe' : true), text: p.classes || (plural(n, 'class', 'classes') + (gaps.length ? ' (' + gaps.map(gradeLabel).join(', ') + ' has none yet)' : '')), step: 'classes' },
+      { ok: !p.classes, text: p.classes || (n ? plural(n, 'class', 'classes') + (gaps.length ? ' (' + gaps.map(gradeLabel).join(', ') + ': grade only)' : '') : 'No classes: students pick just their grade'), step: 'classes' },
       { ok: !p.bathrooms, text: p.bathrooms || (liveBaths().length ? plural(S.bathrooms.length, 'bathroom', 'bathrooms') + ', and every class has at least one' : 'Students don\'t choose a bathroom: one bathroom pass on each computer'), step: 'bathrooms' }
     ];
     items.forEach(function (it) {

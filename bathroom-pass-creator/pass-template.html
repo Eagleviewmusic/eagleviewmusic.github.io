@@ -571,16 +571,27 @@ window.PASS_CONFIG = {
     var off = (gradeOff[c.grade] || []).concat(c.off || []);
     return bathrooms.filter(function (b) { return off.indexOf(b.id) < 0; });
   }
-  var gradeList = grades.filter(function (g) { return classes.some(function (c) { return c.grade === g.id; }); });
+  /* Every grade is a choice. A grade with no classes is enough on its own:
+     once it is picked, the student goes straight on. */
+  var gradeList = grades;
   var useGrades = gradeList.length > 1;
   var showBathStep = PASSES.length > 1;
   var sel = { grade: null, cls: null, bath: null };
   function currentGrade() { return useGrades ? sel.grade : (gradeList[0] ? gradeList[0].id : null); }
+  function hasClasses(gId) { return classes.some(function (c) { return c.grade === gId; }); }
+  /* The class step shows for the grade picked (or the only grade) when it has classes. */
+  var showClassCard = useGrades || !gradeList.length || hasClasses(gradeList[0].id);
+  function allowedForGrade(gId) {
+    if (GENERIC) return PASSES;
+    var off = gradeOff[gId] || [];
+    return bathrooms.filter(function (b) { return off.indexOf(b.id) < 0; });
+  }
   /* The bathrooms a student could still pick, from what they have picked so far. */
   function allowedNow() {
     if (sel.cls != null) return allowedFor(classes[sel.cls]);
     var g = currentGrade();
     if (g == null) return PASSES;
+    if (!hasClasses(g)) return allowedForGrade(g);
     var ok = {};
     classes.forEach(function (c) {
       if (c.grade === g) allowedFor(c).forEach(function (p) { ok[p.id] = true; });
@@ -695,7 +706,8 @@ window.PASS_CONFIG = {
   function setNumbers() {
     var n = 1;
     $('n-names').textContent = n++;
-    $('n-grade').textContent = n++;
+    $('card-grade').hidden = !showClassCard;
+    if (showClassCard) $('n-grade').textContent = n++;
     $('grade-title').textContent = useGrades ? 'Choose your grade' : 'Pick your class';
     $('grades').hidden = !useGrades;
     $('class-sub').classList.toggle('solo', !useGrades);
@@ -729,9 +741,11 @@ window.PASS_CONFIG = {
       else if (/^k$/i.test(g.name)) b.append(el('small', '', 'Kinder'));
       b.onclick = function () {
         sel.grade = g.id; sel.cls = null;
-        if (sel.bath && !isAllowedNow(sel.bath)) sel.bath = null;
+        var direct = !hasClasses(g.id), a = allowedNow();
+        if (direct && a.length === 1 && !out[a[0].id]) sel.bath = a[0].id;   /* never pick a pass that is out */
+        else if (sel.bath && !isAllowedNow(sel.bath)) sel.bath = null;
         hideMsg(); renderSteps();
-        bringIntoView('class-sub');
+        bringIntoView(!direct ? 'class-sub' : showBathStep ? 'card-bath' : 'checkout');
       };
       box.append(b);
     });
@@ -740,15 +754,16 @@ window.PASS_CONFIG = {
   function renderClasses() {
     var sub = $('class-sub'), box = $('classes');
     box.replaceChildren();
-    if (!classes.length) {
+    if (!gradeList.length) {
       sub.hidden = false;
-      box.append(el('p', 'hint', 'No classes have been added yet.'));
+      box.append(el('p', 'hint', 'No grades or classes have been added yet.'));
       return;
     }
-    /* Like the grade's teachers: the classes appear once a grade is picked. */
-    sub.hidden = useGrades && sel.grade === null;
-    if (sub.hidden) return;
+    /* Like the grade's teachers: the classes appear once a grade is picked,
+       and only if that grade has any. */
     var g = currentGrade();
+    sub.hidden = g == null || !hasClasses(g);
+    if (sub.hidden) return;
     classes.forEach(function (c, i) {
       if (c.grade !== g) return;
       var on = sel.cls === i;
@@ -760,7 +775,7 @@ window.PASS_CONFIG = {
       b.onclick = function () {
         sel.cls = i;
         var a = allowedFor(c);
-        if (a.length === 1) sel.bath = a[0].id;
+        if (a.length === 1 && !out[a[0].id]) sel.bath = a[0].id;   /* never pick a pass that is out */
         else if (!a.some(function (x) { return x.id === sel.bath; })) sel.bath = null;
         hideMsg(); renderSteps();
         bringIntoView(showBathStep ? 'card-bath' : 'checkout');
@@ -774,13 +789,14 @@ window.PASS_CONFIG = {
     box.replaceChildren();
     if (!showBathStep) return;
     var a = allowedNow();
-    if (sel.cls != null && !a.length) {
-      box.append(el('p', 'hint', 'Your class does not have a bathroom yet. Please ask your teacher.'));
+    var g = currentGrade();
+    if (!a.length && (sel.cls != null || (g != null && !hasClasses(g)))) {
+      box.append(el('p', 'hint', 'Your ' + (sel.cls != null ? 'class' : 'grade') + ' does not have a bathroom yet. Please ask your teacher.'));
       return;
     }
     PASSES.forEach(function (p) {
       var isOut = !!out[p.id], ok = a.some(function (x) { return x.id === p.id; });
-      var on = sel.bath === p.id;
+      var on = sel.bath === p.id && !isOut;
       var b = el('button', 'bbtn' + (on ? ' on' : '') + (isOut ? ' is-out' : ''));
       paint(b, p.color);
       b.type = 'button';
@@ -801,7 +817,7 @@ window.PASS_CONFIG = {
 
   /* ---------- Passes that are out ---------- */
   function names(r) { return r.name2 ? r.name1 + ' & ' + r.name2 : r.name1; }
-  function whereFrom(r) { return r.grade ? gradeWords(r.grade) + ' • ' + r.teacher : r.teacher; }
+  function whereFrom(r) { return [r.grade ? gradeWords(r.grade) : '', r.teacher || ''].filter(Boolean).join(' • '); }
   function clockDuration(ms) {
     var s = Math.max(0, Math.floor(ms / 1000));
     var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
@@ -849,7 +865,7 @@ window.PASS_CONFIG = {
       tiles.append(t);
     }
     tile(r.name2 ? 'Names' : 'Name', names(r));
-    tile(r.grade ? 'Grade & class' : 'Class', whereFrom(r));
+    tile(r.grade && r.teacher ? 'Grade & class' : r.grade ? 'Grade' : 'Class', whereFrom(r) || '—');
     tile('Time out', clockText(r.at), timer('since', r.at, 'Gone for '));
     card.append(tiles);
     var pill = el('span', 'pill');
@@ -862,7 +878,7 @@ window.PASS_CONFIG = {
     paint(row, p.color);
     var info = el('div', 'info');
     info.append(el('span', 'label', '📍 ' + cap(passLabel(p)) + ' is out'), el('div', 'who', names(r)),
-      el('div', 'meta', whereFrom(r) + ' • left at ' + clockText(r.at)));
+      el('div', 'meta', (whereFrom(r) ? whereFrom(r) + ' • left at ' : 'Left at ') + clockText(r.at)));
     var cb = el('div', 'clockbox');
     cb.append(el('small', '', 'Gone for'), timer('timer', r.at));
     row.append(el('span', 'orb'), info, cb, backButton(p, false));
@@ -925,16 +941,20 @@ window.PASS_CONFIG = {
     if (!n1) return fail('card-names', 'Type your name first.', $('name1'));
     if (buddyRule === 'required' && !n2) return fail('card-names', "Type your buddy's name.", $('name2'));
     if (useGrades && sel.grade === null) return fail('card-grade', 'Pick your grade.');
+    var g = currentGrade();
+    if (g == null) return fail('card-grade', 'This pass has no grades yet.');
+    /* A grade with classes needs one picked; a grade with none is enough. */
     var c = sel.cls != null ? classes[sel.cls] : null;
-    if (!c) return fail('card-grade', 'Pick your class.');
-    var a = allowedFor(c);
-    if (!a.length) return fail('card-grade', 'Your class does not have a bathroom yet. Please ask your teacher.');
-    var p = showBathStep ? (sel.bath ? passById(sel.bath) : null) : a[0];
+    if (!c && hasClasses(g)) return fail('card-grade', 'Pick your class.');
+    var a = c ? allowedFor(c) : allowedForGrade(g);
+    if (!a.length) return fail(showClassCard ? 'card-grade' : null, 'Your ' + (c ? 'class' : 'grade') + ' does not have a bathroom yet. Please ask your teacher.');
+    /* With only one bathroom to choose, it is the one (so a pass that's out says so). */
+    var p = showBathStep ? (sel.bath ? passById(sel.bath) : a.length === 1 ? a[0] : null) : a[0];
     if (!p || !a.some(function (x) { return x.id === p.id; })) return fail('card-bath', 'Pick your bathroom.');
     if (out[p.id]) return fail(showBathStep ? 'card-bath' : null, 'The ' + passLabel(p) + ' is out right now.');
     var rec = {
       passId: p.id, passName: GENERIC ? 'Bathroom' : p.name, name1: n1, name2: n2,
-      teacher: c.name, grade: gradeName(c.grade), at: Date.now()
+      teacher: c ? c.name : '', grade: gradeName(g), at: Date.now()
     };
     out[p.id] = rec;
     save('out', out);
