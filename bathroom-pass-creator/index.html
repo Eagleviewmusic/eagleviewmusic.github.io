@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bathroom Pass Creator</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="creator.css">
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <img src="icon.svg" alt="" width="38" height="38">
+    <div>
+      <strong>Bathroom Pass Creator</strong>
+      <span>Make a sign-out pass for your school in a few minutes</span>
+    </div>
+  </div>
+  <div class="appbar-actions">
+    <button type="button" class="btn ghost" id="open-btn">Open a pass I made</button>
+    <input type="file" id="open-file" accept=".html,text/html" hidden>
+    <button type="button" class="btn ghost" id="reset-btn">Start over</button>
+  </div>
+</header>
+
+<nav class="stepper" id="stepper" aria-label="Steps"></nav>
+
+<div class="work">
+  <main class="panel" id="panel">
+
+    <!-- 1. Google Form -->
+    <section class="step" data-step="form">
+      <p class="eyebrow">Step 1</p>
+      <h1>Connect your Google Form</h1>
+      <p class="lead">Every sign-out and return is saved in a Google Form that belongs to your school account. Its answers go into a spreadsheet that only the people you choose can open.</p>
+
+      <div class="block">
+        <h2><span class="n">A</span>Make your copy of the pass form</h2>
+        <div id="copy-ready" hidden>
+          <a class="btn primary" id="copy-link" target="_blank" rel="noopener">Make my copy of the form <span aria-hidden="true">↗</span></a>
+          <p class="note">This opens Google Forms in a new tab. Sign in with your FCPS account if asked, then click <b>Make a copy</b>. If Google offers to share the copy with the same people, leave that off: your copy, and the answers it collects, belong to your account only.</p>
+        </div>
+        <div id="copy-missing">
+          <p>In your school Google account, make a new blank Google Form with these six questions, in this order:</p>
+          <ol class="qlist">
+            <li>Student 1 Name</li>
+            <li>Student 2 Name</li>
+            <li>Grade Level</li>
+            <li>Teacher Name</li>
+            <li>Bathroom Color</li>
+            <li>Action</li>
+          </ol>
+          <p class="note">Make every question <b>Short answer</b>, and leave every question <b>not required</b>. A multiple-choice question would quietly refuse answers that don't match its choices.</p>
+        </div>
+        <p class="then">Then, in your form:</p>
+        <ol class="steps-list">
+          <li>Rename it if you like, for example <b>Bathroom Pass Log</b>. Don't change the questions.</li>
+          <li>Open the <b>Responses</b> tab and click <b>Link to Sheets</b>. Create a new spreadsheet.</li>
+          <li>Share that spreadsheet only with the people who will check it.</li>
+          <li>Click <b>Publish</b> at the top of the form. If Google asks who can respond, choose <b>Anyone with the link</b>, so pass computers that are not signed in can send answers.</li>
+        </ol>
+      </div>
+
+      <div class="block">
+        <h2><span class="n">B</span>Paste your form's link</h2>
+        <div id="link-simple" hidden>
+          <ol class="steps-list">
+            <li>In your copy, click <b>Publish</b> at the top if you haven't yet.</li>
+            <li>Click <b>Copy responder link</b> and paste it below.</li>
+          </ol>
+          <details class="more"><summary>Link not working? Use a pre-filled link instead</summary>
+            <ol class="steps-list prefill-steps"></ol>
+          </details>
+        </div>
+        <ol class="steps-list prefill-steps" id="link-prefill"></ol>
+        <label class="lbl" for="form-link">Your form's link</label>
+        <input id="form-link" class="input" type="url" spellcheck="false" autocomplete="off"
+               placeholder="https://docs.google.com/forms/d/e/…/viewform?usp=pp_url&amp;entry…">
+        <div class="status" id="link-status" aria-live="polite"></div>
+      </div>
+
+      <div class="block" id="test-block">
+        <h2><span class="n">C</span>Send a test row</h2>
+        <p>This sends one row that says <b>TEST</b> to your form. It proves the form accepts answers from a pass computer that is not signed in.</p>
+        <button type="button" class="btn" id="test-btn" disabled>Send a test row</button>
+        <div class="status" id="test-status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 2. School -->
+    <section class="step" data-step="school" hidden>
+      <p class="eyebrow">Step 2</p>
+      <h1>Your school</h1>
+      <p class="lead">This is what students see at the top of the pass.</p>
+      <label class="lbl" for="school-name">School name</label>
+      <input id="school-name" class="input" maxlength="60" placeholder="Eagle View Elementary">
+      <label class="lbl" for="school-welcome">Welcome line <span class="opt">optional</span></label>
+      <input id="school-welcome" class="input" maxlength="80" placeholder="Welcome, Eagles! Sign out before you leave.">
+
+      <div class="two colors">
+        <div>
+          <span class="lbl">Main color</span>
+          <div class="colorpick">
+            <input type="color" id="c-primary" aria-label="Main color">
+            <input class="input hex" id="c-primary-hex" maxlength="7" spellcheck="false" aria-label="Main color code">
+          </div>
+          <p class="note">The title, step numbers and what students pick.</p>
+        </div>
+        <button type="button" class="swap" id="swap-colors" title="Swap the two colors" aria-label="Swap the main color and the second color">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14"/><path d="M14 4l4 4-4 4"/><path d="M20 16H6"/><path d="M10 12l-4 4 4 4"/></svg>
+        </button>
+        <div>
+          <span class="lbl">Second color</span>
+          <div class="colorpick">
+            <input type="color" id="c-accent" aria-label="Second color">
+            <input class="input hex" id="c-accent-hex" maxlength="7" spellcheck="false" aria-label="Second color code">
+          </div>
+          <p class="note">The badge and check marks.</p>
+        </div>
+      </div>
+
+      <div class="bgpick">
+        <span class="lbl">Background</span>
+        <div class="colorpick">
+          <input type="color" id="c-bg" aria-label="Background color">
+          <input class="input hex" id="c-bg-hex" maxlength="7" spellcheck="false" placeholder="Automatic" aria-label="Background color code">
+          <button type="button" class="btn ghost small" id="c-bg-auto" hidden>Use automatic</button>
+        </div>
+        <p class="note" id="c-bg-note"></p>
+      </div>
+
+      <span class="lbl">School picture <span class="opt">optional</span></span>
+      <div class="logo-row">
+        <div class="logo-box" id="logo-box"></div>
+        <div>
+          <label class="btn" for="logo-file">Choose a picture</label>
+          <input type="file" id="logo-file" accept="image/*" hidden>
+          <button type="button" class="btn ghost" id="logo-remove" hidden>Remove</button>
+          <p class="note">Your mascot or logo. Without one, the pass shows your school's initials.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Grades -->
+    <section class="step" data-step="grades" hidden>
+      <p class="eyebrow">Step 3</p>
+      <h1>Grades</h1>
+      <p class="lead">Check every grade that will use this pass. Students tap their grade first, then their class. Choose just one and students go straight to their class.</p>
+      <div class="quick">
+        <span>Quick pick:</span>
+        <button type="button" class="btn small" data-range="k-6">K–6</button>
+        <button type="button" class="btn small" data-range="7-8">7–8</button>
+        <button type="button" class="btn small" data-range="9-12">9–12</button>
+        <button type="button" class="btn ghost small" data-range="none">Clear</button>
+      </div>
+      <div class="grade-checks" id="grade-checks"></div>
+
+      <span class="lbl">Your own groups <span class="opt">optional</span></span>
+      <p class="note">Add any group that isn't a grade, like Pre-K, Specials or a program name. Students see it next to the grades.</p>
+      <div class="custom-add">
+        <input id="custom-grade" class="input" maxlength="24" placeholder="e.g. Pre-K" aria-label="Name of your own group">
+        <button type="button" class="btn" id="custom-add-btn">Add</button>
+      </div>
+      <div class="custom-list" id="custom-list"></div>
+      <div class="status" id="grade-status"></div>
+    </section>
+
+    <!-- 4. Classes -->
+    <section class="step" data-step="classes" hidden>
+      <p class="eyebrow">Step 4</p>
+      <h1>Classes</h1>
+      <p class="lead">Under each grade, add the choices students tap. Use whatever students know best: a teacher's name, a class name or a room number.</p>
+      <details class="paste" id="paste-box">
+        <summary>Paste a whole list at once</summary>
+        <p>Copy two columns from a spreadsheet (name, then grade) and paste them here, or type one per line, like <code>Meyers, 1st</code>. A grade that isn't checked yet is added for you.</p>
+        <textarea id="paste-text" class="input" rows="6" spellcheck="false" placeholder="Meyers, 1st&#10;Molina, 1st&#10;Room 12, 2nd"></textarea>
+        <button type="button" class="btn" id="paste-add">Add these</button>
+      </details>
+      <div id="class-groups"></div>
+      <div class="status" id="class-status"></div>
+    </section>
+
+    <!-- 5. Bathrooms -->
+    <section class="step" data-step="bathrooms" hidden>
+      <p class="eyebrow">Step 5</p>
+      <h1>Bathrooms <span class="opt-tag">Optional</span></h1>
+      <p class="lead">Do students choose which bathroom they're going to? If they don't, leave this off.</p>
+      <label class="switch-card" id="bath-switch-card">
+        <span class="switch-text">
+          <strong>Students choose a bathroom</strong>
+          <small id="bath-switch-sub"></small>
+        </span>
+        <input type="checkbox" class="switch" id="bath-switch" role="switch" autocomplete="off" aria-label="Students choose a bathroom" aria-describedby="bath-switch-sub">
+      </label>
+
+      <div id="bath-body">
+        <p class="note bath-intro">List the bathrooms students may use and give each one a color and any name you like. Then choose which grades and classes can use each one. Students pick from the bathrooms their class is allowed.</p>
+        <div class="status" id="no-bath-note"><strong>No bathrooms listed yet.</strong>Add the bathrooms students can choose from, or turn the switch off.</div>
+        <div class="bath-head" id="bath-head" aria-hidden="true"><span>Color</span><span>Bathroom name</span></div>
+        <div id="bath-list"></div>
+        <button type="button" class="btn" id="add-bath">+ Add a bathroom</button>
+
+        <div class="block" id="avail-block" hidden>
+          <h2>Who can use each bathroom</h2>
+          <p class="note">Uncheck a box to turn a bathroom off. Turning it off for a grade turns it off for every class in that grade.</p>
+          <div class="avail-wrap"><table class="avail" id="avail-table"></table></div>
+        </div>
+        <div class="status" id="bath-status"></div>
+      </div>
+      <div class="palette" id="palette" hidden role="dialog" aria-label="Choose a color"></div>
+    </section>
+
+    <!-- 6. Buddies -->
+    <section class="step" data-step="students" hidden>
+      <p class="eyebrow">Step 6</p>
+      <h1>Buddies</h1>
+      <p class="lead">Do students go to the bathroom alone or with a buddy?</p>
+      <div class="radio-cards" role="radiogroup" aria-label="Buddy rule">
+        <label class="radio-card"><input type="radio" name="buddy" value="off"><span><strong>One student</strong><small>Each sign-out has one name.</small></span></label>
+        <label class="radio-card"><input type="radio" name="buddy" value="optional"><span><strong>A buddy is optional</strong><small>Students may add a second name.</small></span></label>
+        <label class="radio-card"><input type="radio" name="buddy" value="required"><span><strong>A buddy is required</strong><small>The pass will not check out without two names.</small></span></label>
+      </div>
+    </section>
+
+    <!-- 7. Download -->
+    <section class="step" data-step="download" hidden>
+      <p class="eyebrow">Step 7</p>
+      <h1>Download your pass</h1>
+      <ul class="checklist" id="ready-list"></ul>
+      <button type="button" class="btn primary big" id="download-btn">Download my bathroom pass</button>
+      <p class="note">You'll get one file called <b>index.html</b>. Everything is inside it: your form, colors, grades, classes and bathrooms. Student names are never stored in it.</p>
+
+      <div class="block">
+        <h2>Put it online with GitHub</h2>
+        <ol class="steps-list">
+          <li>Go to <a href="https://github.com" target="_blank" rel="noopener">github.com</a> and sign in, or create a free account. An account that belongs to the school is best, so the pass doesn't depend on one person.</li>
+          <li>Click <b>+</b> at the top right, then <b>New repository</b>. Name it <code>bathroom-pass</code>, choose <b>Public</b>, and click <b>Create repository</b>.</li>
+          <li>On the next page, click <b>uploading an existing file</b>. Drag in your <b>index.html</b> and click <b>Commit changes</b>.</li>
+          <li>Click <b>Settings</b>, then <b>Pages</b> on the left. Under <b>Branch</b>, choose <b>main</b>, keep <b>/ (root)</b>, and click <b>Save</b>.</li>
+          <li>Wait a minute, then refresh the page. Your pass's address appears at the top, like <code>https://your-name.github.io/bathroom-pass/</code>.</li>
+          <li>Open that address, sign out a pretend student, tap I'm back, and check that two rows appear in your spreadsheet.</li>
+          <li>Send the address to your technology office to set up on each pass computer.</li>
+        </ol>
+      </div>
+      <div class="block">
+        <h2>Changing your pass later</h2>
+        <p>Come back to this page, click <b>Open a pass I made</b> at the top, and choose your <b>index.html</b>. Make your changes and download again. In your GitHub repository, click <b>Add file</b>, then <b>Upload files</b>, and drop in the new file: it replaces the old one. Every pass computer gets the new version the next time the pass loads.</p>
+      </div>
+    </section>
+
+    <div class="nav-row">
+      <button type="button" class="btn ghost" id="prev">Back</button>
+      <button type="button" class="btn primary" id="next">Next</button>
+    </div>
+  </main>
+
+  <aside class="preview" aria-label="Live preview">
+    <div class="preview-head">
+      <strong>Live preview</strong>
+      <span>This is what students will see. Try it: nothing is sent from here.</span>
+    </div>
+    <div class="device" id="device">
+      <iframe id="preview-frame" title="Preview of your bathroom pass" sandbox="allow-scripts"></iframe>
+    </div>
+    <p class="preview-error" id="preview-error" hidden>The preview could not load. Open this page from its web address, not as a file on your computer.</p>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="creator.js"></script>
+</body>
+</html>

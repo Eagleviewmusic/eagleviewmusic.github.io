@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bathroom Pass</title>
+<!--
+  Bathroom Pass — made with the Bathroom Pass Creator.
+  Everything this pass needs is in this one file. To change it, open the
+  Bathroom Pass Creator, click "Open a pass I made", and choose this file.
+  Student names are never stored on the website: each sign-out and return
+  is sent straight from the pass computer to the school's Google Form.
+-->
+<script id="pass-config">
+/*CONFIG-START*/
+window.PASS_CONFIG = {
+  "version": 2,
+  "preview": true,
+  "school": { "name": "Sample Elementary", "welcome": "Welcome! Sign out before you leave.", "primary": "#1e3a8a", "accent": "#f59e0b", "background": "", "logo": "" },
+  "form": null,
+  "buddy": "optional",
+  "grades": [
+    { "id": "g1", "name": "1st", "std": true },
+    { "id": "g2", "name": "2nd", "std": true }
+  ],
+  "classes": [
+    { "id": "c1", "name": "Teacher A", "grade": "g1", "off": [] },
+    { "id": "c2", "name": "Teacher B", "grade": "g2", "off": ["b1"] }
+  ],
+  "bathrooms": [
+    { "id": "b1", "name": "Orange", "color": "#f97316" },
+    { "id": "b2", "name": "Blue", "color": "#3b82f6" }
+  ],
+  "gradeOff": {},
+  "resetSeconds": 5
+};
+/*CONFIG-END*/
+</script>
+<!-- Rounded, easy-to-read fonts. If the school's network blocks them, the
+     pass falls back to the computer's own fonts and still works. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font: "Lexend", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --display: "Fredoka", "Lexend", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+    /* School colors: the script below works these out from the two colors the school picked. */
+    --p: #1e3a8a; --p-deep: #1e3a8a; --p-text: #1e3a8a; --p-dark: #172554; --p-ink: #fff;
+    --p-soft: #eef1f8; --p-line: #c7cfe3; --p-ring: rgba(30,58,138,.16); --p-num: #fbd89d;
+    --a: #f59e0b; --a-soft: #fbd89d; --a-dark: #c47e09; --a-check: #1e3a8a;
+    --a-box: #fdf1d8; --a-box-line: #face85; --a-box-text: #7a4a05;
+    --bg: linear-gradient(135deg, #eff2f8 0%, #fef5e7 45%, #f4f5fa 100%); --on-bg: #64748b;
+    --shadow-card: 0 10px 25px -5px rgba(30,58,138,.1), 0 8px 10px -6px rgba(245,158,11,.08);
+    /* Fixed colors */
+    --ink: #0f172a; --ink-2: #1e293b; --ink-3: #334155; --muted: #64748b; --faint: #94a3b8;
+    --line: #e2e8f0; --line-2: #cbd5e1; --field: #f8fafc;
+    --go: #059669; --go-dark: #047857; --back: #ef4444; --back-dark: #b91c1c;
+    --r-sm: 12px; --r-md: 18px; --r-lg: 24px;
+    --fast: .15s cubic-bezier(.4, 0, .2, 1);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh; padding: 20px; background: var(--bg); background-attachment: fixed;
+    color: var(--ink); font-family: var(--font);
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+  .kiosk { width: 100%; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+  /* ---------- Header ---------- */
+  .head {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 20px 28px; border-radius: var(--r-lg); background: #fff;
+    border: 3.5px solid var(--p-line); box-shadow: var(--shadow-card);
+  }
+  .brand { display: flex; align-items: center; gap: 18px; min-width: 0; }
+  .badge {
+    width: 64px; height: 64px; flex: none; overflow: hidden; display: grid; place-items: center;
+    border-radius: var(--r-md); background: var(--a-soft); border: 3px solid var(--a); box-shadow: 0 4px 0 var(--a-dark);
+    font-family: var(--display); font-size: 26px; font-weight: 700; color: var(--p-deep); letter-spacing: .02em;
+  }
+  .badge img { width: 100%; height: 100%; object-fit: contain; background: #fff; display: block; }
+  .titles { min-width: 0; }
+  .titles h1 {
+    margin: 0; font-family: var(--display); font-size: 30px; font-weight: 700; line-height: 1.2;
+    letter-spacing: -.02em; color: var(--p-deep); overflow-wrap: anywhere;
+  }
+  .titles p { margin: 2px 0 0; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 12px; flex: none; }
+  .clock {
+    display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px;
+    background: var(--field); border: 2px solid var(--line);
+    font-size: 18px; font-weight: 700; color: var(--ink-3); letter-spacing: .03em; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #10b981; animation: pulseDot 2s infinite; }
+  .dot.wait { background: #f59e0b; }
+  .ribbon { padding: 7px 14px; border-radius: 999px; background: #0f172a; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  @media (max-width: 720px) {
+    .head { flex-wrap: wrap; padding: 16px 18px; }
+    .titles h1 { font-size: 24px; }
+    .status { width: 100%; justify-content: flex-end; }
+  }
+  .warn {
+    margin: 0; padding: 12px 18px; border-radius: var(--r-md); text-align: center;
+    background: #fef3c7; border: 2px solid #fcd34d; color: #78350f; font-weight: 700;
+  }
+
+  /* ---------- Passes that are out ---------- */
+  .outs { display: flex; flex-direction: column; gap: 16px; }
+  .outs:empty { display: none; }
+  .orb {
+    width: 54px; height: 54px; flex: none; border-radius: 50%; border: 3px solid #fff;
+    background:
+      radial-gradient(circle at 34% 30%, rgba(255,255,255,.75) 0 10%, rgba(255,255,255,0) 44%),
+      radial-gradient(circle at 50% 85%, rgba(0,0,0,.2), rgba(0,0,0,0) 62%),
+      var(--pc);
+    box-shadow: 0 4px 8px rgba(0,0,0,.18), 0 0 0 1px rgba(15,23,42,.06);
+  }
+  .orb.sm { width: 26px; height: 26px; border-width: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .outrow {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 18px 22px;
+    border-radius: var(--r-lg); background: #fff; border: 4px solid var(--pc); box-shadow: var(--shadow-card);
+  }
+  .fresh { animation: fadeIn .35s ease-out; }
+  .outrow .info { flex: 1; min-width: 220px; }
+  .label {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 999px;
+    background: var(--pc-soft); color: var(--pc-text); font-family: var(--display); font-size: 15px; font-weight: 700;
+  }
+  .outrow .who { margin-top: 6px; font-family: var(--display); font-size: 25px; font-weight: 700; line-height: 1.15; color: var(--ink-2); overflow-wrap: anywhere; }
+  .outrow .meta { margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .outrow .clockbox { display: flex; flex-direction: column; align-items: center; flex: none; }
+  .outrow .clockbox small { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .outrow .timer { font-family: var(--display); font-size: 30px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .backbtn {
+    display: flex; align-items: center; justify-content: center; gap: 10px; flex: none;
+    padding: 16px 28px; border-radius: var(--r-md); background: var(--back); color: #fff;
+    font-family: var(--display); font-size: 23px; font-weight: 700; letter-spacing: .01em;
+    box-shadow: 0 6px 0 var(--back-dark), 0 10px 18px rgba(239,68,68,.28); transition: all var(--fast);
+  }
+  .backbtn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--back-dark); }
+  @media (max-width: 640px) { .outrow .backbtn { width: 100%; } }
+
+  /* One pass, and it is out: the big card fills the screen. */
+  .hero {
+    display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 36px 32px; text-align: center;
+    border-radius: var(--r-lg); background: #fff; border: 4px solid var(--pc); box-shadow: var(--shadow-card);
+  }
+  .hero .label { font-size: 18px; padding: 7px 20px; text-transform: uppercase; letter-spacing: .02em; }
+  .tiles { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }
+  .tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 20px 16px;
+    border-radius: var(--r-md); background: var(--field); border: 3px solid var(--line); box-shadow: 0 4px 0 var(--line);
+  }
+  .tile small { font-size: 15px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .tile b { font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--ink-2); overflow-wrap: anywhere; }
+  .tile .since { font-size: 14px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 12px; padding: 10px 22px 10px 12px; border-radius: 999px;
+    background: var(--pc); color: var(--pc-label); font-family: var(--display); font-size: 22px; font-weight: 700;
+    box-shadow: 0 4px 10px rgba(0,0,0,.15);
+  }
+  .hero .backbtn {
+    width: 100%; padding: 24px 32px; border-radius: var(--r-lg); font-size: 32px;
+    box-shadow: 0 8px 0 var(--back-dark), 0 12px 24px rgba(239,68,68,.35);
+    animation: pulseAttention 2.2s infinite ease-in-out;
+  }
+  .hero .backbtn:active { animation: none; transform: translateY(4px); box-shadow: 0 4px 0 var(--back-dark); }
+  .waitcard {
+    padding: 22px 24px; border-radius: var(--r-lg); background: #fff; border: 3px solid #f1f5f9; box-shadow: var(--shadow-card);
+    text-align: center;
+  }
+  .waitcard h2 { margin: 0 0 4px; font-family: var(--display); font-size: 24px; font-weight: 700; color: var(--p-deep); }
+  .waitcard p { margin: 0; font-size: 17px; font-weight: 600; color: var(--muted); }
+
+  /* ---------- Steps ---------- */
+  .form { display: flex; flex-direction: column; gap: 20px; }
+  .step {
+    padding: 28px; border-radius: var(--r-lg); background: #fff; border: 3px solid #f1f5f9;
+    box-shadow: var(--shadow-card); scroll-margin: 16px; transition: border-color .3s;
+  }
+  .step.shake { animation: shakeCard .5s cubic-bezier(.36,.07,.19,.97) both; border-color: #ef4444; }
+  .step-head { display: flex; align-items: center; gap: 12px; margin: 0 0 20px; }
+  .num {
+    width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%;
+    background: var(--p); color: var(--p-num); border: 2.5px solid var(--a); box-shadow: 0 2px 4px rgba(15,23,42,.2);
+    font-family: var(--display); font-size: 20px; font-weight: 700;
+  }
+  .step h2 { margin: 0; font-family: var(--display); font-size: 22px; font-weight: 700; color: var(--ink-2); }
+  .hint { margin: 2px; font-size: 17px; font-weight: 600; color: var(--muted); }
+
+  /* Names */
+  .names { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .names.one { grid-template-columns: 1fr; }
+  @media (max-width: 640px) { .names { grid-template-columns: 1fr; } }
+  .field label { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; font-size: 17px; font-weight: 600; color: var(--ink-3); }
+  .tag { padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+  .tag.req { background: #fee2e2; color: #dc2626; }
+  .wrap { position: relative; display: flex; align-items: center; }
+  .wrap .icon { position: absolute; left: 16px; font-size: 21px; opacity: .7; pointer-events: none; }
+  .field input {
+    width: 100%; padding: 14px 48px; border-radius: var(--r-md); border: 3px solid var(--line-2); outline: none;
+    font-family: var(--font); font-size: 20px; font-weight: 600; color: var(--ink); background: var(--field);
+    transition: var(--fast); user-select: text; -webkit-user-select: text;
+  }
+  .field input::placeholder { color: var(--faint); }
+  .field input:focus { background: #fff; border-color: var(--p); box-shadow: 0 0 0 4px var(--p-ring); }
+  .clear {
+    position: absolute; right: 12px; width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center;
+    background: var(--line); color: var(--muted); font-size: 14px; font-weight: 800;
+  }
+  .field input:not(:placeholder-shown) ~ .clear { display: grid; }
+
+  /* Grades */
+  .grades { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; padding-top: 4px; }
+  .gbtn {
+    position: relative; min-height: 84px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    border-radius: var(--r-md); background: var(--field); border: 3px solid var(--line); box-shadow: 0 4px 0 var(--line-2);
+    font-family: var(--display); font-size: 22px; font-weight: 700; line-height: 1.1; color: var(--ink-3); text-align: center;
+    overflow-wrap: anywhere; transition: all var(--fast);
+  }
+  .gbtn.long { font-size: 17px; }
+  .gbtn small { font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+  .gbtn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--line-2); }
+  .gbtn.on { background: var(--p-soft); border-color: var(--p); color: var(--p-text); box-shadow: 0 4px 0 var(--p-dark); transform: translateY(-2px); }
+  .gbtn.on small { color: var(--p-text); }
+  .gbtn.on::after, .bbtn.on::after { font-family: var(--font); }
+  .gbtn.on::after {
+    content: "\2713"; position: absolute; top: -9px; right: -9px; width: 24px; height: 24px; display: grid; place-items: center;
+    border-radius: 50%; background: var(--a); color: var(--a-check); border: 2px solid var(--p);
+    font-size: 13px; font-weight: 900; box-shadow: 0 2px 4px rgba(15,23,42,.25);
+  }
+
+  /* Classes */
+  .sub { margin-top: 18px; padding-top: 20px; border-top: 2px dashed var(--p-line); animation: fadeIn .3s ease-out; }
+  .sub.solo { margin: 0; padding: 0; border: 0; animation: none; }
+  .sub-title { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 18px; font-weight: 700; color: var(--p-deep); }
+  .classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 14px; }
+  .cbtn {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; text-align: left;
+    border-radius: var(--r-md); background: #fff; border: 3px solid var(--line); box-shadow: 0 4px 0 var(--line);
+    font-size: 18px; font-weight: 700; color: var(--ink-2); transition: all var(--fast);
+  }
+  .cbtn span:first-child { overflow-wrap: anywhere; }
+  .cbtn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--line-2); }
+  .radio {
+    width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%;
+    border: 2px solid var(--line-2); color: transparent; font-size: 13px; font-weight: 900; transition: var(--fast);
+  }
+  .cbtn.on { background: var(--p-soft); border-color: var(--p); color: var(--p-text); box-shadow: 0 4px 0 var(--p-dark); }
+  .cbtn.on .radio { background: var(--a); border-color: var(--a-dark); color: var(--a-check); }
+
+  /* Bathrooms */
+  .baths { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px; padding-top: 10px; }
+  .baths .hint, .classes .hint { grid-column: 1 / -1; }
+  .bbtn {
+    position: relative; min-height: 132px; padding: 20px 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    border-radius: var(--r-lg); background: #fff; border: 3.5px solid var(--pc-border); box-shadow: 0 6px 0 var(--pc-shadow);
+    transition: all var(--fast);
+  }
+  .bbtn .bname { font-family: var(--display); font-size: 20px; font-weight: 700; line-height: 1.15; color: var(--pc-text); text-align: center; overflow-wrap: anywhere; }
+  .bbtn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 var(--pc-shadow); }
+  .bbtn.on { background: var(--pc-soft); border-color: var(--pc); transform: translateY(-3px) scale(1.03); box-shadow: 0 8px 0 var(--pc-shadow), 0 0 0 3px rgba(0,0,0,.05); }
+  .bbtn.on::after {
+    content: "\2713  Selected"; position: absolute; top: -12px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+    padding: 3px 11px; border-radius: 999px; background: var(--pc); color: var(--pc-label);
+    font-size: 12px; font-weight: 800; box-shadow: 0 2px 5px rgba(0,0,0,.2);
+  }
+  .bbtn:disabled { cursor: not-allowed; opacity: .34; filter: grayscale(.9); background: #f1f5f9; border-color: var(--line-2); box-shadow: 0 2px 0 var(--line-2); }
+  .bbtn:disabled .bname { color: var(--faint); }
+  .bbtn.is-out:disabled { opacity: .62; }
+  .outnow { padding: 2px 10px; border-radius: 999px; background: #334155; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+
+  /* Check out */
+  .action { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .toast {
+    display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 20px; border-radius: var(--r-md);
+    background: #fee2e2; border: 2px solid #fca5a5; color: #b91c1c; font-size: 17px; font-weight: 700; animation: fadeIn .2s ease-out;
+  }
+  .checkout {
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 22px 32px;
+    border-radius: var(--r-lg); background: var(--go); color: #fff;
+    font-family: var(--display); font-size: 28px; font-weight: 700; letter-spacing: .01em;
+    box-shadow: 0 8px 0 var(--go-dark), 0 12px 20px rgba(5,150,105,.3); transition: all var(--fast);
+  }
+  .checkout .door { font-size: 30px; line-height: 1; white-space: nowrap; }
+  .checkout:active { transform: translateY(4px); box-shadow: 0 4px 0 var(--go-dark), 0 6px 10px rgba(5,150,105,.2); }
+
+  .foot { margin: 4px 0 0; text-align: center; font-size: 14px; font-weight: 600; color: var(--on-bg); }
+
+  @media (hover: hover) {
+    .gbtn:hover:not(.on) { background: #f1f5f9; border-color: var(--faint); transform: translateY(-2px); box-shadow: 0 6px 0 var(--line-2); }
+    .cbtn:hover:not(.on) { background: var(--field); border-color: var(--p-line); transform: translateY(-2px); box-shadow: 0 6px 0 var(--line-2); }
+    .bbtn:hover:not(:disabled):not(.on) { transform: translateY(-3px) scale(1.02); box-shadow: 0 9px 0 var(--pc-shadow); }
+    .checkout:hover { background: var(--go-dark); transform: translateY(-2px); }
+    .backbtn:hover { background: #dc2626; }
+    .next:hover { background: var(--p-dark); }
+  }
+
+  /* ---------- Message after check out / return ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: rgba(15,23,42,.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: fadeIn .25s ease-out;
+  }
+  .ov {
+    width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 36px 32px 28px;
+    border-radius: var(--r-lg); background: #fff; border: 4px solid var(--p); text-align: center;
+    box-shadow: 0 20px 40px rgba(0,0,0,.25); animation: popIn .35s cubic-bezier(.34,1.56,.64,1);
+  }
+  .ov-icon {
+    width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%;
+    background: var(--a-soft); border: 3px solid var(--a); font-size: 46px; line-height: 1;
+  }
+  .ov h3 { margin: 0; font-family: var(--display); font-size: 32px; font-weight: 700; line-height: 1.15; color: var(--p-deep); overflow-wrap: anywhere; }
+  .ov .lead { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); }
+  .ov .lead:empty { display: none; }
+  .stat {
+    width: 100%; padding: 13px 20px; border-radius: var(--r-md); background: var(--p-soft); border: 2.5px solid var(--p-line);
+    font-size: 19px; font-weight: 600; color: var(--p-text);
+  }
+  .stat.gold { background: var(--a-box); border-color: var(--a-box-line); color: var(--a-box-text); }
+  .stat b { font-weight: 800; }
+  .countdown { width: 100%; }
+  .countdown p { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .bar { height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--p); }
+  .next {
+    display: inline-flex; align-items: center; gap: 8px; padding: 14px 28px; border-radius: var(--r-md);
+    background: var(--p); color: var(--p-ink); font-family: var(--display); font-size: 20px; font-weight: 700;
+    box-shadow: 0 4px 0 var(--p-dark); transition: var(--fast);
+  }
+  .next:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--p-dark); }
+  #confetti { position: fixed; inset: 0; z-index: 11; pointer-events: none; }
+
+  /* Small screens (these come last so they win) */
+  @media (max-width: 640px) {
+    body { padding: 12px; }
+    .kiosk, .form { gap: 14px; }
+    .step, .hero { padding: 20px 18px; }
+    .grades { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+    .baths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .checkout { font-size: 22px; padding: 18px 20px; }
+    .hero .backbtn { font-size: 24px; }
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes popIn { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+  @keyframes pulseDot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: .6; } }
+  @keyframes pulseAttention {
+    0%, 100% { transform: scale(1); box-shadow: 0 8px 0 var(--back-dark), 0 10px 20px rgba(239,68,68,.3); }
+    50% { transform: scale(1.02); box-shadow: 0 10px 0 var(--back-dark), 0 18px 30px rgba(239,68,68,.45); }
+  }
+  @keyframes shakeCard {
+    10%, 90% { transform: translate3d(-2px, 0, 0); }
+    20%, 80% { transform: translate3d(4px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+    40%, 60% { transform: translate3d(6px, 0, 0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="kiosk">
+  <header class="head">
+    <div class="brand">
+      <div class="badge" id="badge" aria-hidden="true"></div>
+      <div class="titles">
+        <h1 id="title">Bathroom Pass</h1>
+        <p id="welcome"></p>
+      </div>
+    </div>
+    <div class="status">
+      <span class="ribbon" id="ribbon" hidden>Preview: nothing is sent</span>
+      <div class="clock"><span class="dot" id="dot"></span><span id="clock"></span></div>
+    </div>
+  </header>
+  <p class="warn" id="warn" hidden>This pass is not connected to a Google Form, so nothing is being recorded.</p>
+
+  <section class="outs" id="outs" aria-label="Passes that are out"></section>
+
+  <main class="form" id="form-view">
+    <section class="step" id="card-names">
+      <div class="step-head"><span class="num" id="n-names">1</span><h2>Who is going?</h2></div>
+      <div class="names" id="names">
+        <div class="field">
+          <label for="name1">Your name</label>
+          <div class="wrap">
+            <span class="icon" aria-hidden="true">👤</span>
+            <input id="name1" type="text" maxlength="40" placeholder="Name" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">
+            <button class="clear" type="button" data-for="name1" aria-label="Clear your name">✕</button>
+          </div>
+        </div>
+        <div class="field" id="buddy-field">
+          <label for="name2">Buddy's name <span class="tag" id="buddy-tag">Optional</span></label>
+          <div class="wrap">
+            <span class="icon" aria-hidden="true">👥</span>
+            <input id="name2" type="text" maxlength="40" placeholder="Buddy's name" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">
+            <button class="clear" type="button" data-for="name2" aria-label="Clear your buddy's name">✕</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" id="card-grade">
+      <div class="step-head"><span class="num" id="n-grade">2</span><h2 id="grade-title">Choose your grade</h2></div>
+      <div class="grades" id="grades" role="group" aria-label="Grades"></div>
+      <div class="sub" id="class-sub">
+        <p class="sub-title" id="class-title"><span aria-hidden="true">🍎</span><span>Pick your class</span></p>
+        <div class="classes" id="classes" role="group" aria-label="Classes"></div>
+      </div>
+    </section>
+
+    <section class="step" id="card-bath">
+      <div class="step-head"><span class="num" id="n-bath">3</span><h2>Pick your bathroom</h2></div>
+      <div class="baths" id="baths" role="group" aria-label="Bathrooms"></div>
+    </section>
+
+    <div class="action">
+      <p class="toast" id="msg" role="alert" hidden><span aria-hidden="true">⚠️</span><span id="msg-text"></span></p>
+      <button class="checkout" id="checkout" type="button"><span>CHECK OUT / LEAVE ROOM</span><span class="door" aria-hidden="true">🚪➔</span></button>
+    </div>
+  </main>
+
+  <footer class="foot" id="foot"></footer>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="ov" id="ov-card" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+    <div class="ov-icon" id="ov-icon" aria-hidden="true"></div>
+    <h3 id="ov-title"></h3>
+    <p class="lead" id="ov-text"></p>
+    <div id="ov-stats" style="width:100%;display:flex;flex-direction:column;gap:12px"></div>
+    <div class="countdown">
+      <p id="ov-count"></p>
+      <div class="bar"><i id="ov-bar"></i></div>
+    </div>
+    <button class="next" id="ov-next" type="button"></button>
+  </div>
+</div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.PASS_CONFIG || {};
+  var PREVIEW = !!C.preview;
+  var school = C.school || {};
+  var buddyRule = C.buddy === 'off' || C.buddy === 'required' ? C.buddy : 'optional';
+  var resetSeconds = Math.max(2, Math.min(60, Number(C.resetSeconds) || 5));
+  var FORM = C.form && C.form.id && C.form.entries ? C.form : null;
+  var KEYS = ['student1', 'student2', 'grade', 'teacher', 'color', 'action'];
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  /* ---------- Colors ---------- */
+  function rgb(hex) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
+    if (!/^[0-9a-f]{6}$/i.test(h)) h = '64748b';
+    var n = parseInt(h, 16);
+    return [n >> 16 & 255, n >> 8 & 255, n & 255];
+  }
+  function hexOf(c) {
+    return '#' + c.map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join('');
+  }
+  /* t = how much of b goes into a */
+  function mix(a, b, t) {
+    var x = rgb(a), y = rgb(b);
+    return hexOf(x.map(function (v, i) { return v + (y[i] - v) * t; }));
+  }
+  function tint(hex, amount) { return mix('#ffffff', hex, amount); }
+  function shade(hex, amount) { return mix(hex, '#000000', amount); }
+  function rgba(hex, a) { return 'rgba(' + rgb(hex).join(',') + ',' + a + ')'; }
+  function luminance(hex) {
+    var w = [0.2126, 0.7152, 0.0722];
+    return rgb(hex).reduce(function (sum, c, i) {
+      c /= 255;
+      return sum + w[i] * (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    }, 0);
+  }
+  function contrast(a, b) {
+    var x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  /* Darken a color until it reads well on white. */
+  function deepen(hex, ratio) {
+    var c = hexOf(rgb(hex));
+    for (var i = 0; i < 30 && contrast(c, '#ffffff') < ratio; i++) c = shade(c, 0.08);
+    return c;
+  }
+  function inkFor(hex) { return luminance(hex) > 0.179 ? '#0f172a' : '#ffffff'; }
+  function paint(node, hex) {
+    node.style.setProperty('--pc', hex);
+    node.style.setProperty('--pc-ink', inkFor(hex));
+    /* Big bold labels on the color: white whenever it reads well enough */
+    node.style.setProperty('--pc-label', contrast(hex, '#ffffff') >= 3 ? '#ffffff' : '#0f172a');
+    node.style.setProperty('--pc-soft', tint(hex, 0.09));
+    node.style.setProperty('--pc-border', tint(hex, 0.5));
+    node.style.setProperty('--pc-shadow', shade(hex, 0.15));
+    node.style.setProperty('--pc-text', deepen(shade(hex, 0.15), 4.6));
+  }
+  var primary = school.primary || '#1e3a8a';
+  var accent = school.accent || '#f59e0b';
+  (function theme() {
+    var P = hexOf(rgb(primary)), A = hexOf(rgb(accent));
+    var B = /^#?[0-9a-f]{6}$/i.test(school.background || '') ? hexOf(rgb(school.background)) : '';
+    var deep = deepen(mix(P, '#0f172a', 0.25), 8);
+    var num = tint(A, 0.45);
+    var vars = {
+      '--p': P, '--p-deep': deep, '--p-text': deepen(P, 4.6), '--p-dark': shade(P, 0.22), '--p-ink': inkFor(P),
+      '--p-soft': tint(P, 0.08), '--p-line': tint(P, 0.3), '--p-ring': rgba(P, 0.16),
+      '--p-num': contrast(num, P) >= 3 ? num : inkFor(P),
+      '--a': A, '--a-soft': tint(A, 0.4), '--a-dark': shade(A, 0.2),
+      '--a-check': contrast(deep, A) >= 3 ? deep : inkFor(A),
+      '--a-box': tint(A, 0.16), '--a-box-line': tint(A, 0.5), '--a-box-text': deepen(shade(A, 0.3), 6),
+      /* Behind everything: the school's own background color with a gentle sheen,
+         or (automatic) both school colors, very softly */
+      '--bg': B
+        ? 'linear-gradient(135deg, ' + mix(B, '#ffffff', 0.22) + ' 0%, ' + B + ' 50%, ' + mix(B, '#ffffff', 0.1) + ' 100%)'
+        : 'linear-gradient(135deg, ' + tint(P, 0.07) + ' 0%, ' + tint(A, 0.1) + ' 45%, ' + tint(P, 0.05) + ' 100%)',
+      /* Text that sits straight on the background (the footer) */
+      '--on-bg': !B || contrast('#64748b', B) >= 4.5 ? '#64748b' : inkFor(B),
+      '--shadow-card': '0 10px 25px -5px ' + rgba(P, 0.1) + ', 0 8px 10px -6px ' + rgba(A, 0.08)
+    };
+    var s = document.documentElement.style;
+    Object.keys(vars).forEach(function (k) { s.setProperty(k, vars[k]); });
+  })();
+
+  /* ---------- Grades, classes and bathrooms ---------- */
+  var grades = (Array.isArray(C.grades) ? C.grades : []).filter(function (g) { return g && g.id && g.name; });
+  var bathrooms = (Array.isArray(C.bathrooms) ? C.bathrooms : []).filter(function (b) { return b && b.id && b.name; });
+  var gradeOff = C.gradeOff && typeof C.gradeOff === 'object' ? C.gradeOff : {};
+  var classes = (Array.isArray(C.classes) ? C.classes : []).filter(function (c) { return c && c.name; });
+  /* Without a list of bathrooms, the pass is one bathroom pass. */
+  var GENERIC = !bathrooms.length;
+  var PASSES = GENERIC ? [{ id: '_pass', name: 'Bathroom', color: primary }] : bathrooms;
+
+  function passById(id) {
+    for (var i = 0; i < PASSES.length; i++) if (PASSES[i].id === id) return PASSES[i];
+    return null;
+  }
+  function passLabel(p) {
+    if (GENERIC) return 'bathroom pass';
+    return /\bpass$/i.test(p.name) ? p.name : p.name + ' pass';
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function gradeName(id) {
+    for (var i = 0; i < grades.length; i++) if (grades[i].id === id) return grades[i].name;
+    return '';
+  }
+  /* "4th" → "4th Grade", "K" → "Kindergarten"; other names stay as they are. */
+  function gradeWords(name) {
+    if (/^\d+(st|nd|rd|th)$/i.test(name)) return name + ' Grade';
+    if (/^k$/i.test(name)) return 'Kindergarten';
+    return name;
+  }
+  function allowedFor(c) {
+    if (GENERIC) return PASSES;
+    var off = (gradeOff[c.grade] || []).concat(c.off || []);
+    return bathrooms.filter(function (b) { return off.indexOf(b.id) < 0; });
+  }
+  var gradeList = grades.filter(function (g) { return classes.some(function (c) { return c.grade === g.id; }); });
+  var useGrades = gradeList.length > 1;
+  var showBathStep = PASSES.length > 1;
+  var sel = { grade: null, cls: null, bath: null };
+  function currentGrade() { return useGrades ? sel.grade : (gradeList[0] ? gradeList[0].id : null); }
+  /* The bathrooms a student could still pick, from what they have picked so far. */
+  function allowedNow() {
+    if (sel.cls != null) return allowedFor(classes[sel.cls]);
+    var g = currentGrade();
+    if (g == null) return PASSES;
+    var ok = {};
+    classes.forEach(function (c) {
+      if (c.grade === g) allowedFor(c).forEach(function (p) { ok[p.id] = true; });
+    });
+    return PASSES.filter(function (p) { return ok[p.id]; });
+  }
+  function isAllowedNow(id) { return allowedNow().some(function (p) { return p.id === id; }); }
+
+  /* ---------- Header ---------- */
+  var schoolName = (school.name || '').trim();
+  var shortName = schoolName
+    .replace(/\s+(elementary|middle|high|intermediate|primary)(\s+school)?$/i, '')
+    .replace(/\s+(school|academy|es|ms|hs)$/i, '').trim() || schoolName;
+  var title = schoolName ? shortName + ' Bathroom Pass' : 'Bathroom Pass';
+  document.title = title;
+  $('title').textContent = title;
+  $('welcome').textContent = school.welcome || '';
+  $('welcome').hidden = !school.welcome;
+  $('foot').textContent = schoolName ? schoolName + ' • Bathroom Pass' : 'Bathroom Pass';
+  (function badge() {
+    var b = $('badge');
+    if (school.logo) {
+      var img = new Image();
+      img.alt = '';
+      img.src = school.logo;
+      b.append(img);
+      return;
+    }
+    var name = schoolName || 'Bathroom Pass';
+    var words = name.split(/\s+/).filter(function (w) {
+      return w && !/^(elementary|middle|high|school|es|ms|hs|the|of|academy|center)$/i.test(w);
+    });
+    if (!words.length) words = name.split(/\s+/);
+    b.textContent = words.slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
+  })();
+  if (!FORM && !PREVIEW) $('warn').hidden = false;
+  if (PREVIEW) $('ribbon').hidden = false;
+
+  function clockText(ms) {
+    return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  function tickClock() { $('clock').textContent = clockText(Date.now()); }
+
+  /* ---------- Saved state (this computer only) ---------- */
+  var KEY = 'bathroomPass:' + (FORM ? String(FORM.id).slice(0, 32) : 'unconnected');
+  function load(name, fallback) {
+    if (PREVIEW) return fallback;
+    try {
+      var v = JSON.parse(localStorage.getItem(KEY + ':' + name));
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function save(name, value) {
+    if (PREVIEW) return;
+    try { localStorage.setItem(KEY + ':' + name, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
+  }
+  var out = load('out', {});
+  Object.keys(out).forEach(function (id) { if (!passById(id)) delete out[id]; });
+  var outbox = load('outbox', []);
+
+  /* ---------- Sending to the Google Form ---------- */
+  /* The dot by the clock turns amber while sign-outs are waiting to be sent. */
+  function showSending() {
+    var waiting = outbox.length > 0;
+    $('dot').classList.toggle('wait', waiting);
+    $('dot').title = waiting ? 'Waiting to send ' + outbox.length + (outbox.length === 1 ? ' sign-out' : ' sign-outs') : '';
+  }
+  function queue(rec, action) {
+    if (PREVIEW || !FORM) return;
+    outbox.push({
+      at: Date.now(), action: action,
+      v: { student1: rec.name1, student2: rec.name2 || '', grade: rec.grade || '', teacher: rec.teacher, color: rec.passName }
+    });
+    save('outbox', outbox);
+    showSending();
+    flush();
+  }
+  var flushing = false, retryTimer = null;
+  function lateNote(item) {
+    var when = new Date(item.at);
+    var sameDay = when.toDateString() === new Date().toDateString();
+    var stamp = sameDay ? clockText(item.at) : when.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return item.action + ' (' + (item.action === 'OUT' ? 'left' : 'back') + ' at ' + stamp + ')';
+  }
+  function flush() {
+    if (flushing || !FORM || !outbox.length) return;
+    flushing = true;
+    clearTimeout(retryTimer);
+    var item = outbox[0];
+    var late = Date.now() - item.at > 90000;
+    var body = new URLSearchParams();
+    KEYS.forEach(function (k) {
+      var value = k === 'action' ? (late ? lateNote(item) : item.action) : item.v[k];
+      if (value && FORM.entries[k]) body.append(FORM.entries[k], value);
+    });
+    fetch('https://docs.google.com/forms/d/e/' + encodeURIComponent(FORM.id) + '/formResponse', {
+      method: 'POST', mode: 'no-cors', body: body
+    }).then(function () {
+      outbox.shift();
+      save('outbox', outbox);
+      showSending();
+      flushing = false;
+      flush();
+    }, function () {
+      flushing = false;
+      retryTimer = setTimeout(flush, 30000);
+    });
+  }
+  window.addEventListener('online', flush);
+
+  /* ---------- The steps ---------- */
+  function setNumbers() {
+    var n = 1;
+    $('n-names').textContent = n++;
+    $('n-grade').textContent = n++;
+    $('grade-title').textContent = useGrades ? 'Choose your grade' : 'Pick your class';
+    $('grades').hidden = !useGrades;
+    $('class-sub').classList.toggle('solo', !useGrades);
+    $('class-title').hidden = !useGrades;
+    $('card-bath').hidden = !showBathStep;
+    if (showBathStep) $('n-bath').textContent = n++;
+    if (buddyRule === 'off') {
+      $('buddy-field').hidden = true;
+      $('names').classList.add('one');
+    } else {
+      $('buddy-tag').textContent = buddyRule === 'required' ? 'Required' : 'Optional';
+      $('buddy-tag').classList.toggle('req', buddyRule === 'required');
+    }
+  }
+  function bringIntoView(node) {
+    if (typeof node === 'string') node = $(node);
+    if (node && !node.hidden && node.scrollIntoView) node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function renderGrades() {
+    var box = $('grades');
+    box.replaceChildren();
+    if (!useGrades) return;
+    gradeList.forEach(function (g) {
+      var on = sel.grade === g.id;
+      var b = el('button', 'gbtn' + (on ? ' on' : '') + (g.name.length > 5 ? ' long' : ''));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.append(el('span', '', g.name));
+      if (/^\d+(st|nd|rd|th)$/i.test(g.name)) b.append(el('small', '', 'Grade'));
+      else if (/^k$/i.test(g.name)) b.append(el('small', '', 'Kinder'));
+      b.onclick = function () {
+        sel.grade = g.id; sel.cls = null;
+        if (sel.bath && !isAllowedNow(sel.bath)) sel.bath = null;
+        hideMsg(); renderSteps();
+        bringIntoView('class-sub');
+      };
+      box.append(b);
+    });
+  }
+
+  function renderClasses() {
+    var sub = $('class-sub'), box = $('classes');
+    box.replaceChildren();
+    if (!classes.length) {
+      sub.hidden = false;
+      box.append(el('p', 'hint', 'No classes have been added yet.'));
+      return;
+    }
+    /* Like the grade's teachers: the classes appear once a grade is picked. */
+    sub.hidden = useGrades && sel.grade === null;
+    if (sub.hidden) return;
+    var g = currentGrade();
+    classes.forEach(function (c, i) {
+      if (c.grade !== g) return;
+      var on = sel.cls === i;
+      var b = el('button', 'cbtn' + (on ? ' on' : ''));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.append(el('span', '', c.name), el('span', 'radio', '✓'));
+      b.lastChild.setAttribute('aria-hidden', 'true');
+      b.onclick = function () {
+        sel.cls = i;
+        var a = allowedFor(c);
+        if (a.length === 1) sel.bath = a[0].id;
+        else if (!a.some(function (x) { return x.id === sel.bath; })) sel.bath = null;
+        hideMsg(); renderSteps();
+        bringIntoView(showBathStep ? 'card-bath' : 'checkout');
+      };
+      box.append(b);
+    });
+  }
+
+  function renderBaths() {
+    var box = $('baths');
+    box.replaceChildren();
+    if (!showBathStep) return;
+    var a = allowedNow();
+    if (sel.cls != null && !a.length) {
+      box.append(el('p', 'hint', 'Your class does not have a bathroom yet. Please ask your teacher.'));
+      return;
+    }
+    PASSES.forEach(function (p) {
+      var isOut = !!out[p.id], ok = a.some(function (x) { return x.id === p.id; });
+      var on = sel.bath === p.id;
+      var b = el('button', 'bbtn' + (on ? ' on' : '') + (isOut ? ' is-out' : ''));
+      paint(b, p.color);
+      b.type = 'button';
+      b.disabled = isOut || !ok;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.append(el('span', 'orb'), el('span', 'bname', p.name));
+      if (isOut) b.append(el('span', 'outnow', 'Out now'));
+      b.onclick = function () {
+        sel.bath = p.id;
+        hideMsg(); renderBaths();
+        bringIntoView('checkout');
+      };
+      box.append(b);
+    });
+  }
+
+  function renderSteps() { renderGrades(); renderClasses(); renderBaths(); }
+
+  /* ---------- Passes that are out ---------- */
+  function names(r) { return r.name2 ? r.name1 + ' & ' + r.name2 : r.name1; }
+  function whereFrom(r) { return r.grade ? gradeWords(r.grade) + ' • ' + r.teacher : r.teacher; }
+  function clockDuration(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return h ? h + ':' + pad(m) + ':' + pad(x) : m + ':' + pad(x);
+  }
+  function wordsDuration(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, parts = [];
+    if (h) parts.push(h + (h === 1 ? ' hour' : ' hours'));
+    if (m) parts.push(m + (m === 1 ? ' minute' : ' minutes'));
+    if (!h && (x || !m)) parts.push(x + (x === 1 ? ' second' : ' seconds'));
+    return parts.join(' ');
+  }
+  function tickTimers() {
+    var now = Date.now();
+    document.querySelectorAll('[data-at]').forEach(function (t) {
+      t.textContent = (t.dataset.pre || '') + clockDuration(now - Number(t.dataset.at));
+    });
+  }
+  function timer(cls, at, pre) {
+    var t = el('span', cls);
+    t.dataset.at = at;
+    if (pre) t.dataset.pre = pre;
+    return t;
+  }
+  function backButton(p, big) {
+    var b = el('button', 'backbtn');
+    b.type = 'button';
+    b.append(el('span', '', big ? "CHECK IN / I'M BACK" : "I'm back"), el('span', '', '🎉'));
+    b.lastChild.setAttribute('aria-hidden', 'true');
+    b.setAttribute('aria-label', 'I am back with the ' + passLabel(p));
+    b.onclick = function () { checkIn(p.id); };
+    return b;
+  }
+  function heroCard(p, r) {
+    var card = el('article', 'hero');
+    paint(card, p.color);
+    card.append(el('span', 'label', '📍 ' + (GENERIC ? 'Pass is currently out' : cap(passLabel(p)) + ' is out')));
+    var tiles = el('div', 'tiles');
+    function tile(label, value, extra) {
+      var t = el('div', 'tile');
+      t.append(el('small', '', label), el('b', '', value));
+      if (extra) t.append(extra);
+      tiles.append(t);
+    }
+    tile(r.name2 ? 'Names' : 'Name', names(r));
+    tile(r.grade ? 'Grade & class' : 'Class', whereFrom(r));
+    tile('Time out', clockText(r.at), timer('since', r.at, 'Gone for '));
+    card.append(tiles);
+    var pill = el('span', 'pill');
+    pill.append(el('span', 'orb sm'), el('span', '', GENERIC ? 'Bathroom pass' : p.name));
+    card.append(pill, backButton(p, true));
+    return card;
+  }
+  function outRow(p, r) {
+    var row = el('article', 'outrow');
+    paint(row, p.color);
+    var info = el('div', 'info');
+    info.append(el('span', 'label', '📍 ' + cap(passLabel(p)) + ' is out'), el('div', 'who', names(r)),
+      el('div', 'meta', whereFrom(r) + ' • left at ' + clockText(r.at)));
+    var cb = el('div', 'clockbox');
+    cb.append(el('small', '', 'Gone for'), timer('timer', r.at));
+    row.append(el('span', 'orb'), info, cb, backButton(p, false));
+    return row;
+  }
+  var shownOut = {};
+  function renderOut() {
+    var box = $('outs');
+    box.replaceChildren();
+    var gone = PASSES.filter(function (p) { return out[p.id]; });
+    /* Only a pass that has just gone out fades in; the others stay still. */
+    var fresh = function (node, id) { if (!shownOut[id]) node.classList.add('fresh'); return node; };
+    var allOut = gone.length > 0 && gone.length === PASSES.length;
+    /* Every pass is out: nothing to check out, so only the passes show. */
+    $('form-view').hidden = allOut;
+    if (allOut && PASSES.length === 1) {
+      box.append(fresh(heroCard(PASSES[0], out[PASSES[0].id]), PASSES[0].id));
+    } else {
+      gone.forEach(function (p) { box.append(fresh(outRow(p, out[p.id]), p.id)); });
+      if (allOut) {
+        var w = el('div', 'waitcard');
+        w.append(el('h2', '', '⏳ Every pass is out right now'), el('p', '', 'Please wait for one to come back.'));
+        box.append(fresh(w, '_all'));
+      }
+    }
+    shownOut = {};
+    gone.forEach(function (p) { shownOut[p.id] = true; });
+    if (allOut) shownOut._all = true;
+    tickTimers();
+  }
+
+  function renderAll() { renderSteps(); renderOut(); }
+
+  /* ---------- Check out and check in ---------- */
+  function hideMsg() { $('msg').hidden = true; }
+  function fail(cardId, text, focus) {
+    $('msg-text').textContent = text;
+    $('msg').hidden = false;
+    var card = cardId && $(cardId);
+    if (card) {
+      card.classList.remove('shake');
+      void card.offsetWidth;
+      card.classList.add('shake');
+      setTimeout(function () { card.classList.remove('shake'); }, 1600);
+      bringIntoView(card);
+    }
+    if (focus) focus.focus();
+  }
+
+  function clearForm() {
+    $('name1').value = '';
+    $('name2').value = '';
+    sel.grade = null; sel.cls = null; sel.bath = null;
+    hideMsg(); renderAll();
+  }
+
+  $('checkout').onclick = function () {
+    var n1 = $('name1').value.trim();
+    var n2 = buddyRule === 'off' ? '' : $('name2').value.trim();
+    if (!n1) return fail('card-names', 'Type your name first.', $('name1'));
+    if (buddyRule === 'required' && !n2) return fail('card-names', "Type your buddy's name.", $('name2'));
+    if (useGrades && sel.grade === null) return fail('card-grade', 'Pick your grade.');
+    var c = sel.cls != null ? classes[sel.cls] : null;
+    if (!c) return fail('card-grade', 'Pick your class.');
+    var a = allowedFor(c);
+    if (!a.length) return fail('card-grade', 'Your class does not have a bathroom yet. Please ask your teacher.');
+    var p = showBathStep ? (sel.bath ? passById(sel.bath) : null) : a[0];
+    if (!p || !a.some(function (x) { return x.id === p.id; })) return fail('card-bath', 'Pick your bathroom.');
+    if (out[p.id]) return fail(showBathStep ? 'card-bath' : null, 'The ' + passLabel(p) + ' is out right now.');
+    var rec = {
+      passId: p.id, passName: GENERIC ? 'Bathroom' : p.name, name1: n1, name2: n2,
+      teacher: c.name, grade: gradeName(c.grade), at: Date.now()
+    };
+    out[p.id] = rec;
+    save('out', out);
+    queue(rec, 'OUT');
+    clearForm();
+    showOverlay('out', rec, p);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  function checkIn(id) {
+    var r = out[id];
+    if (!r) return;
+    delete out[id];
+    save('out', out);
+    queue(r, 'IN');
+    renderAll();
+    var p = passById(id) || { name: r.passName, color: primary };
+    showOverlay('in', r, p);
+    confetti(p.color);
+  }
+
+  var overlayTimer = null, countTimer = null;
+  function stat(cls, label, value) {
+    var s = el('div', 'stat' + (cls ? ' ' + cls : ''));
+    s.append(label, el('b', '', value));
+    return s;
+  }
+  function showOverlay(kind, r, p) {
+    var stats = $('ov-stats');
+    stats.replaceChildren();
+    var label = passLabel(p);
+    if (kind === 'out') {
+      $('ov-icon').textContent = '🚪';
+      $('ov-title').textContent = 'Take the ' + label + '!';
+      $('ov-text').textContent = "When you come back, tap I'm back on this screen.";
+      var pill = el('span', 'pill');
+      paint(pill, p.color);
+      pill.append(el('span', 'orb sm'), el('span', '', GENERIC ? 'Bathroom pass' : p.name));
+      stats.style.alignItems = 'center';
+      stats.append(pill, stat('', 'Left at ', clockText(r.at)));
+      $('ov-next').textContent = 'Got it ➔';
+    } else {
+      $('ov-icon').textContent = '🎉';
+      $('ov-title').textContent = 'Welcome back, ' + (r.name2 ? r.name1 + ' and ' + r.name2 : r.name1) + '!';
+      $('ov-text').textContent = 'Please put the ' + label + ' back.';
+      stats.style.alignItems = 'stretch';
+      stats.append(stat('', 'Returned at ', clockText(Date.now())), stat('gold', 'Total time out: ', wordsDuration(Date.now() - r.at)));
+      $('ov-next').textContent = 'Next Student ➔';
+    }
+    $('overlay').hidden = false;
+    var bar = $('ov-bar');
+    bar.style.transition = 'none';
+    bar.style.width = '100%';
+    void bar.offsetWidth;
+    bar.style.transition = 'width ' + resetSeconds + 's linear';
+    bar.style.width = '0%';
+    var left = resetSeconds;
+    var count = function () {
+      $('ov-count').textContent = 'Closing in ' + left + (left === 1 ? ' second' : ' seconds') + '…';
+      left--;
+    };
+    count();
+    clearInterval(countTimer);
+    countTimer = setInterval(count, 1000);
+    clearTimeout(overlayTimer);
+    overlayTimer = setTimeout(hideOverlay, resetSeconds * 1000);
+  }
+  function hideOverlay() {
+    $('overlay').hidden = true;
+    clearTimeout(overlayTimer);
+    clearInterval(countTimer);
+  }
+  $('overlay').onclick = hideOverlay;
+
+  function confetti(color) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var cv = $('confetti'), ctx = cv.getContext('2d');
+    var W = cv.width = innerWidth, H = cv.height = innerHeight;
+    var colors = [color, primary, accent];
+    var bits = [];
+    for (var i = 0; i < 120; i++) {
+      bits.push({
+        x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.42,
+        vx: (Math.random() - 0.5) * 15, vy: -Math.random() * 14 - 6,
+        s: 7 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3,
+        c: colors[(Math.random() * colors.length) | 0]
+      });
+    }
+    var frames = 0;
+    (function frame() {
+      ctx.clearRect(0, 0, W, H);
+      bits.forEach(function (b) {
+        b.vy += 0.35; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.r += b.vr;
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r);
+        ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 3, b.s, b.s * 0.66);
+        ctx.restore();
+      });
+      if (++frames < 150) requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
+    })();
+  }
+
+  /* The little ✕ in each name box empties it. */
+  document.querySelectorAll('.clear').forEach(function (b) {
+    b.onclick = function () {
+      var input = $(b.dataset.for);
+      input.value = '';
+      input.focus();
+      hideMsg();
+    };
+  });
+
+  /* A half-filled sign-out is cleared after two quiet minutes. */
+  var idleTimer = null;
+  function resetIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () {
+      if ($('name1').value || $('name2').value || sel.grade !== null || sel.cls !== null || sel.bath !== null) {
+        clearForm();
+        window.scrollTo({ top: 0 });
+      }
+    }, 120000);
+  }
+  ['pointerdown', 'keydown', 'input'].forEach(function (t) { document.addEventListener(t, resetIdle, true); });
+  ['name1', 'name2'].forEach(function (id) { $(id).addEventListener('input', hideMsg); });
+
+  /* ---------- Start ---------- */
+  setNumbers();
+  renderAll();
+  tickClock();
+  showSending();
+  setInterval(function () { tickClock(); tickTimers(); }, 1000);
+  flush();
+})();
+</script>
+</body>
+</html>
