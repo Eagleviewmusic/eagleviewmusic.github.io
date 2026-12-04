@@ -198,12 +198,27 @@
       blank: rec => !(rec.melodies || []).some(m => m && (m.notes || []).some(n => n && n.p)),
       data: rec => ({ melodies: rec.melodies || [] }),
       detail: rec => { const n = (rec.melodies || []).length; return n + (n === 1 ? ' melody' : ' melodies'); }
+    },
+    /* Virtual Chordophone (2026-12-03): WORKSPACES — a chord board with its key, scale, every box's
+       chord / notes / rhythm, the modifier tabs, the sound and the beat (virtual-chordophone/js/store.js).
+       The envelope's data is { ws }. The sandbox and a lesson's workspaces are never published. */
+    {
+      app: 'virtual-chordophone', name: 'Virtual Chordophone', key: 'virtual_chordophone_library_v1',
+      reserved: id => id === 'sandbox' || /^lesson_/.test(id),
+      kind: () => 'workspace',
+      blank: rec => !rec.ws,
+      data: rec => ({ ws: rec.ws }),
+      detail: rec => {
+        const w = rec.ws || {};
+        const n = w.set === 'mine' ? (w.board || []).length : { basic: 4, full: 6, extended: 9, extreme: 14 }[w.set] || 4;
+        return n + ' chords' + (w.beat && w.beat.title ? ' · ' + w.beat.title : '');
+      }
     }
   ];
 
-  const APP_ORDER = ['rhythm-poetry', 'ostinato-builder', 'song-writer', 'music-stand', 'rainbow-reader'];
-  const APP_NAMES = { 'rhythm-poetry': 'Rhythm Poetry', 'ostinato-builder': 'Ostinato Builder', 'song-writer': 'Song Writer', 'music-stand': 'Music Stand', 'rainbow-reader': 'Melody Reader' };
-  const KIND_NAMES = { poem: 'Poem', rhythm: 'Rhythm', ostinato: 'Ostinato', song: 'Song', pairing: 'Arrangement', set: 'Melody set' };
+  const APP_ORDER = ['rhythm-poetry', 'ostinato-builder', 'song-writer', 'music-stand', 'rainbow-reader', 'virtual-chordophone'];
+  const APP_NAMES = { 'rhythm-poetry': 'Rhythm Poetry', 'ostinato-builder': 'Ostinato Builder', 'song-writer': 'Song Writer', 'music-stand': 'Music Stand', 'rainbow-reader': 'Melody Reader', 'virtual-chordophone': 'Virtual Chordophone' };
+  const KIND_NAMES = { poem: 'Poem', rhythm: 'Rhythm', ostinato: 'Ostinato', song: 'Song', pairing: 'Arrangement', set: 'Melody set', workspace: 'Chord workspace' };
 
   /* ------------------------------------------------------------------
      PAIRINGS' SONGS. Each side of a pairing is either a link to a song in

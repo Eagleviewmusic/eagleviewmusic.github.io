@@ -1,0 +1,489 @@
+/* ==========================================================================
+   Virtual Chordophone — library.js                             VC.library
+   --------------------------------------------------------------------------
+   The workspace on screen and the Library around it (2026-12-02, Chordophone
+   1.5 Design §7–§8), with the family's rules (Song Writer, Rhythm Poetry,
+   Ostinato Builder):
+
+   WHAT IS OPEN — its MODE decides how it is kept:
+     sandbox    the scratch workspace you land in; always keeps itself
+     own        yours, from the Library: the Auto-save toggle decides
+                (off when opened from the Library, on when just made or saved as)
+     shared     from a link or a Teacher Library book: never saved into —
+                the toggle reads Save my copy
+     starter    built in, kept as it came — Save my copy too
+     lesson     a lesson's workspace (lesson_…): always keeps itself
+     visiting   held for this visit only: a link opened on another site's page
+                (Google Sites), the Classroom's Inbox, Preview as a student
+
+   THE SAVE RULE: save(force) writes only when the mode keeps itself, or the
+   toggle is on, or force === true (truthy is not enough: event objects
+   arrive here). `updatedAt` moves only on a real change (EVMLibrary.stamp).
+   ANOTHER TAB: if this workspace was saved in another tab since it was
+   opened here, our changes are kept as "Title (copy)", never written over.
+
+   API  boot() · open(id, opts) · openRecord(rec, mode) · openVisiting(rec)
+        current() · changed() · save(force) · dirty()
+        fileIncoming(data, kind) · createLink() · renderChip() · openSheet()
+   ========================================================================== */
+(function () {
+  'use strict';
+  const VC = window.VC = window.VC || {};
+  const S = VC.store, L = VC.links, EVM = window.EVMLibrary;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const toast = m => VC.app.toast(m);
+  const isLessonId = id => /^lesson_/.test(String(id));
+  const reserved = id => id === S.SANDBOX || isLessonId(id) || /^starter-/.test(String(id));
+
+  // nothing is open until boot() opens something: 'visiting' is never saved (so the blank board the page
+  // starts with can never be written over what was kept)
+  let cur = { id: null, mode: 'visiting', title: 'Sandbox', autoSave: false, baseKey: null, baseAt: 0, book: null };
+  const current = () => cur;
+
+  function modeOf(rec) {
+    if (!rec) return 'sandbox';
+    if (rec.id === S.SANDBOX) return 'sandbox';
+    if (isLessonId(rec.id)) return 'lesson';
+    if (rec.isCustom === false) return 'starter';
+    if (rec.received) return 'shared';
+    return 'own';
+  }
+  const keeps = () => cur.mode === 'sandbox' || cur.mode === 'lesson' || (cur.mode === 'own' && cur.autoSave);
+  const onScreenKey = () => S.keyOf({ ws: VC.app.ws() });
+  const dirty = () => onScreenKey() !== cur.baseKey;
+
+  /* ---------------- opening ---------------- */
+  function openRecord(rec, opts) {
+    const o = opts || {};
+    if (!o.noSave) save();                                          // what was open keeps itself first
+    const mode = o.mode || modeOf(rec);
+    cur = {
+      id: rec.id, mode, title: rec.title || 'Untitled',
+      autoSave: mode === 'own' ? !!o.fresh : mode === 'sandbox' || mode === 'lesson',
+      baseKey: S.keyOf(rec), baseAt: Number(rec.updatedAt) || 0, book: rec.book || null,
+      derived: rec.derivedFrom || null
+    };
+    if (mode !== 'visiting' && mode !== 'lesson') S.setActive(rec.id);   // a lesson's exercise never opens outside its lesson
+    if (VC.lessons) VC.lessons.noteOpen(rec.id);
+    VC.app.load(S.clone(rec.ws));
+    cur.baseKey = onScreenKey();                                    // as it settles on screen
+    renderChip();
+    if (isOpen()) renderSheet();
+  }
+  function open(id, opts) {
+    if (isLessonId(id) && !(VC.lessons && VC.lessons.active())) id = S.SANDBOX;
+    const lib = S.loadLib();
+    const rec = lib[id] || S.starter(id);
+    if (!rec) { openRecord(lib[S.SANDBOX] || sandboxRecord(lib), opts); return false; }
+    openRecord(rec, opts);
+    return true;
+  }
+  function openVisiting(rec) {
+    openRecord(Object.assign({ id: 'visiting', isCustom: true }, rec, { ws: S.cleanWs(rec.ws) }), { mode: 'visiting' });
+  }
+  function sandboxRecord(lib) {
+    const now = Date.now();
+    const rec = { id: S.SANDBOX, title: 'Sandbox', createdAt: now, updatedAt: now, isCustom: true, ws: S.blankWs() };
+    lib[S.SANDBOX] = rec;
+    S.saveLib(lib);
+    return rec;
+  }
+
+  /* ---------------- saving ---------------- */
+  let timer = null;
+  function changed() {
+    clearTimeout(timer);
+    timer = setTimeout(() => save(), 300);
+    renderToggle();
+  }
+  function save(force) {
+    clearTimeout(timer);
+    if (!VC.app || !VC.app.ws || !VC.app.ws()) return false;
+    if (cur.mode === 'visiting') return false;
+    if (!keeps() && !(force === true && cur.mode === 'own')) return false;
+    if (!dirty()) return false;
+    const lib = S.loadLib();
+    const prev = lib[cur.id];
+    // ANOTHER TAB saved this workspace since it was opened here: keep ours beside it, never over it
+    if (cur.mode === 'own' && prev && (Number(prev.updatedAt) || 0) > cur.baseAt && S.keyOf(prev) !== cur.baseKey) {
+      const id = S.newId();
+      const copy = EVM.stamp({ id, title: (cur.title + ' (copy)').slice(0, 60), isCustom: true, derivedFrom: cur.id, ws: S.clone(VC.app.ws()) }, null, S.keyOf);
+      lib[id] = copy;
+      S.saveLib(lib);
+      cur = Object.assign({}, cur, { id, title: copy.title, baseKey: S.keyOf(copy), baseAt: copy.updatedAt });
+      S.setActive(id);
+      renderChip();
+      toast('It was changed in another tab too: yours is kept as “' + copy.title + '”');
+      return true;
+    }
+    const next = { id: cur.id, title: cur.title, isCustom: true, ws: S.clone(VC.app.ws()) };
+    EVM.stamp(next, prev || null, S.keyOf);
+    lib[cur.id] = next;
+    if (!S.saveLib(lib)) { toast('This browser is full — the workspace could not be kept'); return false; }
+    cur.baseKey = S.keyOf(next);
+    cur.baseAt = next.updatedAt;
+    renderToggle();
+    return true;
+  }
+  window.addEventListener('beforeunload', () => save());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+
+  function setAutoSave(on) {
+    if (cur.mode !== 'own') return;
+    cur.autoSave = !!on;
+    if (on && dirty()) { save(true); toast('Auto-save is on — your changes are kept'); }
+    else toast(on ? 'Auto-save is on' : 'Not saving: changes stay until you turn Auto-save on');
+    renderChip();
+  }
+
+  /* ---------------- making, naming, removing ---------------- */
+  function saveAs(title, from) {
+    const lib = S.loadLib();
+    const id = S.newId();
+    const rec = EVM.stamp({ id, title: title.slice(0, 60), isCustom: true, ws: S.clone(VC.app.ws()) }, null, S.keyOf);
+    if (from && from !== S.SANDBOX && from !== 'visiting') rec.derivedFrom = from;
+    lib[id] = rec;
+    S.saveLib(lib);
+    openRecord(rec, { fresh: true });
+    toast('Saved as “' + rec.title + '”');
+  }
+  function newWorkspace(title) {
+    const lib = S.loadLib();
+    const ws = S.blankWs(VC.app.ws());
+    if (!title) {                                         // a blank name: the sandbox, cleared (the family's rule)
+      save();
+      const sb = lib[S.SANDBOX] || sandboxRecord(lib);
+      sb.ws = ws; sb.updatedAt = Date.now();
+      S.saveLib(lib);
+      openRecord(sb, { noSave: true });
+      toast('A clear sandbox: Basic in ' + VC.app.keyAndScale(ws));
+      return;
+    }
+    const id = S.newId();
+    const rec = EVM.stamp({ id, title: title.slice(0, 60), isCustom: true, ws }, null, S.keyOf);
+    lib[id] = rec;
+    S.saveLib(lib);
+    openRecord(rec, { fresh: true });
+  }
+  function rename(id, title) {
+    const lib = S.loadLib();
+    if (!lib[id] || id === S.SANDBOX || lib[id].received) return;
+    lib[id].title = title.slice(0, 60);
+    lib[id].updatedAt = Date.now();
+    S.saveLib(lib);
+    if (cur.id === id) { cur.title = lib[id].title; cur.baseAt = lib[id].updatedAt; renderChip(); }
+    renderSheet();
+  }
+  function remove(id) {
+    const lib = S.loadLib();
+    const rec = lib[id];
+    if (!rec || id === S.SANDBOX || rec.book) return;
+    delete lib[id];
+    S.saveLib(lib);
+    if (cur.id === id) open(S.SANDBOX, { noSave: true });
+    toast('“' + rec.title + '” is gone');
+    renderSheet();
+  }
+  function reopen() {
+    open(cur.id, { noSave: true });
+    toast('Back to “' + cur.title + '” as it was kept');
+  }
+  function clearSandbox() { newWorkspace(''); }
+
+  /* ---------------- links in ---------------- */
+  function fileIncoming(data, kind) {
+    const title = (typeof data.title === 'string' && data.title.trim() ? data.title.trim() : 'Shared workspace').slice(0, 60);
+    const ws = S.cleanWs(data.ws);
+    if (L.EMBEDDED_ELSEWHERE) { openVisiting({ title, ws }); return; }
+    save();
+    const lib = S.loadLib();
+    if (data.sandbox && kind === 'workspace') {
+      const sb = lib[S.SANDBOX] || sandboxRecord(lib);
+      sb.ws = ws; sb.updatedAt = Date.now();
+      S.saveLib(lib);
+      openRecord(sb, { noSave: true });
+      toast('Opened in your sandbox');
+      return;
+    }
+    const incoming = { id: data.id, title, createdAt: data.createdAt, updatedAt: data.updatedAt, isCustom: true, ws };
+    const r = EVM.file(lib, incoming, { key: S.keyOf, reserved, newId: S.newId, received: true });
+    if (r.action === 'blank' || !r.id) { toast('That link holds nothing to open'); open(S.active()); return; }
+    S.saveLib(lib);
+    open(r.id);
+    toast(r.action === 'added' ? 'Added “' + title + '” to your library'
+      : r.action === 'updated' ? 'Updated “' + title + '” to the newest version'
+      : r.action === 'kept' ? 'Opened “' + r.record.title + '” — you already have a newer version'
+      : 'Opened “' + r.record.title + '” from your library');
+  }
+
+  /* ---------------- a link out ---------------- */
+  async function linkPayload(kind) {
+    const ws = S.clone(VC.app.ws());
+    const p = { v: 1, title: cur.title === 'Sandbox' ? 'Shared workspace' : cur.title, ws };
+    if (kind === 'workspace' && cur.mode === 'sandbox') p.sandbox = true;
+    else if (kind === 'workspace' && (cur.mode === 'own' || cur.mode === 'shared')) {
+      const stored = S.loadLib()[cur.id];
+      Object.assign(p, EVM.shareHeader(stored, S.keyOf, onScreenKey()));
+    }
+    return L.urlFor(kind, await L.pack(p));
+  }
+  function createLink() { return linkPayload('workspace'); }
+
+  /* ---------------- the chip (top right) and the Auto-save toggle ---------------- */
+  const KICKER = { sandbox: 'Sandbox', own: 'Library', shared: 'Shared', starter: 'Starter', lesson: 'Lesson', visiting: 'Visiting' };
+  function renderChip() {
+    const chip = $('lib-chip');
+    if (!chip) return;
+    chip.classList.toggle('sandbox', cur.mode === 'sandbox');
+    $('lib-kicker').textContent = cur.mode === 'shared' && cur.book ? cur.book : KICKER[cur.mode] || 'Library';
+    $('lib-title').textContent = cur.mode === 'sandbox' ? 'Sandbox' : cur.title;
+    chip.title = 'The Library — ' + (cur.mode === 'sandbox' ? 'the Sandbox' : '“' + cur.title + '”');
+    document.title = (cur.mode === 'sandbox' || cur.mode === 'visiting' ? '' : cur.title + ' · ') + 'Virtual Chordophone';
+    renderToggle();
+  }
+  const ICON_SAVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>';
+  const ICON_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M4 4l16 16"/></svg>';
+  const ICON_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+  function renderToggle() {
+    const b = $('autosave-btn');
+    if (!b) return;
+    const inLesson = VC.lessons && VC.lessons.active();
+    let show = true, html = '', title = '';
+    if (cur.mode === 'sandbox' || cur.mode === 'lesson' || L.EMBED === 'preview' || (cur.mode === 'visiting' && !L.EMBEDDED_ELSEWHERE) || inLesson) show = false;
+    else if (cur.mode === 'own') {
+      html = cur.autoSave ? ICON_SAVE + '<span>Auto-save</span>' : ICON_OFF + '<span>Not saving</span>';
+      title = cur.autoSave ? 'Auto-save is on: every change is kept. Tap to stop.' : 'Changes are not kept. Tap to keep them from now on.';
+    } else {
+      html = ICON_COPY + '<span>Save my copy</span>';
+      title = 'This one is kept as it came. Save your own copy to change it.';
+    }
+    b.hidden = !show;
+    if (!show) return;
+    b.innerHTML = html;
+    b.title = title;
+    b.classList.toggle('off', cur.mode === 'own' && !cur.autoSave);
+    b.classList.toggle('copy', cur.mode !== 'own');
+    b.classList.toggle('unsaved', cur.mode === 'own' && !cur.autoSave && dirty());
+  }
+  function toggleClicked() {
+    if (cur.mode === 'own') { setAutoSave(!cur.autoSave); return; }
+    askName({ head: 'Save my copy', value: cur.title + (/(my copy)$/.test(cur.title) ? '' : ' (my copy)'), ok: 'Save my copy',
+      done: t => { if (t) saveAs(t, cur.id); } });
+  }
+
+  /* ---------------- the name window ---------------- */
+  let nameDone = null;
+  function askName(o) {
+    $('name-head').textContent = o.head;
+    $('name-input').value = o.value || '';
+    $('name-input').placeholder = o.placeholder || 'A name';
+    $('name-ok').textContent = o.ok || 'OK';
+    $('name-note').textContent = o.note || '';
+    $('name-note').hidden = !o.note;
+    nameDone = o.done;
+    VC.app.openSheet('name-sheet');
+    setTimeout(() => { $('name-input').focus(); $('name-input').select(); }, 30);
+  }
+  function nameOk() {
+    const t = $('name-input').value.trim().slice(0, 60);
+    const fn = nameDone;
+    nameDone = null;
+    VC.app.closeSheet('name-sheet');
+    if (fn) fn(t);
+  }
+
+  /* ---------------- the Library sheet ---------------- */
+  const isOpen = () => !$('lib-sheet').hidden;
+  function openSheet() {
+    save();
+    renderSheet();
+    VC.app.openSheet('lib-sheet');
+  }
+  let confirming = null;
+  function row(rec, kind) {
+    const isCur = rec.id === cur.id;
+    const ws = rec.ws;
+    const sw = VC.app.boardColors(ws).map(c => '<i style="--c:' + c + '"></i>').join('');
+    const line = kind === 'starter' ? rec.line + ' · ' + VC.app.meta(ws) : VC.app.meta(ws);
+    if (confirming === rec.id) {
+      return '<div class="lib-row confirm" data-id="' + esc(rec.id) + '"><div class="lib-row-text"><b>Delete “' + esc(rec.title) + '”?</b><small>This cannot be undone.</small></div>' +
+        '<div class="lib-row-acts"><button class="btn danger" data-act="delete-yes" type="button">Delete</button><button class="btn ghost" data-act="delete-no" type="button">Keep</button></div></div>';
+    }
+    const openLabel = isCur ? (cur.mode === 'own' && !cur.autoSave && dirty() ? 'Reopen' : 'Now open') : 'Open';
+    let acts = '<button class="btn' + (isCur && openLabel === 'Now open' ? ' ghost now' : ' primary') + '" data-act="' + (openLabel === 'Reopen' ? 'reopen' : 'open') + '" type="button"' + (openLabel === 'Now open' ? ' disabled' : '') + '>' + openLabel + '</button>';
+    if (kind === 'own') acts += '<button class="btn ghost" data-act="rename" type="button">Rename</button><button class="btn ghost" data-act="download" type="button">Download</button><button class="btn ghost" data-act="delete" type="button" title="Delete">✕</button>';
+    if (kind === 'shared') acts += '<button class="btn ghost" data-act="delete" type="button" title="Delete">✕</button>';
+    return '<div class="lib-row' + (isCur ? ' current' : '') + (kind === 'sandbox' ? ' sandbox' : '') + '" data-id="' + esc(rec.id) + '">' +
+      '<div class="lib-sw">' + sw + '</div><div class="lib-row-text"><b>' + esc(kind === 'sandbox' ? 'Sandbox' : rec.title) + '</b><small>' + esc(line) + '</small></div>' +
+      '<div class="lib-row-acts">' + acts + '</div></div>';
+  }
+  function renderSheet() {
+    const body = $('lib-body');
+    if (!body) return;
+    const lesson = VC.lessons && VC.lessons.active();
+    const lib = S.loadLib();
+    document.querySelectorAll('#lib-sheet .lib-tools [data-lib]').forEach(b => { b.hidden = !!lesson; });
+    if ($('lib-setup')) $('lib-setup').hidden = !!lesson || !VC.lessons.can('setupStudents');
+    if ($('lib-shelf')) $('lib-shelf').hidden = !!lesson || !window.EVMShelf || !!L.EMBED || L.EMBEDDED_ELSEWHERE;
+    $('lib-now').innerHTML = '<span class="lib-now-k">Now open</span> <b>' + esc(cur.mode === 'sandbox' ? 'Sandbox' : cur.title) + '</b> <span class="lib-badge" style="--c:' + VC.app.tonicColor() + '">' + esc(VC.app.keyAndScale(VC.app.ws())) + '</span>';
+    let h = '';
+    if (lesson) {
+      const ids = VC.lessons.ids();
+      h += '<div class="lib-group"><div class="pick-label">Exercises</div>' + ids.map(id => lib[id]).filter(Boolean).map(r => lessonRow(r)).join('') + '</div>';
+      body.innerHTML = h;
+      return;
+    }
+    const all = Object.keys(lib).map(id => lib[id]);
+    const books = {};
+    all.filter(r => r.received && r.book).forEach(r => { (books[r.book] = books[r.book] || []).push(r); });
+    const shared = all.filter(r => r.received && !r.book && !isLessonId(r.id));
+    const own = all.filter(r => r.id !== S.SANDBOX && !r.received && !isLessonId(r.id)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (lib[S.SANDBOX]) h += '<div class="lib-group">' + row(lib[S.SANDBOX], 'sandbox') + '</div>';
+    Object.keys(books).sort().forEach(b => { h += '<div class="lib-group"><div class="pick-label">📚 ' + esc(b) + '</div>' + books[b].map(r => row(r, 'book')).join('') + '</div>'; });
+    if (shared.length) h += '<div class="lib-group"><div class="pick-label">Shared with you</div>' + shared.map(r => row(r, 'shared')).join('') + '</div>';
+    h += '<div class="lib-group"><div class="pick-label">My workspaces</div>' + (own.length ? own.map(r => row(r, 'own')).join('') : '<p class="note">Nothing here yet. <b>Save as…</b> keeps what is on screen under a name.</p>') + '</div>';
+    h += '<div class="lib-group"><div class="pick-label">Starters</div>' + S.STARTERS.map(s => row(Object.assign(S.starter(s.id), { line: s.line }), 'starter')).join('') + '</div>';
+    body.innerHTML = h;
+  }
+  function lessonRow(rec) {
+    const isCur = rec.id === cur.id;
+    return '<div class="lib-row' + (isCur ? ' current' : '') + '" data-id="' + esc(rec.id) + '"><div class="lib-sw">' + VC.app.boardColors(rec.ws).map(c => '<i style="--c:' + c + '"></i>').join('') + '</div>' +
+      '<div class="lib-row-text"><b>' + esc(rec.title) + '</b><small>' + esc(VC.app.meta(rec.ws)) + '</small></div><div class="lib-row-acts">' +
+      '<button class="btn' + (isCur ? ' ghost now' : ' primary') + '" data-act="open" type="button"' + (isCur ? ' disabled' : '') + '>' + (isCur ? 'Now open' : 'Open') + '</button>' +
+      '<button class="btn ghost" data-act="again" type="button">Start again</button></div></div>';
+  }
+  function sheetClick(e) {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const r = b.closest('.lib-row');
+    const id = r && r.dataset.id;
+    const act = b.dataset.act;
+    const lib = S.loadLib();
+    if (act === 'open') { open(id); VC.app.closeSheet('lib-sheet'); return; }
+    if (act === 'reopen') { reopen(); VC.app.closeSheet('lib-sheet'); return; }
+    if (act === 'rename') { askName({ head: 'Rename', value: lib[id] ? lib[id].title : '', ok: 'Rename', done: t => { if (t) rename(id, t); } }); return; }
+    if (act === 'download') { download([lib[id]], lib[id].title); return; }
+    if (act === 'delete') { confirming = id; renderSheet(); return; }
+    if (act === 'delete-no') { confirming = null; renderSheet(); return; }
+    if (act === 'delete-yes') { confirming = null; remove(id); return; }
+    if (act === 'again') { VC.lessons.startAgain(id); renderSheet(); return; }
+  }
+
+  /* ---------------- Share & backup ---------------- */
+  function openShare() {
+    const own = Object.values(S.loadLib()).filter(r => r.id !== S.SANDBOX && !r.received && !isLessonId(r.id));
+    $('share-body').innerHTML =
+      '<section class="sheet-section"><h3>A link to this workspace</h3>' +
+        VC.app.note('share-link', 'Anyone who opens it gets this workspace in their Library, as it is now: the board, every chord’s notes and rhythm, the tabs, the sound and the beat. They cannot change yours; they can save their own copy.') +
+        '<div class="link-row"><input id="share-url" type="text" readonly placeholder="Tap Create a link"><button class="btn primary" id="share-make" type="button">Create a link</button></div>' +
+        '<p class="note" id="share-status"></p></section>' +
+      '<section class="sheet-section"><h3>Backup</h3>' +
+        '<div class="sheet-actions left"><button class="btn" id="share-dl-this" type="button">Download this workspace</button>' +
+        '<button class="btn" id="share-dl-all" type="button"' + (own.length ? '' : ' disabled') + '>Download all my workspaces (' + own.length + ')</button>' +
+        '<label class="btn ghost file-btn">Restore from a backup…<input type="file" id="share-file" accept=".json,application/json" hidden></label></div></section>';
+    $('share-make').addEventListener('click', () => {
+      const p = createLink();
+      L.copyLater(p).then(ok => { $('share-status').textContent = ok ? 'Copied. Paste it anywhere.' : 'Select the link and copy it.'; });
+      p.then(url => { $('share-url').value = url; $('share-status').textContent = (url.length / 1024).toFixed(1) + ' KB link — the whole workspace is inside it. Copied.'; });
+    });
+    $('share-url').addEventListener('focus', e => e.target.select());
+    $('share-dl-this').addEventListener('click', () => download([{ id: cur.id === 'visiting' ? S.newId() : cur.id, title: cur.title === 'Sandbox' ? 'Chordophone workspace' : cur.title, isCustom: true, createdAt: Date.now(), updatedAt: Date.now(), ws: S.clone(VC.app.ws()) }], cur.title));
+    $('share-dl-all').addEventListener('click', () => download(own, 'My Chordophone workspaces'));
+    $('share-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f) restore(f); e.target.value = ''; });
+    VC.app.openSheet('share-sheet');
+  }
+  function download(recs, name) {
+    const json = JSON.stringify(S.backupJson(recs.filter(Boolean)), null, 1);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = String(name || 'workspaces').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Downloaded ' + (recs.length === 1 ? '“' + recs[0].title + '”' : recs.length + ' workspaces'));
+  }
+  function restore(file) {
+    const fr = new FileReader();
+    fr.onload = () => {
+      let json = null;
+      try { json = JSON.parse(fr.result); } catch (e) { toast('That file could not be read'); return; }
+      const recs = S.readBackup(json);
+      if (!recs.length) { toast('No Chordophone workspaces in that file'); return; }
+      const lib = S.loadLib();
+      const n = { added: 0, updated: 0, same: 0 };
+      recs.forEach(r => {
+        const res = EVM.file(lib, r, { key: S.keyOf, reserved, newId: S.newId });
+        if (res.action === 'added') n.added++; else if (res.action === 'updated') n.updated++; else n.same++;
+      });
+      S.saveLib(lib);
+      renderSheet();
+      toast('Added ' + n.added + (n.updated ? ', updated ' + n.updated : '') + (n.same ? ', already here ' + n.same : ''));
+    };
+    fr.readAsText(file);
+  }
+
+  /* ---------------- the Teacher Library (evm-shelf.js) ---------------- */
+  function initShelf() {
+    if (!window.EVMShelf) return;
+    const disabled = !!L.EMBED || L.EMBEDDED_ELSEWHERE || (VC.lessons && VC.lessons.active());
+    EVMShelf.init({
+      app: S.APP, disabled, words: 'workspaces',
+      load: () => S.loadLib(),
+      save: lib => S.saveLib(lib),
+      incoming: rec => (rec && rec.ws ? S.cleanRecord(rec, rec.id) : null),
+      key: S.keyOf,
+      changed: () => {
+        if (cur.mode === 'shared' && !S.loadLib()[cur.id]) open(S.SANDBOX);
+        if (isOpen()) renderSheet();
+      },
+      openSong: id => { open(id); VC.app.closeSheet('lib-sheet'); }
+    });
+    if (!disabled) EVMShelf.sync().catch(() => {});
+  }
+
+  /* ---------------- wiring ---------------- */
+  function wire() {
+    $('lib-chip').addEventListener('click', openSheet);
+    $('autosave-btn').addEventListener('click', toggleClicked);
+    $('lib-body').addEventListener('click', sheetClick);
+    $('lib-new').addEventListener('click', () => askName({ head: 'New workspace', ok: 'Make it', placeholder: 'A name (or none, for a clear sandbox)',
+      note: 'It starts as Basic in ' + VC.app.keyAndScale(VC.app.ws()) + ', four quarter notes, no beat. With no name, the sandbox is cleared instead.',
+      done: t => { newWorkspace(t); VC.app.closeSheet('lib-sheet'); } }));
+    $('lib-saveas').addEventListener('click', () => askName({ head: cur.mode === 'sandbox' ? 'Save to your library' : 'Save as…', ok: 'Save',
+      value: cur.mode === 'sandbox' ? '' : cur.title + ' (copy)', done: t => { if (t) { saveAs(t, cur.id); VC.app.closeSheet('lib-sheet'); } } }));
+    $('lib-share').addEventListener('click', openShare);
+    $('lib-setup').addEventListener('click', () => VC.lessons.openSetup());
+    $('lib-shelf').addEventListener('click', () => { if (window.EVMShelf) EVMShelf.openSheet(); });
+    $('name-ok').addEventListener('click', nameOk);
+    $('name-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nameOk(); } });
+  }
+
+  /* at start-up: what the address brings, else what was open last */
+  async function boot() {
+    wire();
+    const got = await L.fromAddress();
+    if (got && got.broken) toast('That link could not be read — it may have been cut short when it was copied');
+    if (got && got.kind === 'lesson' && got.data && got.data.lesson) {
+      if (VC.lessons.openLesson(got.data)) { initShelf(); return; }      // (openLesson leaves #in-lesson in the address)
+    }
+    if (got && got.kind === 'in-lesson' && VC.lessons.resume()) { initShelf(); return; }
+    if (got && got.kind === 'in-lesson') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+    if (got && (got.kind === 'workspace' || got.kind === 'work') && got.data && got.data.ws) {
+      fileIncoming(got.data, got.kind);
+      L.cleanAddress();
+      initShelf();
+      return;
+    }
+    if (got && got.data && !got.broken) toast('That link opened, but it is not a Chordophone workspace');
+    open(S.active());
+    initShelf();
+  }
+  window.addEventListener('hashchange', () => {
+    if (/(workspace|lesson|work)=/.test(location.hash)) { save(); location.reload(); }
+  });
+
+  VC.library = {
+    boot, open, openRecord, openVisiting, current, changed, save, dirty, saveAs, newWorkspace, clearSandbox,
+    fileIncoming, createLink, linkPayload, renderChip, openSheet, renderSheet, askName, download, modeOf
+  };
+})();

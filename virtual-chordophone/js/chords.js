@@ -7,12 +7,18 @@
    Accordion's), the same functions and inversions, the same voicing, the
    same "own notes" — so a chord here sounds and reads as it does there.
 
-   THE BOXES — nine places, named by the key that plays them (Digital
-   Accordion's and Song Writer's keys), in the order the sets add them:
+   THE BOXES — fourteen places, named by the key that plays them (Digital
+   Accordion's and Song Writer's keys). Each place holds the chord the SCALE
+   gives that job (Digital Accordion's role rule): scale.chords[0..8] go to
+   F D S A G R E Q W, scale.top[0..4] to 1 2 3 4 5. In Major:
        F = I   S = IV   D = V   A = vi        Basic
        G = ii  R = iii                         Full     (+ ii and iii)
        E = V/V W = IV/IV Q = V/vi              Extended (+ V/V, IV/IV, V/vi)
-   Major keys only (for now): the chords are the Major scale's.
+       1–5 = ♭VI iv ii/IV iii/V V/ii          Extreme  (+ the number row)
+   ANY SCALE (2026-12-02, design D7): all 19 of Theory's. setScale(id) sets
+   the one every function here works in; the boxes fill from it.
+   BOX ORDER (D3): each set's group by root, low to high (so a board reads
+   like the scale); the number row stays 1 2 3 4 5.
 
    A BOX'S CHORD — { root, q, mods } (root a degree '1' '♭7'…, q a Theory
    quality, mods the functions below) and, if the player has set them, its
@@ -39,6 +45,9 @@
   if (!T) { console.error('chords.js: lib/theory.js is missing'); return; }
 
   const MAJOR = T.SCALE_BY_ID.major;
+  let cur = MAJOR;                               // the scale every function works in (setScale)
+  function setScale(id) { cur = T.SCALE_BY_ID[id] || MAJOR; }
+  const scaleId = () => cur.id;
   const MAJOR_SEMIS = [0, 2, 4, 5, 7, 9, 11];
   const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
   const SOLFEGE_UP = ['Do', 'Di', 'Re', 'Ri', 'Mi', 'Fa', 'Fi', 'So', 'Si', 'La', 'Li', 'Ti'];
@@ -46,23 +55,35 @@
 
   /* ---------------- the places and the sets ---------------- */
   // the order the user listed them: I IV V vi · ii iii · V/V IV/IV V/vi
-  const PLACES = ['f', 's', 'd', 'a', 'g', 'r', 'e', 'w', 'q'];
+  const PLACES = ['f', 's', 'd', 'a', 'g', 'r', 'e', 'w', 'q', '1', '2', '3', '4', '5'];
+  const TOP_PLACES = ['1', '2', '3', '4', '5'];                       // scale.top[0..4]
   // MAJOR.chords is in Digital Accordion's order: I V IV vi ii iii V/V V/vi IV/IV → f d s a g r e q w
   const RANK_PLACE = ['f', 'd', 's', 'a', 'g', 'r', 'e', 'q', 'w'];
   const SETS = [
     { id: 'basic', name: 'Basic', places: 'fsda', adds: 'I IV V vi' },
     { id: 'full', name: 'Full', places: 'fsdagr', adds: '+ ii iii' },
-    { id: 'extended', name: 'Extended', places: 'fsdagrewq', adds: '+ V/V IV/IV V/vi' }
+    { id: 'extended', name: 'Extended', places: 'fsdagrewq', adds: '+ V/V IV/IV V/vi' },
+    { id: 'extreme', name: 'Extreme', places: 'fsdagrewq12345', adds: '+ the number row' }
   ];
+  // the groups the sets add, in the user's order; each letter group is shown by root, low to high (D3)
+  const GROUPS = [['f', 's', 'd', 'a'], ['g', 'r'], ['e', 'w', 'q'], ['1', '2', '3', '4', '5']];
   function placesOf(setId) {
     const s = SETS.find(x => x.id === setId) || SETS[0];
-    return PLACES.filter(p => s.places.indexOf(p) !== -1);
+    const out = [];
+    GROUPS.forEach((g, gi) => {
+      const here = g.filter(p => s.places.indexOf(p) !== -1);
+      if (gi < 3) here.sort((a, b) => T.degreeSemis(defaultSpec(a).root) - T.degreeSemis(defaultSpec(b).root));   // stable: ties keep their place order
+      out.push(...here);
+    });
+    return out;
   }
+  /* which set a place first comes in with (for the board chip's lines) */
+  const groupOf = p => GROUPS.findIndex(g => g.indexOf(p) !== -1);
   const KEY_OF = p => p.toUpperCase();
 
   /* ---------------- keys (major only) ---------------- */
-  const keyName = k => T.tonicName(((k % 12) + 12) % 12, 'major').replace(/b/g, '♭').replace(/#/g, '♯');
-  const keyAscii = k => T.tonicName(((k % 12) + 12) % 12, 'major');
+  const keyName = k => T.tonicName(((k % 12) + 12) % 12, cur.id).replace(/b/g, '♭').replace(/#/g, '♯');
+  const keyAscii = k => T.tonicName(((k % 12) + 12) % 12, cur.id);
   const tonicMidi = k => T.tonicMidi(((k % 12) + 12) % 12);
 
   /* ---------------- the functions ---------------- */
@@ -110,7 +131,8 @@
     return spec;
   }
   function defaultSpec(place) {
-    const c = MAJOR.chords[RANK_PLACE.indexOf(place)];
+    const t = TOP_PLACES.indexOf(place);
+    const c = t !== -1 ? (cur.top || [])[t] : cur.chords[RANK_PLACE.indexOf(place)];
     return c ? { root: c.root, q: c.q, mods: [], label: c.label || undefined } : { root: '1', q: 'maj', mods: [] };
   }
   const sameSpec = (a, b) => !!(a && b) && a.root === b.root && a.q === b.q && cleanMods(a.mods).join() === cleanMods(b.mods).join();
@@ -135,7 +157,7 @@
   }
   /* a triad made a 7th chord: the 7th the scale has above the root; a ♭7 where it has neither */
   function withSeventh(spec, tones) {
-    const set = new Set(MAJOR.degrees.map(T.degreeSemis));
+    const set = new Set(cur.degrees.map(T.degreeSemis));
     const r = T.degreeSemis(spec.root);
     const semi = [10, 11, 9].find(x => set.has((r + x) % 12));
     return tones.concat([[semi === undefined ? 10 : semi, 7]]).sort((a, b) => a[0] - b[0]);
@@ -160,7 +182,7 @@
       const pc = (rootSemis + semis) % 12;
       if (seen.has(pc)) return;
       seen.add(pc);
-      let deg = MAJOR.degrees.find(d => T.degreeSemis(d) === pc);
+      let deg = cur.degrees.find(d => T.degreeSemis(d) === pc);
       if (!deg) {
         const num = ((rootP.num - 1 + gen) % 7) + 1;
         let alter = ((pc - MAJOR_SEMIS[num - 1]) % 12 + 12) % 12;
@@ -202,7 +224,7 @@
   }
   /* the scale's own label for a chord (V/V, IV/IV), if it has one */
   function presetLabel(spec) {
-    const hit = MAJOR.chords.concat(MAJOR.top || []).find(c => c.root === spec.root && c.q === spec.q && c.label);
+    const hit = cur.chords.concat(cur.top || [], cur.more || []).find(c => c.root === spec.root && c.q === spec.q && c.label);
     return hit ? hit.label : null;
   }
 
@@ -229,7 +251,8 @@
     return {
       roman, letter, quality: T.QUALITIES[spec.q].name,
       color: T.KEY_COLORS[rootSp.letter] || '#8A8A8A', rootLetter: rootSp.letter,
-      tones: named, bass, mods: eff.mods
+      tones: named, bass, mods: eff.mods,
+      inScale: T.chordInScale(cur.id, spec, tones)          // false: a note outside the scale (the box is striped)
     };
   }
 
@@ -289,7 +312,7 @@
       const set = pcs.map(p => ((p - r) % 12 + 12) % 12).sort((a, b) => a - b).join();
       const q = NAME_Q.find(id => qset(id, no5) === set);
       if (!q) continue;
-      const root = T.semisToDegree(r, MAJOR.degrees);
+      const root = T.semisToDegree(r, cur.degrees);
       const i = ((bassPc - r) % 12 + 12) % 12;
       let inv = null;
       if (i && TRIAD_Q.indexOf(q) !== -1) inv = i === 3 || i === 4 ? 'inv6' : i >= 6 && i <= 8 ? 'inv64' : null;
@@ -302,7 +325,7 @@
     return { notes: Array.from(new Set(ms.map(s => spellPc(((s % 12) + 12) % 12, k)))).join(' ') };
   }
   function spellPc(pc, k) {
-    const deg = T.semisToDegree(pc, MAJOR.degrees);
+    const deg = T.semisToDegree(pc, cur.degrees);
     return T.spellDegree(keyAscii(k), deg).name;
   }
 
@@ -324,8 +347,35 @@
     return Object.assign(d, { roman: d.roman + '*', letter: (n && n.notes) || d.letter, tones, own: true });
   }
 
+  /* THE MODIFIER RAIL (2026-12-02, design §5): the tabs held (or latched) put their functions on a chord
+     while they are down, as Digital Accordion's Z X C V B do. sus2 and sus4 take each other's place and one
+     inversion at a time, the tab winning over the chord's own. */
+  function withHeld(spec, ids) {
+    const sp = parse(spec);
+    if (!sp || !ids || !ids.length) return sp;
+    let mods = sp.mods.slice();
+    ids.forEach(id => {
+      if (!MOD_BY_ID[id] || mods.indexOf(id) !== -1) return;
+      if (id === 'sus2') mods = mods.filter(m => m !== 'sus4');
+      if (id === 'sus4') mods = mods.filter(m => m !== 'sus2');
+      if (MOD_BY_ID[id].inv) mods = mods.filter(m => !MOD_BY_ID[m].inv);
+      mods.push(id);
+    });
+    const out = Object.assign({}, sp, { mods: cleanMods(mods) });
+    delete out.label;                                     // a changed chord is named from its notes (V/V + 7 = II7)
+    return out;
+  }
+  /* the scale's chords for the Add a chord lists: by importance (the 9 + the 5, with their places), and the rest */
+  function scaleChords() {
+    const rank = cur.chords.map((c, i) => ({ spec: { root: c.root, q: c.q, mods: [], label: c.label || undefined }, place: RANK_PLACE[i] }))
+      .concat((cur.top || []).map((c, i) => ({ spec: { root: c.root, q: c.q, mods: [], label: c.label || undefined }, place: TOP_PLACES[i] })));
+    const more = (cur.more || []).map(c => ({ spec: { root: c.root, q: c.q, mods: [], label: c.label || undefined } }));
+    return { rank, more };
+  }
+
   VC.chords = {
-    PLACES, SETS, placesOf, KEY_OF, keyName, tonicMidi,
+    PLACES, TOP_PLACES, SETS, GROUPS, groupOf, placesOf, KEY_OF, keyName, tonicMidi,
+    setScale, scaleId, scale: () => cur, withHeld, scaleChords,
     MOD_FUNCS, MOD_BY_ID, toggleMod, cleanMods,
     defaultSpec, parse, sameSpec, ROOTS, QUALITY_CHOICES,
     describe, midis, voiceOf, cleanVoice, engineMidis,

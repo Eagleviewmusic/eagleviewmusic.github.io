@@ -165,6 +165,27 @@
     VC.app.light(v.place, isSounding(v.place));
   }
   function releaseAll() { Array.from(active.keys()).forEach(release); }
+  /* THE MODIFIER RAIL (2026-12-02): a tab went down or up while chords sound. A ringing Strike sounds again
+     with its new notes, at once (the engine keeps a chord as one voice, so it is struck again rather than
+     only its changed notes); a Hold rhythm takes the new notes at its next strike, without starting over
+     (an arpeggio over three notes becomes one over four). */
+  function revoice() {
+    if (!ctx) return;
+    active.forEach(v => {
+      const box = VC.app.boxPlay(v.place);
+      if (!box || !box.midis.length || box.midis.join() === v.midis.join()) return;
+      if (v.held) {
+        v.ids.forEach(x => Audio.stop(x.id));
+        const t = ctx.currentTime;
+        v.ids = [{ id: Audio.play('chords', freqs(box.midis), box.sound), at: t, end: Infinity }];
+        v.midis = box.midis;
+        tellHit(v.place, t, null, null);
+      } else {
+        v.midis = box.midis;
+        v.p = R.pattern(box.rhythm, meter, box.midis.length);
+      }
+    });
+  }
   const isSounding = place => Array.from(active.values()).some(v => v.place === place);
 
   /* ---------------- the pump ---------------- */
@@ -357,7 +378,7 @@
   }
 
   VC.player = {
-    press, release, releaseAll, isSounding,
+    press, release, releaseAll, isSounding, revoice,
     play, stop, playing, setBpm, setMeter, setBeat, hear, stopHearing,
     position, onHit, applyLevels, audio,
     get meter() { return meter; }, get beat() { return beat; }

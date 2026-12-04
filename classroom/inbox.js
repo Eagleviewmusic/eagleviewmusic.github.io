@@ -354,7 +354,7 @@
      link and shows the work, held in the frame's memory only, so nothing is added to the teacher's library and
      nothing the teacher has open changes. #/m/<message id> keeps the place, so the browser's Back works too.
      Any other link still opens in a new tab. */
-  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview', 'Music Stand': 'MusicStandPreview' };
+  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview', 'Virtual Chordophone': 'ChordophonePreview', 'Music Stand': 'MusicStandPreview' };
   // #pair=: a Music Stand arrangement (2026-12-03), opened in the stand's own ?embed=preview view
   const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work|pair)=/.test(link.url));
   const SIDE_WORD = { rhythm: 'Rhythm', poetry: 'Poem' };

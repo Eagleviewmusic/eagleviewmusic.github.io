@@ -166,6 +166,7 @@ html.in-iframe .home-link { visibility: hidden; }
 .group-song-writer .group-head::before { background: var(--sw); }
 .group-music-stand .group-head::before { background: var(--ms); }
 .group-rainbow-reader .group-head::before { background: var(--rr); }
+.group-virtual-chordophone .group-head::before { background: linear-gradient(135deg, #FF3B30, #34C759, #007AFF); }   /* the Chordophone's boxes */
 
 .item {
   display: flex; align-items: center; gap: 12px;
@@ -381,6 +382,7 @@ body:not(.lib-can-edit) .lib-edit-only { display: none; }
 .lib-song.app-song-writer::before { background: var(--sw); }
 .lib-song.app-music-stand::before { background: var(--ms); }
 .lib-song.app-rainbow-reader::before { background: var(--rr); }
+.lib-song.app-virtual-chordophone::before { background: linear-gradient(135deg, #FF3B30, #34C759, #007AFF); }
 .lib-song-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lib-song-title { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-song-meta { font-size: 12px; font-weight: 700; color: var(--ink-3); }
