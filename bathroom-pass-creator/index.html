@@ -56,13 +56,46 @@
     <section class="step" data-step="form">
       <p class="eyebrow">Step 1</p>
       <h1>Connect your Google Form</h1>
-      <p class="lead">Every sign-out and return is saved in a Google Form that belongs to your school account. Its answers go into a spreadsheet that only the people you choose can open.</p>
+      <p class="lead">Set up the Google Form your pass will fill in.</p>
+
+      <div class="howto" id="howto">
+        <div class="howto-head">
+          <h2>How it works</h2>
+          <button type="button" class="info-btn" id="howto-toggle" aria-expanded="true" aria-controls="howto-body" title="Fold this away">i</button>
+        </div>
+        <div id="howto-body">
+          <p>This app builds a custom <b>Bathroom Pass app</b> that can be used schoolwide, customized to your school, providing realtime data into your school account via Google Forms.</p>
+          <ol class="flow">
+            <li>
+              <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="5" width="28" height="19" rx="3" fill="#eef3ff" stroke="#1d4ed8" stroke-width="2"/><rect x="7" y="9" width="20" height="4" rx="1.5" fill="#f97316"/><rect x="7" y="15" width="12" height="3" rx="1.5" fill="#93c5fd"/><path d="M13 29h8M17 24v5" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round"/></svg>
+              <strong>Customized Bathroom Pass App</strong>
+              <small>Students access this app on a designated computer, writing their name, a buddy's name, identifying their class and grade.</small>
+            </li>
+            <li>
+              <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="7" y="3" width="20" height="28" rx="3" fill="#ede7f6" stroke="#673ab7" stroke-width="2"/><circle cx="12" cy="11" r="1.8" fill="#673ab7"/><circle cx="12" cy="17" r="1.8" fill="#673ab7"/><circle cx="12" cy="23" r="1.8" fill="#673ab7"/><path d="M16 11h7M16 17h7M16 23h7" stroke="#673ab7" stroke-width="2" stroke-linecap="round"/></svg>
+              <strong>Google Form</strong>
+              <small>This information automatically completes a Google Form saved to your school account.</small>
+            </li>
+            <li>
+              <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="7" y="3" width="20" height="28" rx="3" fill="#e6f4ea" stroke="#188038" stroke-width="2"/><path d="M7 12h20M7 18h20M7 24h20M15 12v19" stroke="#188038" stroke-width="1.6"/></svg>
+              <strong>Google Sheet</strong>
+              <small>The Google Form populates a Google Sheet within your school account that administrators can use to monitor issues related to the bathrooms.</small>
+            </li>
+          </ol>
+          <p>When a student signs out or comes back, the app fills in the Google Form and submits it. Student names are not saved or stored on the app.</p>
+        </div>
+      </div>
 
       <div class="block">
         <h2><span class="n">A</span>Make your copy of the pass form</h2>
         <div id="copy-ready" hidden>
           <a class="btn primary" id="copy-link" target="_blank" rel="noopener">Make my copy of the form <span aria-hidden="true">↗</span></a>
-          <p class="note">This opens Google Forms in a new tab. Sign in with your FCPS account if asked, then click <b>Make a copy</b>. If Google offers to share the copy with the same people, leave that off: your copy, and the answers it collects, belong to your account only.</p>
+          <p class="or">Or copy the link and open it yourself:</p>
+          <div class="copyrow">
+            <input class="input mono" id="copy-url" type="text" readonly spellcheck="false" aria-label="The link that makes your copy of the form">
+            <button type="button" class="btn" id="copy-url-btn">Copy link</button>
+          </div>
+          <p class="made-by">This form was made by Nathan Walby in his fcpsschools.net account. Pressing the button, or opening the link, makes a copy of it in <b>your</b> fcpsschools.net account. Sign in if Google asks, then click <b>Make a copy</b>. If Google offers to share the copy with the same people, leave that off: your copy, and the answers it collects, belong to your account only.</p>
         </div>
         <div id="copy-missing">
           <p>In your school Google account, make a new blank Google Form with these six questions, in this order:</p>
@@ -80,7 +113,7 @@
         <ol class="steps-list">
           <li>Rename it if you like, for example <b>Bathroom Pass Log</b>. Don't change the questions.</li>
           <li>Open the <b>Responses</b> tab and click <b>Link to Sheets</b>. Create a new spreadsheet.</li>
-          <li>Share that spreadsheet only with the people who will check it.</li>
+          <li>Share that spreadsheet only with the school staff members in charge of monitoring this.</li>
           <li>Click <b>Publish</b> at the top of the form. If Google asks who can respond, choose <b>Anyone with the link</b>, so pass computers that are not signed in can send answers.</li>
         </ol>
       </div>

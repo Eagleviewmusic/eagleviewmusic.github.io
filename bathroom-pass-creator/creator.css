@@ -67,6 +67,45 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .eyebrow { margin: 0; color: var(--brand); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .step h1 { margin: 2px 0 6px; font-size: 26px; line-height: 1.2; }
 .lead { margin: 0 0 18px; color: var(--muted); font-size: 16px; }
+/* How it works (folds into its ⓘ, remembered on this device) */
+.howto { container-type: inline-size; margin: 0; padding: 16px 20px; border: 1px solid #c7d7fe; border-radius: 14px; background: var(--brand-soft); }
+.howto-head { display: flex; align-items: center; gap: 10px; }
+.howto-head h2 { margin: 0; font-size: 17px; }
+.howto #howto-body { margin-top: 10px; }
+.howto #howto-body > p { margin: 0 0 10px; }
+.howto #howto-body > p:last-child { margin-bottom: 0; }
+.howto.folded { padding-top: 10px; padding-bottom: 10px; }
+.howto.folded #howto-body { display: none; }
+.info-btn {
+  margin-left: auto; width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 1.5px solid var(--brand); border-radius: 50%; background: #fff; color: var(--brand); cursor: pointer;
+  font: italic 700 15px/1 Georgia, "Times New Roman", serif;
+}
+.info-btn:hover { background: var(--brand); color: #fff; }
+.info-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.flow { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; }
+.flow li { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 12px 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.flow li + li::before {
+  content: "\2192"; position: absolute; left: -21px; top: 50%; transform: translateY(-50%);
+  color: var(--brand); font-size: 18px; font-weight: 700;
+}
+.flow svg { width: 34px; height: 34px; margin-bottom: 2px; }
+.flow strong { font-size: 14.5px; }
+.flow small { color: var(--muted); font-size: 13px; line-height: 1.45; }
+@container (max-width: 520px) {
+  .flow { grid-template-columns: 1fr; gap: 22px; }
+  .flow li { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 12px; align-items: start; }
+  .flow svg { grid-row: span 2; margin: 0; }
+  .flow li + li::before { content: "\2193"; left: 28px; top: -21px; transform: none; }
+}
+/* Copy the form link by hand */
+.or { margin: 14px 0 6px !important; font-weight: 600; }
+.copyrow { display: flex; gap: 8px; align-items: center; max-width: 620px; }
+.copyrow .input { flex: 1; min-width: 0; }
+.input.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; color: var(--muted); background: #f8fafc; }
+.copyrow .btn { flex: none; }
+.btn.copied { border-color: #86efac; background: var(--good-soft); color: var(--good); }
+.made-by { margin: 12px 0 0 !important; }
 .block { margin: 18px 0 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcfe; }
 .block h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 17px; }
 .block p { margin: 0 0 10px; }

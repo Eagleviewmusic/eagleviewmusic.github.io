@@ -354,12 +354,55 @@
   }
 
   /* ===== Step 1: form ================================================= */
+  /* Copies text, with a fallback for browsers that block the clipboard. */
+  function copyToClipboard(text, input, btn) {
+    var label = btn.textContent;
+    var done = function () {
+      btn.textContent = 'Copied \u2713';
+      btn.classList.add('copied');
+      clearTimeout(btn.copiedTimer);
+      btn.copiedTimer = setTimeout(function () { btn.textContent = label; btn.classList.remove('copied'); }, 2000);
+    };
+    var byHand = function () {
+      input.focus();
+      input.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      if (ok) done(); else toast('The link is selected. Press Ctrl+C (\u2318C on a Mac) to copy it.');
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, byHand);
+    else byHand();
+  }
+  /* "How it works" folds into its ⓘ; this device remembers. */
+  function setupHowTo() {
+    var KEY = STORE + ':howtoFolded', box = $('howto'), btn = $('howto-toggle');
+    var show = function (folded) {
+      box.classList.toggle('folded', folded);
+      btn.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      btn.title = folded ? 'Show how it works' : 'Fold this away';
+    };
+    var folded = false;
+    try { folded = localStorage.getItem(KEY) === '1'; } catch (e) { /* storage blocked */ }
+    show(folded);
+    btn.onclick = function () {
+      folded = !box.classList.contains('folded');
+      show(folded);
+      try { folded ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ }
+    };
+  }
   function setupFormStep() {
     if (TEMPLATE_FORM.copyUrl) {
       $('copy-ready').hidden = false;
       $('copy-missing').hidden = true;
       $('copy-link').href = TEMPLATE_FORM.copyUrl;
+      /* The same link, to copy and open in another browser or profile. */
+      var url = $('copy-url'), copyBtn = $('copy-url-btn');
+      url.value = TEMPLATE_FORM.copyUrl;
+      url.addEventListener('focus', function () { url.select(); });
+      url.addEventListener('click', function () { url.select(); });
+      copyBtn.onclick = function () { copyToClipboard(TEMPLATE_FORM.copyUrl, url, copyBtn); };
     }
+    setupHowTo();
     var prefill = [
       'In your form, click the <b>⋮</b> menu at the top right and choose <b>Get pre-filled link</b>.',
       'Type <b>1</b>, <b>2</b>, <b>3</b>, <b>4</b>, <b>5</b> and <b>6</b> in the six boxes, one number per box, from top to bottom.',
