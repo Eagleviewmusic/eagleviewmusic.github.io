@@ -22,7 +22,15 @@
          boxes: { <id>: box },         set boards: by place ('f' … '5'); My board: 'b1' …
          mods: [5 ids | null],         what Z X C V B do (null = an empty tab)
          sound, beat: { title, meter, bpm, beats, hits:[{i,b,g,r}] } | null } }
-   A BOX: { role?, spec?, voice?, voiceFor?, rhythm?, label? }
+   A BOX: { role?, spec?, voice?, voiceFor?, rhythm?, label?, hot?, mods?, myMods?, invPts? }
+     hot       (2.0, My board only) its own computer key, one of A–Z 0–9, chosen in Edit the board
+     mods      (2.0) the modifier keys on the pad, in order: the changes (PAD_MODS), 'inv' (the inversion
+               switch), then its own (m1 …) — chosen in the chord's ⚙ → Modifiers. (The first pass ticked
+               inversions one by one, inv6 …: they become the switch.)
+     invPts    (2.0) the switch's points above Root, if not all five (INV_POINTS)
+     myMods    (2.0) the pad's own modifiers: [{ id: 'm1', name?, voice, for }] — voice as below, for = the
+               chord they were made for (like voiceFor: they rest while the pad plays another chord)
+               (ws.mods, Z X C V B, is the live Chordophone's rail: 2.0 keeps it as it is and does not use it)
      role      My board only: the place whose scale chord it follows
      spec      its own chord {root, q, mods} — FIXED: kept when the scale changes
      voice     its own notes (semitones above the tonic); voiceFor = the chord they
@@ -55,7 +63,7 @@
     OPEN_LESSON: 'virtual_chordophone_open_lesson_v1',     // sessionStorage
     V15: 'virtual_chordophone_v15',                        // 1.5 before workspaces — read once, never written
     V10: 'virtual_chordophone_v1',                         // 1.0 (the skeleton) — read once, never written
-    THEME: 'virtual_chordophone_theme_v1'
+    THEME: 'virtual_chordophone2_finish_v1'                  // 2.0's finish (Chrome · Black); the rest is the Chordophone's own storage
   };
   const SANDBOX = 'sandbox';
   const APP = 'virtual-chordophone';
@@ -63,6 +71,9 @@
   const SET_IDS = ['basic', 'full', 'extended', 'extreme', 'mine'];
   const SCALE_IDS = new Set(T.SCALES.map(s => s.id));
   const MAX_BOXES = 16;
+  const MAX_MY_MODS = 8;                                    // 2.0: a pad's own modifiers, at most
+  const PAD_MODS = ['sus2', 'sus4', '7sus4', 'add9', 'b7', 'maj7'];   // 2.0: the changes a pad's keys can make (app.js PAD_MOD)
+  const INV_POINTS = ['inv6', 'inv64', 'inv65', 'inv43', 'inv42'];  // 2.0: the inversion switch, low to high above Root
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const num = (x, d) => (typeof x === 'number' && isFinite(x) ? x : d);
@@ -92,6 +103,29 @@
     }
     if (b.rhythm) o.rhythm = R.clean(b.rhythm, m);
     if (typeof b.label === 'string' && b.label.trim()) o.label = b.label.trim().slice(0, 12);
+    if (mine && typeof b.hot === 'string' && /^[A-Z0-9]$/.test(b.hot)) o.hot = b.hot;
+    if (Array.isArray(b.myMods)) {                       // 2.0: the pad's own modifiers
+      const mm = [];
+      b.myMods.forEach(x => {
+        if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^m\d{1,4}$/.test(x.id) || mm.some(y => y.id === x.id)) return;
+        const v = C.cleanVoice(x.voice), f = C.parse(x.for);
+        if (!v || !f) return;
+        const y = { id: x.id, voice: v, for: { root: f.root, q: f.q, mods: f.mods } };
+        if (typeof x.name === 'string' && x.name.trim()) y.name = x.name.trim().slice(0, 12);
+        mm.push(y);
+      });
+      if (mm.length) o.myMods = mm.slice(0, MAX_MY_MODS);
+    }
+    if (Array.isArray(b.mods)) {                         // 2.0: the modifier keys on the pad — the list's order, then its own
+      const want = b.mods.concat(b.mods.some(id => INV_POINTS.indexOf(id) !== -1) ? ['inv'] : []);
+      const order = PAD_MODS.concat(['inv'], (o.myMods || []).map(x => x.id));
+      const ms = order.filter(id => want.indexOf(id) !== -1);
+      if (ms.length) o.mods = ms;
+    }
+    if (Array.isArray(b.invPts)) {                       // 2.0: the inversion switch's points (all five when not said)
+      const pts = INV_POINTS.filter(p => b.invPts.indexOf(p) !== -1);
+      if (pts.length < INV_POINTS.length) o.invPts = pts;
+    }
     if (mine && !o.role && !o.spec) return null;          // a box of My board needs a chord
     return Object.keys(o).length ? o : null;
   }
@@ -131,7 +165,7 @@
     ['chordLevel', 'beatLevel', 'clickLevel', 'room'].forEach(k => { p[k] = clamp(num(raw[k], p[k]), 0, 1.5); });
     ['mono', 'countIn', 'clickAlong', 'showNotes', 'rail'].forEach(k => { if (typeof raw[k] === 'boolean') p[k] = raw[k]; });
     p.names = raw.names === 'letter' ? 'letter' : 'roman';
-    p.tab = raw.tab === 'notes' ? 'notes' : 'rhythm';
+    p.tab = raw.tab === 'notes' || raw.tab === 'mods' ? raw.tab : 'rhythm';
     p.slTab = raw.slTab === 'look' ? 'look' : 'sound';
     if (raw.folded && typeof raw.folded === 'object') Object.keys(raw.folded).slice(0, 60).forEach(k => { if (raw.folded[k] === true) p.folded[k] = true; });
     return p;
@@ -283,7 +317,7 @@
   migrateOnce();
 
   VC.store = {
-    K, SANDBOX, APP, MAX_BOXES, MOD_DEFAULT,
+    K, SANDBOX, APP, MAX_BOXES, MAX_MY_MODS, PAD_MODS, INV_POINTS, MOD_DEFAULT,
     blankWs, cleanWs, cleanPrefs, cleanRecord, keyOf, newId,
     loadLib, saveLib, active, setActive, prefs, savePrefs,
     STARTERS, starter, backupJson, readBackup, clone, read, write

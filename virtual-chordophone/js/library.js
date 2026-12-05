@@ -239,7 +239,7 @@
     $('lib-kicker').textContent = cur.mode === 'shared' && cur.book ? cur.book : KICKER[cur.mode] || 'Library';
     $('lib-title').textContent = cur.mode === 'sandbox' ? 'Sandbox' : cur.title;
     chip.title = 'The Library — ' + (cur.mode === 'sandbox' ? 'the Sandbox' : '“' + cur.title + '”');
-    document.title = (cur.mode === 'sandbox' || cur.mode === 'visiting' ? '' : cur.title + ' · ') + 'Virtual Chordophone';
+    document.title = (cur.mode === 'sandbox' || cur.mode === 'visiting' ? '' : cur.title + ' · ') + 'Virtual Chordophone 2.0';
     renderToggle();
   }
   const ICON_SAVE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>';
@@ -375,7 +375,7 @@
     const own = Object.values(S.loadLib()).filter(r => r.id !== S.SANDBOX && !r.received && !isLessonId(r.id));
     $('share-body').innerHTML =
       '<section class="sheet-section"><h3>A link to this workspace</h3>' +
-        VC.app.note('share-link', 'Anyone who opens it gets this workspace in their Library, as it is now: the board, every chord’s notes and rhythm, the tabs, the sound and the beat. They cannot change yours; they can save their own copy.') +
+        VC.app.note('share-link', 'Anyone who opens it gets this workspace in their Library, as it is now: the board, every chord’s notes, rhythm and modifiers, the sound and the beat. They cannot change yours; they can save their own copy.') +
         '<div class="link-row"><input id="share-url" type="text" readonly placeholder="Tap Create a link"><button class="btn primary" id="share-make" type="button">Create a link</button></div>' +
         '<p class="note" id="share-status"></p></section>' +
       '<section class="sheet-section"><h3>Backup</h3>' +

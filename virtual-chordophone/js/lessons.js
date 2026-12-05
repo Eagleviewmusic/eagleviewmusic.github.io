@@ -95,7 +95,7 @@
     return p;
   }
   const TASKS = [
-    { id: 'explore', name: 'Explore', chords: false, rhythms: false, line: 'Everything the room offers: chords, rhythms, the tabs' },
+    { id: 'explore', name: 'Explore', chords: false, rhythms: false, line: 'Everything the room offers: chords, rhythms, the modifiers' },
     { id: 'rhythms', name: 'Choose the rhythms', chords: true, rhythms: false, line: 'The chords stay as set; they give each chord its rhythm' },
     { id: 'chords', name: 'Choose the chords', chords: false, rhythms: true, line: 'The rhythms stay; they build the board — find the chords of a song' },
     { id: 'play', name: 'Play along', chords: true, rhythms: true, line: 'Everything stays as set: they perform it, with the beat' }
@@ -290,7 +290,7 @@
       '<button type="button" class="chip set-chip' + (!r.sets || r.sets.indexOf(id) !== -1 ? ' on' : '') + '" data-set="' + id + '">' + n + '</button>').join('') + '</div></section>';
     h += '<section class="sheet-section"><h3>Changing the chords</h3>' + sw('edit', 'board', 'Edit the board', 'Add, take away, move and label boxes') +
       sw('edit', 'chord', 'Change a box’s chord', 'Chord & notes: the chord, Change it, inversions') + sw('edit', 'notes', 'A box’s own notes', 'Picking notes on the keyboard') + '</section>';
-    h += '<section class="sheet-section"><h3>The modifier tabs</h3>' + sw('mods', 'rail', 'The tabs (Z X C V B)') + sw('mods', 'choose', 'Choose what the tabs do') + '</section>';
+    h += '<section class="sheet-section"><h3>Modifiers</h3>' + sw('mods', 'rail', 'The modifier keys on the pads', 'Tap one on, tap it off — Z X C V B too') + sw('mods', 'choose', 'Choose a chord’s modifiers', 'Its ⚙ → Modifiers, and Make your own') + '</section>';
     h += '<section class="sheet-section"><h3>Rhythms</h3>' + sw('rhythms', 'ring', 'Ring') + sw('rhythms', 'block', 'Block chords') + sw('rhythms', 'arp', 'Arpeggios') + sw('rhythms', 'build', 'Build your own') + '</section>';
     h += '<section class="sheet-section"><h3>The beat</h3><label class="opt switch-row"><span>Add a beat from Ostinato Builder</span><input type="checkbox" class="switch" data-beat' + (r.beat ? ' checked' : '') + '></label></section>';
     h += '<div class="sheet-actions left"><button class="btn ghost" id="room-reset" type="button"' + (roomIsDefault(r) ? ' disabled' : '') + '>Everything on</button></div>';
@@ -375,7 +375,7 @@
       '<div class="opt"><span>Tempo</span>' + seg('tempo', tempoMode, [['any', 'Any'], ['between', 'Between'], ['locked', 'Locked']]) + '</div>' +
       (tempoMode === 'between' ? '<div class="opt"><span>From</span><span class="tempo-range"><input type="number" id="su-min" min="30" max="300" value="' + p.tempo.min + '"> to <input type="number" id="su-max" min="30" max="300" value="' + p.tempo.max + '"> BPM</span></div>' : '') +
       '<div class="opt"><span>Beat</span>' + seg('beat', p.beat, [['as-set', 'As set'], ['choose', 'Their choice'], ['none', 'None']]) + '</div></section>';
-    h += '<section class="sheet-section"><h3>What else comes with it</h3>' + sw('sound', 'Sound options') + sw('look', 'Look options') + sw('mods', 'The modifier tabs') + sw('present', 'Present mode') + sw('library', 'Move between the workspaces') + '</section>';
+    h += '<section class="sheet-section"><h3>What else comes with it</h3>' + sw('sound', 'Sound options') + sw('look', 'Look options') + sw('mods', 'The modifier keys on the pads') + sw('present', 'Present mode') + sw('library', 'Move between the workspaces') + '</section>';
     h += '<section class="sheet-section"><h3>The workspaces</h3>' + note('setup-picks', 'One workspace makes a student version; several make exercises they move between. Each goes as it is now.') +
       '<div class="pick-list su-picks">' + pickable().map(w => '<label class="check su-pick"><input type="checkbox" data-pick="' + esc(w.id) + '"' + (draft.picks.indexOf(w.id) !== -1 ? ' checked' : '') + '> <span><b>' + esc(w.title) + '</b><small>' + esc(w.line) + '</small></span></label>').join('') + '</div></section>';
     h += '<div class="sheet-actions"><button class="btn" id="su-preview" type="button">Preview as a student</button><button class="btn primary" id="su-make" type="button">Create the link</button></div>' +

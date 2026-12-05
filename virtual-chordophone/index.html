@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#161a24">
+<meta name="theme-color" content="#c3c7cd">
 <script>
-  // Light or dark, chosen in Sound/Look and remembered on this device. Set before the page paints.
-  try { var t = localStorage.getItem('virtual_chordophone_theme_v1'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  // The finish — Chrome (the silver faceplate, as it comes) or Black — chosen in Sound/Look and remembered on this
+  // device. Set before the page paints. 2.0 keeps its own choice; everything else is the Chordophone's own storage.
+  try { if (localStorage.getItem('virtual_chordophone2_finish_v1') === 'black') { document.documentElement.dataset.theme = 'black'; document.querySelector('meta[name="theme-color"]').content = '#15171b'; } } catch (e) {}
   // framed (the Classroom, a Google Sites page): the way back to the hub is hidden
   try { if (window.self !== window.top) document.documentElement.classList.add('in-iframe'); } catch (e) { document.documentElement.classList.add('in-iframe'); }
   // ?embed=preview (the Classroom's Inbox and My Work): a guest — it reads this device's storage, and keeps
@@ -27,17 +28,17 @@
     } catch (e) {}
   })();
 </script>
-<title>Virtual Chordophone</title>
+<title>Virtual Chordophone 2.0</title>
 <!-- a long press (smart board, pen, iPad) never opens the browser's right-click menu, drags or selects: a chord can be held as long as it needs -->
-<script src="lib/evm-hold-guard.js?v=2026-12-03"></script>
+<script src="lib/evm-hold-guard.js?v=2.0-1204g"></script>
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icon-180.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="lib/evm-count-in.css?v=2026-12-03">
-<link rel="stylesheet" href="lib/evm-shelf.css?v=2026-12-03">
-<link rel="stylesheet" href="style.css?v=2026-12-03">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=DotGothic16&family=Michroma&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lib/evm-count-in.css?v=2.0-1204g">
+<link rel="stylesheet" href="lib/evm-shelf.css?v=2.0-1204g">
+<link rel="stylesheet" href="style.css?v=2.0-1204g">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -64,20 +65,31 @@
 </head>
 <body>
 
-<!-- ================= TOP BAR: the way back, the name, the Library ================= -->
+<!-- ================= THE FACEPLATE'S TOP: the way back, the name plate, the DISPLAY (Setup), the Library ================= -->
 <header class="topbar" id="topbar">
   <a class="tb-btn home-btn" id="home-btn" href="../index.html" title="Back to Eagle View Music" aria-label="Back to Eagle View Music">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
   </a>
-  <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
-    <rect x="2" y="2.5" width="9" height="9" rx="2.2" fill="#FF3B30"/>
-    <rect x="13" y="2.5" width="9" height="9" rx="2.2" fill="#34C759"/>
-    <rect x="2" y="12.5" width="9" height="9" rx="2.2" fill="#30c0c6"/>
-    <rect x="13" y="12.5" width="9" height="9" rx="2.2" fill="#007AFF"/>
-    <rect x="2" y="16.3" width="4.4" height="5.2" rx="1.2" fill="#1c1c1e" opacity=".45"/>
-  </svg>
-  <span class="brand-name">Virtual Chordophone</span>
-  <div class="tb-spacer"></div>
+  <div class="plate" aria-label="Virtual Chordophone 2.0">
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="2" y="2.5" width="9" height="9" rx="2.2" fill="#FF3B30"/>
+      <rect x="13" y="2.5" width="9" height="9" rx="2.2" fill="#34C759"/>
+      <rect x="2" y="12.5" width="9" height="9" rx="2.2" fill="#30c0c6"/>
+      <rect x="13" y="12.5" width="9" height="9" rx="2.2" fill="#007AFF"/>
+    </svg>
+    <span class="brand-name"><small>Virtual</small><b>Chordophone</b></span>
+    <span class="brand-ver">2.0</span>
+  </div>
+  <!-- THE DISPLAY: the key (in its colour), the scale, the tempo, the time, the beat, and the chord sounding now.
+       It is the Setup button: tap it to change any of them. -->
+  <button class="lcd setup-btn" id="setup-btn" type="button" aria-label="Setup">
+    <span class="setup-key" id="setup-key">C</span>
+    <span class="lcd-f lcd-scale"><span class="lcd-k">Scale</span><span class="lcd-v setup-scale" id="setup-scale">Major</span></span>
+    <span class="lcd-f lcd-tempo"><span class="lcd-k">Tempo</span><span class="lcd-v"><span class="setup-bpm" id="setup-bpm">100</span><small>BPM</small></span></span>
+    <span class="lcd-f lcd-time"><span class="lcd-k">Time</span><span class="lcd-v" id="lcd-time">4/4</span></span>
+    <span class="lcd-f lcd-beat"><span class="lcd-k">Beat</span><span class="lcd-v" id="lcd-beat">Click</span></span>
+    <span class="lcd-f lcd-now"><span class="lcd-k">Chord</span><span class="lcd-v" id="lcd-now">– –</span></span>
+  </button>
   <button class="tb-btn autosave-btn" id="autosave-btn" type="button" hidden></button>
   <button class="lib-chip sandbox" id="lib-chip" type="button" aria-label="The Library">
     <span class="lib-chip-text"><span class="lib-kicker" id="lib-kicker">Sandbox</span><span class="lib-title" id="lib-title">Sandbox</span></span>
@@ -89,39 +101,44 @@
 <div class="lesson-strip" id="lesson-strip" hidden></div>
 <!-- Edit the board (✎) -->
 <div class="edit-banner" id="edit-banner" hidden>
-  <span><b>Editing the board</b> · drag <svg viewBox="0 0 24 24" aria-hidden="true" class="grip-i"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg> to move · tap a chord to change it</span>
+  <span id="edit-hint"><b>Editing the board</b> · drag <svg viewBox="0 0 24 24" aria-hidden="true" class="grip-i"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg> to move · tap a chord to change it · tap its key to give it another</span>
   <button class="btn primary small" id="edit-done" type="button">Done</button>
 </div>
 
-<!-- ================= THE CHORD BOXES and THE MODIFIER RAIL ================= -->
+<!-- ================= THE CHORD PADS (each with its own modifier keys, chosen in its ⚙ → Modifiers) ================= -->
 <div class="stage" id="stage">
   <main class="boxes" id="boxes" aria-label="Chords"></main>
-  <div class="rail" id="rail" role="group" aria-label="Modifier tabs: hold one while you strike, or tap it on"></div>
 </div>
 
-<!-- ================= BOTTOM BAR: the family's (Song Writer, Rhythm Poetry, Ostinato Builder) ================= -->
+<!-- ================= THE FACEPLATE'S BOTTOM: transport (left) · the chord bank (middle) · sound, options, present (right) ================= -->
 <footer class="bottombar" id="bottombar">
   <div class="bb-inner">
-    <div class="bb-side bb-left" aria-hidden="true"></div>
-    <div class="bb-center">
+    <!-- TRANSPORT -->
+    <div class="bb-side bb-left">
       <button class="play-btn" id="play-btn" type="button" aria-label="Play (Space)" aria-pressed="false" title="Play (Space)">
         <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/></svg>
         <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
       </button>
       <div class="beat-dots" id="beat-dots" aria-hidden="true"></div>
+    </div>
+    <!-- THE CHORD BANK: one button a set on a wide screen (app.js fills it), the chip and its list on a narrow one; ✎ beside it -->
+    <div class="bb-center">
+      <span class="silk bank-silk" aria-hidden="true">Chord<br>bank</span>
+      <div class="bank" id="bank" role="group" aria-label="Chords on the boxes"></div>
+      <button class="tool-btn board-btn" id="board-btn" type="button" aria-label="Chords on the boxes"><span id="board-name">Basic</span><span class="board-short" id="board-short">Basic</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button class="tool-btn edit-btn" id="edit-btn" type="button" aria-pressed="false" title="Edit the board: add, take away, move and label chords" aria-label="Edit the board">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      </button>
+    </div>
+    <!-- SOUND · LOOK, OPTIONS, PRESENT -->
+    <div class="bb-side bb-right">
       <div class="tool-group">
-        <!-- Setup reads back the key (in its colour), the scale when it is not Major, and the tempo: D | 100 -->
-        <button class="tool-btn setup-btn" id="setup-btn" type="button" aria-label="Setup">
-          <span class="setup-key" id="setup-key">C</span><span class="setup-scale" id="setup-scale"></span>
-          <span class="setup-sep" aria-hidden="true"></span>
-          <span class="setup-bpm" id="setup-bpm">100</span>
-        </button>
         <button class="tool-btn sl-btn" id="sl-btn" type="button" title="Sound and Look" aria-label="Sound and Look">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
           <span class="sl-slash" aria-hidden="true"></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
-        <button class="tool-btn" id="options-btn" type="button" title="Options — the tabs, Layout settings, How this works" aria-label="Options">
+        <button class="tool-btn" id="options-btn" type="button" title="Options — one chord at a time, Layout settings, How this works" aria-label="Options">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           <span class="tool-label">Options</span>
         </button>
@@ -132,13 +149,6 @@
           <span class="tool-label">Present</span>
         </button>
       </div>
-    </div>
-    <!-- THE RIGHT HAND: the board chip and Edit the board -->
-    <div class="bb-side bb-right">
-      <button class="tool-btn board-btn" id="board-btn" type="button" aria-label="Chords on the boxes"><span id="board-name">Basic</span><span class="board-short" id="board-short">Basic</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
-      <button class="tool-btn edit-btn" id="edit-btn" type="button" aria-pressed="false" title="Edit the board: add, take away, move and label chords" aria-label="Edit the board">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      </button>
     </div>
   </div>
 </footer>
@@ -172,6 +182,7 @@
     <div class="seg sheet-tabs" id="bs-tabs" role="tablist">
       <button type="button" data-tab="rhythm" role="tab">Rhythm</button>
       <button type="button" data-tab="notes" role="tab">Chord &amp; notes</button>
+      <button type="button" data-tab="mods" role="tab">Modifiers</button>
     </div>
     <div class="sheet-body" id="bs-body"></div>
   </div>
@@ -183,15 +194,6 @@
     <div class="sheet-head"><div class="sheet-title" id="chord-title">Add a chord</div><div class="tb-spacer"></div>
       <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="sheet-body" id="chord-body"></div>
-  </div>
-</div>
-
-<!-- ================= WHAT THE TABS DO ================= -->
-<div class="sheet-back" id="mods-sheet" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mods-title">
-    <div class="sheet-head"><div class="sheet-title" id="mods-title">What the tabs do</div><div class="tb-spacer"></div>
-      <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="sheet-body" id="mods-body"></div>
   </div>
 </div>
 
@@ -273,50 +275,52 @@
       <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="sheet-body help">
       <section class="sheet-section"><h3>Playing</h3>
-        <p><b>Tap a box</b> and the whole chord sounds, ringing while you hold: the rhythm is yours. <b>Hold its ↻ Hold corner</b> and the chord plays its own rhythm, round and round, in step with the BPM. Its <b>⚙</b> chooses that rhythm and changes the chord.</p>
-        <p><b>▶ Play</b> starts the beat (or a click). Chords you hold lock to it. Without Play, the first chord you press is beat one.</p></section>
-      <section class="sheet-section"><h3>The modifier tabs</h3>
-        <p><b>Hold a tab</b> while you strike: hold <b>7</b> and tap D and you hear D7; let go and it is D again. Tabs stack: 7 and sus4 make 7sus4. <b>Tap a tab on its own</b> and it stays on (a pin shows) until you tap it again. Options → <b>Choose what the tabs do…</b> gives them other jobs, inversions too.</p></section>
+        <p><b>Tap a box</b> and the whole chord sounds, ringing while you hold: the rhythm is yours. <b>Tap its ↻ Hold key</b> and the chord plays its own rhythm, round and round, in step with the BPM — it stays on with your finger gone. Tap <b>Hold again</b> to stop it, or tap <b>another chord’s Hold</b> to change chord without a gap. Its <b>⚙</b> chooses that rhythm and changes the chord; <b>Apply to all chords</b> there sends the rhythm to every chord.</p>
+        <p><b>▶ Play</b> starts the beat (or a click). A chord on Hold locks to it; <b>Stop</b> ends both. Without Play, the first chord you press is beat one — and a chord on Hold turns the button to <b>■ Stop</b> too, so one press ends it.</p></section>
+      <section class="sheet-section"><h3>Modifiers</h3>
+        <p>Each chord chooses its own: its <b>⚙ → Modifiers</b> has a tick for sus2, sus4, 7sus4, add9, 7 and maj7, and for the <b>inversion switch</b>. Each one ticked is a small key on the pad, above Hold. <b>Tap one</b> and it lights: the chord changes (D → Dsus4) — a strike, and a Hold that is playing, at once. <b>Tap it again</b> and the chord is itself again, at once: start a Hold, put the sus4 on, and take it off when the music wants to resolve. One is on at a time on a pad; tapping another moves straight to it.</p>
+        <p>The <b>inversion switch</b> stands at the left of the keys, Root at the bottom and 4/2 at the top: slide it, or tap a point. It goes with the key that is on, so sus2 at 6/4 sounds different from sus2 at Root.</p>
+        <p><b>Make your own…</b> (the same tab) starts from the chord’s notes on a keyboard: change them, name it, and Save — it becomes a key on the pad too. <b>Apply to all chords</b> gives every chord the same changes and inversions.</p></section>
       <section class="sheet-section"><h3>Keys</h3>
         <table class="keys-table">
           <tr><td><kbd>F</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>A</kbd> · <kbd>G</kbd> <kbd>R</kbd> · <kbd>E</kbd> <kbd>W</kbd> <kbd>Q</kbd> · <kbd>1</kbd>–<kbd>5</kbd></td><td>strike the boxes (each box shows its key); on My board, <kbd>T</kbd> too</td></tr>
-          <tr><td><kbd>Shift</kbd> held, or <kbd>Caps Lock</kbd> on</td><td>the keys <b>Hold</b>: the chord’s rhythm</td></tr>
-          <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd></td><td>the five tabs (held; pressed and let go with no chord, a tab stays on)</td></tr>
+          <tr><td><kbd>Shift</kbd> held, or <kbd>Caps Lock</kbd> on</td><td>the keys <b>Hold</b>: the chord’s rhythm stays on; the same key again stops it, another key changes chord</td></tr>
+          <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd></td><td>the modifier keys of the pad you played last (its keys show the letters): on, and off again</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>that pad’s inversion switch, a point up or down</td></tr>
           <tr><td><kbd>Space</kbd></td><td>Play / Stop</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>closes what is open; ends Edit the board and Present</td></tr>
         </table></section>
       <section class="sheet-section"><h3>The board</h3>
-        <p><b>Setup</b> (<b>C | 100</b>) chooses the key, any of 19 scales, the time and the tempo. The boxes fill from the scale: F is always its home chord, D the next most important, and so on. <b>Basic · Full · Extended · Extreme</b> (bottom right) add chords in steps. <b>✎</b> makes <b>My board</b>: add any chord, take one away, drag them about, duplicate one, label them.</p>
+        <p><b>The display</b> (top, in the middle) shows the key, the scale, the tempo and the time. Tap it for <b>Setup</b>: it chooses the key, any of 19 scales, the time and the tempo. The boxes fill from the scale: F is always its home chord, D the next most important, and so on. The <b>chord bank</b> (bottom, in the middle) — <b>Basic · Full · Extended · Extreme</b> — adds chords in steps. <b>✎</b> makes <b>My board</b>: add any chord, take one away, drag them about, duplicate one, label them. To give a chord <b>another computer key</b>, tap its key (top left of the pad) while editing: it shows <b>?</b>, and the next letter or number you press is its key. <kbd>Esc</kbd> keeps the old one.</p>
         <p>A box that <b>follows the scale</b> takes the new scale’s chord for its job when the scale changes; a <b>fixed</b> box keeps its chord. Your own notes for a chord rest while the box plays another chord, and come back when it plays that chord again.</p></section>
       <section class="sheet-section"><h3>Workspaces</h3>
-        <p>Everything on screen is a <b>workspace</b>: the board, every chord’s notes and rhythm, the tabs, the sound and the beat. The <b>Library</b> (top right) keeps them: the Sandbox, your own, ones shared with you, and starters. <b>Share &amp; backup</b> makes a link or a file. <b>Set up for students</b> makes a lesson link.</p></section>
+        <p>Everything on screen is a <b>workspace</b>: the board, every chord’s notes, rhythm and modifiers, the sound and the beat. The <b>Library</b> (top right) keeps them: the Sandbox, your own, ones shared with you, and starters. <b>Share &amp; backup</b> makes a link or a file. <b>Set up for students</b> makes a lesson link.</p></section>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="lib/keyblocks-layers.js?v=2026-12-03"></script>
-<script src="lib/theory.js?v=2026-12-03"></script>
+<script src="lib/keyblocks-layers.js?v=2.0-1204g"></script>
+<script src="lib/theory.js?v=2.0-1204g"></script>
 <!-- lib/audio.js and lib/samples.js are copies of the Virtual Keyboard's (virtual-keyboard/audio.js, samples.js) — change them there, then copy.
      The recorded instruments' notes are the keyboard's own: its manifest here, its MP3s fetched from the folder on the tag -->
-<script src="lib/audio.js?v=2026-12-03"></script>
+<script src="lib/audio.js?v=2.0-1204g"></script>
 <script src="../virtual-keyboard/samples/manifest.js"></script>
-<script src="lib/samples.js?v=2026-12-03" data-base="../virtual-keyboard/samples/"></script>
-<script src="lib/virtual-instruments.js?v=2026-12-03"></script>
-<script src="lib/evm-count-in.js?v=2026-12-03"></script>
+<script src="lib/samples.js?v=2.0-1204g" data-base="../virtual-keyboard/samples/"></script>
+<script src="lib/virtual-instruments.js?v=2.0-1204g"></script>
+<script src="lib/evm-count-in.js?v=2.0-1204g"></script>
 <!-- the family's library rules and the Teacher Library shelf (masters in EVM Library/; check-copies.sh) -->
-<script src="lib/evm-library.js?v=2026-12-03"></script>
-<script src="lib/evm-shelf.js?v=2026-12-03"></script>
-<script src="js/chords.js?v=2026-12-03"></script>
-<script src="js/rhythm.js?v=2026-12-03"></script>
-<script src="js/player.js?v=2026-12-03"></script>
-<script src="js/beat.js?v=2026-12-03"></script>
-<script src="js/store.js?v=2026-12-03"></script>
-<script src="js/links.js?v=2026-12-03"></script>
-<script src="js/rail.js?v=2026-12-03"></script>
-<script src="js/library.js?v=2026-12-03"></script>
-<script src="js/lessons.js?v=2026-12-03"></script>
-<script src="js/app.js?v=2026-12-03"></script>
+<script src="lib/evm-library.js?v=2.0-1204g"></script>
+<script src="lib/evm-shelf.js?v=2.0-1204g"></script>
+<script src="js/chords.js?v=2.0-1204g"></script>
+<script src="js/rhythm.js?v=2.0-1204g"></script>
+<script src="js/player.js?v=2.0-1205a"></script>
+<script src="js/beat.js?v=2.0-1204g"></script>
+<script src="js/store.js?v=2.0-1204g"></script>
+<script src="js/links.js?v=2.0-1204g"></script>
+<script src="js/library.js?v=2.0-1204g"></script>
+<script src="js/lessons.js?v=2.0-1204g"></script>
+<script src="js/app.js?v=2.0-1204j"></script>
 </body>
 </html>

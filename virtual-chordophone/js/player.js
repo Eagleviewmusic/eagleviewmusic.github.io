@@ -19,6 +19,35 @@
        moment — the note an arpeggio is on), then follows the grid.
    Let go: everything still to come is called off and what is sounding is
    let go. "Held" is struck once and rings while held.
+   (2.0, 2026-12-04: the page no longer lets go when the finger does — Hold
+   LATCHES, app.js toggleHold — so "held" here means until release(key).
+   Also 2.0: every chord is laid note by note (layNotes); a pad's MODIFIER
+   turned on or off is heard from the next note — revoice.)
+
+   A CHANGE COMES IN ON THE NEXT NOTE (the user, 2026-12-04, 2.0: "if the note
+   didn't play at that initial instance in the music, it won't play it if it
+   becomes activated while that instance is still happening"). A note of a
+   rhythm sounds only from its own start:
+     • a Hold pressed while another chord is going (a Hold taking over, or a
+       Strike ringing) does not sound the note the music is in the middle of —
+       it comes in on its next note. The chord before rings on through that
+       note (handed over as TAILS) and stops as the new chord comes in. Pressed
+       into silence it is heard at once, as before.
+     • A NOTE MUST BE READY (the user, same day: "if I time the switch just
+       right, just a fraction too late, it plays the previous chord and then
+       jumps to the new one… it has to be activated at least a fraction of a
+       second before that instance occurs"): a change of chord takes a note
+       only when pressed at least READY (0.1 s) before it. Closer than that,
+       or after it, that note is the old chord's — it sounds and rings on — and
+       the new chord comes in on the note after. (The ≤ 70 ms just-late and
+       ≤ 80 ms just-early windows now apply only to a press into silence.)
+     • a modifier or the inversion switch moved during a note leaves that note
+       as it was struck; the next note has the new chord — in a Hold rhythm
+       its next note, in a Strike (or a Ring) the pad's next strike.
+     • NEVER ON THE BAR'S LAST SIXTEENTH (the user, 2026-12-05): a change of
+       chord or a modifier (in a Hold rhythm) that would first be heard on the
+       last sixteenth of a bar waits for the next bar line — the old chord plays
+       that sixteenth (changeCell). A press into silence is not a change.
 
    STRIKE (mode 'strike' — the box's main area, 2026-11-22): the whole chord,
    now, ringing while held — the rhythm is yours.
@@ -44,6 +73,7 @@
   const TICK_MS = 20;
   const LATE = 0.07;           // a press this soon after a strike was due plays that strike
   const EARLY = 0.08;          // a press this soon before one waits for it
+  const READY = 0.10;          // a CHANGE of chord takes a note only when pressed at least this long before it (2.0)
   let ctx = null, timedCk = null;
   let beatBus = null, gate = null, kit = null, clickBus = null;   // chords go through Audio's 'chords' side
 
@@ -53,6 +83,7 @@
   let beatNext = { pass: 0, idx: 0 };
   let clickNext = 0;           // the next beat number to click (negative: the count-in)
   const active = new Map();    // key 'place:mode' → a voice
+  let tails = [];              // the notes of a chord taken over, ringing on until the next chord comes in: { id, end, key, cut }
   const hitFns = [];
   let pumpTimer = null;
 
@@ -96,14 +127,26 @@
     if (!st.n) return sorted;
     return st.n.map(r => sorted[Math.min(r, sorted.length - 1)]).filter(m => m !== undefined);
   }
+  /* A CHORD, NOTE BY NOTE (2.0, 2026-12-04): each note of a strike is laid down on its own — at the loudness and
+     with the 6 ms spread Audio gives a chord — so that a modifier can move only the notes that change while the
+     rest ring on: a suspension resolving (revoice). n = the notes in the whole chord (for the loudness). */
+  const LONG = 3600;           // a Strike (or Ring) sounds until let go: its release is laid far off, release() calls it in
+  function layNotes(ms, sound, at, hold, n) {
+    n = n || ms.length;
+    const lev = n > 1 ? Math.min(1, 1.15 / Math.sqrt(n)) : 1;
+    return ms.map((m, i) => {
+      const a = at + (ms.length > 1 ? i * 0.006 : 0);
+      return { id: Audio.schedule('chords', freqs([m]), sound, a, hold, lev), at: a, end: a + hold, m };
+    });
+  }
   function lay(v, st, cellStart, when, hold) {
     const t = ctx.currentTime;
     const at = Math.max(when, t + 0.003);
     const ms = notesOf(v, st);
     if (!ms.length) return;
+    tailsUntil(at);
     const h = Math.max(0.06, hold - (at - when));
-    const id = Audio.schedule('chords', freqs(ms), v.sound, at, h, 1);
-    v.ids.push({ id, at, end: at + h });
+    layNotes(ms, v.sound, at, h).forEach(x => { x.c = cellStart; x.st = st; v.ids.push(x); });
     tellHit(v.place, at, st, cellStart);
   }
   function strikeAtOrBefore(p, pos) {
@@ -116,37 +159,97 @@
     for (let i = 0, c = Math.floor(pos) + 1; i <= B; i++, c++) { const st = p.byCell.get(mod(c, B)); if (st) return { cell: c, st }; }
     return null;
   }
+  /* WHERE A CHANGE COMES IN: the first cell at least `lead` seconds away — but never the bar's LAST SIXTEENTH
+     (the user, 2026-12-05: "the modifier or chord will never change on the last 16th of bar… if they hit the new
+     chord or modifier right after the last 8th has been played, it won't change until the next bar"). */
+  function changeCell(lead) {
+    let c = Math.ceil(cellAt(ctx.currentTime + lead));
+    if (mod(c, meter.barCells) === meter.barCells - 1) c++;
+    return c;
+  }
+  /* a voice's own strikes up to (not including) cell — laid now, however far off: the old chord keeps the notes
+     before a change, and the bar's last sixteenth can be further away than LOOK */
+  function layUntil(v, cell) {
+    const B = v.p.barCells, cs = cellSec();
+    let guard = 0;
+    while (v.next < cell && guard++ < 64) {
+      const st = v.p.byCell.get(mod(v.next, B));
+      if (st) lay(v, st, v.next, timeOf(v.next), st.ring * cs);
+      v.next++;
+    }
+  }
+
+  /* ---------------- the chord before, handed over ---------------- */
+  /* TAILS: what a chord that was taken over is sounding right now rings on (its laid-ahead notes are called off)
+     until the next chord's first note — tailsUntil(at), from lay() and a Strike — or until it ends by itself.
+     Any release that is not a hand-over cuts them (Stop, a Hold tapped off, …); a finger lifted from a Strike
+     that was taken over cuts its own. */
+  /* Each tail keeps its own cut: a chord that comes in cuts the tails ringing THEN, not ones handed over after it. */
+  function cutTails(key) {
+    tails = tails.filter(x => { if (key && x.key !== key) return true; Audio.stop(x.id); return false; });
+  }
+  function tailsUntil(at) {
+    if (!tails.length) return;
+    tails.forEach(x => { if (at < x.cut) x.cut = at; });
+    dueTails(ctx.currentTime + 0.01);
+  }
+  function dueTails(by) {                                   // cut the tails whose next chord has come by now
+    const t = ctx.currentTime;
+    tails = tails.filter(x => {
+      if (x.end <= t) return false;
+      if (x.cut <= by) { Audio.stop(x.id); return false; }
+      return true;
+    });
+  }
+  function tailsRinging() {
+    const t = ctx.currentTime;
+    tails = tails.filter(x => x.end > t);
+    return tails.length > 0;
+  }
 
   /* ---------------- pressing a box ---------------- */
-  function press(place, mode) {
+  /* from: keys the page hands over to this press (the Hold that was going, app.js toggleHold) — with One chord at a
+     time on, every other chord is handed over too. */
+  function press(place, mode, from) {
     audio();
     const key = place + ':' + mode;
     if (active.has(key)) release(key);
-    if (prefs().mono !== false) Array.from(active.keys()).forEach(k => { if (k !== key) release(k); });
+    const going = active.size > 0 || tailsRinging();      // a chord is already going: this press CHANGES the chord
     const box = VC.app.boxPlay(place);           // { midis, rhythm, sound }
-    if (!box || !box.midis.length) return null;
+    const p = !box || !box.midis.length || mode === 'strike' ? null : R.pattern(box.rhythm, meter, box.midis.length);
+    const atOnce = mode === 'strike' || (p && p.held);    // a Strike / a Ring: the whole chord, now
+    const none = !box || !box.midis.length || (p && p.empty);
+    // the first note a change of chord may take: at least READY away and never the bar's last sixteenth (one cell
+    // number, so a chord's notes — laid 6 ms apart — are never split between the chord before and this one).
+    // Nothing to play: what was going just stops.
+    const hand = none ? null : { cell: clock.t0 === null || atOnce ? null : changeCell(READY) };
+    (from || []).forEach(k => { if (k !== key) release(k, hand); });
+    if (prefs().mono !== false) Array.from(active.keys()).forEach(k => { if (k !== key) release(k, hand); });
+    if (!box || !box.midis.length) { cutTails(); return null; }
     if (box.sound && window.Samples && Samples.isSampled(box.sound)) Samples.want(box.sound);
     const t = ctx.currentTime;
-    const p = mode === 'strike' ? null : R.pattern(box.rhythm, meter, box.midis.length);
-    if (mode === 'strike' || p.held) {
-      const id = Audio.play('chords', freqs(box.midis), box.sound);
-      active.set(key, { key, place, mode, held: true, midis: box.midis, ids: [{ id, at: t, end: Infinity }] });
+    if (atOnce) {
+      tailsUntil(t);
+      active.set(key, { key, place, mode, held: true, midis: box.midis, sound: box.sound, ids: layNotes(box.midis, box.sound, t, LONG) });
       tellHit(place, t, null, null);
       VC.app.light(place, true);
       return key;
     }
-    if (p.empty) { VC.app.toast('This chord’s rhythm has no notes in it yet — open its settings ⚙'); return null; }
-    if (clock.t0 === null) { clock.t0 = t + 0.006; clock.spb = 60 / (prefs().bpm || 100); }   // the press is a downbeat
+    if (p.empty) { cutTails(); VC.app.toast('This chord’s rhythm has no notes in it yet — open its settings ⚙'); return null; }
+    const fresh = clock.t0 === null;
+    if (fresh) { clock.t0 = t + 0.006; clock.spb = 60 / (prefs().bpm || 100); }   // the press is a downbeat
     const v = { key, place, mode, p, midis: box.midis, sound: box.sound, ids: [], next: 0, lastRank: -1 };
     const pos = cellAt(t);
     const cs = cellSec();
     const prev = strikeAtOrBefore(p, pos);
     const nxt = strikeAfter(p, pos);
-    if (pos <= 0) v.next = Math.ceil(pos);                                      // the clock starts now (or is counting in)
+    if (going && !fresh) v.next = hand.cell;                                   // a change of chord: its first note at least READY away
+    else if (pos <= 0) v.next = Math.ceil(pos);                                 // the clock starts now (or is counting in)
     else if (prev && (pos - prev.cell) * cs <= LATE) v.next = prev.cell;         // just late: that strike, now
     else if (nxt && (nxt.cell - pos) * cs <= EARLY) v.next = nxt.cell;           // just early: wait for it
     else {
-      if (prev && pos < prev.cell + prev.st.len) {                              // in the middle of a note: sound it at once
+      // in the middle of a note, pressed into silence: it sounds at once
+      if (prev && pos < prev.cell + prev.st.len) {
         lay(v, prev.st, prev.cell, t, (prev.cell + prev.st.ring - pos) * cs);
       }
       v.next = Math.floor(pos) + 1;
@@ -156,43 +259,73 @@
     pump();
     return key;
   }
-  function release(key) {
+  /* handOver ({ cell }, from press): the chord is being taken over — what it sounds now, and its notes before that
+     cell (due within READY, so laid already: READY < LOOK), ring on as TAILS (above); the rest is called off.
+     Otherwise it stops at once, and so does anything handed over before */
+  function release(key, handOver) {
     const v = active.get(key);
-    if (!v) return;
-    v.ids.forEach(x => Audio.stop(x.id));
+    if (!v) { if (tails.length) cutTails(key); return; }
     active.delete(key);
-    if (ctx) clock.lastSound = ctx.currentTime;
+    const t = ctx ? ctx.currentTime : 0;
+    if (handOver && ctx) {
+      // a Hold rhythm keeps its notes before the change — the bar's last sixteenth too, which may not be laid yet
+      if (!v.held && handOver.cell != null && clock.t0 !== null) layUntil(v, handOver.cell);
+      v.ids.forEach(x => {
+        const mine = x.c != null && handOver.cell != null ? x.c < handOver.cell : x.at <= t + 0.004;   // a Strike / Ring: what sounds now
+        if (mine && x.end > t) tails.push({ id: x.id, end: x.end, key, cut: Infinity });
+        else Audio.stop(x.id);
+      });
+    } else {
+      v.ids.forEach(x => Audio.stop(x.id));
+      cutTails();
+    }
+    if (ctx) clock.lastSound = t;
     VC.app.light(v.place, isSounding(v.place));
   }
-  function releaseAll() { Array.from(active.keys()).forEach(release); }
-  /* THE MODIFIER RAIL (2026-12-02): a tab went down or up while chords sound. A ringing Strike sounds again
-     with its new notes, at once (the engine keeps a chord as one voice, so it is struck again rather than
-     only its changed notes); a Hold rhythm takes the new notes at its next strike, without starting over
-     (an arpeggio over three notes becomes one over four). */
+  function releaseAll() { Array.from(active.keys()).forEach(k => release(k)); cutTails(); }
+  /* A MODIFIER went on or off while its chord sounds (2.0, 2026-12-04: a pad's modifier keys — before, the rail's
+     tabs; the inversion switch too). The note sounding now rings on as it was struck — the change comes in on the
+     NEXT note (the user, 2026-12-04):
+       • a HOLD RHYTHM: its strikes laid ahead and not yet heard are called off and laid again with the new notes,
+         and its pattern is the new chord's from then on (an arpeggio over three notes becomes one over four)
+       • a STRIKE (or a Ring) is one note that lasts until let go, so nothing moves: the next strike of the pad
+         plays the changed chord (the user, same day: "make it wait too" — the first pass moved its notes at once) */
   function revoice() {
     if (!ctx) return;
     active.forEach(v => {
+      if (v.held) return;                                  // a Strike, or a Ring: rings on as struck
       const box = VC.app.boxPlay(v.place);
       if (!box || !box.midis.length || box.midis.join() === v.midis.join()) return;
-      if (v.held) {
-        v.ids.forEach(x => Audio.stop(x.id));
-        const t = ctx.currentTime;
-        v.ids = [{ id: Audio.play('chords', freqs(box.midis), box.sound), at: t, end: Infinity }];
-        v.midis = box.midis;
-        tellHit(v.place, t, null, null);
-      } else {
-        v.midis = box.midis;
-        v.p = R.pattern(box.rhythm, meter, box.midis.length);
-      }
+      if (clock.t0 === null) return;
+      // the first note with the change: the next one not heard yet — unless that is the bar's last sixteenth, then
+      // the first of the next bar. The notes before it are the old chord's: laid now, with the old notes.
+      const from = changeCell(0.004);
+      layUntil(v, from);
+      v.midis = box.midis;
+      v.p = R.pattern(box.rhythm, meter, box.midis.length);
+      const ids = [];
+      v.ids.forEach(x => {
+        if (x.c >= from) {                                 // laid ahead with the old notes: the pump lays it again
+          Audio.stop(x.id);
+          v.next = Math.min(v.next, x.c);
+        } else ids.push(x);                                // sounding now, or due before the change: as struck
+      });
+      v.ids = ids;
     });
+    pump();
   }
   const isSounding = place => Array.from(active.values()).some(v => v.place === place);
+  const isActive = key => active.has(key);         // 2.0: is this very press ('place:mode') still going — a latched Hold
 
   /* ---------------- the pump ---------------- */
   function pump() {
     if (!ctx) return;
     const t = ctx.currentTime;
     const horizon = t + LOOK;
+    if (tails.length) {                                   // the chord handed over: stops as the next one comes in
+      if (!active.size) cutTails();                       // (nothing left to come in: nothing to ring on for)
+      else dueTails(t + 0.01);
+    }
     active.forEach(v => {
       if (v.held) return;
       v.ids = v.ids.filter(x => x.end > t - 0.5);
@@ -302,6 +435,9 @@
     VC.app.transportChanged(false);
   }
   const playing = () => clock.transport || starting;
+  /* STOP, with nothing left going: the grid lets go now, not after a bar of silence — the beat dots stop with the
+     music (2.0, 2026-12-04: the Play button stops a Hold too, app.js togglePlay) */
+  function letGo() { if (!clock.transport && !starting && !active.size) clock.t0 = null; }
 
   /* a new tempo: the grid keeps its place (the next sound comes at the new speed) */
   function setBpm(n) {
@@ -336,7 +472,7 @@
   function hear(place, bars) {
     audio();
     if (hearing) { hearing.ids.forEach(id => Audio.stop(id)); clearTimeout(hearing.timer); }
-    const box = VC.app.boxPlay(place);
+    const box = VC.app.boxPlay(place, true);                 // its settings' Hear it: the chord itself, no modifier
     if (!box || !box.midis.length) return;
     if (box.sound && window.Samples && Samples.isSampled(box.sound)) Samples.want(box.sound);
     const p = R.pattern(box.rhythm, meter, box.midis.length);
@@ -378,8 +514,8 @@
   }
 
   VC.player = {
-    press, release, releaseAll, isSounding, revoice,
-    play, stop, playing, setBpm, setMeter, setBeat, hear, stopHearing,
+    press, release, releaseAll, isSounding, isActive, revoice,
+    play, stop, playing, letGo, setBpm, setMeter, setBeat, hear, stopHearing,
     position, onHit, applyLevels, audio,
     get meter() { return meter; }, get beat() { return beat; }
   };

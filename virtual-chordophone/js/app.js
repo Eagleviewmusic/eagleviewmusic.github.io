@@ -1,26 +1,55 @@
 /* ==========================================================================
    Virtual Chordophone — app.js                                 VC.app
    --------------------------------------------------------------------------
-   The page: the chord boxes (most of the screen), the modifier rail, the two
-   bars, the popovers and sheets. What is kept, and how, is store.js /
-   library.js; lessons are lessons.js; the rail's tabs are rail.js.
+   The page: the chord boxes (most of the screen), the two bars, the
+   popovers and sheets. What is kept, and how, is store.js / library.js;
+   lessons are lessons.js. (2.0: rail.js is gone — each pad has its own
+   modifier keys, below.)
 
    A CHORD BOX has three parts (2026-11-22, the user):
      • the main area = STRIKE       the whole chord once, ringing while held
      • HOLD (bottom-left corner)    the chord's pre-built rhythm, in step with the BPM
      • ⚙ (top-right corner)         its settings: Rhythm · Chord & notes
    Keys: F S D A · G R · E W Q · 1–5 (and T on My board) strike; with Shift
-   held, or Caps Lock on, they Hold. Z X C V B are the modifier tabs. Space =
-   Play / Stop.
+   held, or Caps Lock on, they Hold. Z X C V B are the modifier keys of the
+   pad played last (2.0). Space = Play / Stop.
 
    2026-12-02 (Chordophone 1.5 Design, every recommendation taken):
      • any key, any of Theory's 19 scales; Basic · Full · Extended · Extreme · My board
-     • the modifier rail (rail.js): hold 7 and strike D = D7
+     • the modifier rail (rail.js): hold 7 and strike D = D7 — REPLACED in 2.0 (below)
      • Edit the board (✎): add, take away, move, duplicate and label boxes, up to 16
      • the family's bottom bar: ▶ · beat dots │ Setup · Sound/Look · Options │ Present,
        the board chip and ✎ as the right hand; the Library chip top right
    The skeleton (1.0, folder virtual-chordophone/) is not here: a room in
    Layout settings plus a workspace now does what it did.
+
+   2.0 (2026-12-04, folder virtual-chordophone-2.0/): the chrome faceplate.
+   The same instrument and the same storage as virtual-chordophone/; what
+   differs here is the page, not the music:
+     • Setup is THE DISPLAY in the top bar (key · scale · tempo · time · beat ·
+       the chord sounding now); its pop-up opens under it
+     • the bottom bar is transport │ the CHORD BANK (a button a set on a wide
+       screen, the chip on a narrow one) + ✎ │ Sound/Look · Options · Present
+     • Sound/Look → Look → Finish: Chrome · Black (its own key, S.K.THEME)
+     • HOLD LATCHES (the user, 2026-12-04): a tap on a pad's Hold key starts
+       its rhythm and it keeps going with the finger gone — until Hold is
+       tapped again, or another pad's Hold is (which takes over, so chords
+       change without a gap). Shift / Caps Lock + a key the same. Stop ends it
+       too; so does a strike while One chord at a time is on (toggleHold)
+     • a chord's Rhythm tab has APPLY TO ALL CHORDS (the user, 2026-12-04): one
+       press sends its rhythm to every chord, with Undo (it replaces the
+       This chord · All chords switch)
+     • A PAD'S OWN KEY (the user, 2026-12-04): in Edit the board, tap a pad's
+       key cap — it shows ? — and the next key pressed is its key; Esc keeps
+       the old one (box.hot, startCapture / setHotKey)
+     • EACH PAD HAS ITS OWN MODIFIERS (the user, 2026-12-04 — the rail's five
+       tabs for every chord are gone): chosen with ticks in the chord's ⚙ →
+       Modifiers, they sit as small keys above its Hold key and rhythm window
+       (four a row at most). Tap one on: the pad plays the changed chord from
+       its next note (a Hold that is going, or the next strike); tap it off
+       and the chord is itself again — tension and resolution. Modifiers of its own are made
+       there on a keyboard that starts from the chord's notes (padMod,
+       toggleMod, the Modifiers tab, modEdit)
    ========================================================================== */
 (function () {
   'use strict';
@@ -59,15 +88,89 @@
     if (b.voiceFor && !C.sameSpec(b.voiceFor, baseSpec(id))) return null;
     return C.cleanVoice(b.voice);
   }
-  const railOn = () => can('rail') && PR.rail;
-  const heldMods = () => (railOn() ? VC.rail.held() : []);
-  /* what it plays now: the rail's tabs on top (a box with its own notes keeps them) */
-  function specOf(id) {
+  /* ---------------- A PAD'S MODIFIERS (2.0, the user 2026-12-04) ----------------
+     A pad's modifier keys are box.mods, in this order: the CHORD CHANGES (PAD_MOD — six, so they make three full
+     rows of two in its ⚙: sus2 sus4 7sus4 add9 7 maj7), 'inv' = THE INVERSION SWITCH, then its own (box.myMods
+     [{ id, name?, voice, for }]). One change is on at a time on a pad (padMod, not kept): tapping another moves
+     straight to it. An own modifier works while the pad plays the chord it was made for (as own notes do, D8);
+     else it rests, unseen.
+     THE INVERSION SWITCH (the user, same day, second pass): a vertical switch, Root at the bottom, then 6, 6/4,
+     6/5, 4/3, 4/2 at the top (box.invPts: the points it has; none = all five). Where it stands (padInv, not kept;
+     untouched = the chord as set, its own inversion if Chord & notes gave it one) goes WITH the change that is
+     on: sus2 at 6/4 is G C D, not C G D. On own notes it puts that member of the chord in the bass, below the rest.
+     Keys: Z X C V B = the first five changes of the pad played last (curPad), ↑ ↓ = its switch. */
+  const PAD_MOD = {
+    sus2: { label: 'sus2', adds: ['sus2'], does: 'The 3rd drops to the 2nd' },
+    sus4: { label: 'sus4', adds: ['sus4'], does: 'The 3rd rises to the 4th' },
+    '7sus4': { label: '7sus4', adds: ['b7', 'sus4'], does: 'The 4th for the 3rd, and the minor 7th: resolve it to 7, or to the chord' },
+    add9: { label: 'add9', adds: ['add9'], does: 'Adds the 9th' },
+    b7: { label: '7', adds: ['b7'], does: 'Adds the minor 7th' },
+    maj7: { label: 'maj7', adds: ['maj7'], does: 'Adds the major 7th' }
+  };
+  const PAD_IDS = S.PAD_MODS;                              // their order
+  const INV_IDS = S.INV_POINTS;                            // inv6 inv64 inv65 inv43 inv42, low to high on the switch
+  const INV_N = { inv6: 1, inv64: 2, inv65: 1, inv43: 2, inv42: 3 };
+  const invName = p => (p === 'root' ? 'Root' : C.MOD_BY_ID[p].name);
+  const padMod = {};                                       // pad → the change on now
+  const padInv = {};                                       // pad → where its switch stands ('root', 'inv6' …), if moved
+  let curPad = null;                                       // the pad played last (setCurrent)
+  const MOD_KEYS = ['Z', 'X', 'C', 'V', 'B'];
+  const MOD_CODES = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'];
+  const modsOn = () => can('rail');
+  const myModsOf = id => boxOf(id).myMods || [];
+  const myModOf = (id, m) => myModsOf(id).find(x => x.id === m) || null;
+  const myModFits = (id, x) => !!x && C.sameSpec(x.for, baseSpec(id));
+  function padMods(id) {                                    // the modifier keys on the pad now (not the switch)
+    if (!modsOn()) return [];
+    return (boxOf(id).mods || []).filter(m => PAD_MOD[m] || myModFits(id, myModOf(id, m)));
+  }
+  const hasSwitch = id => modsOn() && (boxOf(id).mods || []).indexOf('inv') !== -1;
+  const ownInv = id => baseSpec(id).mods.find(x => INV_N[x]) || 'root';
+  /* the switch's points, bottom to top: Root, then the ones chosen (and the chord's own inversion, if it has one) */
+  function invPoints(id) {
+    const pts = boxOf(id).invPts || INV_IDS, own = ownInv(id);
+    return ['root'].concat(INV_IDS.filter(p => pts.indexOf(p) !== -1 || p === own));
+  }
+  function modNow(id) { const m = padMod[id]; return m && padMods(id).indexOf(m) !== -1 ? m : null; }
+  /* where the switch stands: moved (padInv), else the chord's own; null when the pad has no switch */
+  function invNow(id) {
+    if (!hasSwitch(id)) return null;
+    const p = padInv[id];
+    return p && invPoints(id).indexOf(p) !== -1 ? p : ownInv(id);
+  }
+  const moved = id => hasSwitch(id) && !!padInv[id] && padInv[id] !== ownInv(id);
+  /* what it plays now: its chord, with the change that is on and the switch's inversion (plain: the chord itself) */
+  function specOf(id, plain) {
     const base = baseSpec(id);
-    return voiceOf(id) ? base : C.withHeld(base, heldMods()) || base;
+    if (plain) return base;
+    const m = modNow(id), inv = invNow(id);
+    let sp = base;
+    if (inv === 'root' && base.mods.some(x => INV_N[x])) sp = Object.assign({}, base, { mods: base.mods.filter(x => !INV_N[x]) });
+    const add = (m && PAD_MOD[m] ? PAD_MOD[m].adds : []).concat(inv && inv !== 'root' ? [inv] : []);
+    return add.length ? C.withHeld(sp, add) || sp : sp;
+  }
+  /* notes of its own (an own modifier's while it is on; its own notes unless a change is on), with the switch:
+     its inversion puts that member of the chord — counted up from the root as the engine counts them (3rd, 5th,
+     7th; the 2nd or 4th where there is no 3rd) — in the bass, just below the lowest note */
+  function invertVoice(v, rootSemis, n) {
+    const iv = s => ((s - rootSemis) % 12 + 12) % 12;
+    const ivs = Array.from(new Set(v.map(iv)));
+    const has3 = ivs.some(i => i === 3 || i === 4);
+    const members = ivs.filter(i => i === 3 || i === 4 || (i >= 6 && i <= 8) || i >= 9 || (!has3 && (i === 2 || i === 5))).sort((a, b) => a - b);
+    const t = members[n - 1];
+    const low = Math.min(...v);
+    if (t === undefined || iv(low) === t) return v;
+    return C.cleanVoice(v.concat([low - ((iv(low) - t + 12) % 12 || 12)])) || v;
+  }
+  function voiceNow(id, plain) {
+    const m = plain ? null : modNow(id);
+    const v = !m ? voiceOf(id) : PAD_MOD[m] ? null : C.cleanVoice(myModOf(id, m).voice);
+    if (!v || plain) return v;
+    const inv = invNow(id);
+    return inv && inv !== 'root' ? invertVoice(v, T.degreeSemis(baseSpec(id).root), INV_N[inv]) : v;
   }
   const rhythmOf = id => R.clean(boxOf(id).rhythm || R.defaultRhythm(meter()), meter());
-  const midisOf = id => C.midis(specOf(id), voiceOf(id), W.key);
+  const midisOf = (id, plain) => C.midis(specOf(id, plain), voiceNow(id, plain), W.key);
   function setBox(id, patch) {
     const b = Object.assign({}, boxOf(id), patch);
     Object.keys(b).forEach(k => { if (b[k] === null || b[k] === undefined) delete b[k]; });
@@ -86,7 +189,8 @@
     if (W.set !== 'mine') { shown().forEach(p => { out[p] = p.toUpperCase(); }); return out; }
     const used = new Set();
     const take = (id, k) => { out[id] = k; used.add(k); };
-    W.board.forEach(id => { const b = boxOf(id); if (!b.spec && b.role && !used.has(b.role.toUpperCase())) take(id, b.role.toUpperCase()); });
+    W.board.forEach(id => { const h = boxOf(id).hot; if (h && !used.has(h)) take(id, h); });   // 2.0: a pad's own key comes first
+    W.board.forEach(id => { if (out[id]) return; const b = boxOf(id); if (!b.spec && b.role && !used.has(b.role.toUpperCase())) take(id, b.role.toUpperCase()); });
     W.board.forEach(id => {
       if (out[id]) return;
       const sp = baseSpec(id);
@@ -114,9 +218,56 @@
   const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>';
   const DUP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   const XICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  function nameParts(id) {
-    const d = C.describe(specOf(id), voiceOf(id), W.key);
+  function nameParts(id, plain) {
+    const d = C.describe(specOf(id, plain), voiceNow(id, plain), W.key);
     return { d, big: PR.names === 'letter' ? d.letter : d.roman, small: PR.names === 'letter' ? d.roman : d.letter };
+  }
+  /* a modifier's name on its key: sus4, 7sus4, 7, an own one's name (or the chord it makes) */
+  function modLabel(id, m) {
+    if (PAD_MOD[m]) return esc(PAD_MOD[m].label);
+    const x = myModOf(id, m);
+    if (!x) return '';
+    return x.name ? esc(x.name) : C.labelHTML(C.describe(baseSpec(id), x.voice, W.key).letter);
+  }
+  function modChord(id, m) {                               // the chord a modifier makes on this pad (in root position): { letter, roman, tones }
+    return PAD_MOD[m] ? C.describe(C.withHeld(baseSpec(id), PAD_MOD[m].adds), null, W.key) : C.describe(baseSpec(id), (myModOf(id, m) || {}).voice, W.key);
+  }
+  const modWords = m => (PAD_MOD[m] ? PAD_MOD[m].does : 'Your own');
+  /* THE MODIFIER KEYS: rows above Hold and the rhythm window, four a row at most (5–6 make two rows of three).
+     With the INVERSION SWITCH it stands at the left, two keys high, and the keys sit beside it in two rows (three a
+     row at most), any more in rows below. */
+  function modLayout(id) {
+    const n = padMods(id).length, sw = hasSwitch(id);
+    if (!sw) { if (!n) return { rows: 0, cols: 0, sw }; const rows = Math.ceil(n / 4); return { rows, cols: Math.ceil(n / rows), sw }; }
+    if (!n) return { rows: 2, cols: 1, sw };
+    const mc = Math.min(3, Math.ceil(n / 2));
+    return { rows: 2 + Math.ceil(Math.max(0, n - 2 * mc) / (mc + 1)), cols: mc + 1, sw };
+  }
+  function invHtml(id) {
+    const pts = invPoints(id), cur = invNow(id), i = pts.indexOf(cur);
+    return '<div class="box-inv' + (moved(id) ? ' moved' : '') + '" data-part="inv" role="slider" aria-orientation="vertical" aria-label="Inversion" aria-valuemin="0" aria-valuemax="' + (pts.length - 1) +
+      '" aria-valuenow="' + i + '" aria-valuetext="' + invName(cur) + '" title="Inversion — slide it, or tap a point (↑ ↓ on the pad you played last)" style="--n:' + pts.length + ';--i:' + i + '">' +
+      '<span class="inv-slot"><i class="inv-knob"></i></span><span class="inv-pts">' +
+      pts.slice().reverse().map(p => '<span class="inv-pt' + (p === cur ? ' on' : '') + '" data-inv="' + p + '">' + invName(p) + '</span>').join('') + '</span></div>';
+  }
+  function modsHtml(id) {
+    const ms = padMods(id), L = modLayout(id);
+    if (!L.rows) return '';
+    const on = modNow(id);
+    return '<div class="box-mods' + (L.sw ? ' with-inv' : '') + '" style="--mcols:' + L.cols + '" role="group" aria-label="Modifiers">' + (L.sw ? invHtml(id) : '') + ms.map((m, i) => {
+      const d = modChord(id, m);
+      return '<button type="button" class="box-mod' + (m === on ? ' on' : '') + '" data-part="mod" data-mod="' + m + '" aria-pressed="' + (m === on) + '"' +
+        ' aria-label="' + esc(d.letter) + ' — ' + (m === on ? 'on: tap for the chord again' : 'tap it on') + '" title="' + esc(d.letter + ' · ' + modWords(m) + (i < 5 ? ' (' + MOD_KEYS[i] + ')' : '')) + '">' +
+        (i < 5 ? '<kbd>' + MOD_KEYS[i] + '</kbd>' : '') + '<b>' + modLabel(id, m) + '</b></button>';
+    }).join('') + '</div>';
+  }
+  const modRows = id => modLayout(id).rows;
+  function faceHtml(id) {
+    const { d, big, small } = nameParts(id);
+    const b = boxOf(id);
+    const tones = PR.showNotes ? '<div class="box-tones">' + d.tones.map(t => '<span style="--tc:' + t.color + '">' + esc(t.name) + '</span>').join('') + '</div>' : '';
+    const label = b.label ? '<div class="box-label">' + esc(b.label) + '</div>' : '';
+    return label + '<div class="box-name" style="--s:' + C.nameScale(big) + '">' + C.labelHTML(big) + '</div>' + '<div class="box-sub">' + C.labelHTML(small) + '</div>' + tones;
   }
   function stripHtml(id) {
     const r = rhythmOf(id), m = meter();
@@ -140,30 +291,31 @@
     }
     return h + '</div>';
   }
-  const gearShown = () => can('rhythm') || can('editChord') || can('ownNotes');
+  const gearShown = () => can('rhythm') || can('editChord') || can('ownNotes') || (modsOn() && can('chooseMods'));
+  const footHtml = id => stripHtml(id) + '<div class="box-rhythm">' + esc(R.describe(rhythmOf(id), meter()).title) + '</div>';
+  function boxCls(id, d) {
+    return 'box' + (PL.isSounding(id) ? ' on' : '') + (!modNow(id) && voiceOf(id) ? ' own' : '') + (d.inScale ? '' : ' outside') + (editing ? ' editing' : '') +
+      (dragging && dragging.id === id ? ' dragging' : '') + (curPad === id ? ' keyed' : '') + (modNow(id) || moved(id) ? ' modded' : '') + (!editing && modRows(id) >= 2 ? ' mods-many' : '') + (!editing && hasSwitch(id) ? ' has-inv' : '');
+  }
   function boxHtml(id) {
-    const { d, big, small } = nameParts(id);
-    const b = boxOf(id);
-    const rd = R.describe(rhythmOf(id), meter());
-    const own = !!voiceOf(id);
-    const tones = PR.showNotes ? '<div class="box-tones">' + d.tones.map(t => '<span style="--tc:' + t.color + '">' + esc(t.name) + '</span>').join('') + '</div>' : '';
-    const label = b.label ? '<div class="box-label">' + esc(b.label) + '</div>' : '';
+    const { d } = nameParts(id);
     const k = keyLabel(id);
-    const cls = 'box' + (PL.isSounding(id) ? ' on' : '') + (own ? ' own' : '') + (d.inScale ? '' : ' outside') + (editing ? ' editing' : '') + (dragging && dragging.id === id ? ' dragging' : '');
-    let h = '<div class="' + cls + '" data-place="' + id + '" style="--c:' + d.color + '">' +
+    const rows = editing ? 0 : modRows(id);
+    let h = '<div class="' + boxCls(id, d) + '" data-place="' + id + '" style="--c:' + d.color + ';--mod-rows:' + rows + '">' +
       '<div class="box-main" data-part="main" role="button" aria-label="' + (editing ? 'Change ' : 'Strike ') + esc(d.roman) + '" title="' + (editing ? 'Change this chord' : 'Strike' + (k ? ' (' + k + ')' : '')) + '">' +
-        (k ? '<span class="box-key" aria-hidden="true">' + k + '</span>' : '') +
-        '<div class="box-face">' + label + '<div class="box-name" style="--s:' + C.nameScale(big) + '">' + C.labelHTML(big) + '</div>' +
-        '<div class="box-sub">' + C.labelHTML(small) + '</div>' + tones + '</div>' +
-        (editing ? '' : '<div class="box-foot">' + stripHtml(id) + '<div class="box-rhythm">' + esc(rd.title) + '</div></div>') +
-      '</div>';
+        (editing ? '<button type="button" class="box-key box-key-set' + (capturing === id ? ' asking' : '') + '" data-part="hotkey" aria-label="The computer key for ' + esc(d.roman) + (k ? ': ' + k : '') + '. Change it" title="Give this chord another key">' + (capturing === id ? '?' : k || '–') + '</button>'
+          : k ? '<span class="box-key" aria-hidden="true">' + k + '</span>' : '') +
+        '<div class="box-face">' + faceHtml(id) + '</div>' +
+        (editing ? '' : '<div class="box-foot">' + footHtml(id) + '</div>') +
+      '</div>' + (editing ? '' : modsHtml(id));
     if (editing) {
       h += '<button class="box-x" data-part="remove" type="button" aria-label="Take ' + esc(d.roman) + ' away" title="Take it away">' + XICON + '</button>' +
         '<div class="box-grip" data-part="grip" role="button" aria-label="Move ' + esc(d.roman) + '" title="Drag to move">' + GRIP + '</div>' +
         '<button class="box-dup" data-part="dup" type="button" aria-label="Duplicate ' + esc(d.roman) + '" title="Duplicate">' + DUP + '</button>';
     } else {
       if (gearShown()) h += '<button class="box-gear" data-part="gear" type="button" aria-label="Settings for ' + esc(d.roman) + '" title="This chord’s settings">' + GEAR + '</button>';
-      h += '<div class="box-hold" data-part="hold" role="button" aria-label="Hold ' + esc(d.roman) + ': its rhythm" title="Hold: the chord’s rhythm' + (k ? ' (Shift+' + k + ', or Caps Lock)' : '') + '">' + HOLD + '<span>Hold</span></div>';
+      const lat = PL.isActive(holdKey(id));
+      h += '<div class="box-hold' + (lat ? ' latched' : '') + '" data-part="hold" role="button" aria-pressed="' + lat + '" aria-label="Hold ' + esc(d.roman) + ': its rhythm, on until you tap it again" title="Hold: the chord’s rhythm — tap to start, tap again to stop' + (k ? ' (Shift+' + k + ', or Caps Lock)' : '') + '">' + HOLD + '<span>Hold</span></div>';
     }
     return h + '</div>';
   }
@@ -185,9 +337,70 @@
     el.style.cssText = nu.style.cssText;
     el.innerHTML = nu.innerHTML;
   }
+  /* a modifier on or off: the pad's name, notes, rhythm window and keys change IN PLACE — a finger on its Strike
+     or Hold keeps its press (rebuilding those would lose the finger) */
+  function refreshPad(id) {
+    const el = boxesEl.querySelector('.box[data-place="' + id + '"]');
+    if (!el || editing) return;
+    const { d } = nameParts(id);
+    el.className = boxCls(id, d);
+    el.style.setProperty('--c', d.color);
+    const face = el.querySelector('.box-face'), foot = el.querySelector('.box-foot');
+    if (face) face.innerHTML = faceHtml(id);
+    if (foot) foot.innerHTML = footHtml(id);
+    const sw = el.querySelector('.box-inv');
+    if (sw) {
+      const pts = invPoints(id), cur = invNow(id), i = pts.indexOf(cur);
+      sw.style.setProperty('--i', i);
+      sw.classList.toggle('moved', moved(id));
+      sw.setAttribute('aria-valuenow', i); sw.setAttribute('aria-valuetext', invName(cur));
+      sw.querySelectorAll('.inv-pt').forEach(x => x.classList.toggle('on', x.dataset.inv === cur));
+    }
+    const on = modNow(id);
+    el.querySelectorAll('.box-mod').forEach(b => {
+      const yes = b.dataset.mod === on;
+      b.classList.toggle('on', yes);
+      b.setAttribute('aria-pressed', yes ? 'true' : 'false');
+      b.setAttribute('aria-label', modChord(id, b.dataset.mod).letter + ' — ' + (yes ? 'on: tap for the chord again' : 'tap it on'));
+    });
+  }
+  /* THE SWITCH MOVED: heard at once, with the change that is on */
+  function setInv(id, p) {
+    setCurrent(id);
+    if (invNow(id) === p) return;
+    padInv[id] = p;
+    refreshPad(id);
+    PL.revoice();
+    renderNow();
+  }
+  function stepInv(id, d) {
+    const pts = invPoints(id), i = pts.indexOf(invNow(id));
+    const j = clamp(i + d, 0, pts.length - 1);
+    if (j !== i) setInv(id, pts[j]);
+  }
+  /* a finger on the switch: the point nearest it, and on as it slides */
+  let invDrag = null;
+  function invAt(sw, y) {
+    let best = null, bd = Infinity;
+    sw.querySelectorAll('.inv-pt').forEach(x => { const r = x.getBoundingClientRect(), dd = Math.abs(r.top + r.height / 2 - y); if (dd < bd) { bd = dd; best = x.dataset.inv; } });
+    return best;
+  }
+  /* TAP A MODIFIER: on (the one before on this pad goes off), or off — heard at once (player.revoice) */
+  function toggleMod(id, m) {
+    if (padMod[id] === m) delete padMod[id]; else padMod[id] = m;
+    setCurrent(id);
+    refreshPad(id);
+    PL.revoice();
+    renderNow();
+  }
+  /* the pad played last: Z X C V B work its modifier keys (they show on it) */
+  function setCurrent(id) {
+    if (curPad === id) return;
+    curPad = id;
+    boxesEl.querySelectorAll('.box[data-place]').forEach(el => el.classList.toggle('keyed', el.dataset.place === id));
+  }
   /* THE GRID (§6.2): for any count up to 16, the columns that give the biggest boxes (wider than tall, not
-     too much), a short last row centred. THE RAIL (D6): a row under the boxes, or a column at the left,
-     whichever leaves the boxes bigger. */
+     too much), a short last row centred. (2.0: no rail — each pad carries its own modifier keys.) */
   function bestGrid(n, w, h, gap) {
     let best = null;
     for (let cols = 1; cols <= n; cols++) {
@@ -206,16 +419,7 @@
     const n = boxesEl.children.length || 1;
     const sw = stage.clientWidth || window.innerWidth, sh = stage.clientHeight || window.innerHeight;
     const gap = sw < 760 ? 8 : 12;
-    const railShown = !$('rail').hidden && !$('rail').classList.contains('empty');
-    const big = sw >= 1500;
-    const rowH = big ? 84 : sw < 480 ? 52 : 62, colW = big ? 120 : 96;
-    let col = false;
-    if (railShown) {
-      const a = bestGrid(n, sw - 2 * gap, sh - rowH - 2 * gap, gap), b = bestGrid(n, sw - colW - 2 * gap, sh - 2 * gap, gap);
-      col = b.score > a.score * 1.08;
-    }
-    stage.classList.toggle('rail-col', railShown && col);
-    const g = col ? bestGrid(n, sw - colW - 2 * gap, sh - 2 * gap, gap) : bestGrid(n, sw - 2 * gap, sh - (railShown ? rowH : 0) - 2 * gap, gap);
+    const g = bestGrid(n, sw - 2 * gap, sh - 2 * gap, gap);
     boxesEl.style.setProperty('--cols', g.cols * 2);
     boxesEl.style.setProperty('--rows', g.rows);
     const kids = Array.from(boxesEl.children);
@@ -227,9 +431,24 @@
   }
 
   /* lit while sounding; a flash and the strip's cell on every strike */
+  let nowId = null;
   function light(id, on) {
     const el = boxesEl.querySelector('.box[data-place="' + id + '"]');
     if (el) el.classList.toggle('on', !!on);
+    const hk = el && el.querySelector('.box-hold');
+    if (hk) { const lat = PL.isActive(holdKey(id)); hk.classList.toggle('latched', lat); hk.setAttribute('aria-pressed', lat ? 'true' : 'false'); }
+    syncPlay();                                           // a Hold on or off turns the Play button on or off
+    if (on) nowId = id;
+    else if (nowId === id) nowId = shown().find(x => x !== id && PL.isSounding(x)) || null;
+    renderNow();
+  }
+  /* the display's CHORD field: the chord sounding now, by letter with its numeral */
+  function renderNow() {
+    const el = $('lcd-now');
+    if (!el) return;
+    if (!nowId || shown().indexOf(nowId) === -1) { nowId = null; el.textContent = '– –'; return; }
+    const d = C.describe(specOf(nowId), voiceNow(nowId), W.key);
+    el.innerHTML = C.labelHTML(d.letter) + '<small>' + C.labelHTML(d.roman) + '</small>';
   }
   PL.onHit(info => {
     const el = boxesEl.querySelector('.box[data-place="' + info.place + '"]');
@@ -242,28 +461,19 @@
     }
   });
 
-  /* ================= THE RAIL ================= */
-  const MOD_LABEL = id => {
-    const f = C.MOD_BY_ID[id];
-    if (!f) return '';
-    if (id === 'b7') return '7';
-    return f.figs ? '<span class="figs"><i>' + f.figs.join('</i><i>') + '</i></span>' : esc(f.name);
-  };
-  VC.rail.init({
-    el: $('rail'),
-    slots: () => W.mods,
-    label: MOD_LABEL,
-    title: id => (C.MOD_BY_ID[id] ? C.MOD_BY_ID[id].does : id),
-    sounding: () => shown().some(id => PL.isSounding(id)),
-    onChange: () => { shown().forEach(renderBox); PL.revoice(); }
-  });
-  function renderRail() {
-    const el = $('rail');
-    el.hidden = !railOn() || editing;
-    VC.rail.render();
-  }
-
   /* ================= PLAYING THE BOXES ================= */
+  /* HOLD LATCHES (2.0): one tap starts the chord's rhythm and it stays on; a tap on the same Hold stops it, a tap
+     on another pad's Hold moves to that chord (the one before lets go, also with One chord at a time off). The
+     player lights the pad, and light() keeps each Hold key's look in step with what is really going. */
+  const holdKey = id => id + ':pattern';
+  function toggleHold(id) {
+    setCurrent(id);
+    if (PL.isActive(holdKey(id))) { PL.release(holdKey(id)); return; }
+    // the Hold that was going is HANDED OVER, not cut: the note it is in rings on and this chord comes in on its
+    // next note (the user, 2026-12-04 — player.js "A change comes in on the next note")
+    PL.press(id, 'pattern', shown().filter(x => x !== id && PL.isActive(holdKey(x))).map(holdKey));
+  }
+  function releaseHolds(but) { shown().forEach(x => { if (x !== but && PL.isActive(holdKey(x))) PL.release(holdKey(x)); }); }
   const pointers = new Map();
   let dragging = null;
   boxesEl.addEventListener('pointerdown', e => {
@@ -278,15 +488,26 @@
     }
     if (part === 'gear') return;
     e.preventDefault();
+    if (part === 'mod') { toggleMod(box.dataset.place, partEl.dataset.mod); return; }   // a modifier key: on / off, nothing struck
+    if (part === 'inv') {                                                                // the inversion switch: the point under the finger, and on as it slides
+      try { partEl.setPointerCapture(e.pointerId); } catch (err) {}
+      invDrag = { pointerId: e.pointerId, id: box.dataset.place, el: partEl };
+      partEl.classList.add('pressed');
+      const p = invAt(partEl, e.clientY);
+      if (p) setInv(invDrag.id, p);
+      return;
+    }
     const target = partEl || box;
     try { target.setPointerCapture(e.pointerId); } catch (err) {}
-    VC.rail.struck();
-    const key = PL.press(box.dataset.place, part === 'hold' ? 'pattern' : 'strike');
     target.classList.add('pressed');
+    if (part === 'hold') { toggleHold(box.dataset.place); pointers.set(e.pointerId, { key: null, el: target }); return; }   // lifting the finger lets nothing go
+    setCurrent(box.dataset.place);
+    const key = PL.press(box.dataset.place, 'strike');
     pointers.set(e.pointerId, { key, el: target });
   });
   function endPointer(e) {
     if (dragging && dragging.pointerId === e.pointerId) { endDrag(); return; }
+    if (invDrag && invDrag.pointerId === e.pointerId) { invDrag.el.classList.remove('pressed'); invDrag = null; return; }
     const hold = pointers.get(e.pointerId);
     if (!hold) return;
     pointers.delete(e.pointerId);
@@ -294,13 +515,21 @@
     if (hold.key) PL.release(hold.key);
   }
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => boxesEl.addEventListener(t, endPointer));
-  boxesEl.addEventListener('pointermove', e => { if (dragging && dragging.pointerId === e.pointerId) moveDrag(e); });
+  boxesEl.addEventListener('pointermove', e => {
+    if (dragging && dragging.pointerId === e.pointerId) moveDrag(e);
+    else if (invDrag && invDrag.pointerId === e.pointerId) { const p = invAt(invDrag.el, e.clientY); if (p) setInv(invDrag.id, p); }
+  });
   boxesEl.addEventListener('click', e => {
     const box = e.target.closest('.box');
     if (!box) return;
     const partEl = e.target.closest('[data-part]');
     const part = partEl ? partEl.dataset.part : 'main';
-    if (!editing) { if (part === 'gear') openBoxSheet(box.dataset.place); return; }
+    if (!editing) {
+      if (part === 'gear') openBoxSheet(box.dataset.place);
+      else if (part === 'mod' && e.detail === 0) toggleMod(box.dataset.place, partEl.dataset.mod);   // Enter on a focused modifier key
+      return;
+    }
+    if (part === 'hotkey') { startCapture(box.dataset.place); return; }
     if (part === 'add') { openChordPicker('add'); return; }
     if (part === 'remove') { removeBox(box.dataset.place); return; }
     if (part === 'dup') { duplicateBox(box.dataset.place); return; }
@@ -314,6 +543,7 @@
   const typing = el => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
   const anySheet = () => !!topSheet();
   document.addEventListener('keydown', e => {
+    if (capturing && !e.metaKey && !e.ctrlKey && !e.altKey) { captureKey(e); return; }   // a pad is waiting for its new key
     if (e.key === 'Escape') {
       if (popOpen) { closePop(); e.preventDefault(); return; }
       if (topSheet()) { closeSheet(topSheet()); e.preventDefault(); return; }
@@ -331,20 +561,29 @@
       return;
     }
     if (editing) return;
-    if (railOn() && VC.rail.keydown(e)) return;
     const id = codeMap()[e.code];
-    if (!id) return;
+    if (!id) {                                           // Z X C V B: the modifier keys of the pad played last; ↑ ↓ its switch
+      if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && curPad && shown().indexOf(curPad) !== -1 && hasSwitch(curPad)) {
+        e.preventDefault();
+        if (!e.repeat) stepInv(curPad, e.code === 'ArrowUp' ? 1 : -1);
+        return;
+      }
+      const mi = MOD_CODES.indexOf(e.code);
+      const m = mi !== -1 && curPad && shown().indexOf(curPad) !== -1 ? padMods(curPad)[mi] : null;
+      if (m) { e.preventDefault(); if (!e.repeat) toggleMod(curPad, m); }
+      return;
+    }
     e.preventDefault();
     if (e.repeat || keysDown.has(e.code)) return;
     const hold = e.shiftKey || (e.getModifierState && e.getModifierState('CapsLock'));
-    VC.rail.struck();
-    const key = PL.press(id, hold ? 'pattern' : 'strike');
+    let key = null;
+    if (hold) toggleHold(id);                            // latched: the key coming up lets nothing go
+    else { setCurrent(id); key = PL.press(id, 'strike'); }
     keysDown.set(e.code, key);
     const el = boxesEl.querySelector('.box[data-place="' + id + '"] [data-part="' + (hold ? 'hold' : 'main') + '"]');
     if (el) { el.classList.add('pressed'); keysDown.set(e.code + ':el', el); }
   });
   document.addEventListener('keyup', e => {
-    if (VC.rail.keyup(e)) return;
     if (!keysDown.has(e.code)) return;
     const key = keysDown.get(e.code);
     const el = keysDown.get(e.code + ':el');
@@ -375,18 +614,19 @@
       W.board.push(id);
     });
     W.set = 'mine';
-    toast('This is now My board — Basic, Full, Extended and Extreme are still in the board chip');
+    toast('This is now My board — Basic, Full, Extended and Extreme are still in the chord bank');
   }
   function setEditing(on) {
     if (on && !can('editBoard')) return;
     if (on && W.set !== 'mine' && W.board.length) { W.set = 'mine'; toast('Editing My board'); changed(); }
     editing = !!on;
+    capturing = null;
+    renderEditHint();
     PL.releaseAll();
     document.body.classList.toggle('editing', editing);
     $('edit-btn').setAttribute('aria-pressed', editing ? 'true' : 'false');
     $('edit-banner').hidden = !editing;
     closePop();
-    renderRail();
     renderBar();
     renderBoxes();
   }
@@ -416,9 +656,67 @@
     if (W.board.length >= S.MAX_BOXES) { toast(S.MAX_BOXES + ' chords at most'); return; }
     const nid = nextId();
     W.boxes[nid] = S.clone(W.boxes[real]);
+    delete W.boxes[nid].hot;                             // the copy takes a key of its own
     W.board.splice(W.board.indexOf(real) + 1, 0, nid);
     changed(); renderBoxes(); renderBar();
   }
+  /* ---------------- a pad's own computer key (2.0, the user 2026-12-04) ----------------
+     In Edit the board a pad's key cap is a button. Tap it: it shows ? and the next key pressed is the pad's key.
+     Esc — or a tap anywhere else — keeps the old one. Letters and numbers; Z X C V B stay the modifier keys' while
+     a pad on the board has modifiers. A key another pad has is swapped: that pad takes this one's old key. The first change writes every
+     pad's key down (box.hot), so nothing else on the board moves. */
+  let capturing = null;                                  // the pad (as shown) waiting for its key
+  const EDIT_HINT = $('edit-hint').innerHTML;
+  function renderEditHint() {
+    if (!capturing) { $('edit-hint').innerHTML = EDIT_HINT; return; }
+    const was = keysNow[capturing];
+    $('edit-hint').innerHTML = '<b>Press a key for ' + C.labelHTML(C.describe(baseSpec(capturing), null, W.key).letter) + '</b> · a letter or a number' +
+      (was ? ' · <kbd>Esc</kbd> keeps <kbd>' + was + '</kbd>' : ' · <kbd>Esc</kbd> to leave it');
+  }
+  function startCapture(id) {
+    capturing = capturing === id ? null : id;            // its key cap again: never mind
+    renderEditHint(); renderBoxes();
+  }
+  function cancelCapture() {
+    if (!capturing) return;
+    capturing = null;
+    renderEditHint(); renderBoxes();
+  }
+  function captureKey(e) {
+    if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].indexOf(e.key) !== -1) return;
+    e.preventDefault();
+    if (e.key === 'Escape') { cancelCapture(); return; }
+    if (e.repeat) return;
+    const m = /^Key([A-Z])$/.exec(e.code) || /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+    if (!m) { toast(e.code === 'Space' ? 'Space is Play — choose a letter or a number' : 'Choose a letter or a number'); return; }
+    if (MOD_CODES.indexOf(e.code) !== -1 && shown().some(x => padMods(x).length)) { toast(m[1] + ' is one of the modifier keys (Z X C V B) — choose another'); return; }
+    setHotKey(capturing, m[1]);
+  }
+  function setHotKey(id, k) {
+    const ids = shown();
+    const i = ids.indexOf(id);
+    const was = keysNow[id] || null;
+    capturing = null;
+    renderEditHint();
+    if (i === -1 || was === k) { renderBoxes(); return; }
+    const j = ids.findIndex(x => x !== id && keysNow[x] === k);       // the pad that has that key now
+    const keys = ids.map(x => keysNow[x] || null);
+    keys[i] = k;
+    if (j !== -1) keys[j] = was;
+    ensureMine();                                        // a set board becomes My board, its pads in the same order
+    W.board.forEach((bid, n) => {
+      const b = Object.assign({}, boxOf(bid));
+      if (keys[n]) b.hot = keys[n]; else delete b.hot;
+      W.boxes[bid] = b;
+    });
+    changed(); renderBoxes(); renderBar();
+    const name = n => C.describe(baseSpec(W.board[n]), null, W.key).letter;
+    toast(name(i) + ' is on ' + k + (j !== -1 ? (was ? ' · ' + name(j) + ' takes ' + was : ' · ' + name(j) + ' has no key now') : ''));
+  }
+  document.addEventListener('pointerdown', e => {         // a tap anywhere but a key cap: never mind
+    if (capturing && !(e.target.closest && e.target.closest('.box-key-set'))) cancelCapture();
+  }, true);
+
   function startDrag(e, id) {
     const real = mineId(id);
     e.preventDefault();
@@ -505,28 +803,6 @@
     hearChord(id);
   }
 
-  /* ---------------- what the tabs do (Options → Choose what the tabs do…) ---------------- */
-  function openModsSheet() {
-    const keys = VC.rail.KEYS;
-    const groups = [['Change the chord', ['sus2', 'add9', 'sus4', 'b7', 'maj7']], ['Invert it — 6/5, 4/3 and 4/2 make it a 7th chord', ['inv6', 'inv64', 'inv65', 'inv43', 'inv42']]];
-    $('mods-body').innerHTML = note('mods-what', 'Each tab puts its change on a chord while it is held (or tapped on). Saved with this workspace, so a lesson can give a class only the 7th, or only two inversions.') +
-      W.mods.map((cur, i) => '<div class="mods-row"><kbd>' + keys[i] + '</kbd><div class="chips">' +
-        groups.map(g => g[1].map(id => '<button type="button" class="chip' + (cur === id ? ' on' : '') + '" data-slot="' + i + '" data-mod="' + id + '" title="' + esc(C.MOD_BY_ID[id].does) + '">' + MOD_LABEL(id) + '</button>').join('')).join('<span class="chips-gap"></span>') +
-        '<button type="button" class="chip nothing' + (!cur ? ' on' : '') + '" data-slot="' + i + '" data-mod="">Nothing</button></div></div>').join('') +
-      '<div class="sheet-actions left"><button class="btn ghost" id="mods-back" type="button">Back to sus2 · add9 · sus4 · 7 · maj7</button></div>';
-    openSheet('mods-sheet');
-  }
-  $('mods-body').addEventListener('click', e => {
-    if (e.target.id === 'mods-back') { W.mods = S.MOD_DEFAULT.slice(); }
-    else {
-      const b = e.target.closest('[data-slot]');
-      if (!b) return;
-      W.mods[+b.dataset.slot] = b.dataset.mod || null;
-    }
-    VC.rail.clearLatched();
-    changed(); renderRail(); layoutBoxes(); openModsSheet();
-  });
-
   /* ================= THE BARS ================= */
   function tonicColor(ws) {
     const w = ws || W;
@@ -542,27 +818,69 @@
   function renderBar() {
     const kn = C.keyName(W.key);
     $('setup-key').textContent = kn;
-    $('setup-scale').textContent = W.scale === 'major' ? '' : C.scale().name;
+    $('setup-scale').textContent = C.scale().name;
+    $('lcd-time').textContent = W.meter;
+    $('lcd-beat').textContent = W.beat ? W.beat.title : 'Click';
     $('setup-bpm').textContent = W.bpm;
     $('setup-btn').title = 'Setup — ' + kn + ' ' + C.scale().name + ', ' + W.meter + ', ' + W.bpm + ' BPM' + (W.beat ? ', ' + W.beat.title : '');
     const set = W.set === 'mine' ? 'My board' : (C.SETS.find(s => s.id === W.set) || C.SETS[0]).name;
     $('board-name').textContent = set;
     $('board-short').textContent = { basic: 'Basic', full: 'Full', extended: 'Extd', extreme: 'Xtrm', mine: 'Mine' }[W.set] || set;
     $('board-btn').title = 'Chords on the boxes: ' + set;
-    $('play-btn').title = (W.beat ? 'Play ' + W.beat.title : 'Play the click') + ' (Space)';
+    syncPlay();
     $('sl-btn').hidden = !can('sound') && !can('look');
+    renderBank();
+    renderNow();
     renderDots();
   }
+  /* THE CHORD BANK (2.0): a button a set, each with its light — the board chip's list, laid out on the faceplate.
+     A wide screen shows it; a narrow one keeps the chip (style.css). The same rules as the list: a lesson's sets only. */
+  const BANK_SHORT = { basic: 'Basic', full: 'Full', extended: 'Extended', extreme: 'Extreme' };
+  function renderBank() {
+    const L = lessons();
+    let h = '';
+    C.SETS.filter(s => L.setAllowed(s.id) || s.id === W.set).forEach(s => {
+      const ids = C.placesOf(s.id);
+      h += '<button type="button" class="bank-btn' + (W.set === s.id ? ' on' : '') + '" data-set="' + s.id + '" aria-pressed="' + (W.set === s.id) + '" title="' + esc(s.name) + ': ' +
+        esc(ids.map(p => C.describe(C.defaultSpec(p), null, W.key).roman).join(' ')) + '"><i class="led" aria-hidden="true"></i><span>' + esc(BANK_SHORT[s.id] || s.name) + '</span></button>';
+    });
+    if (L.setAllowed('mine') || W.set === 'mine') {
+      h += '<button type="button" class="bank-btn' + (W.set === 'mine' ? ' on' : '') + '" data-set="mine" aria-pressed="' + (W.set === 'mine') + '"' + (W.board.length ? '' : ' disabled') + ' title="My board' +
+        (W.board.length ? ': ' + W.board.length + ' chord' + (W.board.length === 1 ? '' : 's') : can('editBoard') ? ' — tap ✎ to make one' : '') + '"><i class="led" aria-hidden="true"></i><span>My board</span></button>';
+    }
+    $('bank').innerHTML = h;
+  }
+  $('bank').addEventListener('click', e => {
+    const b = e.target.closest('.bank-btn');
+    if (!b || b.disabled || editing) return;
+    chooseSet(b.dataset.set);
+  });
   function renderDots() {
     const n = meter().beats;
     $('beat-dots').innerHTML = Array.from({ length: n }, (x, i) => '<i data-b="' + i + '"></i>').join('');
   }
   $('play-btn').addEventListener('click', togglePlay);
   $('pill-play').addEventListener('click', togglePlay);
-  function togglePlay() { if (PL.playing()) PL.stop(); else PL.play(); }
-  function transportChanged(on) {
-    document.body.classList.toggle('playing', !!on);
-    $('play-btn').setAttribute('aria-pressed', on ? 'true' : 'false');
+  /* THE PLAY BUTTON IS ON WHILE ANYTHING PLAYS (the user, 2026-12-04): a Hold tapped on turns it on — it shows Stop —
+     as the beat does; Stop (or Space) ends the beat and every Hold, and the dots stop with them. Pressed with nothing
+     going it is Play, as before: the count-in, then the beat or the click. (A Hold does not start the beat or the
+     click: the user plans more for this button later.) */
+  function holdsOn() { return shown().some(x => PL.isActive(holdKey(x))); }
+  function togglePlay() {
+    if (PL.playing()) { PL.stop(); releaseHolds(); PL.letGo(); }
+    else if (holdsOn()) { releaseHolds(); PL.letGo(); }
+    else PL.play();
+    syncPlay();
+  }
+  function transportChanged() { syncPlay(); }
+  function syncPlay() {
+    const on = PL.playing() || holdsOn();
+    document.body.classList.toggle('playing', on);
+    const pb = $('play-btn');
+    pb.setAttribute('aria-pressed', on ? 'true' : 'false');
+    pb.setAttribute('aria-label', on ? 'Stop (Space)' : 'Play (Space)');
+    pb.title = on ? 'Stop (Space)' : (W.beat ? 'Play ' + W.beat.title : 'Play the click') + ' (Space)';
+    $('pill-play').setAttribute('aria-label', on ? 'Stop (Space)' : 'Play (Space)');
   }
   (function follow() {
     const pos = PL.position();
@@ -597,7 +915,11 @@
     const el = popOpen.el, b = $(popOpen.btn).getBoundingClientRect();
     const bar = $('bottombar').getBoundingClientRect();
     const vw = window.innerWidth;
-    el.style.bottom = (window.innerHeight - bar.top + 8) + 'px';
+    if ($(popOpen.btn).closest('#topbar')) {             // the display (Setup): its pop-up hangs under the top bar
+      const tb = $('topbar').getBoundingClientRect();
+      el.style.top = (tb.bottom + 8) + 'px'; el.style.bottom = 'auto';
+      el.style.maxHeight = Math.max(200, bar.top - tb.bottom - 16) + 'px';
+    } else { el.style.bottom = (window.innerHeight - bar.top + 8) + 'px'; el.style.top = 'auto'; }
     const w = Math.min(el.offsetWidth || 420, vw - 16);
     el.style.left = clamp(b.left + b.width / 2 - w / 2, 8, vw - w - 8) + 'px';
   }
@@ -686,6 +1008,7 @@
     k = ((k % 12) + 12) % 12;
     if (k === W.key) return;
     W.key = k;
+    PL.revoice();
     changed(); renderAll();
     if (isOpen('box-sheet')) renderBoxSheet();
   }
@@ -752,7 +1075,7 @@
     const tabs = [can('sound') && 'sound', can('look') && 'look'].filter(Boolean);
     if (!tabs.length) { closePop(); return; }
     if (tabs.indexOf(PR.slTab) === -1) PR.slTab = tabs[0];
-    const theme = document.documentElement.dataset.theme || 'auto';
+    const theme = document.documentElement.dataset.theme === 'black' ? 'black' : 'chrome';
     let h = '<div class="seg small pop-tabs" id="sl-tabs">' + tabs.map(t => '<button type="button" data-t="' + t + '"' + (t === PR.slTab ? ' class="on"' : '') + '>' + (t === 'sound' ? 'Sound' : 'Look') + '</button>').join('') + '</div>';
     if (PR.slTab === 'sound') {
       h += '<label class="opt"><span>Instrument</span><select id="set-sound">' + soundOptions() + '</select></label><p class="pop-note" id="sound-status"></p>' +
@@ -761,7 +1084,7 @@
     } else {
       h += '<div class="opt"><span>Big name</span><div class="seg small" id="set-names"><button type="button" data-v="roman"' + (PR.names === 'roman' ? ' class="on"' : '') + '>Numerals (IV)</button><button type="button" data-v="letter"' + (PR.names === 'letter' ? ' class="on"' : '') + '>Letters (F)</button></div></div>' +
         toggleRow('set-notes', 'Each chord’s notes', PR.showNotes) +
-        '<div class="opt"><span>Colours</span><div class="seg small" id="set-theme"><button type="button" data-v="auto"' + (theme === 'auto' ? ' class="on"' : '') + '>Device</button><button type="button" data-v="dark"' + (theme === 'dark' ? ' class="on"' : '') + '>Dark</button><button type="button" data-v="light"' + (theme === 'light' ? ' class="on"' : '') + '>Light</button></div></div>';
+        '<div class="opt"><span>Finish</span><div class="seg small" id="set-theme"><button type="button" data-v="chrome"' + (theme === 'chrome' ? ' class="on"' : '') + '>Chrome</button><button type="button" data-v="black"' + (theme === 'black' ? ' class="on"' : '') + '>Black</button></div></div>';
     }
     const el = $('sl-pop');
     el.innerHTML = h;
@@ -777,15 +1100,17 @@
       $('set-notes').addEventListener('change', e => { PR.showNotes = e.target.checked; prefsChanged(); renderBoxes(); });
       $('set-theme').addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.v === 'auto') { delete document.documentElement.dataset.theme; try { localStorage.removeItem(S.K.THEME); } catch (err) {} }
-        else { document.documentElement.dataset.theme = b.dataset.v; try { localStorage.setItem(S.K.THEME, b.dataset.v); } catch (err) {} }
+        if (b.dataset.v === 'black') { document.documentElement.dataset.theme = 'black'; try { localStorage.setItem(S.K.THEME, 'black'); } catch (err) {} }
+        else { delete document.documentElement.dataset.theme; try { localStorage.removeItem(S.K.THEME); } catch (err) {} }
+        const tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.content = b.dataset.v === 'black' ? '#15171b' : '#c3c7cd';
         refreshPop();
       });
     }
   }
   function previewSound() {
     PL.audio();
-    const ms = midisOf(shown()[0] || 'f');
+    const ms = midisOf(shown()[0] || 'f', true);
     const id = Audio.play('chords', ms.map(m => 440 * Math.pow(2, (m - 69) / 12)), W.sound);
     setTimeout(() => Audio.stop(id), 450);
   }
@@ -807,17 +1132,11 @@
   /* ---------------- Options ---------------- */
   function renderOptionsPop() {
     let h = '<div class="pop-head">Options</div>' + toggleRow('opt-mono', 'One chord at a time', PR.mono, 'A new chord takes over from the one before');
-    if (can('rail')) {
-      h += toggleRow('opt-rail', 'The modifier tabs', PR.rail, 'Z X C V B: hold one while you strike, or tap it on');
-      if (can('chooseMods')) h += '<button type="button" class="pop-link" id="opt-mods">Choose what the tabs do…</button>';
-    }
     if (can('editChord')) h += '<button type="button" class="pop-link" id="opt-reset">Put every chord back as it was</button>';
     if (can('layoutSettings')) h += '<button type="button" class="pop-link" id="opt-layout">Layout settings…</button>';
     h += '<button type="button" class="pop-link" id="opt-help">How this works</button>';
     $('options-pop').innerHTML = h;
     $('opt-mono').addEventListener('change', e => { PR.mono = e.target.checked; prefsChanged(); });
-    if ($('opt-rail')) $('opt-rail').addEventListener('change', e => { PR.rail = e.target.checked; prefsChanged(); if (!PR.rail) VC.rail.releaseAll(); renderRail(); layoutBoxes(); shown().forEach(renderBox); });
-    if ($('opt-mods')) $('opt-mods').addEventListener('click', () => { closePop(); openModsSheet(); });
     if ($('opt-layout')) $('opt-layout').addEventListener('click', () => { closePop(); lessons().openLayout(); });
     $('opt-help').addEventListener('click', () => { closePop(); openSheet('help-sheet'); });
     let armed = false;
@@ -833,6 +1152,10 @@
       if (isMine(id) && b.role) W.boxes[id] = { role: b.role };
       else if (isMine(id)) W.boxes[id] = { spec: b.spec };
       else delete W.boxes[id];
+      if (isMine(id) && b.hot) W.boxes[id].hot = b.hot;  // its own key is the board's, like its place: it stays
+      if (b.mods || b.myMods) {                          // so are its modifier keys (2.0): they stay
+        W.boxes[id] = Object.assign(W.boxes[id] || {}, b.mods ? { mods: b.mods } : {}, b.myMods ? { myMods: b.myMods } : {});
+      }
     });
     changed(); renderBoxes();
     toast('Every chord is back as it was');
@@ -911,7 +1234,7 @@
     if (i !== -1) stack.splice(i, 1);
     el.classList.remove('open');
     el.hidden = true;
-    if (id === 'box-sheet') { PL.stopHearing(); sheetPlace = null; }
+    if (id === 'box-sheet') { PL.stopHearing(); sheetPlace = null; modEdit = null; stopHearMod(); }
   }
   document.querySelectorAll('.sheet-back').forEach(back => {
     back.addEventListener('pointerdown', e => { if (e.target === back) back.dataset.down = '1'; });
@@ -959,22 +1282,37 @@
   let sheetPlace = null;
   let rhyTab = null;
   let arpBy = 'e', buildBy = 'e';
-  /* RHYTHM FOR: THIS CHORD · ALL CHORDS (1.5, 2026-11-23): All chords gives every box on the board the open
-     box's rhythm at once, and while it is on every choice goes to all of them (a set board: all 14 places). */
-  let rhyAll = false;
-  function setRhythm(id, r) {
-    if (!rhyAll) { setBox(id, { rhythm: r }); return; }
-    const ids = W.set === 'mine' ? W.board : C.PLACES;
+  /* APPLY TO ALL CHORDS (2.0, the user 2026-12-04; it takes the place of 1.5's This chord · All chords switch):
+     one press gives every chord the open chord's rhythm (a set board: all 14 places, the hidden ones too, so
+     Full and Extended have it as well). Undo, in the toast, puts each chord's own rhythm back. */
+  function setRhythm(id, r) { setBox(id, { rhythm: r }); }
+  function applyRhythmToAll(id) {
+    const r = rhythmOf(id);
+    const ids = (W.set === 'mine' ? W.board : C.PLACES).slice();
+    const was = {};
+    ids.forEach(q => { was[q] = boxOf(q).rhythm ? S.clone(boxOf(q).rhythm) : null; });
     ids.forEach(q => { W.boxes[q] = Object.assign({}, boxOf(q), { rhythm: S.clone(r) }); });
-    changed();
-    shown().forEach(renderBox);
-    if (isOpen('box-sheet')) renderBoxSheet();
+    const redraw = () => { changed(); shown().forEach(renderBox); if (isOpen('box-sheet')) renderBoxSheet(); };
+    redraw();
+    toastAction('Every chord plays ' + R.describe(r, meter()).title, 'Undo', () => {
+      ids.forEach(q => {
+        if (isMine(q) && !W.boxes[q]) return;            // taken off the board since
+        const b = Object.assign({}, boxOf(q));
+        if (was[q]) b.rhythm = was[q]; else delete b.rhythm;
+        if (Object.keys(b).length) W.boxes[q] = b; else delete W.boxes[q];
+      });
+      redraw();
+      toast('Each chord has its own rhythm back');
+    });
   }
-  const tabsShown = () => [can('rhythm') && 'rhythm', (can('editChord') || can('ownNotes')) && 'notes'].filter(Boolean);
+  const tabsShown = () => [can('rhythm') && 'rhythm', (can('editChord') || can('ownNotes')) && 'notes', modsOn() && can('chooseMods') && 'mods'].filter(Boolean);
   function openBoxSheet(id) {
     if (!tabsShown().length) return;
     sheetPlace = id;
     rhyTab = null;
+    modEdit = null;
+    tryInv = 'root';
+    PL.releaseAll();                                     // a Hold left on would play under Hear it
     renderBoxSheet();
     openSheet('box-sheet');
   }
@@ -983,6 +1321,8 @@
     const i = list.indexOf(sheetPlace);
     sheetPlace = list[(i + d + list.length) % list.length];
     rhyTab = null;
+    modEdit = null;
+    tryInv = 'root';
     PL.stopHearing();
     renderBoxSheet();
   }
@@ -994,6 +1334,7 @@
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
     PR.tab = b.dataset.tab; prefsChanged();
+    modEdit = null;
     renderBoxSheet();
   });
   const hearSoon = () => setTimeout(() => { if (sheetPlace) PL.hear(sheetPlace, 1); }, 20);
@@ -1001,7 +1342,7 @@
   function renderBoxSheet() {
     const id = sheetPlace;
     if (!id || shown().indexOf(id) === -1) { if (isOpen('box-sheet')) closeSheet('box-sheet'); return; }
-    const { d, big, small } = nameParts(id);
+    const { d, big, small } = nameParts(id, true);          // the chord itself, whatever modifier is on
     const tabs = tabsShown();
     if (tabs.indexOf(PR.tab) === -1) PR.tab = tabs[0];
     $('bs-head').style.setProperty('--c', d.color);
@@ -1011,8 +1352,9 @@
     $('bs-tabs').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.tab === PR.tab); b.hidden = tabs.indexOf(b.dataset.tab) === -1; });
     const body = $('bs-body');
     const keepScroll = body.scrollTop;
-    body.innerHTML = PR.tab === 'notes' ? notesHtml(id) : rhythmHtml(id);
-    (PR.tab === 'notes' ? wireNotes : wireRhythm)(id, body);
+    const [html, wire] = PR.tab === 'notes' ? [notesHtml, wireNotes] : PR.tab === 'mods' ? [modsTabHtml, wireModsTab] : [rhythmHtml, wireRhythm];
+    body.innerHTML = html(id);
+    wire(id, body);
     body.scrollTop = keepScroll;
   }
 
@@ -1046,21 +1388,20 @@
   }
   function rhythmHtml(id) {
     const L = lessons();
-    const r = rhythmOf(id), m = meter(), M = midisOf(id).length;
+    const r = rhythmOf(id), m = meter(), M = midisOf(id, true).length;
     const kinds = [['block', 'Block chords', L.rhythmAllowed('block') || L.rhythmAllowed('ring')], ['arp', 'Arpeggios', L.rhythmAllowed('arp')], ['build', 'Build your own', L.rhythmAllowed('build') || L.rhythmAllowed('block')]].filter(x => x[2]);
     if (!rhyTab) rhyTab = tabFor(r);
     if (!kinds.some(x => x[0] === rhyTab)) rhyTab = kinds.length ? kinds[0][0] : 'block';
     if (r.kind === 'arp') arpBy = r.by;
     if (r.kind === 'build') buildBy = r.by;
-    const chip = C.labelHTML(nameParts(id).big);
-    let h = '<div class="rhy-for' + (rhyAll ? ' all' : '') + '"><span class="rhy-for-label">Rhythm for</span>' +
-      '<div class="seg small rhy-scope" id="rhy-scope" role="group" aria-label="This chord, or every chord">' +
-        '<button type="button" data-scope="one"' + (rhyAll ? '' : ' class="on"') + ' aria-pressed="' + !rhyAll + '"><span class="scope-chip">' + chip + '</span>This chord</button>' +
-        '<button type="button" data-scope="all"' + (rhyAll ? ' class="on"' : '') + ' aria-pressed="' + rhyAll + '" title="A choice here goes to every chord">All chords</button>' +
-      '</div></div>';
+    const chip = C.labelHTML(nameParts(id, true).big);
+    let h = '<div class="rhy-for"><span class="rhy-for-label">Rhythm for</span><span class="scope-chip">' + chip + '</span>' +
+      '<span class="rhy-now">' + esc(R.describe(r, m).title) + '</span><span class="tb-spacer"></span>' +
+      '<button type="button" class="btn small rhy-all" id="rhy-all" title="Send this rhythm to every chord">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Apply to all chords</button></div>';
     h += '<div class="seg sub-tabs" id="rhy-tabs">' + kinds.map(([k, n]) => '<button type="button" data-rt="' + k + '"' + (k === rhyTab ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div>';
     if (rhyTab === 'block') {
-      h += note('rhy-block', 'The whole chord, in a rhythm. Hold the box’s Hold corner and it goes round and round, in step with the BPM.') + '<div class="tiles">';
+      h += note('rhy-block', 'The whole chord, in a rhythm. Tap the pad’s Hold key and it goes round and round, in step with the BPM, until you tap Hold again.') + '<div class="tiles">';
       if (L.rhythmAllowed('ring')) h += '<button type="button" class="tile' + (r.kind === 'held' ? ' on' : '') + '" data-held>' + miniStrip({ kind: 'held' }, M) + '<b>Ring</b><small>Struck once, rings while you hold</small></button>';
       if (L.rhythmAllowed('block')) R.presets(m).forEach((pr, i) => {
         const on = r.kind === 'block' && r.cells === pr.cells;
@@ -1113,7 +1454,7 @@
     }
     if (!L.rhythmAllowed('build')) return h;
     const g = buildGrid(r, m, M);
-    const ms = midisOf(id).slice().sort((a, b) => a - b);
+    const ms = midisOf(id, true).slice().sort((a, b) => a - b);
     const names = ms.map(x => C.spellPc(((x - C.tonicMidi(W.key)) % 12 + 12) % 12, W.key));
     h += '<section class="build-part' + (playing === 'notes' ? ' playing' : '') + '"><h4>The notes in order ' + (playing === 'notes' ? '<span class="badge">Playing</span>' : '') + '</h4>' +
       note('build-notes', 'Tap where each note plays — two or more in a column sound together; an empty column lets the notes ring on.') +
@@ -1129,7 +1470,7 @@
     return h + '</div></div></section>';
   }
   function wireRhythm(id, body) {
-    const m = meter(), M = midisOf(id).length;
+    const m = meter(), M = midisOf(id, true).length;
     body.querySelector('#rhy-tabs').addEventListener('click', e => {
       const b = e.target.closest('button[data-rt]'); if (!b) return;
       rhyTab = b.dataset.rt; renderBoxSheet();
@@ -1178,17 +1519,11 @@
       if (at === -1) { cols[ci].push(rk); cols[ci].sort((x, y) => x - y); tapNote(id, rk); } else cols[ci].splice(at, 1);
       setRhythm(id, { kind: 'build', by: g.by, n: M, cols });
     });
-    body.querySelector('#rhy-scope').addEventListener('click', e => {
-      const b = e.target.closest('button[data-scope]'); if (!b) return;
-      const all = b.dataset.scope === 'all';
-      if (all === rhyAll) return;
-      rhyAll = all;
-      if (all) { const r = rhythmOf(id); setRhythm(id, r); toast('Every chord plays ' + R.describe(r, m).title); } else renderBoxSheet();
-    });
+    body.querySelector('#rhy-all').addEventListener('click', () => applyRhythmToAll(id));
   }
   function tapNote(id, rank) {
     PL.audio();
-    const ms = midisOf(id).slice().sort((a, b) => a - b);
+    const ms = midisOf(id, true).slice().sort((a, b) => a - b);
     const mm = ms[rank];
     if (mm === undefined) return;
     Audio.schedule('chords', [440 * Math.pow(2, (mm - 69) / 12)], W.sound, Audio.ensure().currentTime + 0.01, 0.35, 1);
@@ -1216,12 +1551,12 @@
         '<label class="opt-inline"><span>Kind</span><select id="nt-q">' + qOpts + '</select></label></div></section>';
       const fx = C.MOD_FUNCS.filter(f => !f.inv), inv = C.MOD_FUNCS.filter(f => f.inv);
       const chip = f => '<button type="button" class="chip' + (spec.mods.indexOf(f.id) !== -1 ? ' on' : '') + '" data-mod="' + f.id + '" title="' + esc(f.does) + '">' + (f.figs ? '<span class="figs"><i>' + f.figs.join('</i><i>') + '</i></span>' : esc(f.name)) + '</button>';
-      h += '<section class="sheet-section"><h3>Change it</h3>' + note('nt-change', 'Stuck to this chord, so the box always plays it this way. The tabs (Z X C V B) do the same only while they are on.') +
+      h += '<section class="sheet-section"><h3>Change it</h3>' + note('nt-change2', 'Stuck to this chord, so the pad always plays it this way. A modifier key on the pad (the Modifiers tab) does the same only while it is on.') +
         '<div class="chips">' + fx.map(chip).join('') + '</div><div class="chips inv"><span class="chips-label">Inversions</span>' + inv.map(chip).join('') + '</div></section>';
       h += '<section class="sheet-section"><h3>Label</h3><input class="text-in" id="nt-label" type="text" maxlength="12" placeholder="e.g. Verse, Chorus (shown above the name)" value="' + esc(b.label || '') + '"></section>';
     }
     if (can('ownNotes')) {
-      const ms = midisOf(id), lit = new Set(ms);
+      const ms = midisOf(id, true), lit = new Set(ms);
       h += '<section class="sheet-section"><h3>Its notes' + (voice ? ' <span class="badge">Your own</span>' : '') + '</h3>' +
         note('nt-notes', 'Tap a key to add a note or take one away. Your own notes belong to this chord: if the box’s chord changes they rest, and come back when it does.') +
         '<div class="kbd-wrap"><div class="kbd" id="nt-kbd" style="--w:' + whiteCount() + '">' + keyboardHtml(lit) + '</div></div>' +
@@ -1278,7 +1613,7 @@
     if (q('#nt-kbd')) q('#nt-kbd').addEventListener('click', e => {
       const k = e.target.closest('button[data-m]'); if (!k) return;
       const mm = +k.dataset.m;
-      const cur = midisOf(id);
+      const cur = midisOf(id, true);
       let next;
       if (cur.indexOf(mm) !== -1) {
         if (cur.length <= 1) { toast('A chord needs at least one note'); return; }
@@ -1292,7 +1627,7 @@
       setOwnNotes(id, next.map(x => x - t0()));
     });
     const shift = d => {
-      const cur = midisOf(id);
+      const cur = midisOf(id, true);
       if (cur.some(x => x + d < KB_LO || x + d > KB_HI)) { toast(d > 0 ? 'That is as high as it goes' : 'That is as low as it goes'); return; }
       setOwnNotes(id, cur.map(x => x + d - t0()));
       hearChord(id);
@@ -1307,8 +1642,278 @@
   }
   function hearChord(id) {
     PL.audio();
-    const ms = midisOf(id);
+    const ms = midisOf(id, true);
     Audio.schedule('chords', ms.map(m => 440 * Math.pow(2, (m - 69) / 12)), W.sound, Audio.ensure().currentTime + 0.02, 0.9, 1);
+  }
+
+  /* ---------------- Modifiers (2.0, the user 2026-12-04; laid out again the same day) ----------------
+     The pad's modifier keys, chosen with ticks, in cards two to a row (tick, then ▶ hold to hear, then what it
+     makes): the six CHANGES (three full rows), the INVERSION SWITCH (one card: on the pad or not, its points, and a
+     switch to try — tap a point to hear the chord that way), and modifiers of the pad's OWN. MAKE YOUR OWN starts
+     from the notes the chord has now; change them on the keyboard (or start from one of the changes), name it if
+     you like, Save — it is ticked, so it is on the pad at once. Apply to all chords gives every chord this one's
+     changes and switch (each chord's own modifiers are its own notes, so they stay as they are), with Undo. */
+  let modEdit = null;                                      // making or changing an own modifier: { pad, mid, voice, name }
+  const ORDER_OF = id => PAD_IDS.concat(['inv'], myModsOf(id).map(x => x.id));
+  const specOnly = sp => ({ root: sp.root, q: sp.q, mods: sp.mods.slice() });
+  const toneNames = ms => Array.from(new Set(ms.slice().sort((a, b) => a - b).map(x => C.spellPc(((x - C.tonicMidi(W.key)) % 12 + 12) % 12, W.key))));   // low to high, each once
+  const EDIT_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  function setPadMods(id, list) {
+    const ms = ORDER_OF(id).filter(m => list.indexOf(m) !== -1);
+    const wasMod = modNow(id), wasInv = invNow(id);
+    setBox(id, { mods: ms.length ? ms : null });
+    if (padMod[id] && ms.indexOf(padMod[id]) === -1) delete padMod[id];
+    if (ms.indexOf('inv') === -1) delete padInv[id];
+    layoutBoxes();
+    if (wasMod !== modNow(id) || wasInv !== invNow(id)) { PL.revoice(); renderNow(); }
+  }
+  function modCardHtml(id, m) {
+    const on = (boxOf(id).mods || []).indexOf(m) !== -1;
+    const x = PAD_MOD[m] ? null : myModOf(id, m);
+    const fits = !x || myModFits(id, x);
+    const d = modChord(id, m);
+    const sub = x && !fits ? 'resting — made for ' + C.describe(x.for, null, W.key).letter
+      : toneNames(x ? C.midis(baseSpec(id), x.voice, W.key) : C.midis(C.withHeld(baseSpec(id), PAD_MOD[m].adds), null, W.key)).join(' ');
+    return '<label class="mod-card' + (on ? ' on' : '') + (fits ? '' : ' rests') + (x ? ' own' : '') + '" title="' + esc(d.letter + ' · ' + (x && !fits ? 'it comes back when the pad plays the chord it was made for' : modWords(m))) + '">' +
+      '<input type="checkbox" class="mod-check" data-mod="' + m + '"' + (on ? ' checked' : '') + (fits ? '' : ' disabled') + '>' +
+      (fits ? '<button type="button" class="hear-chip" data-hearmod="' + m + '" title="Hold to hear it" aria-label="Hear ' + esc(d.letter) + '">▶</button>' : '<span class="hear-gap"></span>') +
+      '<span class="mod-what"><span class="mw-top"><span class="mod-cap">' + modLabel(id, m) + '</span><b>' + C.labelHTML(d.letter) + '</b></span><small>' + esc(sub) + '</small></span>' +
+      (x ? '<span class="mc-tools"><button type="button" class="tb-btn icon-btn small" data-editmod="' + m + '" title="Change its notes or its name" aria-label="Change ' + esc(d.letter) + '">' + EDIT_I + '</button>' +
+        '<button type="button" class="tb-btn icon-btn small" data-delmod="' + m + '" title="Take it away" aria-label="Take ' + esc(d.letter) + ' away">' + XICON + '</button></span>' : '') +
+      '</label>';
+  }
+  /* THE INVERSION SWITCH's card: on the pad or not, its points, and a switch to try (tap a point: hear it) */
+  let tryInv = 'root';
+  function invCardHtml(id) {
+    const on = (boxOf(id).mods || []).indexOf('inv') !== -1;
+    const pts = boxOf(id).invPts || INV_IDS;
+    const shownPts = ['root'].concat(INV_IDS.filter(p => pts.indexOf(p) !== -1));
+    if (shownPts.indexOf(tryInv) === -1) tryInv = 'root';
+    const i = shownPts.indexOf(tryInv);
+    const try_ = C.describe(tryInv === 'root' ? baseSpec(id) : C.withHeld(baseSpec(id), [tryInv]), null, W.key);
+    return '<div class="inv-card' + (on ? ' on' : '') + '">' +
+      '<label class="inv-tick"><input type="checkbox" class="mod-check" data-mod="inv"' + (on ? ' checked' : '') + '><span class="mod-what"><b>Inversion switch</b>' +
+        '<small>Root at the bottom, 4/2 at the top. Slide it while the chord plays: the change that is on goes with it — sus2 at 6/4 is not sus2 at Root.</small></span></label>' +
+      '<div class="inv-try"><div class="box-inv inv-preview" id="inv-try" style="--n:' + shownPts.length + ';--i:' + i + '" title="Tap a point to hear it">' +
+        '<span class="inv-slot"><i class="inv-knob"></i></span><span class="inv-pts">' +
+        shownPts.slice().reverse().map(p => '<span class="inv-pt' + (p === tryInv ? ' on' : '') + '" data-inv="' + p + '">' + invName(p) + '</span>').join('') + '</span></div>' +
+        '<div class="inv-side"><span class="chips-label">Its points</span><div class="chips">' +
+          INV_IDS.map(p => '<button type="button" class="chip' + (pts.indexOf(p) !== -1 ? ' on' : '') + '" data-invpt="' + p + '" title="' + esc(C.MOD_BY_ID[p].does) + '">' + esc(C.MOD_BY_ID[p].name) + '</button>').join('') + '</div>' +
+          '<p class="inv-heard"><span class="chips-label">Try it</span><b>' + C.labelHTML(try_.letter) + '</b> ' + esc(toneNames(C.midis(tryInv === 'root' ? baseSpec(id) : C.withHeld(baseSpec(id), [tryInv]), null, W.key)).join(' ')) + '</p></div></div></div>';
+  }
+  function modsTabHtml(id) {
+    if (modEdit && modEdit.pad === id) return modEditHtml(id);
+    const mine = myModsOf(id);
+    const n = padMods(id).length + (hasSwitch(id) ? 1 : 0);
+    let h = '<div class="rhy-for"><span class="rhy-for-label">Modifiers for</span><span class="scope-chip">' + C.labelHTML(nameParts(id, true).big) + '</span>' +
+      '<span class="rhy-now">' + (n ? n + ' on the pad' : 'none on the pad yet') + '</span><span class="tb-spacer"></span>' +
+      '<button type="button" class="btn small rhy-all" id="mod-all" title="Give every chord these changes and the switch">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Apply to all chords</button></div>';
+    h += note('mods-what2', 'Each one ticked is a key on the pad, above Hold. Tap it on and the chord changes until you tap it off — a Hold keeps playing, so the tension can wait, then resolve.');
+    h += '<section class="sheet-section"><h3>Change the chord</h3><div class="mod-grid">' + PAD_IDS.map(m => modCardHtml(id, m)).join('') + '</div></section>';
+    h += '<section class="sheet-section"><h3>Inversions</h3>' + invCardHtml(id) + '</section>';
+    h += '<section class="sheet-section"><h3>Your own</h3>' + (mine.length ? '<div class="mod-grid">' + mine.map(x => modCardHtml(id, x.id)).join('') + '</div>' : '') +
+      '<div class="sheet-actions left"><button class="btn primary" id="mod-new" type="button"' + (mine.length >= S.MAX_MY_MODS ? ' disabled title="' + S.MAX_MY_MODS + ' of its own at most"' : '') + '>+ Make your own…</button></div></section>';
+    return h;
+  }
+  function wireModsTab(id, body) {
+    if (modEdit && modEdit.pad === id) { wireModEdit(id, body); return; }
+    body.querySelectorAll('.mod-check').forEach(c => c.addEventListener('change', () => {
+      const cur = (boxOf(id).mods || []).filter(m => m !== c.dataset.mod);
+      setPadMods(id, c.checked ? cur.concat([c.dataset.mod]) : cur);
+    }));
+    body.querySelectorAll('[data-hearmod], [data-editmod], [data-delmod]').forEach(b => b.addEventListener('click', e => e.preventDefault()));   // inside a card's label: never its tick
+    body.querySelector('#mod-all').addEventListener('click', () => applyModsToAll(id));
+    body.querySelector('#mod-new').addEventListener('click', () => {
+      modEdit = { pad: id, mid: null, voice: C.cleanVoice(midisOf(id, true).map(x => x - C.tonicMidi(W.key))), name: '' };
+      renderBoxSheet();
+    });
+    body.querySelectorAll('[data-editmod]').forEach(b => b.addEventListener('click', () => {
+      const x = myModOf(id, b.dataset.editmod);
+      if (!x) return;
+      modEdit = { pad: id, mid: x.id, voice: x.voice.slice(), name: x.name || '' };
+      renderBoxSheet();
+    }));
+    body.querySelectorAll('[data-delmod]').forEach(b => b.addEventListener('click', () => {
+      const m = b.dataset.delmod, x = myModOf(id, m);
+      if (!x) return;
+      const was = { list: myModsOf(id).map(y => S.clone(y)), mods: (boxOf(id).mods || []).slice() };
+      const name = modChord(id, m).letter;
+      if (padMod[id] === m) { delete padMod[id]; PL.revoice(); renderNow(); }
+      const list = myModsOf(id).filter(y => y.id !== m), mods = (boxOf(id).mods || []).filter(y => y !== m);
+      setBox(id, { myMods: list.length ? list : null, mods: mods.length ? mods : null });
+      layoutBoxes();
+      toastAction('Took ' + name + ' away', 'Put it back', () => {
+        if (shown().indexOf(id) === -1 && !W.boxes[id]) return;
+        setBox(id, { myMods: was.list, mods: was.mods.length ? was.mods : null });
+        layoutBoxes();
+      });
+    }));
+    body.querySelectorAll('[data-invpt]').forEach(b => b.addEventListener('click', () => {
+      const cur = (boxOf(id).invPts || INV_IDS).slice(), p = b.dataset.invpt, at = cur.indexOf(p);
+      if (at !== -1 && cur.length === 1) { toast('The switch needs a point above Root'); return; }
+      const next = at !== -1 ? cur.filter(x => x !== p) : INV_IDS.filter(x => x === p || cur.indexOf(x) !== -1);
+      const was = invNow(id);
+      setBox(id, { invPts: next.length === INV_IDS.length ? null : next });
+      layoutBoxes();
+      if (was !== invNow(id)) { PL.revoice(); renderNow(); }
+    }));
+    const tr = body.querySelector('#inv-try');
+    if (tr) {
+      const hearAt = y => {
+        const p = invAt(tr, y);
+        if (!p || p === tryInv) return;
+        tryInv = p;
+        renderBoxSheet();
+        PL.audio();
+        hearMidis(C.midis(p === 'root' ? baseSpec(id) : C.withHeld(baseSpec(id), [p]), null, W.key), Audio.ensure().currentTime + 0.02, 1.1);
+      };
+      tr.addEventListener('pointerdown', e => { e.preventDefault(); tryInv = tryInv === invAt(tr, e.clientY) ? null : tryInv; hearAt(e.clientY); });
+    }
+  }
+  /* hold ▶ to hear a modifier's chord */
+  let hearModId = null;
+  function stopHearMod() { if (hearModId) { Audio.stop(hearModId); hearModId = null; } }
+  $('bs-body').addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-hearmod]');
+    if (!b || !sheetPlace) return;
+    e.preventDefault();
+    PL.audio();
+    stopHearMod();
+    const m = b.dataset.hearmod, x = myModOf(sheetPlace, m);
+    const ms = PAD_MOD[m] ? C.midis(C.withHeld(baseSpec(sheetPlace), PAD_MOD[m].adds), null, W.key) : C.midis(baseSpec(sheetPlace), x && x.voice, W.key);
+    hearModId = Audio.play('chords', ms.map(mm => 440 * Math.pow(2, (mm - 69) / 12)), W.sound);
+    try { b.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => $('bs-body').addEventListener(t, e => { if (e.target.closest && e.target.closest('[data-hearmod]')) stopHearMod(); }));
+  function applyModsToAll(id) {
+    const built = (boxOf(id).mods || []).filter(m => PAD_MOD[m] || m === 'inv');
+    const pts = boxOf(id).invPts ? boxOf(id).invPts.slice() : null;
+    const ids = (W.set === 'mine' ? W.board : C.PLACES).slice();
+    const was = {};
+    ids.forEach(q => { was[q] = { mods: boxOf(q).mods ? boxOf(q).mods.slice() : null, invPts: boxOf(q).invPts ? boxOf(q).invPts.slice() : null }; });
+    ids.forEach(q => {
+      const own = (boxOf(q).mods || []).filter(m => !PAD_MOD[m] && m !== 'inv');
+      const ms = ORDER_OF(q).filter(m => built.indexOf(m) !== -1 || own.indexOf(m) !== -1);
+      const b = Object.assign({}, boxOf(q));
+      if (ms.length) b.mods = ms; else delete b.mods;
+      if (pts) b.invPts = pts.slice(); else delete b.invPts;
+      if (Object.keys(b).length) W.boxes[q] = b; else delete W.boxes[q];
+      if (padMod[q] && ms.indexOf(padMod[q]) === -1) delete padMod[q];
+      if (ms.indexOf('inv') === -1) delete padInv[q];
+    });
+    const redraw = () => { changed(); renderBoxes(); PL.revoice(); renderNow(); if (isOpen('box-sheet')) renderBoxSheet(); };
+    redraw();
+    const list = built.map(m => (m === 'inv' ? 'the inversion switch' : PAD_MOD[m].label)).join(' · ');
+    toastAction(list ? 'Every chord has ' + list : 'No chord has a change or the switch now', 'Undo', () => {
+      ids.forEach(q => {
+        if (isMine(q) && !W.boxes[q]) return;            // taken off the board since
+        const b = Object.assign({}, boxOf(q));
+        if (was[q].mods) b.mods = was[q].mods; else delete b.mods;
+        if (was[q].invPts) b.invPts = was[q].invPts; else delete b.invPts;
+        if (Object.keys(b).length) W.boxes[q] = b; else delete W.boxes[q];
+      });
+      redraw();
+      toast('Each chord has its own modifiers back');
+    });
+  }
+
+  /* MAKE YOUR OWN: a keyboard that starts from the chord's notes */
+  function modEditHtml(id) {
+    const e = modEdit, base = baseSpec(id);
+    const ms = C.midis(base, e.voice, W.key), lit = new Set(ms);
+    const d = C.describe(base, e.voice, W.key);
+    const same = e.voice.join() === (C.cleanVoice(midisOf(id, true).map(x => x - C.tonicMidi(W.key))) || []).join();
+    let h = '<div class="rhy-for"><button class="btn small ghost me-back" id="me-back" type="button">‹ Modifiers</button><span class="rhy-for-label">' + (e.mid ? 'Change a modifier for' : 'Make a modifier for') + '</span>' +
+      '<span class="scope-chip">' + C.labelHTML(nameParts(id, true).big) + '</span></div>';
+    h += '<section class="sheet-section"><h3>Its notes <span class="me-makes">' + C.labelHTML(d.letter) + '</span></h3>' +
+      note('me-notes', 'It starts with the chord’s own notes. Tap a key to add a note or take one away: while the modifier is on, the pad plays these notes instead.') +
+      '<div class="chips me-from"><span class="chips-label">Start from</span><button type="button" class="chip" data-from="">The chord</button>' +
+        PAD_IDS.map(m => '<button type="button" class="chip" data-from="' + m + '" title="' + esc(PAD_MOD[m].does) + '">' + esc(PAD_MOD[m].label) + '</button>').join('') + '</div>' +
+      '<div class="kbd-wrap"><div class="kbd" id="me-kbd" style="--w:' + whiteCount() + '">' + keyboardHtml(lit) + '</div></div>' +
+      '<div class="sheet-actions left"><button class="btn ghost" id="me-down" type="button">▼ Octave down</button><button class="btn ghost" id="me-up" type="button">▲ Octave up</button>' +
+        '<button class="btn ghost" id="me-hear" type="button">▶ Hear it</button><button class="btn ghost" id="me-resolve" type="button" title="The modifier, then the chord">▶ Hear it, then the chord</button></div>' +
+      '<div class="tone-pills">' + ms.slice().sort((a, b) => a - b).map(x => {
+        const n = C.spellPc(((x - C.tonicMidi(W.key)) % 12 + 12) % 12, W.key);
+        return '<span style="--tc:' + (T.KEY_COLORS[n.charAt(0)] || '#888') + '">' + esc(n) + '<sub>' + (Math.floor(x / 12) - 1) + '</sub></span>';
+      }).join('') + '</div></section>';
+    h += '<section class="sheet-section"><h3>Name</h3><input class="text-in" id="me-name" type="text" maxlength="12" placeholder="' + esc(d.letter) + ' (the name on its key)" value="' + esc(e.name) + '"></section>';
+    h += '<div class="sheet-actions"><button class="btn ghost" id="me-cancel" type="button">Cancel</button><button class="btn primary" id="me-save" type="button"' + (same ? ' disabled title="Change a note first: these are the chord’s own notes"' : '') + '>' + (e.mid ? 'Save changes' : 'Save modifier') + '</button></div>';
+    return h;
+  }
+  function hearMidis(ms, at, dur) {
+    Audio.schedule('chords', ms.map(m => 440 * Math.pow(2, (m - 69) / 12)), W.sound, at, dur, 1);
+  }
+  function wireModEdit(id, body) {
+    const e = modEdit, t0 = () => C.tonicMidi(W.key);
+    const q = sel => body.querySelector(sel);
+    const wrap = body.querySelector('.kbd-wrap'), lit = body.querySelectorAll('#me-kbd .on');
+    if (wrap && lit.length && wrap.scrollWidth > wrap.clientWidth) {
+      const xs = Array.from(lit).map(k => k.offsetLeft + k.offsetWidth / 2);
+      wrap.scrollLeft = Math.max(0, (Math.min(...xs) + Math.max(...xs)) / 2 - wrap.clientWidth / 2);
+    }
+    const draft = () => C.midis(baseSpec(id), e.voice, W.key);
+    const setVoice = ms => { e.voice = C.cleanVoice(ms.map(x => x - t0())) || e.voice; renderBoxSheet(); };
+    q('#me-kbd').addEventListener('click', ev => {
+      const k = ev.target.closest('button[data-m]'); if (!k) return;
+      const mm = +k.dataset.m, cur = draft();
+      if (cur.indexOf(mm) !== -1) {
+        if (cur.length <= 1) { toast('A modifier needs at least one note'); return; }
+        setVoice(cur.filter(x => x !== mm));
+      } else {
+        if (cur.length >= 8) { toast('Eight notes at most'); return; }
+        PL.audio();
+        hearMidis([mm], Audio.ensure().currentTime + 0.01, 0.4);
+        setVoice(cur.concat([mm]));
+      }
+    });
+    body.querySelectorAll('[data-from]').forEach(b => b.addEventListener('click', () => {
+      const m = b.dataset.from;
+      setVoice(m ? C.midis(C.withHeld(baseSpec(id), PAD_MOD[m].adds), null, W.key) : midisOf(id, true));
+      PL.audio(); hearMidis(draft(), Audio.ensure().currentTime + 0.02, 0.9);
+    }));
+    const shift = dd => {
+      const cur = draft();
+      if (cur.some(x => x + dd < KB_LO || x + dd > KB_HI)) { toast(dd > 0 ? 'That is as high as it goes' : 'That is as low as it goes'); return; }
+      setVoice(cur.map(x => x + dd));
+      PL.audio(); hearMidis(draft(), Audio.ensure().currentTime + 0.02, 0.9);
+    };
+    q('#me-down').addEventListener('click', () => shift(-12));
+    q('#me-up').addEventListener('click', () => shift(12));
+    q('#me-hear').addEventListener('click', () => { PL.audio(); hearMidis(draft(), Audio.ensure().currentTime + 0.02, 1.1); });
+    q('#me-resolve').addEventListener('click', () => {
+      PL.audio();
+      const t = Audio.ensure().currentTime + 0.02, beat = 60 / W.bpm;
+      hearMidis(draft(), t, beat * 2);
+      hearMidis(midisOf(id, true), t + beat * 2, beat * 2);
+    });
+    q('#me-name').addEventListener('input', ev => { e.name = ev.target.value.slice(0, 12); });
+    q('#me-name').addEventListener('keydown', ev => { if (ev.key === 'Enter') q('#me-save').click(); });
+    const back = () => { modEdit = null; renderBoxSheet(); };
+    q('#me-back').addEventListener('click', back);
+    q('#me-cancel').addEventListener('click', back);
+    q('#me-save').addEventListener('click', () => {
+      if (q('#me-save').disabled) return;
+      const name = e.name.trim().slice(0, 12);
+      const list = myModsOf(id).map(x => S.clone(x));
+      let mid = e.mid;
+      const rec = { id: mid, voice: e.voice.slice(), for: specOnly(baseSpec(id)) };
+      if (name) rec.name = name;
+      if (mid && list.some(x => x.id === mid)) list.splice(list.findIndex(x => x.id === mid), 1, rec);
+      else {
+        let n = 0;
+        list.forEach(x => { n = Math.max(n, +x.id.slice(1)); });
+        mid = rec.id = 'm' + (n + 1);
+        list.push(rec);
+      }
+      const mods = (boxOf(id).mods || []).filter(m => m !== mid).concat([mid]);
+      const order = PAD_IDS.concat(['inv'], list.map(x => x.id));
+      modEdit = null;
+      setBox(id, { myMods: list, mods: order.filter(m => mods.indexOf(m) !== -1) });
+      layoutBoxes();
+      if (padMod[id] === mid) { PL.revoice(); renderNow(); }
+      toast((e.mid ? 'Saved ' : 'Made ') + (name || C.describe(baseSpec(id), rec.voice, W.key).letter) + ' — it is on the pad');
+    });
   }
 
   /* ================= WORKSPACES: what other parts ask about ================= */
@@ -1336,10 +1941,13 @@
     PL.releaseAll();
     W = S.cleanWs(ws);
     C.setScale(W.scale);
-    if (editing) { editing = false; document.body.classList.remove('editing'); $('edit-banner').hidden = true; }
+    capturing = null;
+    if (editing) { editing = false; document.body.classList.remove('editing'); $('edit-banner').hidden = true; renderEditHint(); }
     closePop();
     if (isOpen('box-sheet')) closeSheet('box-sheet');
-    VC.rail.clearLatched();
+    Object.keys(padMod).forEach(k => { delete padMod[k]; });
+    Object.keys(padInv).forEach(k => { delete padInv[k]; });
+    curPad = null;
     PL.setMeter(meter());
     PL.setBpm(W.bpm);
     PL.setBeat(W.beat);
@@ -1349,7 +1957,6 @@
   function renderAll() {
     renderTop();
     renderBar();
-    renderRail();
     renderBoxes();
     if (popOpen) refreshPop();
   }
@@ -1359,7 +1966,7 @@
     prefs: () => Object.assign({}, PR, { bpm: W.bpm }),
     state: () => ({ beat: W.beat, meter: W.meter }),
     ws: () => W,
-    boxPlay: id => ({ midis: midisOf(id), rhythm: rhythmOf(id), sound: W.sound }),
+    boxPlay: (id, plain) => ({ midis: midisOf(id, plain), rhythm: rhythmOf(id), sound: W.sound }),
     light, toast, transportChanged, setBeat, openSheet, closeSheet, note, load, renderAll,
     keyAndScale, boardColors, meta, tonicColor: () => tonicColor()
   };
