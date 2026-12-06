@@ -148,6 +148,8 @@ kbd{
     calc(var(--avail) * var(--W) / var(--H)),
     calc(var(--W) * 1.5px));
   -webkit-user-select:none; user-select:none;
+  /* a sideways drag strums the strings; up and down still scrolls a phone page */
+  touch-action:pan-y; -webkit-touch-callout:none;
 }
 .inst-art{
   position:absolute; inset:0; width:100%; height:100%; display:block;

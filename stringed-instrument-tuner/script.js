@@ -532,9 +532,10 @@ const Audio_ = {
 
   /* ---- one note ------------------------------------------------------- */
   /* freqs   : array of fundamentals (a 12-string course is two)
-     opts    : { voice:'pluck'|'bow', bright, decay, hold, seconds, key }      */
+     opts    : { voice:'pluck'|'bow', bright, decay, hold, seconds, key,
+                 delay }   delay: seconds from now (a strum spaces its strings) */
   play(freqs, opts){
-    const ctx = this.resume(), t0 = ctx.currentTime + 0.01;
+    const ctx = this.resume(), t0 = ctx.currentTime + 0.01 + (opts.delay || 0);
     this.stop(opts.key, 0.04);
 
     const out = ctx.createGain();
@@ -1576,10 +1577,13 @@ function selectString(i, opts){
    10 · PLAYING A STRING
    ───────────────────────────────────────────────────────────────────────── */
 
-function pluck(i){
+/* opts (from a strum): { strum:true, delay:seconds, chord:true }
+   A tap on a held string stops it; a strum never does, it strikes it again. */
+function pluck(i, opts){
   const row = ROWS[i];
   const key = 's' + row.key;
-  if (State.hold && Audio_.isSounding(key)){ Audio_.stop(key, 0.2); return; }
+  const strum = !!(opts && opts.strum);
+  if (!strum && State.hold && Audio_.isSounding(key)){ Audio_.stop(key, 0.2); return; }
 
   const freqs = [row.freq];
   if (row.pairMidi !== null && row.pairMidi !== row.midi) freqs.push(freqOf(row.pairMidi, State.a4));
@@ -1587,9 +1591,10 @@ function pluck(i){
 
   Audio_.play(freqs, {
     key, voice:INST.voice, bright:INST.tone.bright,
-    decay:INST.tone.decay || 2.5, seconds:State.noteSeconds, hold:State.hold
+    decay:INST.tone.decay || 2.5, seconds:State.noteSeconds, hold:State.hold,
+    delay:strum ? opts.delay || 0 : 0
   });
-  Wave.hit(row, freqs);
+  Wave.hit(row, freqs, strum && opts.chord);
 
   const str = $(`#inst-art .str[data-i="${i}"]`);
   if (str){
@@ -1608,8 +1613,15 @@ const Wave = {
 
   init(){ this.canvas = $('#wave'); this.cctx = this.canvas.getContext('2d'); },
 
-  hit(row, freqs){
-    this.last = { key:'s' + row.key, freqs, t:performance.now(), hold:State.hold,
+  /* chord: this string joins the ones already drawn (a strum), so the screen
+     shows them all sounding together rather than only the last one */
+  hit(row, freqs, chord){
+    const key = 's' + row.key;
+    const strings = chord && this.last ? new Map(this.last.strings) : new Map();
+    strings.delete(key);
+    strings.set(key, freqs);
+    this.last = { strings, keys:[...strings.keys()], freqs:[...strings.values()].flat(),
+      t:performance.now(), hold:State.hold,
       color:colorOfMidi(row.midi), bow:INST.voice === 'bow', decay:INST.tone.decay || 2.5 };
     this.quiet = false;
   },
@@ -1619,7 +1631,7 @@ const Wave = {
     this.prev = now;
     const L = this.last;
     let amp = 0;
-    if (L && Audio_.isSounding(L.key)){
+    if (L && L.keys.some(k => Audio_.isSounding(k))){
       const age = (now - L.t) / 1000;
       const attack = Math.min(1, age / (L.bow ? 0.15 : 0.02));
       amp = attack * (L.bow || L.hold ? 1 : Math.exp(-age / Math.max(0.5, Math.min(L.decay, State.noteSeconds) * 0.6)));
@@ -1664,6 +1676,132 @@ function fitCanvas(c, cctx){
   }
   return { w, h };
 }
+
+/* ─── strumming: drag a finger (or the mouse) across the strings ───
+   A tap still plays one string, through the click handler, exactly as before.
+   A drag that moves sideways becomes a strum: the string you started on
+   sounds, then every string whose line you cross, in the order you cross
+   them, down and back up again. Each string sounds at the moment the finger
+   crossed it, so a slow drag is a slow arpeggio and a fast one a chord.
+   A drag can start beside the neck, too, the way a hand comes in to strum.
+   Not in Tune: there a string only chooses which one you are tuning. */
+const Strum = {
+  gestures:new Map(),             /* pointerId → one drag */
+  swallowAt:0,                    /* a strum that ended on a string is not also a tap */
+  START_PX:6,                     /* sideways movement before a drag counts as a strum */
+
+  init(){
+    const box = $('#instrument');
+    box.addEventListener('pointerdown', e => this.down(e));
+    window.addEventListener('pointermove', e => this.move(e));
+    window.addEventListener('pointerup', e => this.end(e));
+    window.addEventListener('pointercancel', e => this.end(e, true));
+  },
+
+  /* client coordinates → the drawing's own units */
+  toArt(G, cx, cy){
+    return { x:(cx - G.rect.left) / G.rect.width * GEOM.W, y:(cy - G.rect.top) / G.rect.height * GEOM.H };
+  },
+
+  /* where along the string can it be struck: from the nut (or, for the
+     banjo's short string, its 5th fret) down to the end of the drawing */
+  onString(i, y){
+    const r = ROWS[i];
+    const top = r.short ? GEOM.fretY(r.short) - 10 : GEOM.nutY - 8;
+    return y >= top && y <= GEOM.H;
+  },
+
+  down(e){
+    this.swallowAt = 0;
+    if (State.mode === 'tune' || !GEOM) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('.peg')) return;
+    const rect = $('#inst-hit').getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const G = { id:e.pointerId, rect, strumming:false, last:-1, armed:false, count:0 };
+    const p = this.toArt(G, e.clientX, e.clientY);
+    if (p.y < GEOM.nutY - 8 || p.y > GEOM.H) return;            /* the headstock is not for strumming */
+    const lane = e.target.closest('.lane');
+    G.start = lane ? +lane.dataset.i : -1;
+    G.x0 = p.x; G.x = p.x; G.y = p.y; G.t = e.timeStamp;
+    this.gestures.set(e.pointerId, G);
+    Audio_.resume();     /* a mouse press opens the sound here; a touch opens it when it lifts */
+  },
+
+  move(e){
+    const G = this.gestures.get(e.pointerId);
+    if (!G) return;
+    if (State.mode === 'tune'){ this.gestures.delete(e.pointerId); return; }
+    const pts = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    G.batch = null;                                             /* the first string in this event sounds now */
+    pts.forEach(pe => this.step(G, pe.clientX, pe.clientY, pe.timeStamp || e.timeStamp));
+  },
+
+  step(G, cx, cy, t){
+    const p = this.toArt(G, cx, cy);
+    const px = G.x, py = G.y, pt = G.t;
+    G.x = p.x; G.y = p.y; G.t = t;
+    /* a finger that rested and then flicked moved only at the end of the gap,
+       so this bit of the drag is timed over two frames at most, not the pause */
+    const span = Math.min(Math.max(0, t - pt), 34);
+
+    if (!G.strumming){
+      const moved = Math.abs(p.x - G.x0) / GEOM.W * G.rect.width;
+      if (moved < this.START_PX) return;
+      G.strumming = true;
+      /* keep the drag even if it leaves the drawing; the click that follows
+         goes to the instrument as a whole, not to a string */
+      try{ $('#instrument').setPointerCapture(G.id); }catch(err){}
+      if (G.start >= 0 && this.onString(G.start, py)) this.strike(G, G.start, t - span);
+    }
+
+    /* every string whose line this bit of the drag crossed, in order */
+    if (p.x !== px){
+      const right = p.x > px;
+      const order = ROWS.map((r, i) => i);
+      if (!right) order.reverse();
+      order.forEach(i => {
+        const c = GEOM.xs[i];
+        const crossed = right ? (px < c && p.x >= c) : (px > c && p.x <= c);
+        if (!crossed) return;
+        const f = (c - px) / (p.x - px);
+        if (!this.onString(i, py + f * (p.y - py))) return;
+        /* the same string again only after the finger has really left it:
+           a finger resting on a string's line must not buzz it over and over */
+        if (i === G.last && !G.armed) return;
+        this.strike(G, i, t - (1 - f) * span);
+      });
+    }
+    if (G.last >= 0 && Math.abs(p.x - GEOM.xs[G.last]) > GEOM.S * 0.4) G.armed = true;
+  },
+
+  strike(G, i, when){
+    if (G.batch == null) G.batch = when;
+    /* in one pointer event several strings can be crossed at once: space them
+       as far apart as the finger really was (never more than a short roll) */
+    const delay = Math.min(0.08, Math.max(0, (when - G.batch) / 1000));
+    selectString(i);
+    pluck(i, { strum:true, delay, chord:G.count > 0 });
+    G.count++;
+    G.last = i;
+    G.armed = false;
+  },
+
+  end(e, cancelled){
+    const G = this.gestures.get(e.pointerId);
+    if (!G) return;
+    this.gestures.delete(e.pointerId);
+    if (G.strumming && !cancelled) this.swallowAt = performance.now();
+    Audio_.resume();
+  },
+
+  /* the click handler asks: was this lane click really the end of a strum? */
+  ownsClick(){
+    const yes = this.swallowAt && performance.now() - this.swallowAt < 400;
+    this.swallowAt = 0;
+    return !!yes;
+  }
+};
 
 /* ─────────────────────────────────────────────────────────────────────────
    11 · THE HEAR SCREEN, AND WHAT THIS TUNING IS TEACHING (in the ⓘ sheet)
@@ -2392,6 +2530,7 @@ function wire(){
   $('#inst-hit').addEventListener('click', e => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
+    if (b.classList.contains('lane') && Strum.ownsClick()) return;   /* a strum, not a tap */
     const i = +b.dataset.i;
     selectString(i);
     if (State.mode !== 'tune') pluck(i);
@@ -2527,6 +2666,7 @@ function boot(){
   Tune.init();
   Free.init();
   Wave.init();
+  Strum.init();
   renderBox();
   renderTeach();
   syncSettings();
