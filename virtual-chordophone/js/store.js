@@ -63,7 +63,8 @@
     OPEN_LESSON: 'virtual_chordophone_open_lesson_v1',     // sessionStorage
     V15: 'virtual_chordophone_v15',                        // 1.5 before workspaces — read once, never written
     V10: 'virtual_chordophone_v1',                         // 1.0 (the skeleton) — read once, never written
-    THEME: 'virtual_chordophone2_finish_v1'                  // 2.0's finish (Chrome · Black); the rest is the Chordophone's own storage
+    THEME: 'virtual_chordophone2_finish_v1',                 // 2.0's finish (Chrome · Black); the rest is the Chordophone's own storage
+    DEVICE: 'virtual_chordophone_device_v1'                  // this browser's mark on the files it makes (2026-12-07, D5)
   };
   const SANDBOX = 'sandbox';
   const APP = 'virtual-chordophone';
@@ -302,9 +303,22 @@
   }
 
   /* ---------------- backups ---------------- */
+  /* THIS BROWSER'S MARK (2026-12-07, the review's D5 / #7 — the user: "new ids unless mine"): every file the app
+     makes says which browser made it (madeOn), so Open a file… can tell your own backup coming home (filed under its
+     own ids) from someone else's file (filed as new copies, so it can never replace what is here) */
+  function deviceId() {
+    let id = null;
+    try { id = localStorage.getItem(K.DEVICE); } catch (e) {}
+    if (!id || !/^dev_[a-z0-9_]{4,40}$/.test(id)) {
+      id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      try { localStorage.setItem(K.DEVICE, id); } catch (e) {}
+    }
+    return id;
+  }
+  const madeHere = json => !!json && typeof json === 'object' && json.madeOn === deviceId();
   function backupJson(recs) {
     return {
-      app: 'Eagle View Music Virtual Chordophone', version: 1, exportedAt: new Date().toISOString(),
+      app: 'Eagle View Music Virtual Chordophone', version: 1, exportedAt: new Date().toISOString(), madeOn: deviceId(),
       count: recs.length, items: recs.map(r => { const o = clone(r); delete o.received; delete o.receivedAt; delete o.book; return o; })
     };
   }
@@ -320,6 +334,6 @@
     K, SANDBOX, APP, MAX_BOXES, MAX_MY_MODS, PAD_MODS, INV_POINTS, MOD_DEFAULT,
     blankWs, cleanWs, cleanPrefs, cleanRecord, keyOf, newId,
     loadLib, saveLib, active, setActive, prefs, savePrefs,
-    STARTERS, starter, backupJson, readBackup, clone, read, write
+    STARTERS, starter, backupJson, readBackup, clone, read, write, deviceId, madeHere
   };
 })();

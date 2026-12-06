@@ -50,6 +50,14 @@
        and the chord is itself again — tension and resolution. Modifiers of its own are made
        there on a keyboard that starts from the chord's notes (padMod,
        toggleMod, the Modifiers tab, modEdit)
+     • SONG MODE (2026-12-05, Song Projects design — the user: "Take all,
+       start"; Phase 1): the SONG key beside Play opens the song panel
+       (song-panel.js) above the pads. THE SONG HAS ITS OWN PADS (D3): Song
+       mode puts the song's copy of the pads on screen (W) and keeps the chord
+       layout aside (layoutW) untouched — changes to the pads go to the song
+       (changed → VC.song.boardChanged), never to the Library's layout, and
+       VC.app.ws() still answers with the layout. Play plays the song, ● records
+       (One chord at a time is on for a take, D5). setSong / swapIn.
    ========================================================================== */
 (function () {
   'use strict';
@@ -68,7 +76,13 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const meter = () => R.meterOf(W.meter);
   let editing = false;                      // Edit the board
-  function changed() { if (VC.library) VC.library.changed(); }
+  let songOn = false;                       // Song mode: W is the song's own pads (D3), the chord layout waits in layoutW
+  let layoutW = null;
+  const SG = () => VC.song;
+  function changed() {
+    if (songOn) { SG().boardChanged(W); return; }          // the song's pads: kept with the song, never in the layout
+    if (VC.library) VC.library.changed();
+  }
   function prefsChanged() { S.savePrefs(); }
 
   /* ================= A BOX ================= */
@@ -466,12 +480,12 @@
      on another pad's Hold moves to that chord (the one before lets go, also with One chord at a time off). The
      player lights the pad, and light() keeps each Hold key's look in step with what is really going. */
   const holdKey = id => id + ':pattern';
-  function toggleHold(id) {
+  function toggleHold(id, at) {
     setCurrent(id);
     if (PL.isActive(holdKey(id))) { PL.release(holdKey(id)); return; }
     // the Hold that was going is HANDED OVER, not cut: the note it is in rings on and this chord comes in on its
     // next note (the user, 2026-12-04 — player.js "A change comes in on the next note")
-    PL.press(id, 'pattern', shown().filter(x => x !== id && PL.isActive(holdKey(x))).map(holdKey));
+    PL.press(id, 'pattern', shown().filter(x => x !== id && PL.isActive(holdKey(x))).map(holdKey), at);
   }
   function releaseHolds(but) { shown().forEach(x => { if (x !== but && PL.isActive(holdKey(x))) PL.release(holdKey(x)); }); }
   const pointers = new Map();
@@ -500,9 +514,11 @@
     const target = partEl || box;
     try { target.setPointerCapture(e.pointerId); } catch (err) {}
     target.classList.add('pressed');
-    if (part === 'hold') { toggleHold(box.dataset.place); pointers.set(e.pointerId, { key: null, el: target }); return; }   // lifting the finger lets nothing go
+    const at = PL.inputAt(e.timeStamp);                          // when it was pressed (a recorder reads a Strike by it, #49)
+    if (part === 'hold') { toggleHold(box.dataset.place, at); pointers.set(e.pointerId, { key: null, el: target }); return; }   // lifting the finger lets nothing go
     setCurrent(box.dataset.place);
-    const key = PL.press(box.dataset.place, 'strike');
+    const key = PL.press(box.dataset.place, 'strike', undefined, at);
+    if (songOn) VC.songPanel.padPicked(box.dataset.place);       // a chord on the song's line is open: it takes this pad's chord
     pointers.set(e.pointerId, { key, el: target });
   });
   function endPointer(e) {
@@ -512,7 +528,7 @@
     if (!hold) return;
     pointers.delete(e.pointerId);
     hold.el.classList.remove('pressed');
-    if (hold.key) PL.release(hold.key);
+    if (hold.key) PL.release(hold.key, undefined, PL.inputAt(e.timeStamp));
   }
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => boxesEl.addEventListener(t, endPointer));
   boxesEl.addEventListener('pointermove', e => {
@@ -577,8 +593,9 @@
     if (e.repeat || keysDown.has(e.code)) return;
     const hold = e.shiftKey || (e.getModifierState && e.getModifierState('CapsLock'));
     let key = null;
-    if (hold) toggleHold(id);                            // latched: the key coming up lets nothing go
-    else { setCurrent(id); key = PL.press(id, 'strike'); }
+    const at = PL.inputAt(e.timeStamp);
+    if (hold) toggleHold(id, at);                        // latched: the key coming up lets nothing go
+    else { setCurrent(id); key = PL.press(id, 'strike', undefined, at); if (songOn) VC.songPanel.padPicked(id); }
     keysDown.set(e.code, key);
     const el = boxesEl.querySelector('.box[data-place="' + id + '"] [data-part="' + (hold ? 'hold' : 'main') + '"]');
     if (el) { el.classList.add('pressed'); keysDown.set(e.code + ':el', el); }
@@ -589,7 +606,7 @@
     const el = keysDown.get(e.code + ':el');
     keysDown.delete(e.code); keysDown.delete(e.code + ':el');
     if (el) el.classList.remove('pressed');
-    if (key) PL.release(key);
+    if (key) PL.release(key, undefined, PL.inputAt(e.timeStamp));
   });
   window.addEventListener('blur', () => {
     keysDown.forEach((v, k) => { if (!k.endsWith(':el') && v) PL.release(v); else if (v && v.classList) v.classList.remove('pressed'); });
@@ -618,6 +635,7 @@
   }
   function setEditing(on) {
     if (on && !can('editBoard')) return;
+    if (on && songRO()) return;                            // #11: a song kept as it came
     if (on && W.set !== 'mine' && W.board.length) { W.set = 'mine'; toast('Editing My board'); changed(); }
     editing = !!on;
     capturing = null;
@@ -867,6 +885,9 @@
      click: the user plans more for this button later.) */
   function holdsOn() { return shown().some(x => PL.isActive(holdKey(x))); }
   function togglePlay() {
+    if (songOn && VC.songNotes && VC.songNotes.isOpen()) return;   // the Notes view / drum editor has the music (a nit: the guard was the panel's, unused)
+    if (songOn && (PL.playing() || SG().playing())) { VC.songPanel.stopSong(); syncPlay(); return; }
+    if (songOn && !holdsOn()) { VC.songPanel.playSong(false); syncPlay(); return; }
     if (PL.playing()) { PL.stop(); releaseHolds(); PL.letGo(); }
     else if (holdsOn()) { releaseHolds(); PL.letGo(); }
     else PL.play();
@@ -879,7 +900,7 @@
     const pb = $('play-btn');
     pb.setAttribute('aria-pressed', on ? 'true' : 'false');
     pb.setAttribute('aria-label', on ? 'Stop (Space)' : 'Play (Space)');
-    pb.title = on ? 'Stop (Space)' : (W.beat ? 'Play ' + W.beat.title : 'Play the click') + ' (Space)';
+    pb.title = on ? 'Stop (Space)' : songOn ? 'Play the song from the playhead (Space)' : (W.beat ? 'Play ' + W.beat.title : 'Play the click') + ' (Space)';
     $('pill-play').setAttribute('aria-label', on ? 'Stop (Space)' : 'Play (Space)');
   }
   (function follow() {
@@ -955,12 +976,14 @@
       h += '<div class="pop-row"><span class="pop-label">Scale</span><select id="pop-scale">' + Object.keys(fam).map(f => '<optgroup label="' + esc(f) + '">' +
         fam[f].map(s => '<option value="' + s.id + '"' + (s.id === W.scale ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</optgroup>').join('') + '</select></div>';
     } else h += '<div class="pop-row fixed"><span class="pop-label">Scale</span><span><b>' + esc(C.scale().name) + '</b> — the scale stays as set in this lesson</span></div>';
-    const locked = !!W.beat || !can('meter');
+    const songLock = songOn && SG().hasContent();
+    const locked = (!songOn && !!W.beat) || !can('meter') || songLock;   // in Song mode the song's own beat track counts, not the pads'
     h += '<div class="pop-row"><span class="pop-label">Time</span><div class="meter-chips">' + R.METER_CHOICES.concat(R.METER_CHOICES.indexOf(W.meter) === -1 ? [W.meter] : []).map(id => {
       const m = R.meterOf(id);
       return '<button type="button" class="mchip' + (id === W.meter ? ' on' : '') + '" data-meter="' + id + '"' + (locked && id !== W.meter ? ' disabled' : '') + '><span class="ts"><b>' + m.num + '</b><b>' + m.den + '</b></span></button>';
     }).join('') + '</div></div>';
-    if (W.beat) h += '<p class="pop-note">The beat (' + esc(W.beat.title) + ') is in ' + esc(W.meter) + '. Remove the beat to choose another time signature.</p>';
+    if (songLock) h += '<p class="pop-note">This song has music in it, in ' + esc(W.meter) + '. The time signature stays as it is.</p>';
+    else if (!songOn && W.beat) h += '<p class="pop-note">The beat (' + esc(W.beat.title) + ') is in ' + esc(W.meter) + '. Remove the beat to choose another time signature.</p>';
     else if (!can('meter')) h += '<p class="pop-note">The time signature stays as set in this lesson.</p>';
     const [lo, hi] = L.tempoRange();
     if (can('tempo')) {
@@ -973,7 +996,8 @@
     const pol = L.policy();
     if (!(pol && pol.beat === 'none')) {
       h += '<div class="pop-row"><span class="pop-label">Beat</span>';
-      if (can('beat')) h += W.beat ? '<span class="beat-name">' + esc(W.beat.title) + '</span><button type="button" class="btn small" id="pop-beat">Change…</button><button type="button" class="btn small ghost" id="pop-beat-rm">Remove</button>'
+      if (songOn) h += '<span class="beat-name">' + esc(songBeatName()) + '</span>' + (can('beat') && !SG().readOnly() ? '<button type="button" class="btn small" id="pop-beat">Add a beat…</button>' : '');   // #51: the room's switch
+      else if (can('beat')) h += W.beat ? '<span class="beat-name">' + esc(W.beat.title) + '</span><button type="button" class="btn small" id="pop-beat">Change…</button><button type="button" class="btn small ghost" id="pop-beat-rm">Remove</button>'
         : '<button type="button" class="btn small" id="pop-beat">Add a beat…</button>';
       else h += '<span class="beat-name">' + esc(W.beat ? W.beat.title : 'No beat') + '</span>';
       h += '</div>';
@@ -1004,7 +1028,7 @@
     btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
   }
   function setKey(k) {
-    if (!can('key')) return;
+    if (!can('key') || songRO()) return;
     k = ((k % 12) + 12) % 12;
     if (k === W.key) return;
     W.key = k;
@@ -1014,6 +1038,7 @@
   }
   function setScale(id) {
     if (!can('scale') || !T.SCALE_BY_ID[id] || id === W.scale) return;
+    if (songRO()) { refreshPop(); return; }
     W.scale = id;
     C.setScale(id);
     PL.releaseAll();
@@ -1022,6 +1047,7 @@
     toast(C.keyName(W.key) + ' ' + C.scale().name + ': ' + shown().slice(0, 6).map(i => C.describe(baseSpec(i), null, W.key).roman).join(' '));
   }
   function setBpm(n, from) {
+    if (songRO()) { if (from !== 'field') refreshPop(); return; }
     const [lo, hi] = lessons().tempoRange();
     n = clamp(Math.round(n), lo, hi);
     if (!isFinite(n)) return;
@@ -1034,7 +1060,7 @@
   }
   function setMeter(id) {
     const from = meter(), to = R.meterOf(id);
-    if (from.id === to.id) return;
+    if (from.id === to.id || songRO()) return;
     Object.keys(W.boxes).forEach(p => { if (W.boxes[p].rhythm) W.boxes[p].rhythm = R.refit(W.boxes[p].rhythm, from, to); });
     W.meter = to.id;
     PL.setMeter(to);
@@ -1043,7 +1069,22 @@
   }
   function setBeat(bt, opts) {
     const was = PL.playing();
-    W.beat = bt ? VC.beat.cleanBeat(bt) : null;
+    const nb = bt ? VC.beat.cleanBeat(bt) : null;
+    if (songOn) {                                          // Song mode (Phase 3): a beat goes ON the beat track, at the playhead's bar
+      if (!nb) return;
+      if (SG().readOnly()) { toast('This song came from someone else — Save my copy to change it'); return; }
+      if (nb.meter !== W.meter && SG().hasContent()) { toast(nb.title + ' is in ' + nb.meter + '; this song is in ' + W.meter); return; }   // §7.3
+      // the time signature (the first beat sets it), its tempo and the block: ONE Undo step (#8, 2026-12-07)
+      const k = SG().batch(() => {
+        if (nb.meter !== W.meter) setMeter(nb.meter);
+        if (opts && opts.tempo) setBpm(nb.bpm);
+        return SG().addBeat(nb, SG().song().head);
+      });
+      if (k) toast(nb.title + ' goes in at bar ' + (Math.round(k.b / meter().beats) + 1) + ' · Undo (⌘Z) takes it back');
+      renderBar();
+      return;
+    }
+    W.beat = nb;
     if (W.beat && W.beat.meter !== W.meter) setMeter(W.beat.meter);
     if (W.beat && opts && opts.tempo) setBpm(W.beat.bpm);
     PL.setBeat(W.beat);
@@ -1060,13 +1101,14 @@
     { label: 'Long tones', ids: ['pad', 'strings', 'voice'] },
     { label: 'Simple waves', ids: ['sine', 'triangle', 'square', 'sawtooth'] }
   ];
-  function soundOptions() {
+  function soundOptions(sel) {
+    const pick = sel || W.sound;
     const grouped = new Set(SOUND_GROUPS.flatMap(g => g.ids));
     const extra = Audio.PRESET_ORDER.filter(id => !grouped.has(id));
     const groups = extra.length ? SOUND_GROUPS.concat([{ label: 'More sounds', ids: extra }]) : SOUND_GROUPS;
     return groups.filter(g => g.ids.some(id => Audio.PRESETS[id])).map(g =>
       '<optgroup label="' + esc(g.label) + '">' + g.ids.filter(id => Audio.PRESETS[id]).map(id =>
-        '<option value="' + id + '"' + (id === W.sound ? ' selected' : '') + '>' + esc(Audio.PRESETS[id].name) + '</option>').join('') + '</optgroup>').join('');
+        '<option value="' + id + '"' + (id === pick ? ' selected' : '') + '>' + esc(Audio.PRESETS[id].name) + '</option>').join('') + '</optgroup>').join('');
   }
   const pct = v => Math.round(v * 100);
   const slider = (id, label, v) => '<label class="opt"><span>' + label + '</span><input type="range" id="' + id + '" min="0" max="100" value="' + pct(v) + '"></label>';
@@ -1090,7 +1132,7 @@
     el.innerHTML = h;
     $('sl-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; PR.slTab = b.dataset.t; prefsChanged(); refreshPop(); });
     if (PR.slTab === 'sound') {
-      $('set-sound').addEventListener('change', e => { W.sound = e.target.value; changed(); wantSound(); previewSound(); });
+      $('set-sound').addEventListener('change', e => { if (songRO()) { e.target.value = W.sound; return; } W.sound = e.target.value; changed(); wantSound(); previewSound(); });
       wantSound();
       const lv = (id, k) => $(id).addEventListener('input', e => { PR[k] = e.target.value / 100; PL.applyLevels(); prefsChanged(); });
       lv('set-chord-level', 'chordLevel'); lv('set-beat-level', 'beatLevel'); lv('set-click-level', 'clickLevel'); lv('set-room', 'room');
@@ -1132,6 +1174,9 @@
   /* ---------------- Options ---------------- */
   function renderOptionsPop() {
     let h = '<div class="pop-head">Options</div>' + toggleRow('opt-mono', 'One chord at a time', PR.mono, 'A new chord takes over from the one before');
+    if (songOn && VC.songTiming) h += '<button type="button" class="pop-link" id="opt-timing">Line up the timing… <small class="pop-small">' + esc(VC.songTiming.words()) + '</small></button>';
+    if (songOn && VC.songExport) h += '<button type="button" class="pop-link" id="opt-export">Save the song as a file… <small class="pop-small">MP3 · WAV · MIDI</small></button>' +
+      '<button type="button" class="pop-link" id="opt-pads">Save these pads as a chord layout… <small class="pop-small">the song’s own pads, on the Chord layouts shelf</small></button>';
     if (can('editChord')) h += '<button type="button" class="pop-link" id="opt-reset">Put every chord back as it was</button>';
     if (can('layoutSettings')) h += '<button type="button" class="pop-link" id="opt-layout">Layout settings…</button>';
     h += '<button type="button" class="pop-link" id="opt-help">How this works</button>';
@@ -1139,6 +1184,14 @@
     $('opt-mono').addEventListener('change', e => { PR.mono = e.target.checked; prefsChanged(); });
     if ($('opt-layout')) $('opt-layout').addEventListener('click', () => { closePop(); lessons().openLayout(); });
     $('opt-help').addEventListener('click', () => { closePop(); openSheet('help-sheet'); });
+    if ($('opt-timing')) $('opt-timing').addEventListener('click', () => { closePop(); VC.songTiming.open(); });
+    if ($('opt-export')) $('opt-export').addEventListener('click', () => { closePop(); VC.songExport.open(); });
+    if ($('opt-pads')) $('opt-pads').addEventListener('click', () => {
+      closePop();
+      VC.library.askName({ head: 'Save these pads as a chord layout', ok: 'Save', value: (SG().song().title + ' pads').slice(0, 60),
+        note: 'A copy of the song’s pads (chords, rhythms, modifiers, sound) goes on the Chord layouts shelf. The song keeps its own.',
+        done: t => { if (t) VC.library.saveBoardAs(t, W); } });
+    });
     let armed = false;
     if ($('opt-reset')) $('opt-reset').addEventListener('click', e => {
       if (!armed) { armed = true; e.target.textContent = 'Sure? Every chord’s rhythm, notes and label go back'; e.target.classList.add('warn'); return; }
@@ -1147,6 +1200,7 @@
     });
   }
   function putEveryChordBack() {
+    if (songRO()) return;
     shown().forEach(id => {
       const b = boxOf(id);
       if (isMine(id) && b.role) W.boxes[id] = { role: b.role };
@@ -1181,6 +1235,7 @@
     $('board-pop').querySelectorAll('.board-pick:not([disabled])').forEach(b => b.addEventListener('click', () => chooseSet(b.dataset.set)));
     let armed = false;
     if ($('board-copy')) $('board-copy').addEventListener('click', e => {
+      if (songRO()) { closePop(); return; }
       if (!armed) { armed = true; e.target.textContent = 'Sure? My board (' + W.board.length + ' chords) is replaced'; e.target.classList.add('warn'); return; }
       const keep = W.set;
       W.board.forEach(id => { delete W.boxes[id]; });
@@ -1192,6 +1247,7 @@
   }
   function chooseSet(id) {
     if (!can('sets') || id === W.set) { closePop(); return; }
+    if (songRO()) { closePop(); return; }
     if (id === 'mine' && !W.board.length) return;
     W.set = id;
     PL.releaseAll();
@@ -1211,6 +1267,7 @@
       document.documentElement.requestFullscreen().catch(() => {});
     }
     if (!on && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    if (songOn) VC.songPanel.present(!!on);                  // Song mode: the slim chord line (Phase 7); nothing stays picked (#9)
     requestAnimationFrame(layoutBoxes);
   }
   $('present-btn').addEventListener('click', () => setPresent(true));
@@ -1234,7 +1291,10 @@
     if (i !== -1) stack.splice(i, 1);
     el.classList.remove('open');
     el.hidden = true;
-    if (id === 'box-sheet') { PL.stopHearing(); sheetPlace = null; modEdit = null; stopHearMod(); }
+    if (id === 'box-sheet') {
+      PL.stopHearing(); sheetPlace = null; modEdit = null; stopHearMod();
+      if (lineCtx) { const c = lineCtx; lineCtx = null; if (c.closed) c.closed(); }
+    }
   }
   document.querySelectorAll('.sheet-back').forEach(back => {
     back.addEventListener('pointerdown', e => { if (e.target === back) back.dataset.down = '1'; });
@@ -1285,7 +1345,28 @@
   /* APPLY TO ALL CHORDS (2.0, the user 2026-12-04; it takes the place of 1.5's This chord · All chords switch):
      one press gives every chord the open chord's rhythm (a set board: all 14 places, the hidden ones too, so
      Full and Extended have it as well). Undo, in the toast, puts each chord's own rhythm back. */
-  function setRhythm(id, r) { setBox(id, { rhythm: r }); }
+  function setRhythm(id, r) {
+    if (onLine(id)) { lineCtx.set(r); renderBoxSheet(); return; }
+    setBox(id, { rhythm: r });
+  }
+  /* SONG MODE (Phase 2): THE SAME RHYTHM TAB FOR A CHORD ON THE SONG'S LINE — its pop-up's Change… (song-panel.js).
+     sheetPlace is LINE while it is open; lineCtx says what the chord is ({ alive, describe, rhythm, midis }) and
+     takes what is chosen ({ set, hear, applyAll, closed }). Nothing on the pads changes. */
+  const LINE = '@line';
+  let lineCtx = null;
+  const onLine = id => id === LINE && !!lineCtx;
+  const rhythmFor = id => (onLine(id) ? R.clean(lineCtx.rhythm(), meter()) : rhythmOf(id));
+  const midisFor = id => (onLine(id) ? lineCtx.midis() : midisOf(id, true));
+  function openLineRhythm(ctx) {
+    lineCtx = ctx;
+    sheetPlace = LINE;
+    rhyTab = null;
+    modEdit = null;
+    PL.releaseAll();
+    renderBoxSheet();
+    openSheet('box-sheet');
+  }
+  const hearSheet = bars => { if (onLine(sheetPlace)) lineCtx.hear(); else if (sheetPlace) PL.hear(sheetPlace, bars); };
   function applyRhythmToAll(id) {
     const r = rhythmOf(id);
     const ids = (W.set === 'mine' ? W.board : C.PLACES).slice();
@@ -1307,7 +1388,7 @@
   }
   const tabsShown = () => [can('rhythm') && 'rhythm', (can('editChord') || can('ownNotes')) && 'notes', modsOn() && can('chooseMods') && 'mods'].filter(Boolean);
   function openBoxSheet(id) {
-    if (!tabsShown().length) return;
+    if (!tabsShown().length || songRO()) return;
     sheetPlace = id;
     rhyTab = null;
     modEdit = null;
@@ -1329,7 +1410,7 @@
   $('bs-prev').addEventListener('click', () => stepBox(-1));
   $('bs-next').addEventListener('click', () => stepBox(1));
   $('bs-close').addEventListener('click', () => closeSheet('box-sheet'));
-  $('bs-hear').addEventListener('click', () => { if (sheetPlace) PL.hear(sheetPlace, 2); });
+  $('bs-hear').addEventListener('click', () => hearSheet(2));
   $('bs-tabs').addEventListener('click', e => {
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
@@ -1337,10 +1418,24 @@
     modEdit = null;
     renderBoxSheet();
   });
-  const hearSoon = () => setTimeout(() => { if (sheetPlace) PL.hear(sheetPlace, 1); }, 20);
+  const hearSoon = () => setTimeout(() => hearSheet(1), 20);
 
   function renderBoxSheet() {
     const id = sheetPlace;
+    const line = onLine(id);
+    $('bs-prev').hidden = $('bs-next').hidden = $('bs-tabs').hidden = line;
+    if (line) {                                              // a chord on the song's line: its Rhythm, nothing else
+      if (!lineCtx.alive()) { closeSheet('box-sheet'); return; }
+      const ld = lineCtx.describe();
+      $('bs-head').style.setProperty('--c', ld.color);
+      document.querySelector('#box-sheet .sheet').style.setProperty('--c', ld.color);
+      $('bs-title').innerHTML = '<span class="bs-big">' + C.labelHTML(ld.big) + '</span><span class="bs-small">' + esc(ld.where) + '</span>';
+      const lb = $('bs-body'), keep = lb.scrollTop;
+      lb.innerHTML = rhythmHtml(id);
+      wireRhythm(id, lb);
+      lb.scrollTop = keep;
+      return;
+    }
     if (!id || shown().indexOf(id) === -1) { if (isOpen('box-sheet')) closeSheet('box-sheet'); return; }
     const { d, big, small } = nameParts(id, true);          // the chord itself, whatever modifier is on
     const tabs = tabsShown();
@@ -1388,20 +1483,21 @@
   }
   function rhythmHtml(id) {
     const L = lessons();
-    const r = rhythmOf(id), m = meter(), M = midisOf(id, true).length;
+    const r = rhythmFor(id), m = meter(), M = midisFor(id).length;
     const kinds = [['block', 'Block chords', L.rhythmAllowed('block') || L.rhythmAllowed('ring')], ['arp', 'Arpeggios', L.rhythmAllowed('arp')], ['build', 'Build your own', L.rhythmAllowed('build') || L.rhythmAllowed('block')]].filter(x => x[2]);
     if (!rhyTab) rhyTab = tabFor(r);
     if (!kinds.some(x => x[0] === rhyTab)) rhyTab = kinds.length ? kinds[0][0] : 'block';
     if (r.kind === 'arp') arpBy = r.by;
     if (r.kind === 'build') buildBy = r.by;
-    const chip = C.labelHTML(nameParts(id, true).big);
+    const line = onLine(id);
+    const chip = C.labelHTML(line ? lineCtx.describe().big : nameParts(id, true).big);
     let h = '<div class="rhy-for"><span class="rhy-for-label">Rhythm for</span><span class="scope-chip">' + chip + '</span>' +
-      '<span class="rhy-now">' + esc(R.describe(r, m).title) + '</span><span class="tb-spacer"></span>' +
-      '<button type="button" class="btn small rhy-all" id="rhy-all" title="Send this rhythm to every chord">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Apply to all chords</button></div>';
+      '<span class="rhy-now">' + esc(line && lineCtx.describe().played ? 'As played' : R.describe(r, m).title) + '</span><span class="tb-spacer"></span>' +
+      '<button type="button" class="btn small rhy-all" id="rhy-all" title="' + (line ? 'Every Hold chord on this track plays this rhythm' : 'Send this rhythm to every chord') + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>' + (line ? 'Apply to the whole track' : 'Apply to all chords') + '</button></div>';
     h += '<div class="seg sub-tabs" id="rhy-tabs">' + kinds.map(([k, n]) => '<button type="button" data-rt="' + k + '"' + (k === rhyTab ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div>';
     if (rhyTab === 'block') {
-      h += note('rhy-block', 'The whole chord, in a rhythm. Tap the pad’s Hold key and it goes round and round, in step with the BPM, until you tap Hold again.') + '<div class="tiles">';
+      h += note(line ? 'rhy-block-line' : 'rhy-block', line ? 'The whole chord, in a rhythm. The rhythm belongs to the bar: a chord that comes in on beat 2 plays the bar from beat 2 on.' : 'The whole chord, in a rhythm. Tap the pad’s Hold key and it goes round and round, in step with the BPM, until you tap Hold again.') + '<div class="tiles">';
       if (L.rhythmAllowed('ring')) h += '<button type="button" class="tile' + (r.kind === 'held' ? ' on' : '') + '" data-held>' + miniStrip({ kind: 'held' }, M) + '<b>Ring</b><small>Struck once, rings while you hold</small></button>';
       if (L.rhythmAllowed('block')) R.presets(m).forEach((pr, i) => {
         const on = r.kind === 'block' && r.cells === pr.cells;
@@ -1454,7 +1550,7 @@
     }
     if (!L.rhythmAllowed('build')) return h;
     const g = buildGrid(r, m, M);
-    const ms = midisOf(id, true).slice().sort((a, b) => a - b);
+    const ms = midisFor(id).slice().sort((a, b) => a - b);
     const names = ms.map(x => C.spellPc(((x - C.tonicMidi(W.key)) % 12 + 12) % 12, W.key));
     h += '<section class="build-part' + (playing === 'notes' ? ' playing' : '') + '"><h4>The notes in order ' + (playing === 'notes' ? '<span class="badge">Playing</span>' : '') + '</h4>' +
       note('build-notes', 'Tap where each note plays — two or more in a column sound together; an empty column lets the notes ring on.') +
@@ -1470,7 +1566,7 @@
     return h + '</div></div></section>';
   }
   function wireRhythm(id, body) {
-    const m = meter(), M = midisOf(id, true).length;
+    const m = meter(), M = midisFor(id).length;
     body.querySelector('#rhy-tabs').addEventListener('click', e => {
       const b = e.target.closest('button[data-rt]'); if (!b) return;
       rhyTab = b.dataset.rt; renderBoxSheet();
@@ -1485,21 +1581,21 @@
     if (ab) ab.addEventListener('click', e => {
       const b = e.target.closest('button[data-by]'); if (!b) return;
       arpBy = b.dataset.by;
-      const r = rhythmOf(id);
+      const r = rhythmFor(id);
       if (r.kind === 'arp') { setRhythm(id, { kind: 'arp', arp: r.arp, by: arpBy }); hearSoon(); } else renderBoxSheet();
     });
     const ce = body.querySelector('#cell-edit');
     if (ce) ce.addEventListener('click', e => {
       const b = e.target.closest('button.ce'); if (!b) return;
       const i = +b.dataset.i;
-      const c = blockCells(rhythmOf(id), m).split('');
+      const c = blockCells(rhythmFor(id), m).split('');
       c[i] = c[i] === 'X' ? (i > 0 && c[i - 1] !== 'R' ? 'O' : 'R') : c[i] === 'O' ? 'R' : 'X';
       setRhythm(id, { kind: 'block', cells: c.join('') });
     });
     const bb = body.querySelector('#build-by');
     if (bb) bb.addEventListener('click', e => {
       const b = e.target.closest('button[data-by]'); if (!b) return;
-      const r = rhythmOf(id);
+      const r = rhythmFor(id);
       const g = buildGrid(r, m, M);
       const to = b.dataset.by;
       buildBy = to;
@@ -1511,7 +1607,7 @@
     const ng = body.querySelector('#note-grid');
     if (ng) ng.addEventListener('click', e => {
       const b = e.target.closest('button.ng'); if (!b) return;
-      const r = rhythmOf(id);
+      const r = rhythmFor(id);
       const g = buildGrid(r, m, M);
       const rk = +b.dataset.r, ci = +b.dataset.c;
       const cols = g.cols.map(c => c.slice());
@@ -1519,11 +1615,11 @@
       if (at === -1) { cols[ci].push(rk); cols[ci].sort((x, y) => x - y); tapNote(id, rk); } else cols[ci].splice(at, 1);
       setRhythm(id, { kind: 'build', by: g.by, n: M, cols });
     });
-    body.querySelector('#rhy-all').addEventListener('click', () => applyRhythmToAll(id));
+    body.querySelector('#rhy-all').addEventListener('click', () => { if (onLine(id)) lineCtx.applyAll(); else applyRhythmToAll(id); });
   }
   function tapNote(id, rank) {
     PL.audio();
-    const ms = midisOf(id, true).slice().sort((a, b) => a - b);
+    const ms = midisFor(id).slice().sort((a, b) => a - b);
     const mm = ms[rank];
     if (mm === undefined) return;
     Audio.schedule('chords', [440 * Math.pow(2, (mm - 69) / 12)], W.sound, Audio.ensure().currentTime + 0.01, 0.35, 1);
@@ -1935,11 +2031,16 @@
     return keyAndScale(ws) + ' · ' + n + ' chord' + (n === 1 ? '' : 's') + (ws.beat ? ' · ' + ws.beat.title : '');
   }
 
-  /* opening a workspace (library.js) */
+  /* opening a workspace (library.js) — in Song mode, Song mode closes first (the song is kept) */
   function load(ws) {
+    if (songOn) leaveSong(true);
+    swapIn(S.cleanWs(ws));
+  }
+  /* a set of pads onto the screen (a layout, or a song's own) */
+  function swapIn(ws) {
     PL.stop();
     PL.releaseAll();
-    W = S.cleanWs(ws);
+    W = ws;
     C.setScale(W.scale);
     capturing = null;
     if (editing) { editing = false; document.body.classList.remove('editing'); $('edit-banner').hidden = true; renderEditHint(); }
@@ -1950,10 +2051,180 @@
     curPad = null;
     PL.setMeter(meter());
     PL.setBpm(W.bpm);
-    PL.setBeat(W.beat);
+    PL.setBeat(songOn ? null : W.beat);                    // Song mode: the song's beat track plays, not the pads' loop
     if (window.Samples && Samples.isSampled(W.sound)) Samples.want(W.sound);
     renderAll();
   }
+
+  /* ================= SONG MODE (Song Projects, Phase 1) ================= */
+  const songAllowed = () => !(lessons().active() || lessons().previewing() || VC.links.EMBED === 'preview');
+  function setSong(on) {
+    if (!!on === songOn) return;
+    if (on) {
+      if (!songAllowed()) return;
+      if (VC.library) VC.library.save();                    // the layout keeps itself first
+      const made = !SG().open();
+      const song = made ? SG().create(W) : SG().song();
+      layoutW = W;
+      songOn = true;
+      document.body.classList.add('song');
+      swapIn(S.cleanWs(S.clone(song.board)));
+      VC.songPanel.show();
+      if (made) toast(SG().full() ? 'This browser is full — this new song will not be kept. Download your songs, then delete some.' : 'A new song, with these pads — press ● to record');
+    } else leaveSong(false);
+    syncSong();
+    requestAnimationFrame(layoutBoxes);
+  }
+  function leaveSong(quiet) {
+    if (!songOn) return;
+    VC.songPanel.hide();
+    SG().save();
+    songOn = false;
+    document.body.classList.remove('song', 'song-rec');
+    const back = layoutW;
+    layoutW = null;
+    if (!quiet && back) swapIn(back);
+    syncSong();
+  }
+  /* A SONG COMES ONTO THE SCREEN (Phase 4: opened from the shelf, made new, a copy, or from a link): Song mode
+     opens with it, or — already in Song mode — its pads take the place of the last song's */
+  function showSong() {
+    if (!SG().song()) return;
+    if (!songOn) { setSong(true); return; }
+    VC.songPanel.hide();
+    swapIn(S.cleanWs(S.clone(SG().song().board)));
+    VC.songPanel.show();
+    syncSong();
+    requestAnimationFrame(layoutBoxes);
+  }
+  /* the song open was deleted: the newest one left opens, or Song mode closes (a new one is made next time) */
+  function songRemoved() {
+    if (!songOn) { syncSong(); return; }
+    const next = SG().list()[0];
+    if (next && SG().openId(next.id)) showSong();
+    else leaveSong(false);
+  }
+  /* THE ARMED TRACK'S SOUND COMES TO THE PADS (Phase 5, the VK's adoptSound): arming a track, or giving the armed
+     one another sound, sets what the pads play — never the other way round */
+  function trackSound(id) {
+    if (!songOn || !id || W.sound === id) return;
+    W.sound = id;
+    if (window.Samples && Samples.isSampled(id)) Samples.want(id);
+    changed();
+    if (popOpen) refreshPop();
+  }
+  /* THE SONG'S OWN PADS COME BACK onto the screen (2026-12-07): Undo / Redo of a change to them (#8), a change refused
+     in a song kept as it came (#11), or another tab's newer version (#6). The song keeps playing (only a new time
+     signature stops it, and that can only come back in an empty song). */
+  function songBoardBack(ws) {
+    if (!songOn || !ws) return;
+    const was = W;
+    W = S.cleanWs(S.clone(ws));
+    C.setScale(W.scale);
+    if (W.meter !== was.meter) PL.setMeter(meter());
+    if (W.bpm !== was.bpm) PL.setBpm(W.bpm);
+    if (isOpen('box-sheet') && sheetPlace !== LINE) closeSheet('box-sheet');
+    if (editing) { editing = false; document.body.classList.remove('editing'); $('edit-banner').hidden = true; renderEditHint(); }
+    Object.keys(padMod).forEach(k => { if (shown().indexOf(k) === -1) delete padMod[k]; });
+    PL.revoice();
+    renderAll();
+  }
+  /* a song kept as it came (from a link): its pads, key, tempo and sound are refused, with the way to change them (#11) */
+  function songRO() {
+    if (!songOn || !SG().readOnly()) return false;
+    toast('This song came from someone else — Save my copy (top right) to change it');
+    return true;
+  }
+  /* a new song from the pads on screen (in Song mode: the song's own pads) */
+  function newSong(title) {
+    SG().create(W, title);
+    showSong();
+  }
+  function syncSong() {
+    const b = $('song-btn');
+    if (!b) return;
+    b.setAttribute('aria-pressed', songOn ? 'true' : 'false');
+    b.hidden = !songAllowed();
+    document.body.classList.toggle('song-ro', songOn && SG().readOnly());
+    if (VC.library) VC.library.renderChip();
+    syncPlay();
+  }
+  /* A CHORD ON THE SONG'S LINE (Phase 2, §5.3) — what its pop-up offers, and the chord each choice makes. The song's
+     pads are the chips; the changes are the pads' six (sus2 … maj7), made on the chord without its change — the pad
+     it came from, if that pad still plays it — and keeping its inversion; the inversions are the switch's points. */
+  const noInv = sp => Object.assign({}, sp, { mods: sp.mods.filter(x => !INV_N[x]) });
+  const CHANGE_ADDS = new Set([].concat.apply([], PAD_IDS.map(m => PAD_MOD[m].adds)));
+  function lineBase(sp, from) {
+    if (from && shown().indexOf(from) !== -1) {
+      const b = baseSpec(from);
+      if (b.root === sp.root && b.q === sp.q) return noInv(b);
+    }
+    return noInv(Object.assign({}, sp, { mods: sp.mods.filter(x => !CHANGE_ADDS.has(x)) }));
+  }
+  function lineInfo(ch, from) {
+    const sp = C.parse(ch && ch.spec);
+    if (!sp) return null;
+    const base = lineBase(sp, from), now = noInv(sp);
+    const change = C.sameSpec(base, now) ? null : PAD_IDS.find(m => C.sameSpec(C.withHeld(base, PAD_MOD[m].adds), now)) || null;
+    const inv = sp.mods.find(x => INV_N[x]) || 'root';
+    const four = new Set(C.midis(now, null, W.key).map(x => ((x % 12) + 12) % 12)).size >= 4;   // a 7th chord: 6/5 4/3 4/2 too
+    const d = C.describe(sp, ch.voice, W.key);
+    const same = id => C.sameSpec(noInv(baseSpec(id)), base);
+    const fromOk = !!from && shown().indexOf(from) !== -1 && same(from);
+    return {
+      d, change, inv, voice: !!ch.voice,
+      pads: shown().map(id => {
+        const pd = C.describe(baseSpec(id), voiceOf(id), W.key);
+        return { id, letter: pd.letter, roman: pd.roman, color: pd.color, on: fromOk ? id === from : same(id) };
+      }),
+      mods: PAD_IDS.map(m => ({ id: m, label: PAD_MOD[m].label, does: PAD_MOD[m].does, on: m === change })),
+      invs: ['root'].concat(INV_IDS.filter(p => four || p === 'inv6' || p === 'inv64')).map(p => ({ id: p, name: invName(p), on: p === inv }))
+    };
+  }
+  /* how: { pad } a pad's chord (its own notes too) · { mod } a change on / off · { inv } an inversion */
+  function lineChord(ch, from, how) {
+    if (how.pad) {
+      const sp = baseSpec(how.pad), v = voiceOf(how.pad);
+      return { chord: { spec: sp, voice: v || undefined }, name: C.describe(sp, v, W.key).letter, from: how.pad, untie: true };
+    }
+    const sp = C.parse(ch.spec);
+    if (!sp) return null;
+    const base = lineBase(sp, from), inv = sp.mods.find(x => INV_N[x]) || 'root';
+    let out, voice;
+    if (how.mod && PAD_MOD[how.mod]) {
+      const info = lineInfo(ch, from);
+      const to = info.change === how.mod ? base : C.withHeld(base, PAD_MOD[how.mod].adds);
+      out = inv !== 'root' ? C.withHeld(to, [inv]) || to : to;
+      // a change plays the chord's own notes no more (as on a pad); back to the chord: the pad's own notes again
+      if (to === base && inv === 'root' && from && shown().indexOf(from) !== -1 && C.sameSpec(noInv(baseSpec(from)), base)) voice = voiceOf(from) || undefined;
+    } else if (how.inv) {
+      out = how.inv === 'root' ? noInv(sp) : C.withHeld(noInv(sp), [how.inv]) || sp;
+      voice = ch.voice;
+    } else return null;
+    return { chord: { spec: out, voice }, name: C.describe(out, voice, W.key).letter };
+  }
+  /* the song's beat track in a few words: "Rock beat", "Rock beat + 1 more", "No beat" */
+  function songBeatName() {
+    const sg = SG().song();
+    if (!sg) return 'No beat';
+    const titles = [];
+    sg.beat.blocks.forEach(k => { const p = sg.pats[k.pat]; if (p && titles.indexOf(p.title) === -1) titles.push(p.title); });
+    return !titles.length ? 'No beat' : titles[0] + (titles.length > 1 ? ' + ' + (titles.length - 1) + ' more' : '');
+  }
+  /* the Library chip, in Song mode: the song that is open */
+  function songChip() {
+    if (!songOn || !SG().song()) return;
+    const c = SG().current();
+    $('lib-chip').classList.remove('sandbox');
+    $('lib-chip').classList.add('song');
+    $('lib-kicker').textContent = c.visiting ? 'Song · visiting' : c.received ? (c.book || 'Shared song') : 'Song project';
+    $('lib-title').textContent = SG().song().title;
+    $('lib-chip').title = 'The Library — the song “' + SG().song().title + '” is open' + (SG().readOnly() ? ' (kept as it came: Save my copy to change it)' : '');
+    document.body.classList.toggle('song-ro', SG().readOnly());
+    document.title = SG().song().title + ' · Virtual Chordophone 2.0';
+  }
+  $('song-btn').addEventListener('click', e => { e.currentTarget.blur(); setSong(!songOn); });
+  const soundName = id => (Audio.PRESETS[id] && Audio.PRESETS[id].name) || (window.Samples && Samples.nameOf ? Samples.nameOf(id) : null) || id;
   function renderAll() {
     renderTop();
     renderBar();
@@ -1963,10 +2234,20 @@
 
   /* ================= GO ================= */
   VC.app = {
-    prefs: () => Object.assign({}, PR, { bpm: W.bpm }),
+    prefs: () => Object.assign({}, PR, { bpm: W.bpm }, songOn && SG().recording() ? { mono: true } : {}),   // D5: one chord at a time for a take
+    prefsRaw: () => PR,
     state: () => ({ beat: W.beat, meter: W.meter }),
-    ws: () => W,
-    boxPlay: (id, plain) => ({ midis: midisOf(id, plain), rhythm: rhythmOf(id), sound: W.sound }),
+    ws: () => (songOn ? layoutW : W),                      // the chord layout (the Library's), also in Song mode
+    board: () => W,                                        // the pads on screen (the song's own, in Song mode)
+    boxPlay: (id, plain) => {
+      const spec = specOf(id, plain), voice = voiceNow(id, plain);
+      const chord = { spec, voice: voice || undefined, name: C.describe(spec, voice, W.key).letter };
+      return { midis: midisOf(id, plain), rhythm: rhythmOf(id), sound: W.sound, chord };
+    },
+    songOn: () => songOn, setSong, songChip, soundName, releaseHolds, songEnded: () => VC.songPanel.ended(), songBoardBack, songRO,
+    lineInfo, lineChord, openLineRhythm, padRhythm: id => (shown().indexOf(id) !== -1 ? rhythmOf(id) : null),
+    showSong, songRemoved, newSong, songAllowed, syncSong, trackSound, soundGroups: sel => soundOptions(sel),
+    sheetOpen: () => !!topSheet(), miniStrip, toastAction, songBeatName,
     light, toast, transportChanged, setBeat, openSheet, closeSheet, note, load, renderAll,
     keyAndScale, boardColors, meta, tonicColor: () => tonicColor()
   };
@@ -1977,5 +2258,5 @@
   if (window.top !== window) document.documentElement.classList.add('in-iframe');
   lessons().wire();
   renderAll();
-  VC.library.boot().then(() => lessons().applyShell());
+  VC.library.boot().then(() => { lessons().applyShell(); syncSong(); });
 })();

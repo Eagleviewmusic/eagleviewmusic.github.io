@@ -6,6 +6,7 @@
      #workspace=~…   one workspace (the Virtual Keyboard's name for it)
      #lesson=~…      a lesson (§9): its policy, layout and workspaces
      #work=~…        a student's work, sent through the Classroom (§10)
+     #song=~…        a Song Project (Song Projects design §9, D13 — Phase 4)
 
    "~" = the JSON deflated (CompressionStream) and written in base64url —
    about a tenth of the plain size. A link without the "~" is read as plain
@@ -51,7 +52,10 @@
     return '~' + b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
   }
   async function unpack(str) {
-    const text = decodeURIComponent(String(str || '').trim());
+    // #3 (2026-12-07): a stray % (or a link cut short mid-escape) must never stop the app from starting — the address is
+    // decoded already (URLSearchParams); a second decode is tried, and skipped if it cannot be done
+    let text = String(str || '').trim();
+    if (/%[0-9a-f]{2}/i.test(text)) { try { text = decodeURIComponent(text); } catch (e) {} }
     if (!text) return null;
     try {
       if (text.charAt(0) !== '~') return JSON.parse(new TextDecoder().decode(unb64(text)));
@@ -65,10 +69,11 @@
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
     const query = new URLSearchParams(location.search);
     if (location.hash === '#in-lesson') return { kind: 'in-lesson' };
-    for (const kind of ['lesson', 'work', 'workspace']) {
+    for (const kind of ['lesson', 'work', 'workspace', 'song']) {
       const raw = hash.get(kind) || query.get(kind);
       if (raw) {
-        const data = await unpack(raw);
+        let data = null;
+        try { data = await unpack(raw); } catch (e) { data = null; }
         return data && typeof data === 'object' ? { kind, data } : { kind, broken: true };
       }
     }
@@ -80,7 +85,12 @@
   /* after filing, the link leaves the address (a reload opens what was filed); an embedded page keeps it */
   function cleanAddress() {
     if (EMBEDDED_ELSEWHERE) return;
-    try { history.replaceState(null, '', location.pathname + location.search.replace(/[?&](workspace|lesson|work)=[^&]*/g, '')); } catch (e) {}
+    try {
+      const q = new URLSearchParams(location.search);              // (the rest of the query stays as it was: ?song=x&embed=y → ?embed=y)
+      ['workspace', 'lesson', 'work', 'song'].forEach(k => q.delete(k));
+      const s = q.toString();
+      history.replaceState(null, '', location.pathname + (s ? '?' + s : ''));
+    } catch (e) {}
   }
 
   /* Safari wants the clipboard written inside the click: hand it a promise of the text */

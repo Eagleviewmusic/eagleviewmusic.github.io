@@ -30,6 +30,7 @@
    API  meterOf(id) · METER_CHOICES · cells(str) · fit(c, n) · presets(m) · sayAll(cells, m)
         ARPS · ARP_INFO · arpOrder(arp, M) · defaultRhythm(m) · clean(r, m) · refit(r, from, to)
         pattern(r, m, M) → { held, barCells, strikes, byCell, empty } · stripOf(pattern) · describe(r, m)
+        notesOf(midis, st, rk) · strikeAtOrBefore(p, pos) · strikeAfter(p, pos)   (shared by player.js and song.js)
    ========================================================================== */
 (function () {
   'use strict';
@@ -278,6 +279,33 @@
     strikes.forEach(st => byCell.set(st.c, st));
     return { held: false, barCells: B, strikes, byCell, kind: r.kind, empty: !strikes.length };
   }
+  /* ---------------- one strike's notes, and where the strikes are (2026-12-05, Song Projects) ----------------
+     Shared by the live player (player.js) and the song (song.js), so a song plays a rhythm exactly as the pads
+     do. midis: the chord's notes; st: a strike of pattern(); rk: { lastRank } (Random never repeats a note). */
+  function notesOf(midis, st, rk) {
+    const sorted = midis.slice().sort((a, b) => a - b);
+    if (st.random) {
+      let r = Math.floor(Math.random() * sorted.length);
+      if (sorted.length > 1 && r === rk.lastRank) r = (r + 1 + Math.floor(Math.random() * (sorted.length - 1))) % sorted.length;
+      rk.lastRank = r;
+      return [sorted[r]];
+    }
+    if (!st.n) return sorted;
+    return st.n.map(r => sorted[Math.min(r, sorted.length - 1)]).filter(m => m !== undefined);
+  }
+  const mod = (a, n) => ((a % n) + n) % n;
+  /* the strike at or before a place (in cells, any bar), and the next one after it: { cell, st } */
+  function strikeAtOrBefore(p, pos) {
+    const B = p.barCells;
+    for (let i = 0, c = Math.floor(pos); i < B; i++, c--) { const st = p.byCell.get(mod(c, B)); if (st) return { cell: c, st }; }
+    return null;
+  }
+  function strikeAfter(p, pos) {
+    const B = p.barCells;
+    for (let i = 0, c = Math.floor(pos) + 1; i <= B; i++, c++) { const st = p.byCell.get(mod(c, B)); if (st) return { cell: c, st }; }
+    return null;
+  }
+
   /* what the box's little strip shows, cell by cell: X strike, O sounding, R silent */
   function stripOf(p) {
     if (p.held) return null;
@@ -296,6 +324,7 @@
   VC.rhythm = {
     METER_CHOICES, meterOf, cells, fit, tidy, presets, sayAll,
     ARPS, ARP_INFO, BYS, arpOrder, spanOf, colsOf, speedName,
-    defaultRhythm, clean, refit, pattern, stripOf, describe
+    defaultRhythm, clean, refit, pattern, stripOf, describe,
+    notesOf, strikeAtOrBefore, strikeAfter
   };
 })();

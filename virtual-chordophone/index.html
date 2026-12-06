@@ -38,7 +38,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=DotGothic16&family=Michroma&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="lib/evm-count-in.css?v=2.0-1204g">
 <link rel="stylesheet" href="lib/evm-shelf.css?v=2.0-1204g">
-<link rel="stylesheet" href="style.css?v=2.0-1204g">
+<link rel="stylesheet" href="style.css?v=2.0-1207a3">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -88,6 +88,8 @@
     <span class="lcd-f lcd-tempo"><span class="lcd-k">Tempo</span><span class="lcd-v"><span class="setup-bpm" id="setup-bpm">100</span><small>BPM</small></span></span>
     <span class="lcd-f lcd-time"><span class="lcd-k">Time</span><span class="lcd-v" id="lcd-time">4/4</span></span>
     <span class="lcd-f lcd-beat"><span class="lcd-k">Beat</span><span class="lcd-v" id="lcd-beat">Click</span></span>
+    <!-- Song mode: where the song is (bar.beat), with ● REC / ▶ PLAY -->
+    <span class="lcd-f lcd-bar"><span class="lcd-k" id="lcd-bar-k">Bar</span><span class="lcd-v" id="lcd-bar">1.1</span></span>
     <span class="lcd-f lcd-now"><span class="lcd-k">Chord</span><span class="lcd-v" id="lcd-now">– –</span></span>
   </button>
   <button class="tb-btn autosave-btn" id="autosave-btn" type="button" hidden></button>
@@ -105,20 +107,55 @@
   <button class="btn primary small" id="edit-done" type="button">Done</button>
 </div>
 
+<!-- ================= SONG MODE: the song panel (song-panel.js) — the ruler, the chord line, the beat, the playhead ================= -->
+<section class="song-panel" id="song-panel" hidden aria-label="The song">
+  <div class="sp-side" id="sp-side"></div>
+  <div class="sp-scroll" id="sp-scroll"><div class="sp-canvas" id="sp-canvas"></div></div>
+  <div class="sp-tools" id="sp-tools"></div>
+  <div class="sp-tag" id="sp-tag" hidden></div>
+  <!-- Phase 5: drag to make the lanes taller or shorter (double-click: as it was) -->
+  <div class="sp-grip" id="sp-grip" role="separator" aria-orientation="horizontal" aria-label="Make the song’s lanes taller or shorter" title="Drag to make the lanes taller or shorter · double-click: as it was"><i></i></div>
+</section>
+<!-- Present in Song mode (Phase 7): the slim chord line — one lane under a still playhead, and the next chord coming -->
+<div class="sp-slim" id="sp-slim" hidden aria-hidden="true"><div class="slim-lane"><div class="slim-strip" id="slim-strip"></div><i class="slim-head"></i></div><div class="slim-next" id="slim-next"></div></div>
+<!-- a chord on the song's line, selected: its pop-up (song-panel.js, Phase 2) -->
+<div class="pop sp-pop" id="sp-pop" role="dialog" aria-label="This chord" hidden></div>
+
 <!-- ================= THE CHORD PADS (each with its own modifier keys, chosen in its ⚙ → Modifiers) ================= -->
 <div class="stage" id="stage">
   <main class="boxes" id="boxes" aria-label="Chords"></main>
 </div>
+<!-- ================= SONG MODE (Phase 6): the Notes view / the drum editor (song-notes.js), in the pads' place while open ================= -->
+<section class="notes-view" id="notes-view" hidden aria-label="Notes">
+  <div class="nv-bar">
+    <div class="nv-titles"><div class="nv-title" id="nv-title"></div><div class="nv-sub" id="nv-sub"></div></div>
+    <span class="tb-spacer"></span>
+    <button class="btn small hear-btn" id="nv-hear" type="button" title="Hear it (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/></svg> Hear</button>
+    <button class="tb-btn small icon-btn" id="nv-undo" type="button" aria-label="Undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="tb-btn small icon-btn" id="nv-redo" type="button" aria-label="Redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <button class="btn small ghost" id="nv-cancel" type="button" title="Close without changing anything (Esc)">Cancel</button>
+    <button class="btn small primary" id="nv-save" type="button" title="Keep the changes (⌘Enter)">Save Changes</button>
+  </div>
+  <div class="nv-scroll" id="nv-scroll"><div class="nv-inner"><div class="nv-keys" id="nv-keys"></div><div class="nv-grid" id="nv-grid"></div></div></div>
+  <div class="nv-hint" id="nv-hint"></div>
+</section>
 
 <!-- ================= THE FACEPLATE'S BOTTOM: transport (left) · the chord bank (middle) · sound, options, present (right) ================= -->
 <footer class="bottombar" id="bottombar">
   <div class="bb-inner">
     <!-- TRANSPORT -->
     <div class="bb-side bb-left">
+      <!-- Song mode: ⏮ to the start · ▶ / ■ · ● record (song-panel.js) -->
+      <button class="rw-btn song-only" id="rw-btn" type="button" aria-label="To the start (Home)" title="To the start (Home)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14"/><path d="M18 5 9 12l9 7z" fill="currentColor"/></svg>
+      </button>
       <button class="play-btn" id="play-btn" type="button" aria-label="Play (Space)" aria-pressed="false" title="Play (Space)">
         <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/></svg>
         <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
       </button>
+      <button class="rec-btn song-only" id="rec-btn" type="button" aria-label="Record" aria-pressed="false" title="Record"><span class="rec-dot" aria-hidden="true"></span></button>
+      <!-- THE SONG KEY: Song mode on and off (its light shows it) -->
+      <button class="song-key" id="song-btn" type="button" aria-pressed="false" title="Song mode: record what you play, fix it, play it back"><i class="led" aria-hidden="true"></i><span>Song</span></button>
       <div class="beat-dots" id="beat-dots" aria-hidden="true"></div>
     </div>
     <!-- THE CHORD BANK: one button a set on a wide screen (app.js fills it), the chip and its list on a narrow one; ✎ beside it -->
@@ -215,9 +252,17 @@
     <div class="sheet-head"><div class="sheet-title" id="lib-head">Library</div><div class="tb-spacer"></div>
       <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="lib-top">
+      <!-- the two shelves (Song Projects §9, D1): the pads · what was recorded with them -->
+      <div class="seg lib-shelves" id="lib-shelves" role="group" aria-label="Shelf" hidden>
+        <button type="button" data-shelf="layouts">Chord layouts</button>
+        <button type="button" data-shelf="songs">Song projects</button>
+      </div>
       <div class="lib-now" id="lib-now"></div>
       <div class="lib-tools">
-        <button class="btn" id="lib-new" data-lib type="button">New workspace</button>
+        <button class="btn" id="lib-song-new" data-songs type="button" hidden>New song project</button>
+        <button class="btn" id="lib-song-saveas" data-songs type="button" hidden>Save as…</button>
+        <button class="btn" id="lib-song-share" data-songs type="button" hidden>Share &amp; backup</button>
+        <button class="btn" id="lib-new" data-lib type="button">New chord layout</button>
         <button class="btn" id="lib-saveas" data-lib type="button">Save as…</button>
         <button class="btn" id="lib-share" data-lib type="button">Share &amp; backup</button>
         <button class="btn" id="lib-setup" type="button">Set up for students</button>
@@ -225,6 +270,38 @@
       </div>
     </div>
     <div class="sheet-body" id="lib-body"></div>
+  </div>
+</div>
+
+<!-- ================= SONG MODE (Phase 5): QUANTIZE · LINE UP THE TIMING ================= -->
+<div class="sheet-back" id="quant-sheet" hidden>
+  <div class="sheet narrow small" role="dialog" aria-modal="true" aria-labelledby="quant-head">
+    <div class="sheet-head"><div class="sheet-title" id="quant-head">Quantize</div><div class="tb-spacer"></div>
+      <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="sheet-body" id="quant-body"></div>
+  </div>
+</div>
+<div class="sheet-back" id="cal-sheet" hidden>
+  <div class="sheet narrow small" role="dialog" aria-modal="true" aria-labelledby="cal-head">
+    <div class="sheet-head"><div class="sheet-title" id="cal-head">Line up the timing</div><div class="tb-spacer"></div>
+      <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="sheet-body">
+      <p class="note">Speakers, headphones and the screen each add a little delay, so Strikes played along with the song land late. Tap along with a steady click: the recorder measures it, then moves your Strikes earlier by that much. (Holds need nothing: they go down where they were heard.)</p>
+      <div class="cal-dots" id="cal-dots" aria-hidden="true"></div>
+      <button class="cal-pad" id="cal-pad" type="button">Start</button>
+      <p class="cal-msg" id="cal-msg" role="status"></p>
+      <label class="opt cal-row"><span>Delay</span><input type="range" id="cal-range" min="-150" max="600" step="1" aria-label="Recording delay in milliseconds"><output id="cal-value" for="cal-range">0 ms</output></label>
+      <p class="note">Changed headphones or speakers? Run it again: Bluetooth adds the most. <button class="link-btn" id="cal-reset" type="button">Use the browser’s figure</button></p>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SONG MODE (Phase 7): SAVE THE SONG AS A FILE (song-export.js) ================= -->
+<div class="sheet-back" id="export-sheet" hidden>
+  <div class="sheet narrow small" role="dialog" aria-modal="true" aria-labelledby="export-head">
+    <div class="sheet-head"><div class="sheet-title" id="export-head">Save the song as a file</div><div class="tb-spacer"></div>
+      <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="sheet-body" id="export-body"></div>
   </div>
 </div>
 
@@ -293,8 +370,8 @@
       <section class="sheet-section"><h3>The board</h3>
         <p><b>The display</b> (top, in the middle) shows the key, the scale, the tempo and the time. Tap it for <b>Setup</b>: it chooses the key, any of 19 scales, the time and the tempo. The boxes fill from the scale: F is always its home chord, D the next most important, and so on. The <b>chord bank</b> (bottom, in the middle) — <b>Basic · Full · Extended · Extreme</b> — adds chords in steps. <b>✎</b> makes <b>My board</b>: add any chord, take one away, drag them about, duplicate one, label them. To give a chord <b>another computer key</b>, tap its key (top left of the pad) while editing: it shows <b>?</b>, and the next letter or number you press is its key. <kbd>Esc</kbd> keeps the old one.</p>
         <p>A box that <b>follows the scale</b> takes the new scale’s chord for its job when the scale changes; a <b>fixed</b> box keeps its chord. Your own notes for a chord rest while the box plays another chord, and come back when it plays that chord again.</p></section>
-      <section class="sheet-section"><h3>Workspaces</h3>
-        <p>Everything on screen is a <b>workspace</b>: the board, every chord’s notes, rhythm and modifiers, the sound and the beat. The <b>Library</b> (top right) keeps them: the Sandbox, your own, ones shared with you, and starters. <b>Share &amp; backup</b> makes a link or a file. <b>Set up for students</b> makes a lesson link.</p></section>
+      <section class="sheet-section"><h3>Chord layouts and song projects</h3>
+        <p>The pads on screen are a <b>chord layout</b>: the board, every chord’s notes, rhythm and modifiers, the sound and the beat. A <b>song project</b> is music made with them: press <b>SONG</b> (bottom left) to record, fix it and play it back. The <b>Library</b> (top right) keeps both, on two shelves: the Sandbox, your own, ones shared with you, and starters for chord layouts; your songs and songs shared with you for song projects. <b>Share &amp; backup</b> makes a link or a file. <b>Set up for students</b> makes a lesson link.</p></section>
     </div>
   </div>
 </div>
@@ -313,14 +390,21 @@
 <!-- the family's library rules and the Teacher Library shelf (masters in EVM Library/; check-copies.sh) -->
 <script src="lib/evm-library.js?v=2.0-1204g"></script>
 <script src="lib/evm-shelf.js?v=2.0-1204g"></script>
-<script src="js/chords.js?v=2.0-1204g"></script>
-<script src="js/rhythm.js?v=2.0-1204g"></script>
-<script src="js/player.js?v=2.0-1205a"></script>
-<script src="js/beat.js?v=2.0-1204g"></script>
-<script src="js/store.js?v=2.0-1204g"></script>
-<script src="js/links.js?v=2.0-1204g"></script>
-<script src="js/library.js?v=2.0-1204g"></script>
-<script src="js/lessons.js?v=2.0-1204g"></script>
-<script src="js/app.js?v=2.0-1204j"></script>
+<script src="js/chords.js?v=2.0-1207a1"></script>
+<script src="js/rhythm.js?v=2.0-1205s1"></script>
+<script src="js/player.js?v=2.0-1207a2"></script>
+<script src="js/beat.js?v=2.0-1207a3"></script>
+<script src="js/store.js?v=2.0-1207a1"></script>
+<script src="js/links.js?v=2.0-1207a1"></script>
+<script src="js/library.js?v=2.0-1207a3"></script>
+<script src="js/lessons.js?v=2.0-1207a3"></script>
+<!-- Song Projects (2026-12-05): the song, its recorder and its panel -->
+<script src="js/song.js?v=2.0-1207a4"></script>
+<script src="js/song-panel.js?v=2.0-1207a4"></script>
+<script src="js/song-timing.js?v=2.0-1207a2"></script>
+<script src="js/song-notes.js?v=2.0-1207a2"></script>
+<script src="js/song-export.js?v=2.0-1207a2"></script>
+<script src="js/song-library.js?v=2.0-1207a3"></script>
+<script src="js/app.js?v=2.0-1207a3"></script>
 </body>
 </html>

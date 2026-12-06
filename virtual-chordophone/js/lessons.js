@@ -156,6 +156,7 @@
     b.toggle('no-library', !can('library'));
     renderStrip();
     if (VC.app && VC.app.renderAll) VC.app.renderAll();
+    if (VC.app && VC.app.syncSong) VC.app.syncSong();      // the SONG key follows (#50: after Preview as a student it was hidden, or dead)
   }
   function renderStrip() {
     const el = $('lesson-strip');
@@ -177,7 +178,7 @@
   function slug(s) { return String(s || 'lesson').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'lesson'; }
   function openLesson(data) {
     const list = Array.isArray(data.workspaces) ? data.workspaces.filter(w => w && w.ws).slice(0, 24) : [];
-    if (!list.length) { toast('That lesson has no workspaces in it'); return false; }
+    if (!list.length) { toast('That lesson has no chord layouts in it'); return false; }
     const title = String(data.title || 'Lesson').slice(0, 80);
     const base = 'lesson_' + slug(data.id || title);
     const lib = S.loadLib();
@@ -186,7 +187,7 @@
     const lids = list.map((w, i) => {
       const id = base + '_' + i;
       const ws = S.cleanWs(w.ws);
-      const t = String(w.title || 'Workspace ' + (i + 1)).slice(0, 60);
+      const t = String(w.title || 'Chord layout ' + (i + 1)).slice(0, 60);
       if (!lib[id]) lib[id] = { id, title: t, isCustom: true, createdAt: now, updatedAt: now, ws };   // a returning student keeps their work
       src[id] = { title: t, ws };
       return id;
@@ -281,7 +282,7 @@
     const note = VC.app.note;
     const keyOrder = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
     const sw = (g, k, label, sub) => '<label class="opt switch-row"><span>' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><input type="checkbox" class="switch" data-g="' + g + '" data-k="' + k + '"' + (r[g][k] ? ' checked' : '') + '></label>';
-    let h = note('room-what', 'What this computer offers, for whoever plays it. A lesson link carries a copy. Everything is on to start; switch off what a class does not need yet. Nothing here changes a workspace.');
+    let h = note('room-what', 'What this computer offers, for whoever plays it. A lesson link carries a copy. Everything is on to start; switch off what a class does not need yet. Nothing here changes a chord layout.');
     h += '<section class="sheet-section"><h3>Keys</h3><div class="chips room-keys">' + keyOrder.map(k => '<button type="button" class="chip key-chip' + (!r.keys || r.keys.indexOf(k) !== -1 ? ' on' : '') + '" data-key="' + k + '" style="--kc:' + (T.KEY_COLORS[T.tonicName(k, 'major').charAt(0)] || '#888') + '">' + esc(T.tonicName(k, 'major').replace(/b/g, '♭').replace(/#/g, '♯')) + '</button>').join('') + '</div></section>';
     const fam = SCALE_FAMILIES();
     h += '<section class="sheet-section"><h3>Scales</h3>' + Object.keys(fam).map(f => '<div class="room-fam"><span class="chips-label">' + esc(f) + '</span><div class="chips">' +
@@ -353,7 +354,7 @@
   }
   function pickable() {
     const lib = S.loadLib();
-    const out = [{ id: 'screen', title: 'What is on screen now', line: VC.app.meta(VC.app.ws()) }];
+    const out = [{ id: 'screen', title: 'What is on screen now', line: VC.app.meta(onScreen()) }];
     Object.values(lib).filter(r => r.id !== S.SANDBOX && !/^lesson_/.test(r.id)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
       .forEach(r => out.push({ id: r.id, title: r.title, line: VC.app.meta(r.ws) }));
     S.STARTERS.forEach(s => out.push({ id: s.id, title: s.title, line: 'Starter · ' + s.line }));
@@ -365,7 +366,7 @@
     const sw = (k, label) => '<label class="opt switch-row"><span>' + label + '</span><input type="checkbox" class="switch" data-shell="' + k + '"' + (k === 'library' ? (p.shell.library !== 'none' ? ' checked' : '') : (p.shell[k] ? ' checked' : '')) + '></label>';
     const tempoMode = p.tempo.locked ? 'locked' : (p.tempo.min > 30 || p.tempo.max < 300) ? 'between' : 'any';
     const t = taskOf(p);
-    let h = note('setup-what', 'Make a link for your class: the workspaces you tick, what the students do with them, and what else they get. Students open it in the Classroom or anywhere; their work stays on their computer, and Send to the Teacher brings it to your Inbox.');
+    let h = note('setup-what', 'Make a link for your class: the chord layouts you tick, what the students do with them, and what else they get. Students open it in the Classroom or anywhere; their work stays on their computer, and Send to the Teacher brings it to your Inbox.');
     h += '<section class="sheet-section"><h3>Name</h3><input class="text-in" id="su-title" type="text" maxlength="80" placeholder="e.g. Four chords in D" value="' + esc(draft.title) + '"></section>';
     h += '<section class="sheet-section"><h3>The task</h3><div class="tiles task-tiles">' + TASKS.map(x =>
       '<button type="button" class="tile' + (x.id === t.id ? ' on' : '') + '" data-task="' + x.id + '"><b>' + esc(x.name) + '</b><small>' + esc(x.line) + '</small></button>').join('') + '</div>' +
@@ -375,8 +376,8 @@
       '<div class="opt"><span>Tempo</span>' + seg('tempo', tempoMode, [['any', 'Any'], ['between', 'Between'], ['locked', 'Locked']]) + '</div>' +
       (tempoMode === 'between' ? '<div class="opt"><span>From</span><span class="tempo-range"><input type="number" id="su-min" min="30" max="300" value="' + p.tempo.min + '"> to <input type="number" id="su-max" min="30" max="300" value="' + p.tempo.max + '"> BPM</span></div>' : '') +
       '<div class="opt"><span>Beat</span>' + seg('beat', p.beat, [['as-set', 'As set'], ['choose', 'Their choice'], ['none', 'None']]) + '</div></section>';
-    h += '<section class="sheet-section"><h3>What else comes with it</h3>' + sw('sound', 'Sound options') + sw('look', 'Look options') + sw('mods', 'The modifier keys on the pads') + sw('present', 'Present mode') + sw('library', 'Move between the workspaces') + '</section>';
-    h += '<section class="sheet-section"><h3>The workspaces</h3>' + note('setup-picks', 'One workspace makes a student version; several make exercises they move between. Each goes as it is now.') +
+    h += '<section class="sheet-section"><h3>What else comes with it</h3>' + sw('sound', 'Sound options') + sw('look', 'Look options') + sw('mods', 'The modifier keys on the pads') + sw('present', 'Present mode') + sw('library', 'Move between the chord layouts') + '</section>';
+    h += '<section class="sheet-section"><h3>The chord layouts</h3>' + note('setup-picks', 'One chord layout makes a student version; several make exercises they move between. Each goes as it is now.') +
       '<div class="pick-list su-picks">' + pickable().map(w => '<label class="check su-pick"><input type="checkbox" data-pick="' + esc(w.id) + '"' + (draft.picks.indexOf(w.id) !== -1 ? ' checked' : '') + '> <span><b>' + esc(w.title) + '</b><small>' + esc(w.line) + '</small></span></label>').join('') + '</div></section>';
     h += '<div class="sheet-actions"><button class="btn" id="su-preview" type="button">Preview as a student</button><button class="btn primary" id="su-make" type="button">Create the link</button></div>' +
       '<div class="link-row su-link" id="su-link-row" hidden><input id="su-link" type="text" readonly><button class="btn" id="su-copy" type="button">Copy</button></div><p class="note" id="su-status"></p>';
@@ -394,7 +395,7 @@
     if (segBtn) {
       const name = segBtn.parentElement.dataset.seg, v = segBtn.dataset.v;
       if (name === 'keyscale') { p.key.locked = p.scale.locked = v === 'set'; }
-      if (name === 'tempo') { p.tempo.locked = v === 'locked'; if (v === 'any') { p.tempo.min = 30; p.tempo.max = 300; } if (v === 'between') { const b = VC.app.ws().bpm; p.tempo.min = Math.max(30, b - 20); p.tempo.max = Math.min(300, b + 20); } }
+      if (name === 'tempo') { p.tempo.locked = v === 'locked'; if (v === 'any') { p.tempo.min = 30; p.tempo.max = 300; } if (v === 'between') { const b = onScreen().bpm; p.tempo.min = Math.max(30, b - 20); p.tempo.max = Math.min(300, b + 20); } }
       if (name === 'beat') p.beat = v;
       return renderSetup();
     }
@@ -428,11 +429,11 @@
   function payload() {
     const lib = S.loadLib();
     const workspaces = draft.picks.map(id => {
-      if (id === 'screen') { const c = VC.library.current(); return { title: c.mode === 'sandbox' ? (draft.title || 'Workspace') : c.title, ws: clone(VC.app.ws()) }; }
+      if (id === 'screen') { const c = VC.library.current(); return { title: songScreen() ? songTitle() + ' pads' : c.mode === 'sandbox' ? (draft.title || 'Chord layout') : c.title, ws: clone(onScreen()) }; }
       const r = lib[id] || S.starter(id);
       return r ? { title: r.title, ws: clone(r.ws) } : null;
     }).filter(Boolean);
-    if (!workspaces.length) { toast('Tick at least one workspace'); return null; }
+    if (!workspaces.length) { toast('Tick at least one chord layout'); return null; }
     const title = (draft.title || '').trim() || workspaces[0].title;
     return { lesson: 1, v: 1, id: 'lsn_' + Date.now(), title, policy: cleanPolicy(draft.policy), layout: roomStored(), workspaces };
   }
@@ -449,9 +450,14 @@
   }
 
   /* ---------------- the Classroom ---------------- */
+  /* IN SONG MODE what is on screen is the song's own pads, not the chord layout waiting behind them (#52, 2026-12-07) */
+  const songScreen = () => !!(VC.app && VC.app.songOn && VC.app.songOn() && VC.song && VC.song.song());
+  const songTitle = () => VC.song.song().title;
+  const onScreen = () => (songScreen() ? VC.app.board() : VC.app.ws());
   function titleNow() {
+    if (songScreen()) return songTitle();
     const c = VC.library.current();
-    return c.mode === 'sandbox' || c.mode === 'visiting' ? 'Chordophone workspace' : c.title;
+    return c.mode === 'sandbox' || c.mode === 'visiting' ? 'Chordophone chord layout' : c.title;
   }
   if (!L.EMBED) {
     window.VirtualChordophoneWork = {
@@ -462,7 +468,7 @@
         const item = titleNow();
         const title = (item + (name ? ' — ' + name : '')).slice(0, 60);
         const now = Date.now();
-        const p = { v: 1, kind: 'student-work', title, item, student: { name }, id: EVM.newId('work'), createdAt: now, updatedAt: now, ws: clone(VC.app.ws()) };
+        const p = { v: 1, kind: 'student-work', title, item, student: { name }, id: EVM.newId('work'), createdAt: now, updatedAt: now, ws: clone(onScreen()) };
         return { link: L.urlFor('work', await L.pack(p)), title, item, blank: false };
       },
       startOver: () => startOverAll()

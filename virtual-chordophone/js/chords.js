@@ -125,7 +125,8 @@
   /* ---------------- specs ---------------- */
   function parse(x) {
     if (!x || typeof x !== 'object') return null;
-    if (!T.QUALITIES[x.q] || !/^[#b]*[1-7]$/.test(String(x.root))) return null;
+    // a quality Theory really has — never one every object has (toString, constructor, __proto__: the review's #5)
+    if (typeof x.q !== 'string' || !Object.prototype.hasOwnProperty.call(T.QUALITIES, x.q) || !/^[#b]*[1-7]$/.test(String(x.root))) return null;
     const spec = { root: String(x.root), q: x.q, mods: cleanMods(x.mods) };
     if (typeof x.label === 'string' && x.label.trim()) spec.label = x.label.trim().slice(0, 12);
     return spec;

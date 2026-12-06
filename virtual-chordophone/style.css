@@ -986,6 +986,8 @@ input[type="range"]::-moz-range-thumb {
 
 /* the Library */
 .lib-top { padding: 10px 16px 4px; border-bottom: 1px solid var(--line-strong); background: var(--surface-2); }
+.lib-shelves { margin: 0 0 10px; }   /* Phase 4: Chord layouts · Song projects */
+.lib-shelves button { padding: 8px 16px; }
 .lib-now { font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
 .lib-now-k { font: 400 7.5px/1 var(--font-silk); text-transform: uppercase; letter-spacing: .16em; color: var(--text-3); }
 .lib-now b { font: 700 17px/1.2 var(--font-block); }
@@ -1067,6 +1069,382 @@ input[type="range"]::-moz-range-thumb {
 .evm-count-num.done { opacity: .5; }
 .evm-count-num.lit { text-shadow: 0 0 22px var(--c); }
 
+/* ---------------- SONG MODE (Song Projects, 2026-12-05 — Phase 1): the transport keys, the display's BAR, the song panel ---------------- */
+.song-only { display: none !important; }
+body.song .song-only { display: inline-flex !important; }
+.lcd-bar { display: none; width: 86px; flex: none; }
+body.song .lcd-bar { display: flex; }
+body.song .lcd-beat { display: none; }
+#lcd-bar-k[data-st="rec"] { color: #ff3b30; text-shadow: 0 0 6px rgba(255, 59, 48, .7); }
+:root[data-theme="black"] #lcd-bar-k[data-st="rec"] { color: #ff6a5e; }
+body.song:not(.song-ro) .autosave-btn { display: none !important; }   /* a song saves itself (D9); one from someone else shows Save my copy */
+.lib-chip.song .lib-kicker { color: #ff7a59; text-shadow: 0 0 6px rgba(255, 122, 89, .6); }
+/* the chord bank folds to its chip in Song mode: the transport needs the room */
+body.song .bank, body.song .bank-silk { display: none; }
+body.song .board-btn { display: inline-flex; }
+/* THE SONG KEY: an interlocking key with its light (red while Song mode is on) */
+.song-key {
+  display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 13px 0 11px; border: 0; border-radius: 9px; flex: none;
+  background: var(--metal); box-shadow: var(--key-shadow); color: var(--btn-ink);
+  font: 700 13px/1 var(--font-ui); letter-spacing: .07em; text-transform: uppercase; white-space: nowrap;
+}
+.song-key[aria-pressed="true"] { background: var(--metal-down); box-shadow: var(--key-shadow-down); }
+.song-key[aria-pressed="true"] span { transform: translateY(1px); }
+.song-key[aria-pressed="true"] .led { background: radial-gradient(circle at 40% 35%, #fff, #ff3b30 55%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 9px 1px #ff3b30; }
+/* ⏮ and ●: smaller lenses either side of Play */
+.rw-btn, .rec-btn {
+  width: 40px; height: 40px; border-radius: 50%; flex: none; border: 3px solid transparent; padding: 0;
+  background: radial-gradient(circle at 50% 26%, #474c55, #121418 68%) padding-box, var(--chrome-edge) border-box;
+  color: #d9dde3; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 2px 0 rgba(0, 0, 0, .5), inset 0 0 0 1px #000;
+}
+.rw-btn:active, .rec-btn:active { transform: translateY(1px); }
+.rw-btn svg { width: 16px; height: 16px; }
+.rec-dot { width: 14px; height: 14px; border-radius: 50%; background: #a3231b; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6); }
+.rec-btn:hover .rec-dot { background: #d0302a; }
+body.song-rec .rec-dot { background: radial-gradient(circle at 40% 35%, #fff, #ff3b30 55%); box-shadow: 0 0 10px 2px #ff3b30; animation: rec-pulse 1s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { body.song-rec .rec-dot { animation: none; } }
+
+/* THE PANEL: a dark window above the pads — the heads at its left, the song scrolling beside them */
+.song-panel {
+  flex: none; display: grid; grid-template-columns: var(--sp-side) minmax(0, 1fr); position: relative;
+  margin: 8px max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  border-radius: 12px; overflow: hidden; color: #e9ecf1;
+  background: var(--well);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, .85), inset 0 0 0 1px #000, 0 1px 0 rgba(255, 255, 255, .7), 0 0 0 1px rgba(0, 0, 0, .35);
+  --sp-side: 158px; --sp-ruler: 22px; --sp-lane: 64px; --sp-beat: 38px;
+  --sp-hit: rgba(255, 255, 255, .95); --sp-ring: rgba(255, 255, 255, .3);
+}
+:root[data-theme="black"] .song-panel { box-shadow: inset 0 3px 9px rgba(0, 0, 0, .85), inset 0 0 0 1px #000, 0 1px 0 rgba(255, 255, 255, .16), 0 0 0 1px rgba(255, 255, 255, .1); }
+.song-panel[hidden] { display: none; }
+body.present .song-panel { display: none; }
+.sp-side { display: grid; grid-template-rows: var(--sp-ruler) var(--sp-lane) var(--sp-beat); align-content: start; border-right: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .035); }
+.sp-corner { display: flex; align-items: center; gap: 4px; padding: 0 6px; }
+.sp-ic { width: 28px; height: 18px; border: 0; border-radius: 4px; padding: 0; background: rgba(255, 255, 255, .12); color: #e9ecf1; display: inline-flex; align-items: center; justify-content: center; }
+.sp-ic svg { width: 14px; height: 14px; }
+.sp-ic:disabled { opacity: .28; }
+.sp-head { display: flex; align-items: center; gap: 7px; padding: 0 6px 0 8px; min-width: 0; border-top: 1px solid rgba(255, 255, 255, .08); }
+.sp-num {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font: 700 13px/1 var(--font-block); background: #2b2f36; color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
+}
+.sp-num.armed { background: #ff3b30; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 8px rgba(255, 59, 48, .6); }
+.sp-num.beat { border-radius: 6px; background: #3a404b; }
+.sp-num.beat svg { width: 14px; height: 14px; }
+.sp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.sp-name.none { opacity: .5; font-style: italic; }
+.sp-m { flex: none; width: 24px; height: 22px; border: 0; border-radius: 4px; padding: 0; background: rgba(255, 255, 255, .12); color: #e9ecf1; font: 700 11px/1 var(--font-ui); }
+.sp-m.on { background: var(--amber); color: #1c1c1e; }
+.sp-m:disabled { opacity: .3; }
+.sp-head.muted .sp-name { opacity: .45; }
+.sp-scroll { overflow-x: auto; overflow-y: hidden; min-width: 0; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; }
+.sp-canvas {
+  position: relative; display: grid; grid-template-rows: var(--sp-ruler) var(--sp-lane) var(--sp-beat); min-width: 100%;
+  background-image: linear-gradient(90deg, rgba(255, 255, 255, .22) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px);
+  background-size: var(--bar-px, 120px) 100%, var(--beat-px, 30px) 100%;
+}
+.sp-ruler { position: relative; cursor: pointer; background: rgba(255, 255, 255, .05); }
+.sp-bar { position: absolute; top: 0; bottom: 0; padding: 5px 0 0 5px; font: 400 11px/1 var(--font-lcd); color: #c3c9d2; pointer-events: none; }
+.sp-bar.pre { color: #7d838d; }
+.sp-lane { position: relative; border-top: 1px solid rgba(255, 255, 255, .08); }
+/* a chord on the line: its pad's colour, its name, and how it plays */
+.sp-reg {
+  position: absolute; top: 4px; bottom: 4px; border-radius: 6px; overflow: hidden; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, 0) 50%), color-mix(in srgb, var(--c) 68%, #15171b);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+.sp-reg.outside { background: repeating-linear-gradient(135deg, transparent 0 10px, rgba(255, 255, 255, .08) 10px 16px), linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, 0) 50%), color-mix(in srgb, var(--c) 68%, #15171b); }
+.sp-reg.tie { border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .28), inset 2px 0 0 rgba(255, 255, 255, .55); }
+.sp-cn { position: absolute; left: 6px; top: 5px; font: 700 16px/1 var(--font-block); letter-spacing: .01em; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); white-space: nowrap; }
+.sp-cn .figs { font-size: .6em; }
+.sp-strip { position: absolute; left: 0; right: 0; bottom: 5px; height: 15px; background-repeat: repeat-x; }
+.sp-strip.ticks i { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; background: var(--sp-ring); box-shadow: inset 2px 0 0 var(--sp-hit); }
+.sp-ghost { position: absolute; bottom: 9px; height: 13px; border-radius: 2px; background: rgba(255, 255, 255, .07); box-shadow: inset 2px 0 0 rgba(255, 255, 255, .3); }
+.sp-reg.under { opacity: .28; }
+.sp-reg.rec { box-shadow: inset 0 0 0 2px #ff3b30, 0 0 10px rgba(255, 59, 48, .45); }
+/* the beat: a block of passes, a notch at each */
+.sp-blk {
+  position: absolute; top: 4px; bottom: 4px; border-radius: 5px; overflow: hidden; color: #e3e7ee; font-size: 12px; font-weight: 600;
+  background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .5) 0 2px, transparent 2px var(--pass)), linear-gradient(180deg, #4d5464, #363b46);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .15);
+}
+.sp-blk span { position: absolute; left: 7px; top: 4px; white-space: nowrap; font-size: 11.5px; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+/* Phase 3: a beat block's hits, a row of dots an instrument, repeating every pass */
+.sp-hits { position: absolute; left: 0; right: 0; bottom: 3px; height: 12px; background-repeat: repeat-x; pointer-events: none; }
+.sp-blk { cursor: grab; }
+.sp-canvas.cutting .sp-blk { cursor: crosshair; }
+.sp-blk.sel { z-index: 1; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, .55); }
+.sp-beatlane .sp-edge, .sp-beatlane .sp-cl { top: 0; bottom: 0; }
+.sp-beatlane.muted .sp-blk { opacity: .4; }
+/* the playhead */
+.sp-head-line { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: #ff3b30; box-shadow: 0 0 6px rgba(255, 59, 48, .8); pointer-events: none; z-index: 3; }
+.sp-head-line::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top-color: #ff3b30; border-bottom: 0; }
+
+/* ---------------- SONG MODE, Phase 2: fixing the chord line — the tools row, what can be dragged, the pop-up ---------------- */
+.song-panel { grid-template-rows: auto auto; --sp-tools: 32px; -webkit-user-select: none; user-select: none; }
+.sp-tools {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; height: var(--sp-tools); padding: 0 8px; min-width: 0;
+  border-top: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .035);
+}
+.sp-tools .sp-ic { width: 32px; height: 24px; flex: none; }
+.sp-tools .sp-ic svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sp-sep { flex: none; width: 1px; height: 18px; margin: 0 3px; background: rgba(255, 255, 255, .14); }
+.sp-grid { flex: none; font: 400 8px/1 var(--font-silk); letter-spacing: .14em; text-transform: uppercase; color: #9aa1ab; white-space: nowrap; padding-left: 3px; }
+.sp-grid b { font: 700 12px/1 var(--font-ui); letter-spacing: .02em; text-transform: none; color: #e9ecf1; }
+.sp-tools .sp-cut { width: auto; gap: 5px; padding: 0 9px; font: 700 12px/1 var(--font-ui); }
+.sp-tools .sp-cut.on { background: var(--amber); color: #1c1c1e; box-shadow: 0 0 10px color-mix(in srgb, var(--amber) 70%, transparent); }
+.sp-hint { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; font-weight: 600; color: #8d949e; }
+/* the lanes take every finger themselves: one on a chord drags it, one on the empty lane or the ruler scrolls, two zoom */
+.sp-canvas { touch-action: none; }
+.sp-reg { cursor: grab; }
+.sp-reg.rec { cursor: default; }
+.sp-canvas.cutting .sp-reg { cursor: crosshair; }
+.sp-reg.sel { z-index: 1; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, .55); }
+/* THE CHANGE LINE between two chords: lit when the pointer is on it; drag it */
+.sp-cl { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; z-index: 2; cursor: ew-resize; }
+.sp-cl::after { content: ''; position: absolute; left: 6px; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; background: transparent; transition: background .1s, box-shadow .1s; }
+.sp-cl:hover::after, .sp-cl.on::after { background: #fff; box-shadow: 0 0 8px 1px rgba(255, 255, 255, .85); }
+.sp-cl::before { content: ''; position: absolute; left: 3px; top: 50%; width: 8px; height: 14px; margin-top: -7px; border-radius: 3px; background: rgba(255, 255, 255, .0); transition: background .1s; }
+.sp-cl:hover::before, .sp-cl.on::before { background: rgba(255, 255, 255, .95); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+/* a free edge: drag it to stretch */
+.sp-edge { position: absolute; top: 4px; bottom: 4px; z-index: 2; cursor: ew-resize; }
+.sp-edge.l { border-radius: 6px 0 0 6px; }
+.sp-edge.r { border-radius: 0 6px 6px 0; }
+.sp-edge:hover { background: linear-gradient(90deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .08)); }
+.sp-edge.r:hover { background: linear-gradient(270deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .08)); }
+/* the chord before, ringing on after a change (until the new chord's first note) */
+.sp-tail {
+  position: absolute; bottom: 9px; height: 15px; z-index: 1; pointer-events: none; border-radius: 2px;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 80%, #fff) 0 3px, color-mix(in srgb, var(--c) 55%, #15171b) 3px 6px);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+/* where a drag is: a label in the ruler, above the finger */
+.sp-tag {
+  position: absolute; top: 1px; z-index: 6; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; pointer-events: none;
+  background: #fff; color: #15171b; font: 700 12px/1.25 var(--font-ui); white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, .55);
+}
+/* THE POP-UP of the chord selected: under the panel, pointing up at it */
+.sp-pop { z-index: 55; width: min(480px, calc(100vw - 12px)); max-height: none; overflow: visible; padding: 10px 12px 11px; }
+.sp-pop.away { visibility: hidden; }
+.sp-pop.scroll { overflow-y: auto; overscroll-behavior: contain; }   /* (#32: taller than the room under the panel) */
+.sp-pop.scroll::before { display: none; }
+.sp-pop::before {
+  content: ''; position: absolute; top: -9px; left: var(--ax, 50%); margin-left: -9px; width: 16px; height: 16px; transform: rotate(45deg);
+  background: var(--surface); border-left: 1px solid rgba(0, 0, 0, .7); border-top: 1px solid rgba(0, 0, 0, .7); border-radius: 3px 0 0 0;
+}
+.spp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; position: relative; }
+.spp-name {
+  display: inline-flex; align-items: center; min-width: 40px; height: 34px; padding: 0 10px; border-radius: 8px; justify-content: center;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 55%), color-mix(in srgb, var(--c) 82%, #15171b);
+  color: #fff; font: 700 20px/1 var(--font-block); text-shadow: 0 1px 1px rgba(0, 0, 0, .4); box-shadow: 0 0 0 1px rgba(0, 0, 0, .65);
+}
+.spp-name .figs { font-size: .6em; }
+.spp-where { font-size: 12.5px; font-weight: 600; color: var(--text-2); line-height: 1.25; min-width: 0; }
+.spp-roman { font: 700 14px/1 var(--font-block); color: var(--text); margin-right: 3px; }
+.spp-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.spp-k { flex: none; width: 66px; font: 400 8px/1.2 var(--font-silk); letter-spacing: .14em; text-transform: uppercase; color: var(--text-2); text-shadow: var(--engrave); }
+.spp-chips { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+.spp-pad { height: 32px; min-width: 42px; padding: 0 8px; font-size: 15px; }
+.spp-chips .chip, .spp-row > .chip { min-width: 0; height: 28px; padding: 0 9px; font-size: 13px; border-radius: 7px; }
+.spp-chips .chip.inv { font-family: var(--font-ui); font-size: 12px; }
+.spp-row.spp-invs { border-top: 0; padding-top: 0; }
+.spp-well { flex: none; width: 116px; padding: 5px 7px; border-radius: 6px; background: var(--well); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .7); }
+.spp-rname { font-weight: 700; font-size: 13.5px; min-width: 0; }
+.spp-acts { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.spp-acts .btn svg, .sp-pop .hear-btn svg { width: 15px; height: 15px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sp-pop .hear-btn svg path { fill: currentColor; stroke: none; }
+.spp-del { color: var(--danger); }
+.sp-pop.blk { width: min(400px, calc(100vw - 12px)); }
+.spp-name.beat { background: linear-gradient(180deg, rgba(255, 255, 255, .25), rgba(255, 255, 255, 0) 55%), #3a404b; min-width: 34px; padding: 0 7px; }
+.spp-name.beat svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.spp-btitle { display: block; font: 700 15px/1.2 var(--font-block); color: var(--text); }
+.spp-tip { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2); line-height: 1.35; }
+.spp-head .tb-btn svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+@media (pointer: coarse) {
+  .sp-cl { width: 26px; margin-left: -13px; }
+  .sp-cl::after { left: 12px; }
+  .sp-cl::before { left: 9px; background: rgba(255, 255, 255, .55); }
+}
+@media (max-width: 720px) {
+  .sp-hint { display: none; }
+  .sp-tools { gap: 4px; padding: 0 6px; }
+}
+@media (max-width: 480px) {
+  .sp-grid { display: none; }
+  .sp-tools .sp-ic:not(.sp-cut) { width: 30px; }
+  .spp-k { width: 100%; }
+  .spp-row { gap: 5px; }
+  .spp-where { font-size: 11.5px; }
+  .spp-acts .btn { padding: 0 9px; }
+}
+
+/* ---------------- SONG MODE, Phase 5: tracks, strikes, bars, the grip, Quantize, Line up the timing ---------------- */
+.song-panel { grid-template-rows: auto auto auto; }
+/* a track's head: its number, then its sound over M · S · volume · bin */
+.sp-h-track { align-items: center; }
+.sp-h-track .sp-num { cursor: pointer; }
+.sp-h-track .sp-num:not(.armed) { background: #2b2f36; }
+.sp-hcol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sp-snd { width: 100%; min-width: 0; height: 21px; border-radius: 5px; border: 0; padding: 0 4px; font: 600 11.5px/1 var(--font-ui); color: #e9ecf1; background: rgba(255, 255, 255, .12); }
+.sp-snd option, .sp-snd optgroup { color: #15171b; background: #fff; }
+.sp-hrow { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.sp-hrow .sp-m { width: 22px; height: 19px; flex: none; }
+.sp-s.on { background: #5ac8fa; color: #0b1a22; }
+.sp-bin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sp-vol { flex: 1 1 auto; min-width: 0; width: 40px; height: 19px; }
+input[type="range"].sp-vol::-webkit-slider-runnable-track { height: 4px; }
+input[type="range"].sp-vol::-webkit-slider-thumb { width: 9px; height: 14px; margin-top: -5px; border-radius: 3px; }
+input[type="range"].sp-vol::-moz-range-thumb { width: 9px; height: 14px; border-radius: 3px; }
+input[type="range"].sp-vol::-moz-range-track { height: 4px; }
+.sp-h-beat .sp-vol { flex: 0 1 48px; }
+.sp-head.muted .sp-snd { opacity: .5; }
+.sp-lane.armed { background: linear-gradient(90deg, rgba(255, 59, 48, .07), rgba(255, 59, 48, 0) 240px); }
+.sp-lane.muted .sp-reg, .sp-lane.muted .sp-tick { opacity: .42; }
+.sp-strip { height: clamp(8px, calc(var(--sp-lane) - 34px), 15px); }
+/* a strike: a tick with a tail for its length — faint where no as-played chord sounds it */
+.sp-tick {
+  position: absolute; bottom: 9px; height: clamp(8px, calc(var(--sp-lane) - 34px), 15px); min-width: 3px; border-radius: 2px; z-index: 2; cursor: ew-resize;
+  background: var(--sp-ring); box-shadow: inset 2px 0 0 var(--sp-hit);
+}
+.sp-tick::before { content: ''; position: absolute; left: -5px; right: -2px; top: -6px; bottom: -4px; }   /* easier to catch */
+.sp-tick.ghost { background: rgba(255, 255, 255, .07); box-shadow: inset 2px 0 0 rgba(255, 255, 255, .3); }
+.sp-tick.sel { box-shadow: inset 2px 0 0 #fff, 0 0 0 2px #fff, 0 0 10px rgba(255, 255, 255, .7); z-index: 3; }
+.sp-canvas.recording .sp-tick { pointer-events: none; }
+/* bars chosen along the ruler (for Copy / Paste) */
+.sp-range { position: absolute; top: 0; bottom: 0; z-index: 2; pointer-events: none; background: rgba(90, 170, 255, .14); box-shadow: inset 0 0 0 1px rgba(120, 185, 255, .75); }
+.sp-ruler { cursor: col-resize; }
+.sp-ruler.ranging { background: rgba(90, 170, 255, .12); }
+/* the tools with words: Quantize · + Track · Paste */
+.sp-tools .sp-lbl { width: auto; gap: 4px; padding: 0 8px; font: 700 12px/1 var(--font-ui); }
+.sp-tools .sp-paste { background: rgba(90, 170, 255, .28); }
+/* the grip: drag the panel's lanes taller or shorter */
+.sp-grip { grid-column: 1 / -1; height: 12px; display: flex; align-items: center; justify-content: center; cursor: ns-resize; touch-action: none; border-top: 1px solid rgba(255, 255, 255, .06); }
+.sp-grip i { width: 38px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .28); }
+.sp-grip:hover i, .sp-grip.on i { background: rgba(255, 255, 255, .7); }
+/* the pop-ups of a track and of a strike */
+.spp-name.trk { min-width: 34px; padding: 0; border-radius: 50%; width: 34px; background: #2b2f36; font-size: 17px; }
+.spp-name.trk.armed { background: #ff3b30; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 10px rgba(255, 59, 48, .6); }
+.spp-sel { flex: 1; min-width: 0; height: 34px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); padding: 0 8px; font-weight: 600; }
+.spp-vol { flex: 1; min-width: 80px; }
+.pop-small { display: block; font-weight: 600; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+/* Line up the timing (the VK's) */
+.cal-dots { display: flex; justify-content: center; gap: 7px; flex-wrap: wrap; margin: 12px 0; }
+.cal-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.cal-dot.listen { border-style: dashed; }
+.cal-dot.lit { background: var(--accent); border-color: var(--accent); transform: scale(1.3); }
+.cal-dot.hit { background: #2DB86A; border-color: #2DB86A; }
+.cal-pad { display: block; width: 100%; height: 120px; border-radius: 14px; border: 0; background: var(--metal); box-shadow: var(--key-shadow); color: var(--btn-ink); font: 700 22px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; touch-action: manipulation; }
+.cal-pad.running { box-shadow: var(--key-shadow), 0 0 0 3px var(--accent); }
+.cal-pad.beat { animation: cal-beat .22s ease-out; }
+.cal-pad.tapped { background: color-mix(in srgb, #2DB86A 25%, var(--surface)); }
+@media (prefers-reduced-motion: reduce) { .cal-pad.beat { animation: none; } .cal-dot.lit { transform: none; } }   /* (a nit, 2026-12-07) */
+@keyframes cal-beat { from { transform: scale(1.025); } to { transform: none; } }
+.cal-msg { min-height: 2.6em; text-align: center; font-weight: 700; margin: 10px 0 4px; }
+.cal-row { display: flex; align-items: center; gap: 10px; }
+.cal-row input { flex: 1; }
+.cal-row output { min-width: 64px; text-align: right; font-weight: 700; }
+@media (max-width: 720px) {
+  .sp-snd, .sp-vol, .sp-tools .sp-lbl span { display: none; }
+  .sp-tools .sp-lbl { padding: 0 6px; }
+  .sp-tools { overflow-x: auto; scrollbar-width: none; }   /* Paste joins the row: it scrolls rather than spill */
+  .sp-tools::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 480px) {
+  .sp-hcol, .sp-h-beat .sp-vol { display: none; }
+}
+
+/* ---------------- SONG MODE, Phase 6: the Notes view and the drum editor, in the pads' place ---------------- */
+body.notes-open .stage { display: none; }
+body.notes-open .song-panel { pointer-events: none; }
+body.notes-open .bb-left, body.notes-open .bb-center { opacity: .45; pointer-events: none; }
+.notes-view {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+  border-radius: 13px; overflow: hidden; color: #e9ecf1; background: var(--well);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, .85), inset 0 0 0 1px #000, 0 1px 0 rgba(255, 255, 255, .7), 0 0 0 1px rgba(0, 0, 0, .35);
+  --keys-w: 52px;
+}
+.notes-view.drums { --keys-w: 92px; }
+.nv-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 9px; flex-wrap: wrap; background: rgba(255, 255, 255, .05); border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.nv-titles { min-width: 0; }
+.nv-title { display: flex; align-items: center; gap: 7px; font: 700 15px/1.1 var(--font-block); }
+.nv-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 24px; padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--c, #3a404b) 80%, #15171b); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); font-size: 14px; }
+.nv-chip.beat { background: #3a404b; }
+.nv-sub { margin-top: 3px; font-size: 11.5px; font-weight: 600; color: #9aa1ab; }
+.nv-bar .tb-btn svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#nv-hear.on { background: var(--go); color: #fff; }
+.nv-bar .btn.ghost { color: #e9ecf1; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.nv-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-color: rgba(255, 255, 255, .25) transparent; }
+.nv-inner { display: flex; min-width: max-content; }
+.nv-keys { position: sticky; left: 0; z-index: 6; flex: none; width: var(--keys-w); display: flex; flex-direction: column; background: #1d2026; box-shadow: 1px 0 0 rgba(255, 255, 255, .14); }
+.nv-key { flex: none; border: 0; border-bottom: 1px solid rgba(0, 0, 0, .25); padding: 0 5px; text-align: right; font: 700 9.5px/1 var(--font-ui); color: #15171b; background: #e9ecf1; cursor: pointer; }
+.nv-key.black { background: #2b2f36; color: #e9ecf1; border-bottom-color: rgba(255, 255, 255, .05); }
+.nv-key.c { box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .65); }
+.nv-key.drum { text-align: left; font-size: 12px; color: #e9ecf1; background: #2b2f36; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.nv-add { flex: none; display: flex; align-items: center; padding: 0 4px; }
+.nv-add select { width: 100%; height: 22px; border-radius: 5px; border: 0; font: 600 11px/1 var(--font-ui); color: #e9ecf1; background: rgba(255, 255, 255, .12); }
+.nv-add option { color: #15171b; background: #fff; }
+.nv-grid {
+  position: relative; flex: none; touch-action: none; -webkit-user-select: none; user-select: none;
+  background-image: linear-gradient(90deg, rgba(255, 255, 255, .3) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .09) 1px, transparent 1px);
+  background-size: var(--bar) 100%, var(--beat) 100%; background-position: var(--bar0) 0, 0 0;
+}
+.nv-row.black { position: absolute; left: 0; right: 0; background: rgba(0, 0, 0, .24); pointer-events: none; }
+.nv-dim { position: absolute; top: 0; bottom: 0; z-index: 1; background: rgba(0, 0, 0, .45); pointer-events: none; }
+.nv-win { position: absolute; top: 0; bottom: 0; z-index: 1; pointer-events: none; box-shadow: inset 2px 0 0 var(--c), inset -2px 0 0 var(--c); }
+.nv-note { position: absolute; z-index: 2; border-radius: 3px; cursor: grab; background: color-mix(in srgb, var(--c) 80%, #15171b); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.nv-note.sel { z-index: 3; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .55), 0 0 0 2px #fff, 0 0 9px rgba(255, 255, 255, .65); }
+.nv-note.out { opacity: .38; }
+.nv-end { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.nv-box { position: absolute; z-index: 4; border: 1px dashed #fff; background: rgba(255, 255, 255, .08); pointer-events: none; }
+.nv-line { position: absolute; top: 0; bottom: 0; z-index: 5; width: 2px; margin-left: -1px; background: #ff3b30; box-shadow: 0 0 6px rgba(255, 59, 48, .8); pointer-events: none; }
+.nv-drow { position: absolute; left: 0; right: 0; pointer-events: none; border-bottom: 1px solid rgba(255, 255, 255, .08); background-image: linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px); background-size: var(--cell) 100%; }
+.nv-hit { position: absolute; z-index: 2; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; cursor: grab; background: radial-gradient(circle at 40% 35%, #fff, #f4a21c 62%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .65), 0 0 6px rgba(244, 162, 28, .5); transform: scale(calc(.55 + .45 * var(--g))); }
+.nv-hint { flex: none; padding: 5px 10px; font-size: 12px; font-weight: 600; color: #9aa1ab; border-top: 1px solid rgba(255, 255, 255, .08); }
+/* a written-out chord on the lane: ✎ and its notes, small */
+.sp-pen { font-size: .62em; margin-left: 3px; opacity: .95; vertical-align: super; }
+.sp-strip.notes i { position: absolute; height: 3px; border-radius: 1px; background: var(--sp-hit); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .4); }
+@media (max-width: 480px) {
+  .nv-sub, .nv-hint { display: none; }
+  .nv-bar { gap: 4px; padding: 6px; }
+  .nv-bar .btn.small { padding: 0 8px; }
+  .notes-view.drums { --keys-w: 74px; }
+}
+
+/* ---------------- SONG MODE, Phase 7: Save as a file · Present's slim chord line ---------------- */
+.export-picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 6px; }
+.export-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; border: 0; border-radius: 10px; text-align: left; background: var(--metal); color: var(--btn-ink); box-shadow: var(--key-shadow); }
+.export-pick b { font: 700 18px/1 var(--font-block); }
+.export-pick small { font-size: 12px; font-weight: 600; opacity: .75; }
+.export-pick:disabled { opacity: .5; }
+.export-pick:active:not(:disabled) { background: var(--metal-down); box-shadow: var(--key-shadow-down); }
+#export-status { min-height: 2.6em; font-weight: 700; }
+@media (max-width: 480px) { .export-picks { grid-template-columns: 1fr; } }
+/* Present in Song mode: one lane under a still playhead, and the next chord */
+.sp-slim { position: fixed; z-index: 44; top: max(10px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); height: 64px; display: flex; gap: 10px; pointer-events: none; }
+.sp-slim[hidden] { display: none; }
+body.present.song .stage { margin-top: 86px; }
+.slim-lane { position: relative; flex: 1 1 auto; overflow: hidden; border-radius: 12px; background: var(--well); box-shadow: inset 0 3px 9px rgba(0, 0, 0, .85), 0 0 0 1px rgba(0, 0, 0, .45), 0 8px 24px rgba(0, 0, 0, .35); }
+.slim-strip { position: absolute; top: 9px; bottom: 9px; left: 0; will-change: transform; background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, .22) 0 1px, transparent 1px var(--bar, 144px)); }
+.slim-reg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 10px; overflow: hidden; border-radius: 8px; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0) 55%), color-mix(in srgb, var(--c) 72%, #15171b); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .55); }
+.slim-reg.tie { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.slim-reg b { font: 700 24px/1 var(--font-block); white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, .5); }
+.slim-head { position: absolute; top: 0; bottom: 0; left: 30%; width: 3px; margin-left: -1px; background: #ff3b30; box-shadow: 0 0 8px rgba(255, 59, 48, .9); }
+.slim-next { flex: none; width: 150px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 13px; border-radius: 12px; color: #fff; background: var(--well); box-shadow: inset 0 3px 9px rgba(0, 0, 0, .85), 0 0 0 1px rgba(0, 0, 0, .45), 0 8px 24px rgba(0, 0, 0, .35); }
+.slim-next .k { font: 400 8px/1 var(--font-silk); letter-spacing: .16em; text-transform: uppercase; color: #9aa1ab; }
+.slim-next b { font: 700 26px/1 var(--font-block); color: color-mix(in srgb, var(--c, #fff) 55%, #fff); }
+.slim-next b.end { font-size: 18px; color: #c3c9d2; }
+.slim-next small { font-size: 12.5px; font-weight: 700; color: #c3c9d2; }
+@media (max-width: 480px) {
+  .sp-slim { height: 54px; gap: 6px; }
+  .slim-next { width: 96px; padding: 0 9px; }
+  .slim-next b { font-size: 20px; }
+  .slim-reg b { font-size: 19px; }
+  body.present.song .stage { margin-top: 72px; }
+}
+
 /* ---------------- sizes ---------------- */
 @media (min-width: 1180px) {
   .board-btn { display: none; }
@@ -1144,6 +1522,27 @@ input[type="range"]::-moz-range-thumb {
   .bs-q, .bs-name kbd { display: none; }
   .box-sheet .sheet-head { gap: 6px; padding: 10px; }
   .key-chips { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 720px) {
+  .song-panel { margin: 6px 6px 0; --sp-side: 112px; --sp-lane: 58px; }
+  .song-key { height: 40px; padding: 0 9px 0 8px; gap: 6px; }
+  .rw-btn, .rec-btn { width: 36px; height: 36px; }
+}
+@media (max-width: 480px) {
+  .song-panel { --sp-side: 40px; }
+  .sp-name, .sp-m { display: none; }
+  .sp-corner, .sp-head { padding: 0 4px; justify-content: center; }
+  .song-key span { display: none; }
+  .song-key { height: 38px; padding: 0 11px; }
+  body.song .bb-left { gap: 5px; }
+  body.song .play-btn { width: 42px; height: 42px; }
+  .rw-btn, .rec-btn { width: 32px; height: 32px; border-width: 2px; }
+  .rw-btn svg { width: 13px; height: 13px; }
+  .rec-dot { width: 11px; height: 11px; }
+  /* the phone's bottom bar in Song mode: the transport needs the room — Edit the board and Present wait outside it */
+  body.song .edit-btn, body.song .tg-present { display: none; }
+  body.song .lcd-tempo { display: none; }
+  body.song .lcd-bar { border-left: 0; width: 70px; }
 }
 @media (max-height: 560px) {
   .topbar { min-height: 48px; padding-top: 3px; padding-bottom: 3px; }

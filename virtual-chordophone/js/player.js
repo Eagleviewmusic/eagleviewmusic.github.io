@@ -60,9 +60,29 @@
    EVMCountIn.timed so each hit lands on the audio clock to the sample.
    Play can count in first (EVMCountIn, the same card as the other apps).
 
+   SONG PROJECTS (2026-12-05, Chordophone Song Projects Design, every
+   recommendation taken). Two things here, the rest is song.js:
+     • THE RECORDER LISTENS TO THE PLAYER, not the screen: what the player has
+       decided (the next-note rule, READY, never on the last sixteenth) is told
+       to onEvent listeners as it happens, so what you heard is what is kept:
+         { type: 'chord',  key, place, cell, chord, rhythm }   a Hold's first note's cell
+         { type: 'ring',   key, place, t, chord, rhythm }      a Hold whose rhythm is Ring
+         { type: 'strike', key, place, t, chord }              a Strike, pressed at t
+         { type: 'lift',   key, place, t }                     a Strike let go (or taken over)
+         { type: 'off',    key, place, t }                     a Hold (or Ring) let go — not handed over
+         { type: 'revoice', key, place, cell, chord, rhythm }  a modifier / the switch: from this cell
+       A Hold HANDED OVER to the next chord tells nothing: the next chord's
+       event closes it.
+     • A SONG TRANSPORT: play({ song, from, rec, count }) puts the song's beat
+       `from` where the music starts (bar 1 = beat 0, so a Hold's rhythm keeps
+       its place in the bar) and, while it runs, the pump calls the song's own
+       pump (setSongPump) to lay its tracks and its beat. The click counts in,
+       and clicks along only while recording.
+
    API  press(place, mode) → key · release(key) · releaseAll() · isSounding(place)
-        play() · stop() · playing() · setBpm(n) · setMeter(m) · setBeat(b) · hear(place)
-        position() → { bar, beat, cell, running } · onHit(fn)
+        play(opts?) · stop() · playing() · setBpm(n) · setMeter(m) · setBeat(b) · hear(place)
+        position() → { bar, beat, cell, running, beats } · onHit(fn) · onEvent(fn)
+        setSongPump(fn) · beatAt(t) · timeOf(beat) · hit(at, i, r, g) · now() · latency()
    ========================================================================== */
 (function () {
   'use strict';
@@ -77,11 +97,14 @@
   let ctx = null, timedCk = null;
   let beatBus = null, gate = null, kit = null, clickBus = null;   // chords go through Audio's 'chords' side
 
-  const clock = { t0: null, spb: 0.6, transport: false, lastSound: -1e9, countEnd: 0 };
+  const clock = { t0: null, spb: 0.6, transport: false, lastSound: -1e9, countEnd: 0, start: 0 };
   let meter = R.meterOf('4/4');
   let beat = null;             // { title, beats, hits: [{ i, b, g, r }], meter, bpm }
   let beatNext = { pass: 0, idx: 0 };
-  let clickNext = 0;           // the next beat number to click (negative: the count-in)
+  let clickNext = 0;           // the next beat number to click (before clock.start: the count-in)
+  let songOn = null;           // the song transport: { rec } while a song plays (song.js lays it: songPump)
+  let songPump = null;
+  const evFns = [];
   const active = new Map();    // key 'place:mode' → a voice
   let tails = [];              // the notes of a chord taken over, ringing on until the next chord comes in: { id, end, key, cut }
   const hitFns = [];
@@ -116,17 +139,7 @@
   const freqs = ms => ms.map(m => 440 * Math.pow(2, (m - 69) / 12));
 
   /* ---------------- the strikes ---------------- */
-  function notesOf(v, st) {
-    const sorted = v.midis.slice().sort((a, b) => a - b);
-    if (st.random) {
-      let r = Math.floor(Math.random() * sorted.length);
-      if (sorted.length > 1 && r === v.lastRank) r = (r + 1 + Math.floor(Math.random() * (sorted.length - 1))) % sorted.length;
-      v.lastRank = r;
-      return [sorted[r]];
-    }
-    if (!st.n) return sorted;
-    return st.n.map(r => sorted[Math.min(r, sorted.length - 1)]).filter(m => m !== undefined);
-  }
+  const notesOf = (v, st) => R.notesOf(v.midis, st, v);     // rhythm.js: the song plays a rhythm by the same rule
   /* A CHORD, NOTE BY NOTE (2.0, 2026-12-04): each note of a strike is laid down on its own — at the loudness and
      with the 6 ms spread Audio gives a chord — so that a modifier can move only the notes that change while the
      rest ring on: a suspension resolving (revoice). n = the notes in the whole chord (for the loudness). */
@@ -149,16 +162,7 @@
     layNotes(ms, v.sound, at, h).forEach(x => { x.c = cellStart; x.st = st; v.ids.push(x); });
     tellHit(v.place, at, st, cellStart);
   }
-  function strikeAtOrBefore(p, pos) {
-    const B = p.barCells;
-    for (let i = 0, c = Math.floor(pos); i < B; i++, c--) { const st = p.byCell.get(mod(c, B)); if (st) return { cell: c, st }; }
-    return null;
-  }
-  function strikeAfter(p, pos) {
-    const B = p.barCells;
-    for (let i = 0, c = Math.floor(pos) + 1; i <= B; i++, c++) { const st = p.byCell.get(mod(c, B)); if (st) return { cell: c, st }; }
-    return null;
-  }
+  const strikeAtOrBefore = R.strikeAtOrBefore, strikeAfter = R.strikeAfter;
   /* WHERE A CHANGE COMES IN: the first cell at least `lead` seconds away — but never the bar's LAST SIXTEENTH
      (the user, 2026-12-05: "the modifier or chord will never change on the last 16th of bar… if they hit the new
      chord or modifier right after the last 8th has been played, it won't change until the next bar"). */
@@ -210,7 +214,16 @@
   /* ---------------- pressing a box ---------------- */
   /* from: keys the page hands over to this press (the Hold that was going, app.js toggleHold) — with One chord at a
      time on, every other chord is handed over too. */
-  function press(place, mode, from) {
+  /* AN INPUT EVENT'S OWN MOMENT on the audio clock (§13, the review's #49): how long ago it happened by its timeStamp,
+     taken from now — at most a quarter of a second (an older stamp is not trusted). A recorder and Line up the timing
+     read Strikes by it, so a busy page does not make them jitter. */
+  function inputAt(stamp) {
+    if (!ctx || !(stamp > 0)) return null;
+    const lag = (performance.now() - stamp) / 1000;
+    return ctx.currentTime - Math.max(0, Math.min(0.25, lag));
+  }
+  /* at: when it was pressed (inputAt) — for what a recorder is told; it sounds now */
+  function press(place, mode, from, at) {
     audio();
     const key = place + ':' + mode;
     if (active.has(key)) release(key);
@@ -232,6 +245,8 @@
       tailsUntil(t);
       active.set(key, { key, place, mode, held: true, midis: box.midis, sound: box.sound, ids: layNotes(box.midis, box.sound, t, LONG) });
       tellHit(place, t, null, null);
+      const tp = at != null ? Math.min(at, t) : t;
+      tell(mode === 'strike' ? { type: 'strike', key, place, t: tp, chord: box.chord } : { type: 'ring', key, place, t: tp, chord: box.chord, rhythm: box.rhythm });
       VC.app.light(place, true);
       return key;
     }
@@ -243,6 +258,7 @@
     const cs = cellSec();
     const prev = strikeAtOrBefore(p, pos);
     const nxt = strikeAfter(p, pos);
+    let heard;                                                                  // where it is first heard (a cell), for a recorder
     if (going && !fresh) v.next = hand.cell;                                   // a change of chord: its first note at least READY away
     else if (pos <= 0) v.next = Math.ceil(pos);                                 // the clock starts now (or is counting in)
     else if (prev && (pos - prev.cell) * cs <= LATE) v.next = prev.cell;         // just late: that strike, now
@@ -251,10 +267,12 @@
       // in the middle of a note, pressed into silence: it sounds at once
       if (prev && pos < prev.cell + prev.st.len) {
         lay(v, prev.st, prev.cell, t, (prev.cell + prev.st.ring - pos) * cs);
+        heard = Math.floor(pos);
       }
       v.next = Math.floor(pos) + 1;
     }
     active.set(key, v);
+    tell({ type: 'chord', key, place, cell: heard === undefined ? v.next : heard, chord: box.chord, rhythm: box.rhythm });
     VC.app.light(place, true);
     pump();
     return key;
@@ -262,11 +280,13 @@
   /* handOver ({ cell }, from press): the chord is being taken over — what it sounds now, and its notes before that
      cell (due within READY, so laid already: READY < LOOK), ring on as TAILS (above); the rest is called off.
      Otherwise it stops at once, and so does anything handed over before */
-  function release(key, handOver) {
+  function release(key, handOver, at) {
     const v = active.get(key);
     if (!v) { if (tails.length) cutTails(key); return; }
     active.delete(key);
     const t = ctx ? ctx.currentTime : 0;
+    if (v.mode === 'strike') tell({ type: 'lift', key, place: v.place, t: at != null ? Math.min(at, t) : t });   // a finger lifted: when it was
+    else if (!handOver) tell({ type: 'off', key, place: v.place, t });       // handed over: the next chord's event closes it
     if (handOver && ctx) {
       // a Hold rhythm keeps its notes before the change — the bar's last sixteenth too, which may not be laid yet
       if (!v.held && handOver.cell != null && clock.t0 !== null) layUntil(v, handOver.cell);
@@ -303,6 +323,7 @@
       layUntil(v, from);
       v.midis = box.midis;
       v.p = R.pattern(box.rhythm, meter, box.midis.length);
+      tell({ type: 'revoice', key: v.key, place: v.place, cell: from, chord: box.chord, rhythm: box.rhythm });
       const ids = [];
       v.ids.forEach(x => {
         if (x.c >= from) {                                 // laid ahead with the old notes: the pump lays it again
@@ -315,6 +336,8 @@
     pump();
   }
   const isSounding = place => Array.from(active.values()).some(v => v.place === place);
+  /* the Holds going now (a punch-in takes them into the take from its first beat — song.js, the review's #22) */
+  const holding = () => Array.from(active.values()).filter(v => v.mode === 'pattern').map(v => ({ key: v.key, place: v.place, ring: !!v.held }));
   const isActive = key => active.has(key);         // 2.0: is this very press ('place:mode') still going — a latched Hold
 
   /* ---------------- the pump ---------------- */
@@ -339,7 +362,8 @@
       }
     });
     if (clock.transport) {
-      pumpBeat(t, horizon);
+      if (songOn) { if (songPump) { try { songPump(t, horizon); } catch (e) { console.error(e); } } }
+      else pumpBeat(t, horizon);
       pumpClick(t, horizon);
     } else if (clock.t0 !== null && active.size === 0 && t - clock.lastSound > Math.max(barSec(), 1.2)) {
       clock.t0 = null;                                                           // a bar of silence: the grid lets go
@@ -361,14 +385,16 @@
       if (beatNext.idx >= beat.hits.length) { beatNext.idx = 0; beatNext.pass++; }
     }
   }
-  /* the click: every beat (the count-in always; after it only with no beat loaded, or "click along") */
+  /* the click: every beat (the count-in always; after it only with no beat loaded, or "click along").
+     A song: the count-in, then only while recording (with no beat in the song, or "click along") */
   function pumpClick(t, horizon) {
-    const along = !beat || prefs().clickAlong;
+    const along = songOn ? songOn.rec && (!songOn.beat || prefs().clickAlong) : !beat || prefs().clickAlong;
     let guard = 0;
     while (guard++ < 64) {
       const at = clock.t0 + clickNext * clock.spb;
       if (at >= horizon) break;
-      if (at >= t - 0.03 && (clickNext < 0 || along)) click(at, mod(clickNext, meter.beats) === 0 && clickNext >= 0, clickNext < 0);
+      const counting = clickNext < clock.start;
+      if (at >= t - 0.03 && (counting || along)) click(at, mod(clickNext, meter.beats) === 0 && !counting, counting);
       clickNext++;
     }
   }
@@ -385,21 +411,29 @@
 
   /* ---------------- the transport ---------------- */
   let starting = false;
-  async function play() {
-    if (clock.transport || starting) return;
+  /* opts (a song, song.js): { song: true, from: the song's beat to start at, rec, count: count in?, beat: the song
+     has a beat (no click along) } — the song's beat 0 is bar 1, so the grid keeps the song's bars */
+  async function play(opts) {
+    if (clock.transport || starting) return false;
+    const o = opts || {};
     audio();
     starting = true;
-    const count = prefs().countIn !== false ? EVMCountIn.beats(meter.beats) : 0;
+    const counts = o.count !== undefined ? o.count : prefs().countIn !== false;
+    const count = counts ? EVMCountIn.beats(meter.beats) : 0;
     if (count) EVMCountIn.open(count, meter.beats);
     await EVMCountIn.prime(ctx, { warm: count ? 0.35 : 0.12 });
+    if (!starting) return false;                       // stopped while it was getting ready
     starting = false;
     const t = ctx.currentTime;
+    const from = o.song ? Math.round((o.from || 0) * 1e6) / 1e6 : 0;
     clock.spb = 60 / (prefs().bpm || 100);
-    clock.t0 = t + 0.12 + count * clock.spb;
+    clock.start = from;
+    clock.t0 = t + 0.12 + (count - from) * clock.spb;
     clock.transport = true;
-    clock.countEnd = clock.t0;
+    clock.countEnd = clock.t0 + from * clock.spb;
+    songOn = o.song ? { rec: !!o.rec, beat: !!o.beat } : null;
     beatNext = { pass: 0, idx: 0 };
-    clickNext = -count;
+    clickNext = Math.ceil(from - 1e-9) - count;
     if (gate) { try { gate.disconnect(); } catch (e) {} }
     gate = ctx.createGain(); gate.connect(beatBus);
     kit = VirtualInstruments.createKit({ audioContext: timedCk.ctx, destination: gate });
@@ -413,16 +447,20 @@
     });
     if (count) {
       const times = [];
-      for (let i = 0; i < count; i++) times.push(EVMCountIn.heardAt(ctx, clock.t0 - (count - i) * clock.spb));
-      EVMCountIn.run(times, EVMCountIn.heardAt(ctx, clock.t0));
+      const go = clock.t0 + from * clock.spb;
+      for (let i = 0; i < count; i++) times.push(EVMCountIn.heardAt(ctx, go - (count - i) * clock.spb));
+      EVMCountIn.run(times, EVMCountIn.heardAt(ctx, go));
     }
     VC.app.transportChanged(true);
     pump();
+    return true;
   }
   function stop() {
     starting = false;
     if (!clock.transport) { EVMCountIn.close(); return; }
     clock.transport = false;
+    songOn = null;
+    clock.start = 0;
     EVMCountIn.close();
     if (gate && ctx) {
       const g = gate;
@@ -507,16 +545,32 @@
     const heard = ctx.currentTime - lat;
     const beats = (heard - clock.t0) / clock.spb;
     return {
-      running: true, transport: clock.transport, counting: beats < 0,
+      running: true, transport: clock.transport, counting: clock.transport ? beats < clock.start : beats < 0,
       beat: mod(Math.floor(beats), meter.beats), bar: Math.floor(beats / meter.beats),
-      cell: mod(Math.floor((heard - clock.t0) / cellSec()), meter.barCells), meter
+      cell: mod(Math.floor((heard - clock.t0) / cellSec()), meter.barCells), meter, beats, song: !!songOn
     };
   }
 
+  /* ---------------- for the song (song.js) ---------------- */
+  function onEvent(fn) { evFns.push(fn); }
+  function tell(ev) { if (evFns.length) evFns.forEach(fn => { try { fn(ev); } catch (e) { console.error(e); } }); }
+  const beatAt = t => (clock.t0 === null ? null : (t - clock.t0) / clock.spb);
+  const timeOfBeat = b => clock.t0 + b * clock.spb;
+  /* one hit of the beat on the shared kit, to the sample (as pumpBeat): r = beats to the next hit of it */
+  function hit(at, i, r, g) {
+    if (!kit) return;
+    const gapMs = (r || 0) * clock.spb * 1000;
+    const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(i, gapMs) : {}, { gain: g == null ? 1 : g });
+    timedCk.soundAt(at, () => { try { kit.play(i, o); } catch (e) {} });
+  }
+  const latency = () => (ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0);
+
   VC.player = {
-    press, release, releaseAll, isSounding, isActive, revoice,
+    press, release, releaseAll, isSounding, isActive, revoice, holding,
     play, stop, playing, letGo, setBpm, setMeter, setBeat, hear, stopHearing,
     position, onHit, applyLevels, audio,
+    onEvent, setSongPump: fn => { songPump = fn; }, beatAt, timeOf: timeOfBeat, hit, latency, inputAt,
+    now: () => (ctx ? ctx.currentTime : 0), get spb() { return clock.spb; }, get songOn() { return songOn; },
     get meter() { return meter; }, get beat() { return beat; }
   };
 })();
