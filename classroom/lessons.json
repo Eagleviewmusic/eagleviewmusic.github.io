@@ -1,6 +1,6 @@
 {
  "version": 1,
- "published": "2026-12-07T02:57:14.000Z",
+ "published": "2026-12-07T03:49:29.000Z",
  "classes": [
   {
    "id": "grade6",
@@ -37,10 +37,25 @@
    "color": "purple",
    "lesson": {
     "id": "g5start",
-    "title": "Compound Rhythms (6/8)",
+    "title": "Comparing 6/8 and 4/4",
     "note": "",
-    "date": "2026-11-24",
-    "items": [],
+    "date": "2026-12-07",
+    "items": [
+     {
+      "id": "s17ij7v",
+      "title": "Over the River + Starter 6/8 Beat",
+      "url": "https://eagleviewmusic.com/Music%20Stand/#pair=~eNrtWs1y2zYQfhUV11JuJLuuo1vcTDqeiZ1M5GkPHh0gEhJRkYACgGIYj2b6Gn29Pkl3Af6JDWmJsaf22BcKBPf32wV2CeqWaENFQCYjjxhuIkYm5MOGqYEJ2eATx9GPg6mhysDo9KezwTmjhngkYlpLQSa3hAMzkUA4BJahQpahdgzD0-EZOUwuC7ghE6MStvXIWrKYTEQSRR4BbUtUtyGTcatI8GRwHSqZLEM7-4eUgQap2peKVdwrlgHvr_AgZqAfxmAB3Pkh2EMmN7lTq5GdkwpvLmC8jqiPWhdk6xU04zrN7zUiXSM6rhHVaQIYbyTH8c3N8Ngb_jzzbkbeGK7HHo5PvF_geuqNRrNZJe6kJm7Da_Io2c4AHEX9lXVjoWTsQivh5zTn0vbZtx0DcArP5xARIB2h3sdGvAt0Tj1uoW4ivipCsjf0_Uwe9zf5QOoHA_qhoHuR-7L4Hu3iexTBbuzrOfXJE4_JDOtTxAVzNSiicxYB0Rus0VkEt1H-xLAvBus7PAgz1xBA9ZKReyqkyekE-itt2YPaThiM0KKcHXoC0oMNWoc-bND7fJ-5XdbGvI0L27dWtgVtd9L2SXs5-vle8Enzbuxgfdeyj7rflEPmzoAEchhyQKJFTixNeA9imPrnr7873L-DPZSJ7kDd8Dbw0g6uqDU7lvJov0gd2QafFT37AUHtl0Sw1XTh0J7vKyFT3W-h9NKX0mwvtubakn2U-VTtk6Ltm4jK-mw9ndC0s-mI8a6dJ-btSXPHplVj1f1sbbClPOjgU6zN0s5ducbWgCZQfGH2CWW7Zhb0igksj6P9HD0i3ev8CCVb2UV9fynvz6W8e30Ufgj7VYJ0_2p6iIt3VOKUd0WkvRAHkuk-pXgeyfSHBy7GF6ZPBLThYqn_lyCYTjDbg9C5mjpiwA3T976W2he9kJp5XeC06Xuj-1Qd-X3Nw6bfztazsVrCxiaCPt1DyvqA09kK1yIR5nUPeCGTMpmY_MR55BVM7iib-j40FcJQlOggV0yb8iakKpaiFg4hmG-grBcT-SGuk7ahUVLJXrGsHGufRuxSqnW4w3nORClK4yYKVmpQwKW4xmP10g6Q5dN1eTun6iqJ50zp8oA-kv4K7VqAK2wLE1Jbp4vj-W8c8M_XMZm8tkf4MZvypaAmUQwEM0WNVGRy2nj0lgkZc-EenuGRPdUwDUac5EfdLhpcaLAqBlxxvVKNCyFOTGleeQoBtDqSODoGRFhk42pddHT2ahPgoclqFE-Fzh3fIOS3W_tBoo56yEMb4wNhLy9daN5F9ASxvBfMtaCKHYR5XcPzBPRegPcjuu6N-_PcPHrhPqtX02ZdhVqQ2frF4zVWnBso-TCLC0JrWwLw1SIlMyyj8do2DkAUOCok-2wvdgkFIcHabb8J6x2pDXb3tfi1vY7G8INsAd_gUYFl-2IYJEmoy7wwCQgy1b1O5tc7U9sSkErt7bauFlOQ_CkhB-s0Z3WSM6CocjTvA7ZVlQ9k1WQ45Iq0bZR2l8iNqdob_O7ENNMGP9STdyrhZvApzEwYI_ap61Nss4DWa2bcGwPYYvuA0atXaH8izIUojYkYDfB2hP2FXBfarLCpcxTaf8EKBVOjmFia0HLgckTx7q8DBdr2vwP5jW1RCsztB4_LHZ5b63vZ4uT_Oyh7m63liip664OjskNLBiNLyFnqwpX_e2FNl8y294Ziv4Vpyr-yj77JmbHlrO6iTHH_nbTbjW167dEO9pJXNMY4ELlYuG8u2Xt4WXJvDsZmP4T8PRWs1tPLpIrlQkbwVjn1FfyWrubNW7HGIL4YV9tH5T3XR6Y-Og9oYg8qv0oZV_ai0reNHLuUuCiK0KKR526PdCR25sp1x1VLOq1SrQghzJ7_J0vtbDNTIdX-BUJmAxc",
+      "note": "",
+      "chain": "38dnz0z"
+     },
+     {
+      "id": "lk65zfn",
+      "title": "Jingle Bells Drum Arrangement",
+      "url": "https://eagleviewmusic.com/Music%20Stand/index.html#pair=~eNrtWklz2zYU_isuLr3QibV4vcX1dKYd2_XUmfbg8WQgEhIRkYAMgFYUj_573wO4x6RoKs4y1cE0CL4FeBs_iO-JaENFQM4GHjHcRIyckT-5mEVs75xFkd67UEm8904pKmYsZsIQj0RMaynI2RPhwEg-WvL9CZLvB0C-Twvy_dVIjkh32SzghpwZlTCPqAQ0oZpHtzwWLyTexhyUjw48EtNPOIBRJP05g8VMaaTZ2iNSG6RU4cqEsc4EcqFhgJryKRoE51Tlt4rF8pGVZ0DHFaM6UbgUkUSRnXqvqD9PJ0DdQrIY9RWrX6_zaceUrshaDKw3-zA4Pj06Ojg-Pj08PDn6wI9jWjLTraHKMLU3fjsGW1G0zGQBsk6HSBOzWz4T1MCirmE7ihqpyNm49uiCCQmmyh_G-TZQSLqBu6eSVUDxhGoNyuLE5OYE1bACR6sjaZwAHz0Ic9ZKlu5-7T1H4GQgWSvBZhE7ih-a4h6ykIu5TdiDLAm8WniFPLTBvCG-xrX4ql52tt9FWhppX0aYFlSxF1WwBu3j52qc17eaPS9tF9I_d7AZGk9korhgr_HO3FH8P1-aOElXMrGAsRg5FAwgboV3mscLhIp35AFhMwag1ha7hfC3JCDElwCYEwT3dyRwVEj2YC-2SAYhgVUCMgSsqatSAXkCwcheh_Z6ZK-HcK3JPnp7Ag9O7XUwhH8oM-CPPGBO5ifDIF_CHFObBJQUGFwnk_flmXVurGJBT-uyTkxF8lFCLpZpTsokJ-sa3rdQHfkQfaf2HD5_MEFb-lKxgmrOwOjktwyGD4Zw5vBDwOgOQSOonw8IzkmFN3_AeBFRHyVPYewOInDz8GaP7T3soTdoFGX7zUQMyyL-KcnQ3WWMSjLKIgIYP0qO47u7_ZG3f3jv3Q28IVxHHo7H3jFcj7zB4P6-s7Zxi7Z2EffpIcRacKpk7A55cMIbDVOZrn422XSeGT0ttePnNcql-Dudzpa-lcQfTEA9SuZZHH2zJdTdPs_iYisBo5eF60_ksV3M7Fz-E7p8awmvVyd2kbCLhK8bCcOagBdprzCj4gznMwdoIjphgILIO8SZqwhuo_SJYZ-Mw6KI41cZQPZl5J4LaVJKAWQxJyj4EdWgEi8XAEiW9GCzP-F7nTjDKufH77niPgt-XRNr2cSG-LeRLSixvanymbBFHZxUMj5WZVvSVSfrLKtsf4UtUTClTZtbuh93X8w3TUQ3tppReDdtNZtw3WeNcDDpESUKz8A9-P4QnbhqO6N9mKT98WqLTICqqLsFZ41RdtHbzL5goo9pdcT4rC2-SxprRUOGnVL-m5aaXTXfVfNdNd9V85dV8-aQ3lDNmxk7VfNmj7RW8-aXgKvmnZIwtPFmmTME3gTAL6gOu5lxP5LLprVxMesTLSZUMmnbU7M1WutK0Og6LWATXTcZvuke3DXW7gHeztg5yNu8syHQm_3zmrClxUcbAj2ilc3WXwG_MtWZ9yVB1fIa4CwKdB8DL3uhyVlLSTe8zTiX1KXbFlWzNdV74oeWt1fYy0I94cN5OyprzzLZC6NP5GS7JDOUR32yTG1wZFsYXdH5d3tn6AVX21mMG93HYBMFVcl0Li31l8e_rRizvS614sx2Vt4L2PJe1awNaja7ox1qtlQUEfRh050LWM2B7zpxsYZ32cZ4jehXrrj243_fA8MW6SUwTbxuOLV-evul-68OFt9-0TOS8rhGZOr7EFvC0KjU9ayLboyQqliK0k6FYL7tbEon0i_zTtojjZJC9pyt8rH2acSupFqEFc5zJnJROoQUxQYOUMCleI-tGPk6QJZPF_nthKrrJJ4wVTSJVJu-sbODGQNxYZtCSn0aMhEGUGoqKGI0wLsBCpCLbHqJu7p1vSPgbYsw3ZxRTMxMaH_Xxx4vlO46u9NWL9dQkt7YPu-sDd1-zbyq8DzZrwT5HtJmlKJl_SBb0CAbDPNmWpAXFZIG2Pju-O3QCoCRJeRsqctKNf8Mzgjs9w5b_T5LGd_4JuXNesNvmLrEbjbbGQPxl1Icgq1Wivu_S9v2ptBMDAsNevBCFsGD3UlOTWYbIEj75yvu88hURlChbyBWJ7YLJPUO5sm5-46SirBT1y6Eq1YjCzrDHUF8UwwgXBDss9hWaQsHTVvA5LimMUoncjp133ZWl_a1ZkWzdJ-XFA2T579M6nu59ZUsOmQyh2bJCAlhH1eMfeM2QBNbX3KfHB52MG3ZVCXjlSzlhNwWJ9ySU85r-ZTOgrhqmq3X_wFxSuMJ",
+      "note": "",
+      "chain": "38dnz0z"
+     }
+    ],
     "sendBack": true
    },
    "cabinet": [
