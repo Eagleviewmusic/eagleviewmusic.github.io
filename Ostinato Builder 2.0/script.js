@@ -11137,6 +11137,25 @@
         return bridge.info();
       },
 
+      /* A STAND LESSON'S TASK (2026-12-06, the Music Stand's Set up for
+         students). The stand's lesson is an arrangement, not a lesson of
+         this app's, so there is no lesson link to open here: the stand
+         hands the pane the two halves of a policy that mean anything in a
+         frame — the task locks (rhythms, instruments) and the structure
+         (bars added and taken away, the most bars, the most instruments).
+         From then on the questions this app's own lessons answer
+         (rhythmEditable(), instrumentsEditable(), canAddMeasures() …)
+         answer the same way for the pane, the stand's instrument picker
+         included (instruments().editable). The tempo and the shell are the
+         stand's own. In memory only, in the frame only; null hands
+         everything back. The time signature has no control in a pane, so
+         a lesson on the stand always keeps it. */
+      setTask(raw) {
+        policy = raw && typeof raw === 'object' ? normalizePolicy(raw) : null;
+        render();
+        return { rhythms: rhythmEditable(), instruments: instrumentsEditable() };
+      },
+
       /* `section`, when given, is the section the beat is in — brought on
          screen first if another is showing (a pass of timeline() says
          which). Without it, the beat is in the section on screen. */

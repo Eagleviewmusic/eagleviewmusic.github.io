@@ -398,7 +398,7 @@
     </div>
     <p class="pop-note" id="split-note">Each score is drawn as large as it can be. Drag the line between them to choose for yourself; double-click it to give it back.</p>
   </div>
-  <div class="pop-section switches">
+  <div class="pop-section switches" id="edit-section">
     <button class="switch-row" id="edit-btn" role="switch" aria-checked="false"
             title="Change either score here, without changing it in its own app">
       <span class="switch-text"><span>Edit the scores</span><small>Changes stay on the stand; the apps are not touched.</small></span>
@@ -699,6 +699,7 @@
       </button>
       <button class="btn" id="pair-saveas">Save as…</button>
       <button class="btn" id="pair-share-open">Share &amp; backup</button>
+      <button class="btn" id="pair-lesson-open" title="Send a link that opens this arrangement as a lesson, with what students may change">Set up for students</button>
     </div>
 
     <div class="library-groups" id="pair-list"></div>
@@ -720,6 +721,117 @@
     <div class="sheet-foot">
       <button class="btn" data-close>Cancel</button>
       <button class="btn btn-primary" id="name-ok">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Set up for students (script.js SET UP FOR STUDENTS, 2026-12-06): the
+     lesson link for what is on the stand, and what students may change.
+     The same place, and the same order of questions, as the sheet of
+     that name in Ostinato Builder and Rhythm Poetry. -->
+<div class="sheet-backdrop" id="lesson-sheet">
+  <div class="sheet sheet-lg" role="dialog" aria-labelledby="lesson-heading">
+    <div class="sheet-head">
+      <h2 id="lesson-heading">Set up for students</h2>
+      <button class="sheet-close" data-close title="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p class="sheet-sub">A link that opens this arrangement as a lesson. You choose what students may change; everything else stays as you set it.</p>
+
+    <div class="card">
+      <label class="field-label" for="lesson-name">Lesson name</label>
+      <input type="text" id="lesson-name" class="text-field" maxlength="60" autocomplete="off"
+             placeholder="e.g. Jingle Bells drum arrangement">
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        What always stays
+      </div>
+      <ul class="lesson-fixed" id="lesson-fixed"></ul>
+    </div>
+
+    <div class="card" id="lesson-ost-card" style="--side: var(--ost)">
+      <div class="card-title"><span class="pane-dot"></span>The ostinato · <span class="lesson-piece" id="lesson-ost-name"></span></div>
+      <p class="card-desc">What students may change in it.</p>
+      <div class="lesson-switches">
+        <button class="switch-row" id="lesson-sw-rhythms" role="switch" aria-checked="true">
+          <span class="switch-text"><span>Change the rhythms</span><small>Tap the dots, split a beat, join beats</small></span>
+          <span class="switch"></span>
+        </button>
+        <button class="switch-row" id="lesson-sw-instruments" role="switch" aria-checked="true">
+          <span class="switch-text"><span>Change the instruments</span><small>Choose a different sound for a line, add or remove a line, change their order</small></span>
+          <span class="switch"></span>
+        </button>
+        <button class="switch-row" id="lesson-sw-addbars" role="switch" aria-checked="true">
+          <span class="switch-text"><span>Add bars</span><small>Make the ostinato longer</small></span>
+          <span class="switch"></span>
+        </button>
+        <button class="switch-row" id="lesson-sw-removebars" role="switch" aria-checked="true">
+          <span class="switch-text"><span>Take bars away</span><small>Make the ostinato shorter</small></span>
+          <span class="switch"></span>
+        </button>
+      </div>
+      <div class="lesson-limits" id="lesson-limits">
+        <label class="lesson-limit" id="lesson-max-bars-wrap">
+          <span class="field-label">Most bars</span>
+          <input type="number" id="lesson-max-bars" class="text-field num" min="1" max="16" placeholder="16" inputmode="numeric">
+        </label>
+        <label class="lesson-limit" id="lesson-max-tracks-wrap">
+          <span class="field-label">Most instruments</span>
+          <input type="number" id="lesson-max-tracks" class="text-field num" min="1" max="10" placeholder="10" inputmode="numeric">
+        </label>
+      </div>
+      <p class="lesson-kind" id="lesson-ost-kind"></p>
+    </div>
+
+    <div class="card" id="lesson-poem-card" style="--side: var(--poem)">
+      <div class="card-title"><span class="pane-dot"></span>The poem · <span class="lesson-piece" id="lesson-poem-name"></span></div>
+      <div class="lesson-switches">
+        <button class="switch-row" id="lesson-sw-poem" role="switch" aria-checked="true">
+          <span class="switch-text"><span>Change the poem’s rhythm</span><small>Off: the poem is for reading and playing</small></span>
+          <span class="switch"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card" id="lesson-song-card" style="--side: var(--song)">
+      <div class="card-title"><span class="pane-dot"></span>The song · <span class="lesson-piece" id="lesson-song-name"></span></div>
+      <p class="card-desc lesson-last">A song on the stand is for reading and playing. Students cannot change it here; they can still show or hide its chords and parts.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg>
+        Tempo
+      </div>
+      <div class="seg" id="lesson-tempo-seg" role="group" aria-label="Tempo">
+        <button class="seg-btn active" data-tempo="any">Any</button>
+        <button class="seg-btn" data-tempo="range">Between</button>
+        <button class="seg-btn" data-tempo="locked">Locked</button>
+      </div>
+      <div class="lesson-range" id="lesson-tempo-range" hidden>
+        <input type="number" id="lesson-tempo-min" class="text-field num" min="30" max="300" inputmode="numeric" aria-label="Slowest tempo">
+        <span>to</span>
+        <input type="number" id="lesson-tempo-max" class="text-field num" min="30" max="300" inputmode="numeric" aria-label="Fastest tempo">
+        <span>BPM</span>
+      </div>
+      <p class="card-desc lesson-last" id="lesson-tempo-note"></p>
+    </div>
+
+    <div class="card">
+      <div class="lesson-actions">
+        <button class="btn btn-primary" id="lesson-make">Create the link</button>
+        <button class="btn" id="lesson-try" title="Opens the lesson in a new tab, as a student gets it">Try it as a student</button>
+      </div>
+      <div class="share-row">
+        <input type="text" id="lesson-link" class="text-field" readonly aria-label="The lesson link">
+        <button class="btn" id="lesson-copy">Copy</button>
+        <span class="status-msg" id="lesson-status"></span>
+      </div>
+      <p class="card-desc lesson-foot">Paste the link into the Classroom, or send it any way you like. It carries the music, the tempo, the sound and these choices; nothing is uploaded anywhere. In the Classroom, Send to the Teacher sends you each student’s version. It is a way to keep a class on the task, not a lock: nothing in it is secret.</p>
     </div>
   </div>
 </div>

@@ -1555,6 +1555,34 @@ body.lesson .pair-chip .caret { display: none; }
 body.lesson .pair-chip { cursor: default; }
 body.lesson .pair-chip:hover, body.lesson .pair-chip:active { background: var(--ground); }
 
+/* A lesson with rules (THE LESSON'S RULES, 2026-12-06). With nothing
+   left to edit the Edit switch goes; a locked tempo still reads, as
+   plain text — a class has to be able to see how fast it is playing. */
+body.lesson-read #edit-section { display: none; }
+body.tempo-locked .bpm-btn { cursor: default; background: none; border-color: transparent; box-shadow: none; }
+body.tempo-locked .bpm-btn:hover, body.tempo-locked .bpm-btn:active { background: none; transform: none; }
+
+/* ============================================================
+   SET UP FOR STUDENTS (script.js, 2026-12-06)
+   ============================================================ */
+.field-label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.lesson-piece { font-weight: 600; color: var(--ink-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-fixed { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+.lesson-fixed li + li { margin-top: 3px; }
+.lesson-switches { display: flex; flex-direction: column; }
+.lesson-switches .switch-row { padding: 9px 2px; border-top: 1px solid var(--hairline); }
+.lesson-switches .switch-row:first-child { border-top: 0; }
+.lesson-limits { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.lesson-limit { display: flex; align-items: center; gap: 9px; }
+.lesson-limit .field-label { margin: 0; }
+.text-field.num { width: 84px; text-align: center; }
+.lesson-kind { margin: 12px 0 0; font-size: 13px; font-weight: 700; color: var(--ost); line-height: 1.45; }
+.lesson-range { display: flex; align-items: center; gap: 9px; margin-top: 12px; font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
+.lesson-last { margin: 12px 0 0; }
+#lesson-song-card .lesson-last { margin-top: 0; }
+.lesson-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.lesson-foot { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-3); }
+
 /* THE INBOX'S VIEW (?embed=preview): the work and the transport — no way
    home, no library, no editing (it is a look at what a student sent). */
 html.preview-embed .home-link,

@@ -386,7 +386,10 @@
     };
     attachSide(side);
     safe(() => bridge.setView(viewFor(side)));
-    safe(() => { bridge.editable = state.editing; });
+    /* A lesson's locks go on before the pane is opened to the pointer
+       (SET UP FOR STUDENTS). */
+    if (side === 'ost') pushLessonTask();
+    safe(() => { bridge.editable = state.editing && sideEditable(side); });
     showStatus(side, '');
 
     if (s.pending) {
@@ -591,7 +594,7 @@
     if (on && isPlaying()) stopPlayback();
     ALL_SIDES.forEach(side => {
       const b = sides[side].bridge;
-      if (b) safe(() => { b.editable = on; });
+      if (b) safe(() => { b.editable = on && sideEditable(side); });
     });
     /* Controls appear on the score and the score changes size with them. */
     onStand().forEach(side => safe(() => sides[side].bridge && sides[side].bridge.refit()));
@@ -1501,8 +1504,17 @@
   const bpmBtn = $('bpm-btn');
   const bpmValue = $('bpm-value');
 
+  /* A lesson can keep the tempo inside a range, or hold it still
+     (SET UP FOR STUDENTS): every way of setting it comes through here. */
+  function tempoBounds() {
+    const r = lessonRules();
+    return r ? [r.tempo.min, r.tempo.max] : [BPM_MIN, BPM_MAX];
+  }
+  function tempoLocked() { const r = lessonRules(); return !!(r && r.tempo.locked); }
+
   function setBpm(value, opts) {
-    const v = clamp(Math.round(Number(value) || state.bpm), BPM_MIN, BPM_MAX);
+    const b = tempoBounds();
+    const v = clamp(Math.round(Number(value) || state.bpm), b[0], b[1]);
     const changed = v !== state.bpm;
     state.bpm = v;
     bpmValue.textContent = String(v);
@@ -1514,14 +1526,16 @@
      the box closes on Enter, on blur, or on a tap anywhere else. */
   bpmBtn.addEventListener('click', () => {
     if (bpmBtn.querySelector('.bpm-input')) return;
+    if (tempoLocked()) { toast('Your teacher set the tempo for this lesson'); return; }
     $('bpm-gauge-wrap').classList.remove('show');
     const before = state.bpm;
     const unit = bpmBtn.querySelector('.bpm-unit');
     const input = document.createElement('input');
     input.type = 'number';
     input.inputMode = 'numeric';
-    input.min = String(BPM_MIN);
-    input.max = String(BPM_MAX);
+    const bounds = tempoBounds();
+    input.min = String(bounds[0]);
+    input.max = String(bounds[1]);
     input.value = String(state.bpm);
     input.className = 'bpm-input';
     input.setAttribute('aria-label', 'Tempo in beats per minute');
@@ -1531,7 +1545,7 @@
 
     const typed = () => {
       const n = parseInt(input.value, 10);
-      return n >= BPM_MIN && n <= BPM_MAX ? n : null;
+      return n >= bounds[0] && n <= bounds[1] ? n : null;
     };
     let closed = false;
     const close = keep => {
@@ -1567,8 +1581,11 @@
     let hideTimer = null, dragging = false;
     const fine = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     function show() {
-      if (!fine() || bpmBtn.querySelector('.bpm-input')) return;
+      if (!fine() || bpmBtn.querySelector('.bpm-input') || tempoLocked()) return;
       clearTimeout(hideTimer);
+      const bounds = tempoBounds();
+      slider.min = String(bounds[0]);
+      slider.max = String(bounds[1]);
       slider.value = String(state.bpm);
       label.textContent = state.bpm + ' BPM';
       wrap.classList.add('show');
@@ -1646,7 +1663,8 @@
       return;
     }
     const got = safe(() => b.instruments(null), null);
-    swapOffered = !!(got && got.editable && got.items && got.items.length > 1);
+    const r = lessonRules();
+    swapOffered = !!(got && got.editable && got.items && got.items.length > 1) && !(r && !r.ost.instruments);
   }
 
   function canSwapInstrument(side) { return side === 'ost' && swapOffered; }
@@ -1801,6 +1819,7 @@
     if (!b || typeof b.instruments !== 'function') return;
     const got = safe(() => b.instruments(voiceId), null);
     if (!got || !got.editable || !got.items || !got.items.length) return;
+    if (lessonRules() && !lessonRules().ost.instruments) return;
 
     pickingVoice = voiceId;
     pickedFromMixer = !!fromMixer;
@@ -3470,7 +3489,17 @@
       shared.forEach(id => g.appendChild(pairRow(lib[id])));
     }
 
-    const mine = ids.filter(id => !lib[id].received);
+    /* Lessons opened in this browser (A LESSON files each as lesson_<id>):
+       a student's work — or the teacher's own try-out of a lesson link —
+       kept apart, so a lesson is never taken for the arrangement it was
+       made from. */
+    const lessons = ids.filter(id => !lib[id].received && /^lesson_/.test(id));
+    if (lessons.length) {
+      const lg = libGroup(list, 'shared', 'Lessons opened on this computer');
+      lessons.forEach(id => lg.appendChild(pairRow(lib[id])));
+    }
+
+    const mine = ids.filter(id => !lib[id].received && !/^lesson_/.test(id));
     const g = libGroup(list, 'pair', 'Your arrangements', { color: 'var(--ink)' });
     if (mine.length) mine.forEach(id => g.appendChild(pairRow(lib[id])));
     else libEmpty(g, 'Nothing saved yet. Put a poem or a song and an ostinato on the stand, then Save as… to keep them together.');
@@ -3756,7 +3785,127 @@
        - The Classroom's Send to the Teacher packs what is on the stand into
          an ordinary arrangement link (MusicStandWork.link), which the
          Classroom Inbox opens in this page's ?embed=preview view.
+
+     THE LESSON'S RULES (2026-12-06, SET UP FOR STUDENTS below). A lesson
+     made with the sheet also carries `lesson.rules` — what the students
+     may change, in the stand's own words:
+         tempo: { min, max, locked }
+         ost:   { rhythms, instruments, addBars, removeBars,
+                  maxMeasures, maxTracks }
+         poem:  { edit }
+     A lesson without rules (the first ones, made by hand) is as it always
+     was: everything on the scores is the student's. The ostinato's rules
+     are handed to its pane as an Ostinato Builder task (bridge.setTask),
+     so the app's own lesson locks answer there; a side with nothing left
+     to change is never opened to the pointer; the tempo is held in
+     setBpm(). The music never changes in a lesson, and a pane has no
+     control for the time signature, so that always stays as written.
      ================================================================== */
+
+  const OPEN_LESSONS_KEY = 'music_stand_open_lessons_v1';   // sessionStorage: this tab's lessons
+
+  function blankRules() {
+    return {
+      v: 1,
+      tempo: { min: BPM_MIN, max: BPM_MAX, locked: false },
+      ost: { rhythms: true, instruments: true, addBars: true, removeBars: true,
+             maxMeasures: null, maxTracks: null },
+      poem: { edit: true }
+    };
+  }
+
+  function normalizeRules(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const r = blankRules();
+    const whole = (v, lo, hi) => { const k = parseInt(v, 10); return isNaN(k) || k < lo ? null : Math.min(hi, k); };
+    if (raw.tempo && typeof raw.tempo === 'object') {
+      const lo = whole(raw.tempo.min, BPM_MIN, BPM_MAX), hi = whole(raw.tempo.max, BPM_MIN, BPM_MAX);
+      if (lo !== null) r.tempo.min = lo;
+      if (hi !== null) r.tempo.max = hi;
+      if (r.tempo.min > r.tempo.max) { const t = r.tempo.min; r.tempo.min = r.tempo.max; r.tempo.max = t; }
+      r.tempo.locked = !!raw.tempo.locked;
+      if (r.tempo.locked) r.tempo.max = r.tempo.min;
+    }
+    if (raw.ost && typeof raw.ost === 'object') {
+      ['rhythms', 'instruments', 'addBars', 'removeBars'].forEach(k => { r.ost[k] = raw.ost[k] !== false; });
+      r.ost.maxMeasures = whole(raw.ost.maxMeasures, 1, 16);
+      r.ost.maxTracks = whole(raw.ost.maxTracks, 1, 10);
+    }
+    if (raw.poem && typeof raw.poem === 'object') r.poem.edit = raw.poem.edit !== false;
+    return r;
+  }
+
+  function lessonRules() { return state.lesson && state.lesson.rules ? state.lesson.rules : null; }
+
+  /* The rules as an Ostinato Builder task: the two locks and the structure. */
+  function ostTask(r) {
+    return {
+      task: { rhythmLocked: !r.ost.rhythms, instrumentsLocked: !r.ost.instruments },
+      structure: { canAdd: r.ost.addBars, canRemove: r.ost.removeBars,
+                   maxMeasures: r.ost.maxMeasures, maxTracks: r.ost.maxTracks }
+    };
+  }
+  function ostNarrowed(r) {
+    return !r.ost.rhythms || !r.ost.instruments || !r.ost.addBars || !r.ost.removeBars
+      || !!r.ost.maxMeasures || !!r.ost.maxTracks;
+  }
+
+  /* May this side be opened to the pointer at all? A song never is; the
+     others unless a lesson has left nothing in them to change. An
+     ostinato pane too old to be told its task (a cached copy of the app)
+     stays shut rather than wide open. */
+  function sideEditable(side, rules) {
+    const r = rules === undefined ? lessonRules() : rules;
+    if (!r) return true;
+    if (side === 'poem') return r.poem.edit;
+    if (side === 'ost') {
+      if (!r.ost.rhythms && !r.ost.instruments) return false;
+      const b = sides.ost.bridge;
+      if (b && typeof b.setTask !== 'function' && ostNarrowed(r)) return false;
+      return true;
+    }
+    return true;
+  }
+  function anythingEditable(rules) {
+    return onStand().some(side => side !== 'song' && state.songs[side] && sideEditable(side, rules));
+  }
+
+  function pushLessonTask() {
+    const b = sides.ost.bridge;
+    if (!b || typeof b.setTask !== 'function') return;
+    const r = lessonRules();
+    safe(() => b.setTask(r ? ostTask(r) : null));
+  }
+
+  /* This tab's lesson, kept so a reload is still the lesson (the link
+     itself leaves the address once it is read; the address says
+     #in-lesson=<id> instead). A tab, not the browser: the plain stand
+     opened afterwards is the plain stand. */
+  function rememberOpenLesson() {
+    if (!state.lesson || PREVIEW) return;
+    try {
+      const all = JSON.parse(sessionStorage.getItem(OPEN_LESSONS_KEY) || '{}') || {};
+      all[state.lesson.id] = state.lesson;
+      sessionStorage.setItem(OPEN_LESSONS_KEY, JSON.stringify(all));
+      window.history.replaceState(null, document.title, window.location.pathname + window.location.search + '#in-lesson=' + state.lesson.id);
+    } catch (e) {}
+  }
+  function lessonOfThisTab() {
+    try {
+      const m = /^#in-lesson=([A-Za-z0-9_-]+)$/.exec(window.location.hash);
+      if (!m) return null;
+      const got = (JSON.parse(sessionStorage.getItem(OPEN_LESSONS_KEY) || '{}') || {})[m[1]];
+      if (!got || got.id !== m[1] || !readLibrary()[got.id]) return null;
+      return { id: got.id, title: String(got.title || 'Lesson').slice(0, 60), edit: got.edit !== false,
+               rules: normalizeRules(got.rules) };
+    } catch (e) { return null; }
+  }
+  function reopenLesson(meta) {
+    state.lesson = meta;
+    openPairingRecord(meta.id, { noFlush: true, quiet: true, autoSave: true });
+    applyLesson();
+    return true;
+  }
 
   function lessonIdOf(data) {
     const raw = data && data.lesson && typeof data.lesson === 'object' ? data.lesson.id : null;
@@ -3800,15 +3949,38 @@
       sources[lid] = { key: key, data: clone(data), at: Date.now() };
       writeJSON(LESSON_SOURCES_KEY, sources);
     }
-    state.lesson = { id: lid, title: lessonTitle(data), edit: data.lesson.edit !== false };
+    state.lesson = { id: lid, title: lessonTitle(data), edit: data.lesson.edit !== false,
+                     rules: normalizeRules(data.lesson.rules) };
     openPairingRecord(lid, { noFlush: true, quiet: true, autoSave: true });
     applyLesson();
+    rememberOpenLesson();
     return true;
   }
 
   function applyLesson() {
-    document.body.classList.toggle('lesson', !!state.lesson);
-    if (state.lesson && state.lesson.edit) setEditing(true);
+    const L = state.lesson, r = lessonRules();
+    document.body.classList.toggle('lesson', !!L);
+    /* with rules: editing is on wherever there is something to edit, and
+       the switch goes when there is nothing (a forbidden control is
+       removed, not disabled) */
+    const open = r ? anythingEditable() : true;
+    document.body.classList.toggle('lesson-read', !!L && !open);
+    document.body.classList.toggle('tempo-locked', tempoLocked());
+    pushLessonTask();
+    if (L) {
+      if (r) setEditing(open);
+      else if (L.edit) setEditing(true);
+      // the switch may not have moved while what it opens did
+      ALL_SIDES.forEach(side => {
+        const b = sides[side].bridge;
+        if (b) safe(() => { b.editable = state.editing && sideEditable(side); });
+      });
+      setBpm(state.bpm);                 // inside the lesson's range
+      bpmValue.textContent = String(state.bpm);
+    }
+    if (!bpmBtn.dataset.plainTitle) bpmBtn.dataset.plainTitle = bpmBtn.title;
+    bpmBtn.title = tempoLocked() ? 'Tempo — set by your teacher for this lesson' : bpmBtn.dataset.plainTitle;
+    renderMixer();
     refreshLibraryChrome();
   }
 
@@ -3896,6 +4068,274 @@
       stop() { if (isPlaying()) stopPlayback(); }
     };
   }
+
+  /* ==================================================================
+     SET UP FOR STUDENTS (2026-12-06, the user: "when I created the Jingle
+     Bells version in Music Stand, I didn't see a Set up for students
+     section that lets me lock sections down … so they can change rhythms
+     and sounds, but not change out of 4/4")
+     ------------------------------------------------------------------
+     Library → Set up for students, beside Share & backup — where
+     Ostinato Builder and Rhythm Poetry keep theirs. It makes the lesson
+     link A LESSON opens: what is on the stand now, with the rules the
+     switches spell (THE LESSON'S RULES). The music and its time signature
+     always stay; the sheet says so rather than offering a switch that
+     could only ever be on.
+
+     The setup is remembered per arrangement (SETUPS_KEY), so the sheet
+     opens as it was left, and — the part that matters — the lesson keeps
+     its id: a link made again after a change of mind is the same lesson
+     to a student's computer, and their work is still there. The id is
+     only made new when different music is on the stand.
+     ================================================================== */
+
+  const SETUPS_KEY = 'music_stand_lesson_setups_v1';
+  const lessonSheet = $('lesson-sheet');
+  let setup = null;        // { key, id, title, music, rules }
+
+  function setupKey() { return state.pairingId || SANDBOX_ID; }
+  function standMusic() { return onStand().map(side => (state.songs[side] && state.songs[side].title) || '').join(' + '); }
+  function lessonSlug(text) {
+    return String(text || 'lesson').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'lesson';
+  }
+  function newLessonId(title) {
+    return lessonSlug(title) + '-' + Math.random().toString(36).slice(2, 6);
+  }
+
+  function loadSetup() {
+    const key = setupKey();
+    const kept = (readJSON(SETUPS_KEY) || {})[key];
+    const music = standMusic();
+    const title = state.name || standTitles().join(' + ') || 'Lesson';
+    if (kept && kept.music === music && kept.id) {
+      return { key: key, id: String(kept.id), title: String(kept.title || title).slice(0, 60), music: music,
+               rules: normalizeRules(kept.rules) || blankRules() };
+    }
+    return { key: key, id: newLessonId(title), title: title.slice(0, 60), music: music, rules: blankRules() };
+  }
+  function keepSetup() {
+    if (!setup) return;
+    const all = readJSON(SETUPS_KEY) || {};
+    all[setup.key] = { id: setup.id, title: setup.title, music: setup.music, rules: setup.rules, at: Date.now() };
+    writeJSON(SETUPS_KEY, all);
+  }
+
+  function openLessonSheet() {
+    if (state.lesson || PREVIEW) return;
+    if (!state.songs[lead()] && !state.songs.ost) {
+      toast('Put ' + APPS[lead()].a + ' or an ostinato on the stand first');
+      return;
+    }
+    setup = loadSetup();
+    $('lesson-link').value = '';
+    $('lesson-status').textContent = '';
+    $('lesson-name').value = setup.title;
+    closeSheet(pairSheet);
+    renderLessonSheet();
+    openSheet(lessonSheet);
+  }
+
+  function setupSwitch(id, on, flip) {
+    const b = $(id);
+    b.classList.toggle('on', !!on);
+    b.setAttribute('aria-checked', String(!!on));
+    b.onclick = () => { flip(); keepSetup(); lessonLinkStale(); renderLessonSheet(); };
+  }
+
+  /* The link in the box is the setup as it was when it was made. */
+  function lessonLinkStale() {
+    if (!$('lesson-link').value) return;
+    $('lesson-link').value = '';
+    $('lesson-status').textContent = 'Changed — create the link again.';
+    $('lesson-status').className = 'status-msg';
+  }
+
+  function renderLessonSheet() {
+    if (!setup) return;
+    const r = setup.rules;
+    const top = lead(), topSong = state.songs[top], ost = state.songs.ost;
+    const ostInfo = sides.ost.info, topInfo = sides[top].info;
+
+    /* what always stays */
+    const fixed = $('lesson-fixed');
+    fixed.innerHTML = '';
+    const say = text => { const li = document.createElement('li'); li.textContent = text; fixed.appendChild(li); };
+    const names = [topSong && topSong.title, ost && ost.title].filter(Boolean).map(t => '“' + t + '”');
+    say(names.join(' and ') + (names.length > 1 ? ' stay' : ' stays') + ' on the stand. Students cannot pick different music.');
+    const meters = [];
+    if (ost && ostInfo && ostInfo.meter) meters.push(meterText(ostInfo));
+    if (topSong && topInfo && topInfo.meter && meters.indexOf(meterText(topInfo)) === -1) meters.push(meterText(topInfo));
+    if (meters.length) say('The time signature stays ' + meters.join(' and ') + '.');
+    say('Their changes are kept on their own computer, and the same link opens their work again.');
+
+    /* the ostinato */
+    $('lesson-ost-card').hidden = !ost;
+    if (ost) {
+      $('lesson-ost-name').textContent = ost.title || 'Ostinato';
+      setupSwitch('lesson-sw-rhythms', r.ost.rhythms, () => { r.ost.rhythms = !r.ost.rhythms; });
+      setupSwitch('lesson-sw-instruments', r.ost.instruments, () => { r.ost.instruments = !r.ost.instruments; });
+      setupSwitch('lesson-sw-addbars', r.ost.addBars, () => { r.ost.addBars = !r.ost.addBars; });
+      setupSwitch('lesson-sw-removebars', r.ost.removeBars, () => { r.ost.removeBars = !r.ost.removeBars; });
+      // bars are rhythm: with the rhythms fixed there is no bar to add
+      $('lesson-sw-addbars').hidden = $('lesson-sw-removebars').hidden = !r.ost.rhythms;
+      $('lesson-max-bars-wrap').hidden = !(r.ost.rhythms && r.ost.addBars);
+      $('lesson-max-tracks-wrap').hidden = !r.ost.instruments;
+      $('lesson-limits').hidden = $('lesson-max-bars-wrap').hidden && $('lesson-max-tracks-wrap').hidden;
+      $('lesson-max-bars').value = r.ost.maxMeasures || '';
+      $('lesson-max-tracks').value = r.ost.maxTracks || '';
+      const kind = r.ost.rhythms && r.ost.instruments ? 'Explore: the rhythms and the instruments are both theirs.'
+        : r.ost.rhythms ? 'Write the parts: your instruments are fixed, and they write a rhythm for each.'
+        : r.ost.instruments ? 'Orchestrate it: your rhythms are fixed, and they choose who plays them.'
+        : 'Read and play: nothing in the ostinato changes.';
+      $('lesson-ost-kind').textContent = kind;
+    }
+
+    /* the top: a poem can be opened or shut; a song is never edited here */
+    $('lesson-poem-card').hidden = !(top === 'poem' && topSong);
+    $('lesson-song-card').hidden = !(top === 'song' && topSong);
+    if (top === 'poem' && topSong) {
+      $('lesson-poem-name').textContent = topSong.title || 'Poem';
+      setupSwitch('lesson-sw-poem', r.poem.edit, () => { r.poem.edit = !r.poem.edit; });
+    }
+    if (top === 'song' && topSong) $('lesson-song-name').textContent = topSong.title || 'Song';
+
+    /* tempo */
+    const mode = r.tempo.locked ? 'locked' : (r.tempo.min > BPM_MIN || r.tempo.max < BPM_MAX) ? 'range' : 'any';
+    document.querySelectorAll('#lesson-tempo-seg .seg-btn').forEach(b => {
+      const on = b.dataset.tempo === (setup.tempoMode || mode);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    const shown = setup.tempoMode || mode;
+    $('lesson-tempo-range').hidden = shown !== 'range';
+    if (shown === 'range') {
+      if (document.activeElement !== $('lesson-tempo-min')) $('lesson-tempo-min').value = r.tempo.min;
+      if (document.activeElement !== $('lesson-tempo-max')) $('lesson-tempo-max').value = r.tempo.max;
+    }
+    $('lesson-tempo-note').textContent = shown === 'locked'
+      ? 'Held at ' + state.bpm + ' BPM, the tempo on the stand now. Students see it and cannot change it.'
+      : shown === 'range' ? 'It starts at ' + clamp(state.bpm, r.tempo.min, r.tempo.max) + ' BPM. Students can move it inside this range.'
+      : 'It starts at ' + state.bpm + ' BPM, the tempo on the stand now. Students can change it.';
+  }
+
+  $('pair-lesson-open').addEventListener('click', openLessonSheet);
+  $('lesson-name').addEventListener('input', () => {
+    if (!setup) return;
+    setup.title = $('lesson-name').value.replace(/\s+/g, ' ').trim().slice(0, 60);
+    $('lesson-name').classList.remove('input-error');
+    keepSetup();
+    lessonLinkStale();
+  });
+  document.querySelectorAll('#lesson-tempo-seg .seg-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (!setup) return;
+      const t = setup.rules.tempo, mode = b.dataset.tempo;
+      setup.tempoMode = mode;
+      t.locked = mode === 'locked';
+      if (mode === 'any' || mode === 'locked') { t.min = BPM_MIN; t.max = BPM_MAX; }
+      if (mode === 'range' && t.min === BPM_MIN && t.max === BPM_MAX) {
+        // a sensible first range, around the tempo on the stand
+        t.min = clamp(Math.round((state.bpm - 20) / 5) * 5, BPM_MIN, BPM_MAX);
+        t.max = clamp(Math.round((state.bpm + 20) / 5) * 5, BPM_MIN, BPM_MAX);
+      }
+      keepSetup();
+      lessonLinkStale();
+      renderLessonSheet();
+    });
+  });
+  ['min', 'max'].forEach(k => {
+    const input = $('lesson-tempo-' + k);
+    input.addEventListener('input', () => {
+      if (!setup) return;
+      const v = parseInt(input.value, 10);
+      if (isNaN(v) || v < BPM_MIN || v > BPM_MAX) return;
+      setup.rules.tempo[k] = v;
+      keepSetup();
+      lessonLinkStale();
+      renderLessonSheet();
+    });
+    input.addEventListener('blur', () => {
+      if (!setup) return;
+      const t = setup.rules.tempo;
+      if (t.min > t.max) { const x = t.min; t.min = t.max; t.max = x; keepSetup(); }
+      input.value = t[k];
+      renderLessonSheet();
+    });
+  });
+  [['lesson-max-bars', 'maxMeasures', 16], ['lesson-max-tracks', 'maxTracks', 10]].forEach(([id, key, most]) => {
+    $(id).addEventListener('input', () => {
+      if (!setup) return;
+      const v = parseInt($(id).value, 10);
+      setup.rules.ost[key] = isNaN(v) || v < 1 ? null : Math.min(most, v);
+      keepSetup();
+      lessonLinkStale();
+    });
+  });
+
+  /* The lesson link: the arrangement as it stands, and the rules. A
+     locked tempo is locked where it is now; switches for a card that is
+     not showing (bars under fixed rhythms, a poem that is not there) go
+     out as their open selves, so they say nothing. */
+  function makeLessonLink() {
+    if (!setup) return null;
+    if (!state.songs[lead()] && !state.songs.ost) {
+      toast('Put ' + APPS[lead()].a + ' or an ostinato on the stand first');
+      return null;
+    }
+    const title = setup.title || state.name || standTitles().join(' + ') || 'Lesson';
+    flushSession();
+    const rules = normalizeRules(setup.rules) || blankRules();
+    if (rules.tempo.locked) rules.tempo.min = rules.tempo.max = state.bpm;
+    if (!rules.ost.rhythms) { rules.ost.addBars = rules.ost.removeBars = true; rules.ost.maxMeasures = null; }
+    if (!rules.ost.rhythms || !rules.ost.addBars) rules.ost.maxMeasures = null;
+    if (!rules.ost.instruments) rules.ost.maxTracks = null;
+    const settings = settingsRecord();
+    settings.bpm = clamp(settings.bpm, rules.tempo.min, rules.tempo.max);
+    const payload = {
+      stand: 1,
+      title: title,
+      lesson: { id: setup.id, title: title, edit: anythingEditable(rules), rules: rules },
+      poem: null, song: null,
+      ost: songPayload('ost'),
+      settings: settings,
+      views: clone(state.views)
+    };
+    payload[lead()] = songPayload(lead());
+    const base = window.location.origin + window.location.pathname;
+    return packLink(payload).then(packed => base + '#pair=' + packed);
+  }
+
+  $('lesson-make').addEventListener('click', () => {
+    const link = makeLessonLink();
+    if (!link) return;
+    $('lesson-link').value = '';
+    link.then(address => { $('lesson-link').value = address; });
+    copyTextLater(link).then(ok => {
+      $('lesson-status').textContent = ok ? 'Lesson link copied to your clipboard.' : 'Select the link and copy it.';
+      $('lesson-status').className = 'status-msg ' + (ok ? 'ok' : '');
+      if (!ok) { $('lesson-link').focus(); $('lesson-link').select(); }
+    });
+  });
+  $('lesson-copy').addEventListener('click', () => {
+    const v = $('lesson-link').value;
+    if (!v) return;
+    copyText(v).then(ok => {
+      $('lesson-status').textContent = ok ? 'Lesson link copied to your clipboard.' : 'Select the link and copy it.';
+      $('lesson-status').className = 'status-msg ' + (ok ? 'ok' : '');
+    });
+  });
+  /* As a student would get it, in a tab of its own — the tab is opened
+     in the click (a tab opened later is a pop-up, and is blocked) and
+     sent to the link once the link is packed. */
+  $('lesson-try').addEventListener('click', () => {
+    const link = makeLessonLink();
+    if (!link) return;
+    const tab = window.open('about:blank', '_blank');
+    link.then(address => {
+      if (tab) tab.location.href = address;
+      else { $('lesson-link').value = address; $('lesson-status').textContent = 'Your browser blocked the new tab — open this link yourself.'; }
+    });
+  });
 
   /* ---- Share & backup ---- */
 
@@ -4379,6 +4819,9 @@
     /* the Inbox's view: an empty stand until MusicStandPreview.openLink */
   } else if (linkPair) {
     openLinkPairing(linkPair, { boot: true });
+  } else if (lessonOfThisTab()) {
+    /* a reload inside a lesson: still the lesson, with the student's work */
+    reopenLesson(lessonOfThisTab());
   } else if (session) {
     /* What was on the stand last time, saved or not. The pairing it
        belonged to is looked up again: deleted since, the work on the stand

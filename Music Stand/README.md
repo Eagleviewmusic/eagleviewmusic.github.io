@@ -191,8 +191,48 @@ the teacher from the Classroom.
   The Classroom's `student.js` and `inbox.js` list it in `VIEW_APPS` and treat
   `#pair=` links as viewable.
 
-The stand has no button that makes a lesson link yet; the first one was built
-by hand (a script packing the two Teacher Library files).
+The first lesson link was built by hand (a script packing the two Teacher
+Library files); since 2026-12-06 the stand makes them itself — see below.
+
+## Set up for students (2026-12-06)
+
+**Library → Set up for students**, beside Share & backup — where Ostinato
+Builder and Rhythm Poetry keep the sheet of that name (script.js *SET UP FOR
+STUDENTS*). The user had made a second arrangement for a linked Classroom
+assignment (*Jingle Bells* over *Starter 4/4 Beat*) with Share & backup, found
+nothing to lock it with, and students could swap the music for something in
+another time signature.
+
+The sheet makes the lesson link for what is on the stand, with `lesson.rules`:
+
+| | |
+|---|---|
+| `tempo: { min, max, locked }` | Any · Between · Locked. Held in `setBpm()`; a locked tempo reads as plain text (`body.tempo-locked`) |
+| `ost: { rhythms, instruments, addBars, removeBars, maxMeasures, maxTracks }` | handed to the ostinato pane as an Ostinato Builder task (`bridge.setTask`, below), so the app's own lesson locks answer in the pane and in the stand's instrument picker |
+| `poem: { edit }` | off: the poem's pane is never opened to the pointer |
+
+- **What always stays** is said, not switched: the music (no picker, as any
+  lesson) and with it the time signature — a pane has no control for the
+  meter, so a lesson on the stand cannot leave it. A song is never edited on
+  the stand.
+- **A side with nothing left to change is not opened** (`sideEditable`), and
+  when no side is, the Edit switch goes (`body.lesson-read`) — a forbidden
+  control is removed, not disabled.
+- **A lesson without rules** (the hand-made first ones) is exactly as before:
+  everything on the scores is the student's.
+- **The setup is remembered per arrangement** (`music_stand_lesson_setups_v1`)
+  and keeps the lesson's id, so a link made again after a change of mind is
+  the same lesson on a student's computer and their work is still there. Only
+  different music on the stand makes a new id. Changing the rules alone never
+  restarts a student (the lesson's key is its music, tempo, sound and view).
+- **Try it as a student** opens the link in a new tab. Lessons opened in a
+  browser are listed apart in the Library (*Lessons opened on this computer*).
+- **A reload is still the lesson**: the open lesson is kept for the tab
+  (sessionStorage `music_stand_open_lessons_v1`, by lesson id — a Classroom
+  chain holds two stands in one tab) and the address reads `#in-lesson=<id>`.
+  The plain address is the plain stand.
+- **An ostinato pane too old to know `setTask`** (a cached copy of the app)
+  stays shut when the rules narrow anything, rather than wide open.
 
 ## Arrangements — the stand's library
 
@@ -523,6 +563,7 @@ it too and adding an entry to `APPS`.
 | `onInstrumentPick` | ostinato only: set by the Music Stand; the frame calls it with the voice when an instrument picture in the pane is pressed |
 | `onVoiceMute` | ostinato only: set by the Music Stand; the frame calls it when a mute badge in the pane is pressed. Not an edit |
 | `instruments(voice)` | ostinato only: `{ editable, current, items:[{ id, label, alt, image }] }` — what this piece may be played on, lesson policy included |
+| `setTask(policy)` | ostinato only: a stand lesson's locks, as the two halves of an Ostinato Builder policy that mean anything in a pane — `{ task: { rhythmLocked, instrumentsLocked }, structure: { canAdd, canRemove, maxMeasures, maxTracks } }`. In memory, in the frame only; `null` hands everything back. Returns `{ rhythms, instruments }` |
 | `setInstrument(voice, id)` | ostinato only: change one line's instrument; returns `info()` or `null`. **This is an edit**, and the Music Stand asked for it, so `onEdit` does not fire — the caller reports it |
 | `highlight(beat, section?)` | light a beat (and follow it on the page); `-1` clears. Ostinato Builder: with `section`, the beat is that section's, and the pane brings it on screen first |
 | `setSection(k)` | Ostinato Builder: show section `k` (not an edit); returns `info()` or `null` |
