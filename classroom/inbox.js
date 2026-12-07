@@ -83,6 +83,7 @@
   let core = [];               // the Classroom's classes, [{ id, name, color }], from lessons.json
   let mailboxKeeps = null;     // the mailbox keeps the classes: true, false (an older mailbox), null (not known yet)
   let editing = false, loaded = false, saveTimer = 0;
+  let pushedAt = 0;            // KV QUOTA: the newest classes the mailbox said it kept (a stale answer doesn't send them again)
   const picked = new Set();    // the ticked messages (always ones in the tab showing: a new tab unticks them)
 
   const keepHere = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* fine */ } };
@@ -96,9 +97,10 @@
   async function pushPrefs() {
     clearTimeout(saveTimer); saveTimer = 0;
     if (!pw || mailboxKeeps === false) return;
+    const at = prefs.at;
     const r = await C.mailbox('/prefs', { method: 'PUT', password: pw, body: { prefs } });
     if (r.status === 404 || r.status === 405) mailboxKeeps = false;
-    else if (r.ok) mailboxKeeps = true;
+    else if (r.ok) { mailboxKeeps = true; pushedAt = Math.max(pushedAt, at); }
     drawSaved(r.ok || mailboxKeeps === false ? '' : 'Couldn’t reach the mailbox just now: kept on this computer, and sent with your next change.');
   }
   // what the mailbox keeps, from GET /inbox. The newer copy wins; this browser's newer copy is sent up. → changed here?
@@ -107,7 +109,9 @@
     mailboxKeeps = true;
     const theirs = body.prefs ? tidyPrefs(body.prefs) : null;
     if (theirs && theirs.at > prefs.at) { prefs = theirs; keepHere(); indexBins(); return true; }
-    if (prefs.at > (theirs ? theirs.at : 0) && !saveTimer) pushPrefs();   // made before the mailbox could keep them
+    // made before the mailbox could keep them (or not sent yet); not again just because KV answered with an older copy
+    // for a minute after a save (each save is one of the mailbox's 1,000 writes a day)
+    if (prefs.at > (theirs ? theirs.at : 0) && prefs.at > pushedAt && !saveTimer) pushPrefs();
     return false;
   }
 
@@ -116,7 +120,7 @@
     core = (d.classes || []).map(k => ({ id: k.id, name: k.name, color: k.color }))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (loaded) render();
-    const bar = viewer.querySelector('.player'), m = viewing && items.find(x => x.id === viewing);
+    const bar = viewer.querySelector('.player'), m = viewing && known(viewing);
     if (bar && m) bar.setAttribute('style', paint(colorOf(m) || 'blue'));
   }).catch(() => { /* All and the teacher's own classes */ });
 
@@ -232,19 +236,80 @@
      • The teacher renames a bin, puts bins in classes (tick + Move to, or the bin's own Class box), joins two bins
        (a student with two computers, or one who cleared the browser), moves one piece of work to another bin, and
        deletes an empty bin. Kept with the Classes in the mailbox (PUT /prefs), so they are on any computer.
-     • Messages still go after 30 days; bins stay. */
+     • A YEAR (2026-12-07, below): a bin keeps its work for a year; the Messages list shows the last 30 days. */
   let mode = 'messages', openBin = null, place = '#/';     // #/ · #/bins · #/b/<bin id>
   const binById = id => (id && prefs.bins.find(b => b.id === id)) || null;
   function indexBins() { devIndex = new Map(); prefs.bins.forEach(b => b.devs.forEach(d => devIndex.set(d, b))); }
   indexBins();
   const binOf = m => (m.dev && devIndex.get(m.dev)) || binById(prefs.pins[m.id]);
   const who = m => { const b = binOf(m); return b ? b.name : m.name; };       // the name the teacher sees
-  const binItems = b => items.filter(m => binOf(m) === b);                     // newest first, as the list
+  /* A YEAR (2026-12-07, the user: "Can we get the bins to hold the contents longer than 30 days?"): the mailbox keeps
+     a message a year now, but the Messages list (POST /inbox) still gets only the last 30 days. Work older than that
+     comes to the bins in two steps: GET /kept, a summary of each (who, class, when, what, score, computer: read from
+     the list alone, so it costs the mailbox almost nothing), fetched when the Bins are opened (then at most every 10
+     minutes, or with ↻ Refresh); and POST /messages, the whole messages (link, message, lesson) of one bin, when that
+     bin is opened. Until then an older line shows without its Open button. */
+  let older = [], olderAt = 0, olderLoading = null, olderGone = false;
+  const full = new Map();                       // older work read whole for a bin: id → message
+  const DAY = 86400000, KEEP_DAYS = 365;
+  const timeOfId = id => 9999999999999 - Number(String(id).slice(0, 13));
+  const known = id => (id && (items.find(x => x.id === id) || full.get(id))) || null;
+  // all the work: the list's (30 days) and the older (each newest first). Made again only when one of them changed
+  // (every bin card asks); the caller must not change the array it gets
+  let work = null, workOf = [];
+  function allWork() {
+    if (work && workOf[0] === items && workOf[1] === older && workOf[2] === full.size) return work;
+    const ids = new Set(items.map(m => m.id));
+    work = items.concat(older.filter(o => !ids.has(o.id)).map(o => full.get(o.id) || o));
+    workOf = [items, older, full.size];
+    return work;
+  }
+  function loadOlder(force) {
+    if (!pw || olderGone || olderLoading || (!force && olderAt && Date.now() - olderAt < 10 * 60000)) return olderLoading;
+    const asked = pw;
+    olderLoading = C.mailbox('/kept', { password: pw, timeout: 20000 }).then(r => {
+      if (pw !== asked) return;
+      if (r.status === 404 || r.status === 405) { olderGone = true; return; }    // an older mailbox: nothing past 30 days
+      if (!r.ok || !Array.isArray(r.body.older)) return;
+      older = r.body.older.filter(o => o && typeof o.id === 'string');
+      olderAt = Date.now();
+      fileMessages();
+      redraw();
+    }).finally(() => { olderLoading = null; });
+    return olderLoading;
+  }
+  // a bin opened: its older work, whole
+  let readingWhole = false;
+  async function readWhole(b) {
+    const ids = binItems(b).filter(m => m.summary && !full.has(m.id)).map(m => m.id).slice(0, 100);
+    if (!ids.length || readingWhole || !pw) return;
+    readingWhole = true;
+    let r;
+    try { r = await C.mailbox('/messages', { method: 'POST', password: pw, body: { ids } }); } finally { readingWhole = false; }
+    if (!r.ok || !Array.isArray(r.body.items)) return;
+    const got = new Set();
+    r.body.items.forEach(e => {
+      if (!e || typeof e.id !== 'string') return;
+      const m = Object.assign({}, e);
+      m._r = Number(m.r) || 0; delete m.r;
+      full.set(m.id, m); got.add(m.id);
+    });
+    older = older.filter(o => !ids.includes(o.id) || got.has(o.id));      // asked for and not there: deleted
+    if (mode === 'bin' && openBin === b.id) redraw();
+  }
+  // drawn again for older work, unless something is being typed in the list (it shows with the next drawing)
+  function redraw() {
+    if (!loaded) return;
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#list form[data-score-for], #list [data-rename-bin], #list select, #classes input')) return;
+    render({ keepPanel: true });
+  }
+  const binItems = b => allWork().filter(m => binOf(m) === b);                 // newest first
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
   function gradeName(id) {
     const k = core.find(x => x.id === id);
     if (k) return k.name;
-    const m = items.find(x => x.classId === id && x.className);
+    const m = allWork().find(x => x.classId === id && x.className);
     return m ? m.className : id || 'No class box';
   }
   const ownName = id => (prefs.classes.find(k => k.id === id) || {}).name || '';
@@ -280,7 +345,7 @@
   function fileMessages() {
     indexBins();
     let changed = false;
-    const oldest = items.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const oldest = allWork().slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));   // A YEAR: older work too
     // 1. work filed by its name that has its computer now: the bin learns the computer, unless it has another one
     oldest.forEach(m => {
       if (!m.dev || !(m.id in prefs.pins)) return;
@@ -311,16 +376,16 @@
       if (!b || b.named || (b.from && String(m.at) >= b.from) || !cleanName(m.name)) return;
       b.name = b.first = cleanName(m.name); b.from = m.at; changed = true;
     });
-    // 5. when the Inbox has everything (the mailbox hands back 500 at most): forget work that is gone (30 days,
-    //    deleted), and bins made from names that are empty now (not named, in no class, no computer)
-    if (items.length < 500) {
-      const ids = new Set(items.map(m => m.id)), used = new Set();
-      items.forEach(m => { const b = binOf(m); if (b) used.add(b); });
-      Object.keys(prefs.pins).forEach(id => { if (!ids.has(id)) { delete prefs.pins[id]; changed = true; } });
-      const n = prefs.bins.length;
-      prefs.bins = prefs.bins.filter(b => b.named || b.cls || b.devs.length || used.has(b));
-      if (prefs.bins.length !== n) changed = true;
-    }
+    // 5. A YEAR: forget pins of work past the mailbox's year (a pin stays while its work is kept, shown or not: older
+    //    work isn't in the list); bins made from names that hold nothing now go (not named, no class, no computer,
+    //    no work, nothing pinned)
+    const cutoff = Date.now() - (KEEP_DAYS + 1) * DAY;
+    Object.keys(prefs.pins).forEach(id => { if (timeOfId(id) < cutoff) { delete prefs.pins[id]; changed = true; } });
+    const used = new Set(Object.values(prefs.pins));
+    oldest.forEach(m => { const b = binOf(m); if (b) used.add(b.id); });
+    const before = prefs.bins.length;
+    prefs.bins = prefs.bins.filter(b => b.named || b.cls || b.devs.length || used.has(b.id));
+    if (prefs.bins.length !== before) changed = true;
     if (changed) savePrefs(); else indexBins();
     return changed;
   }
@@ -402,7 +467,7 @@
       <a class="bin-main" href="#/b/${b.id}" title="Open ${esc(b.name)}’s bin">
         <span class="bin-top"><b class="bin-name">${esc(b.name)}</b>${twins ? `<span class="bin-twin" title="Another bin from ${esc(gradeName(b.grade))} has this name">👥</span>` : ''}</span>
         <span class="bin-sub">Bin ${b.id} · ${computers(b)}</span>
-        <span class="bin-stats">${ms.length ? (ms.length === 1 ? '1 thing sent' : ms.length + ' things sent') : 'Nothing in the Inbox now'}${pills ? ' ' + pills : ''}</span>
+        <span class="bin-stats">${ms.length ? (ms.length === 1 ? '1 thing sent' : ms.length + ' things sent') : 'Nothing yet'}${pills ? ' ' + pills : ''}</span>
       </a></article>`;
   }
   // one bin's page: its name (type to rename), ID, class, computers, the names typed; Join, Delete; then its work
@@ -427,7 +492,8 @@
       <p class="fine bin-explain">${b.devs.length
         ? `Whatever name is typed, work sent from ${b.devs.length > 1 ? 'these computers' : 'this computer'} comes to this bin.`
         : 'No computer in this bin yet. Work sent before computers were known is filed here by its name, and the bin learns the student’s computer the next time they open the Classroom.'}
-        ${b.named ? '' : 'Named from the first work in it: type a new name above.'}</p>
+        ${b.named ? '' : 'Named from the first work in it: type a new name above.'}
+        ${olderAt || olderGone ? '' : ' Looking for their work from before the last 30 days…'}</p>
       ${twins.length ? `<p class="bin-twin-note">👥 ${twins.map(x => `<a href="#/b/${x.id}">${esc(x.name)} (Bin ${x.id}, ${esc(where(x))})</a>`).join(', ')}
         ${twins.length > 1 ? 'have' : 'has'} the same name. The same student on another computer?
         <button class="btn small" type="button" data-join-to="${twins[0].id}">Join ${twins.length > 1 ? 'the first' : 'it'} into this bin</button>
@@ -474,7 +540,7 @@
       <button class="score-send" type="submit">${m.score ? '✓ Sent' : 'Send'}</button></form>`;
   // the button says whether what is typed is what the student will get
   function scoreState(form) {
-    const m = items.find(x => x.id === form.dataset.scoreFor), s = readScore(form.score.value), b = form.querySelector('.score-send');
+    const m = known(form.dataset.scoreFor), s = readScore(form.score.value), b = form.querySelector('.score-send');
     if (!m) return;
     form.classList.toggle('bad', s === false);
     b.textContent = s === false ? 'Send' : sameScore(m, s) ? (m.score ? '✓ Sent' : 'Send') : s === null ? 'Take back' : 'Send';
@@ -482,7 +548,7 @@
   }
   // → true when the student will get what the box says
   async function submitScore(form) {
-    const m = items.find(x => x.id === form.dataset.scoreFor), s = readScore(form.score.value), b = form.querySelector('.score-send');
+    const m = known(form.dataset.scoreFor), s = readScore(form.score.value), b = form.querySelector('.score-send');
     if (!m) return false;
     if (s === false) { form.classList.add('bad'); toast(`A score from 0 to ${OUT_OF}`); form.score.focus(); return false; }
     if (sameScore(m, s)) return true;
@@ -495,6 +561,9 @@
       return false;
     }
     m.score = r.body.score || null;
+    if (r.body.r) m._r = Math.max(m._r || 0, Number(r.body.r) || 0);     // KV QUOTA: an older list can't take it back
+    const o = older.find(x => x.id === m.id);                             // A YEAR: its summary too
+    if (o) o.score = m.score;
     scoreState(form);
     toast(m.score ? `${who(m)} gets ${m.score.label}` : `${who(m)}’s score taken back`);
     const inList = !!form.closest('#list');
@@ -542,8 +611,9 @@
     drawPicker(pool);
     $('#count').className = 'status' + (items.length ? ' waiting' : '');
     $('#count').textContent = items.length === 1 ? '1 message' : items.length + ' messages';
-    $('#note').textContent = mode === 'messages' ? 'New messages can take up to a minute to show. Messages delete themselves after 30 days.'
-      : 'Bins stay. The work in them is kept for 30 days, like every message.';
+    $('#note').textContent = mode === 'messages' ? 'New messages can take a minute or two to show. Messages leave this list after 30 days; each student’s bin keeps their work for a year.'
+      : 'Each bin keeps its student’s work for a year.';
+    if (mode !== 'messages') loadOlder();                      // A YEAR (at most every 10 minutes)
     if (mode === 'bins') { $('#expand').hidden = true; $('#list').innerHTML = binsHtml(); return; }
     const shown = shownItems();
     const allOpen = shown.length > 0 && shown.every(m => opened.has(m.id));
@@ -553,7 +623,8 @@
     if (mode === 'bin') {
       const b = binById(openBin);
       $('#list').innerHTML = binPageHtml(b) + (shown.length ? shown.map(rowHtml).join('')
-        : `<div class="empty-card"><b>Nothing from ${esc(b.name)} in the Inbox now.</b><br>Their next work comes here, whatever name they type.</div>`);
+        : `<div class="empty-card"><b>Nothing from ${esc(b.name)} yet.</b><br>Their next work comes here, whatever name they type.</div>`);
+      readWhole(b);                                            // A YEAR: its older work, whole
       return;
     }
     const own = prefs.classes.find(k => k.id === filter);
@@ -562,7 +633,7 @@
       : '<div class="empty-card"><b>No messages yet.</b><br>When students press Send, their work shows up here.</div>';
   }
   // the messages showing: the tab's, or (BINS) one bin's
-  const shownItems = () => mode === 'bin' ? items.filter(m => { const b = binOf(m); return !!b && b.id === openBin; })
+  const shownItems = () => mode === 'bin' ? allWork().filter(m => { const b = binOf(m); return !!b && b.id === openBin; })
     : mode === 'bins' ? [] : items.filter(m => inTab(m, filter));
   // what the tick boxes are on: messages, or (BINS) bins
   const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' ? [] : shownItems();
@@ -618,16 +689,59 @@
     </article>`;
   }
 
+  /* ---------- KV QUOTA (2026-12-07) ----------
+     The mailbox is on Cloudflare's free plan: 100,000 reads and 1,000 lists a day, counted from 00:00 UTC (7 pm here,
+     in winter); when one runs out, that kind of call fails until then, for this Inbox and the students' scores. The
+     Inbox used to read every message on every 30 s refresh: with 208 messages, an Inbox left open used up the day's
+     reads in about 4 hours (sooner with more). Now:
+     • it tells the mailbox which messages it has (POST /inbox { have }), and only new ones are read: a refresh is about
+       3 operations, not 210. What can change on a message it has (its computer, its score) comes with the list, and
+       `r` (kept as m._r) says how new that is, so a list a minute old can't take back a score just given.
+     • it refreshes every minute while the teacher is using the page (KV can take that long to show a new message
+       anyway), every 5 minutes once the page has sat untouched for 5 minutes, never while the tab is hidden, and
+       at once when the teacher comes back to it. ↻ Refresh is as cheap as any refresh.
+     An older mailbox (no POST /inbox) is asked the old way. */
+  let oldMailbox = false, loading = false, lastLoad = 0;
+  async function askInbox() {
+    if (!oldMailbox) {
+      const r = await C.mailbox('/inbox', { method: 'POST', password: pw, body: { have: items.map(m => m.id) } });
+      if (r.status !== 404 && r.status !== 405) return r;
+      oldMailbox = true;
+    }
+    return C.mailbox('/inbox', { password: pw });
+  }
+  // the answer's list → the messages: one the Inbox has ({ id, same }) is the one here, with its computer and score
+  // from the list when they are newer than what the Inbox has
+  function mergeItems(list) {
+    const had = new Map(items.map(m => [m.id, m]));
+    return list.map(e => {
+      if (!e || typeof e.id !== 'string') return null;
+      if (!e.same) { const m = Object.assign({}, e); m._r = Number(m.r) || 0; delete m.r; return m; }
+      const m = had.get(e.id);
+      if (!m) return null;           // deleted here while the mailbox answered (if it is still there, it is read next time)
+      if (Number(e.r) > (m._r || 0)) {
+        m._r = Number(e.r);
+        if (e.dev) m.dev = e.dev; else delete m.dev;
+        if (e.score) m.score = e.score; else delete m.score;
+      }
+      return m;
+    }).filter(Boolean);
+  }
+
   async function load(quiet) {
     if (!quiet) $('#list').innerHTML = '<p class="loading">Opening the Inbox…</p>';
-    const r = await C.mailbox('/inbox', { password: pw });
+    const asked = pw;
+    loading = true; lastLoad = Date.now();
+    let r;
+    try { r = await askInbox(); } finally { loading = false; }
+    if (pw !== asked) return;        // locked (or another password typed) while the mailbox answered
     if (r.status === 401 || r.status === 429) { forgetPw(); pw = ''; hideViewer(); showLogin(r.body.error || 'Wrong password.'); return; }
     if (!r.ok) {
       $('#list').innerHTML = `<div class="empty-card"><b>Couldn't reach the mailbox.</b><br>${r.blocked ? 'This network may block it, or it is offline.' : esc(r.body.error || 'Try again.')}</div>`;
       return;
     }
     $('#login').hidden = true; $('#refresh').hidden = false; $('#lock').hidden = false; $('#note').hidden = false;
-    items = r.body.items || [];
+    items = mergeItems(r.body.items || []);
     loaded = true;
     const changed = adoptPrefs(r.body);
     fileMessages();                                   // BINS: every message into its bin
@@ -835,12 +949,23 @@
   // back from the work: to where it was opened from (the list, or a bin)
   function back() { if ((location.hash || '#/') !== place) location.hash = place; else hideViewer(); }
 
+  const askedFor = new Set();
   function route() {
     const h = location.hash || '#/';
     const hit = /^#\/m\/(.+)$/.exec(h);
     const id = hit ? decodeURIComponent(hit[1]) : null;
-    const m = id && pw ? items.find(x => x.id === id) : null;
+    const m = id && pw ? known(id) : null;
     if (m) { showViewer(m); return; }
+    // A YEAR: older work opened by its address (a reload, a link): read it whole, then try again
+    if (id && pw && loaded && MESSAGE_ID.test(id) && !askedFor.has(id)) {
+      askedFor.add(id);
+      C.mailbox('/messages', { method: 'POST', password: pw, body: { ids: [id] } }).then(r => {
+        const e = r.ok && Array.isArray(r.body.items) && r.body.items.find(x => x && x.id === id);
+        if (e) { const w = Object.assign({}, e); w._r = Number(w.r) || 0; delete w.r; full.set(id, w); }
+        route();
+      });
+      return;
+    }
     // BINS: the page under the work: the messages, the Bins, one bin
     const bh = /^#\/b\/([A-Z0-9]{5})$/.exec(h);
     const next = bh ? 'bin' : h === '#/bins' ? 'bins' : 'messages', nextBin = bh ? bh[1] : null;
@@ -899,10 +1024,10 @@
     f.pw.value = '';
     load();
   });
-  $('#refresh').addEventListener('click', () => load());
+  $('#refresh').addEventListener('click', () => { load(); if (mode !== 'messages') loadOlder(true); });
   $('#lock').addEventListener('click', () => {
     if (saveTimer) pushPrefs();         // a change to the classes not sent yet goes first (it reads the password now)
-    forgetPw(); pw = ''; items = []; hideViewer(); showLogin('Locked. The password is forgotten on this computer.');
+    forgetPw(); pw = ''; items = []; older = []; full.clear(); olderAt = 0; hideViewer(); showLogin('Locked. The password is forgotten on this computer.');
   });
   $('#filters').addEventListener('click', e => {
     if (e.target.closest('#classes-edit')) {
@@ -1026,7 +1151,7 @@
       return true;
     }
     if (t.matches('[data-move-msg]')) {
-      const m = items.find(x => x.id === t.dataset.moveMsg);
+      const m = known(t.dataset.moveMsg);
       if (!m || !t.value) return true;
       const to = moveMessage(m, t.value);
       render({ keepPanel: true });
@@ -1075,14 +1200,33 @@
       if (again) again.querySelector('[data-toggle]').focus();
       return;
     }
-    const m = items.find(x => x.id === b.dataset.delete);
+    const m = known(b.dataset.delete);
     if (!m || !confirm(`Delete ${who(m)}'s message? This can't be undone.`)) return;
     b.disabled = true;
     const r = await C.mailbox('/inbox/' + encodeURIComponent(m.id), { method: 'DELETE', password: pw });
-    if (r.ok) { items = items.filter(x => x !== m); opened.delete(m.id); render(); }
+    if (r.ok) {
+      items = items.filter(x => x !== m); opened.delete(m.id);
+      full.delete(m.id); older = older.filter(o => o.id !== m.id);          // A YEAR
+      if (m.id in prefs.pins) { delete prefs.pins[m.id]; savePrefs(); }
+      render();
+    }
     else { b.disabled = false; alert(r.body.error || 'Couldn\'t delete it. Try again.'); }
   });
-  setInterval(() => { if (pw && document.visibilityState === 'visible') load(true); }, 30000);
+  // KV QUOTA: every minute while the page is in use, every 5 once it has sat untouched 5 minutes, never hidden;
+  // the tab shown again, or a touch after 5 minutes away, refreshes at once (at most once a minute)
+  const IN_USE_EVERY = 60000, AWAY_AFTER = 300000, AWAY_EVERY = 300000;
+  let lastTouch = Date.now();
+  const due = every => !!pw && !loading && $('#login').hidden && Date.now() - lastLoad >= every;
+  const touched = () => {
+    const back = Date.now() - lastTouch >= AWAY_AFTER;
+    lastTouch = Date.now();
+    if (back && due(IN_USE_EVERY)) load(true);
+  };
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(t => document.addEventListener(t, touched, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && due(IN_USE_EVERY)) load(true); });
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && due(Date.now() - lastTouch < AWAY_AFTER ? IN_USE_EVERY : AWAY_EVERY)) load(true);
+  }, 10000);
 
   route();                    // the page the address names (#/bins, #/b/<id>), before the first drawing
   pw = readPw();
