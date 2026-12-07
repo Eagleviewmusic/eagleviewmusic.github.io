@@ -1,7 +1,7 @@
 {
   "format": "evm-index",
   "formatVersion": 1,
-  "generatedAt": "2026-12-03T04:20:51.439Z",
+  "generatedAt": "2026-12-07T01:21:27.269Z",
   "items": [
     {
       "app": "music-stand",
@@ -145,6 +145,15 @@
       "title": "If I could travel to 1985",
       "updatedAt": 1789348945029,
       "path": "song-writer--song_1789348945029.json",
+      "book": "More songs"
+    },
+    {
+      "app": "song-writer",
+      "kind": "song",
+      "id": "song_1796605438202_ynpt",
+      "title": "Jingle Bells",
+      "updatedAt": 1796606377724,
+      "path": "song-writer--song_1796605438202_ynpt.json",
       "book": "More songs"
     },
     {
