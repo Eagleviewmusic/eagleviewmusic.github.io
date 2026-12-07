@@ -371,6 +371,9 @@
        wake on the stand's context (its js/embed.js): should it ever wake
        before the stand has handed the context over, it asks for it. */
     bridge.onNeedAudio = () => { if (ensureAudio()) attachSide(side); };
+    /* A tab pressed over the song (Song Writer's Chords / Part switches,
+       the one thing its pane answers): the view has changed in the pane. */
+    bridge.onView = patch => paneViewed(side, patch);
     /* A badge pressed in a pane. Not an edit — the piece is untouched;
        what moved is this stand's mixer, so that is all that is written
        down. The pane has already changed its own badge. */
@@ -1029,7 +1032,8 @@
     ostQueue: -1,     // a Looped ostinato's section chosen while it plays
     ostSection: -1,   // the ostinato section last lit
     handedSection: null,  // …and the last one handed over
-    leadUntil: 0      // sound handed over this far ahead, round a change of section
+    leadUntil: 0,     // sound handed over this far ahead, round a change of section
+    mainStale: false  // the top pane drew its score again (a tab pressed): read its plan again
   };
 
   /* A change of section redraws the ostinato's pane as it is heard, and a
@@ -1187,6 +1191,15 @@
      notes at the same instant, so sound goes out first. */
   function beatItems(g) {
     const plan = play.plan;
+    /* The top pane changed what it shows (paneViewed): its plan is read
+       again here, between two beats — the same music in the same beats
+       (anything else waits for the next Play), now pointing at the page
+       as it is drawn. */
+    if (play.mainStale) {
+      play.mainStale = false;
+      const again = plan.main ? sidePlan(plan.side) : null;
+      if (again && again.n === plan.main.n && again.pickup === plan.main.pickup) plan.main = again;
+    }
     let r = resolveBeat(plan, g);
     /* A Looped ostinato back at its top, with another section chosen:
        that one takes over from here. Beats are asked for in order, once
@@ -1348,6 +1361,7 @@
     play.ostSection = -1;
     play.handedSection = null;
     play.leadUntil = 0;
+    play.mainStale = false;
     setPlayGlyph(true);
 
     /* The card is up at once, so the room knows a count is coming while
@@ -2354,6 +2368,31 @@
     syncViewPops();
     scheduleSplit();
     if (isLead(side) && 'lyricFont' in patch) resplitWhenFontsSettle(side);
+    saveSession();
+  }
+
+  /* A pane changed how its score is shown by itself — a tab pressed over
+     the song (Chords, Part 1, Part 2 …: Song Writer's own switches, which
+     come to the stand with the song). The pane has already redrawn; what
+     the stand does is keep up: the choice is written down as if its own
+     View menu had made it (so the next thing sent to the pane does not
+     undo it), the room is shared out again (a part shown or hidden is a
+     taller or a shorter song), and the mixer reads the voices again.
+     Not an edit: the song is as it was.
+     While it plays, the top piece's plan is read again on the next beat
+     (beatItems): a part coming onto the page is a page drawn again, and
+     the lights are told which notes to light by the plan. */
+  function paneViewed(side, patch) {
+    const s = sides[side];
+    if (!s.bridge || !state.songs[side]) return;
+    const v = state.views[side];
+    Object.keys(patch || {}).forEach(k => { if (k in v) v[k] = patch[k]; });
+    const info = safe(() => s.bridge.info());
+    if (info) s.info = info;
+    if (play.on) play.mainStale = true;
+    renderMixer();
+    syncViewPops();
+    scheduleSplit();
     saveSession();
   }
 

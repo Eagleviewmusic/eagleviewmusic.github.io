@@ -39,8 +39,23 @@
    (`cue: true`). The stand calls show(cue) as each is heard, muted or not
    (students singing over a muted melody still need to see where it is).
 
+   THE TABS (2026-12-06, the user: "can those songs include the tabs like
+   chords and parts 1/parts 2 … I want to be able to turn off the visuals
+   of the chords by pressing that button"): Song Writer's own strip over
+   the song (#part-strip, js/components/parts-ui.js) — a Chords switch
+   when the song has chords, a switch for each part when it has more than
+   one — is on show in the pane, and is the one thing there that answers
+   a press (js/embed.js lets it through). The tabs change what is SHOWN,
+   as they do in Song Writer; the song is not touched. After a press the
+   stand is told (onView), so its own View menu, what it remembers for
+   the pane and the room it gives the song stay true.
+
    Extra members beside the README's table:
      show(event)       a timeline cue has been heard: light it (and follow)
+     onView(patch)     set by the stand: a tab in the pane was pressed —
+                       `patch` is the view as it now is ({ showLane });
+                       info(), sizing() and timeline() may all answer
+                       differently from here on
      onNeedAudio       set by the stand: the engine woke before the stand had
                        handed its context over — the stand makes one and
                        attaches (js/embed.js THE STAND'S CLOCK)
@@ -194,6 +209,7 @@
     if (id === undefined || id === null) return null;
     STUDIO.liveLibrary();                          // the live library: what this frame read earlier may be old
     const ok = safe(() => L.loadSongById(String(id)), false);
+    if (ok) heldTitle = false;                     // the library's own title from here
     return ok ? opened() : null;
   }
 
@@ -204,10 +220,10 @@
      applied in memory as the piece's. */
   /* loadSongById sets the library's own title; a loaded record is not in
      the library, so its title is kept here — until a song is opened from
-     the library again (score:loaded, which render() also sends, before
-     loadSong takes the title back). */
+     the library again (openLibrarySong). Not on 'score:loaded': a part
+     coming onto the page (a tab pressed) draws the song again and sends
+     that too, and the song is still the one that was loaded. */
   let loadedTitle = '', heldTitle = false;
-  SW.bus.on('score:loaded', () => { heldTitle = false; });
   function title() {
     return (heldTitle ? loadedTitle : L.currentTitle()) || 'Untitled Song';
   }
@@ -453,6 +469,10 @@
      (or a system and a half of Notation, WINDOW) stands in. */
   const SANE_W = 420;
   const WINDOW = 480;                 // two systems of Notation, at a scale of 1
+  /* the tabs over the song (#part-strip): a row of their own above the
+     stage, the same height at every size of music */
+  const tabs = document.getElementById('part-strip');
+  const tabsHeight = () => (tabs && !tabs.hidden ? tabs.offsetHeight : 0);
   const lastWin = {};                 // page → the window last measured at a sane width
   function sizing() {
     return safe(() => {
@@ -471,7 +491,7 @@
         if (tops.length > 2) lastWin[page] = win;
       }
       return {
-        w: REF_W, h: clamp(win, 60, 760), padW, padH,
+        w: REF_W, h: clamp(win, 60, 760), padW, padH: padH + tabsHeight(),
         maxScale: 1.6, mode: 'page', fixedScale: 1,
         scrolls: true            // follows along: any room the ostinato does not need is more of the song
       };
@@ -509,8 +529,18 @@
     set editable(v) { /* view and play only (the user, 2026-12-02): a song is written in Song Writer */ },
     onHostKey: null,
     onEdit: null,
-    onNeedAudio: null
+    onNeedAudio: null,
+    onView: null
   };
+
+  /* THE TABS (top of this file): a press has been answered by parts-ui.js
+     by now (its listener is on the strip too, and was there first) — the
+     stand hears how the view stands after it. */
+  if (tabs) tabs.addEventListener('click', () => setTimeout(() => {
+    // a part come onto the page is drawn with its first note selected: nothing is, on a stand, until it plays
+    if (!lit) safe(() => SW.score.deselect && SW.score.deselect(null));
+    if (typeof bridge.onView === 'function') safe(() => bridge.onView({ showLane: !!SW.settings.view.showLane }));
+  }, 0));
 
   settle();
   window.addEventListener('resize', () => setTimeout(applyScale, 0));

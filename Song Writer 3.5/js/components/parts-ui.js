@@ -82,7 +82,8 @@
   function toggles() {
     let html = '';
     for (let i = 0; i < P.count(); i++) {
-      const on = P.isShown(i), pen = i === P.focused();
+      // (in the Music Stand's pane nothing is written, so no part wears the pencil)
+      const on = P.isShown(i), pen = i === P.focused() && !window.EVM_MUSIC_STAND;
       const name = esc(P.label(i));
       html += '<button type="button" class="ps-tab ps-switch' + (on ? ' on' : '') + (pen ? ' writing' : '') + '" aria-pressed="' + on + '" data-toggle="' + i + '"' +
         ' title="' + (on ? 'Hide ' : 'Show ') + name + (pen ? ' (you are writing it)' : '') + '">' + (pen ? PENCIL : '') + name + '</button>';
@@ -100,6 +101,7 @@
     const n = P.count(), chords = chordsTab();
     const away = n < 2 && !chords;                    // one part and no chords: nothing to switch
     strip.hidden = away;
+    document.body.classList.toggle('has-part-strip', !away);   // the Music Stand's pane keeps room for it (style.css, stand-embed)
     if (away) { strip.innerHTML = ''; return; }
     const sw = switches();
     strip.innerHTML = '<div class="ps-tabs"' + (sw ? ' role="group" aria-label="Parts shown"' : ' role="tablist" aria-label="Parts"') + '>' + chords + (sw ? toggles() : tabs('ps-tab')) +

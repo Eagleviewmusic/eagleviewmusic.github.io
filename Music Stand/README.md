@@ -12,6 +12,17 @@ line being played, rather than shrunk to fit; and it is **view and play only**
 (a song is written in Song Writer, and a library song follows it there). See
 *A song on top* below.
 
+**The song's tabs (2026-12-06).** Song Writer's own tabs come with the song:
+**Chords** when it has chords, and a tab for each part (Part 1, Part 2 …) when
+it has more than one — one row over the music, there in Present too. They are
+the one thing in the song's pane that answers a press, and they change what is
+**shown**, never the song (the user: "I want to be able to turn off the visuals
+of the chords by pressing that button"). Chords shown or hidden is the same
+switch as *Chords* in the pane's View menu, and is remembered with it; the
+parts all come back on when the song is opened again, as in Song Writer. What
+is heard does not change with them (unless Song Writer's *Hear hidden parts*
+is off). Bridge: `onView`.
+
 The Music Stand does not reimplement either app. Each side of the screen is the real
 app in a frame, opened in an embedded mode (`?embed=music-stand`). The app draws its
 own score and makes its own sounds; the Music Stand chooses the songs, sizes the
@@ -506,6 +517,7 @@ it too and adding an entry to `APPS`.
 | `attachAudio(ctx, out)` | use this context and send sound to `out` instead of the speakers |
 | `sound(voice, opts)` | sound one voice **now** (by `ctx.currentTime`). Poem: `{ holdMs, style: 'tone'\|'drum', strength: 1\|2\|3 }`; ostinato: `{ gapMs }`; song: `{ holdMs, event }` |
 | `show(event)` | song only, optional: a timeline cue has been heard — light it and follow it. Called whether or not the voice or the pane is muted |
+| `onView(patch)` | song only: set by the Music Stand; the frame calls it after a tab over the song is pressed (Song Writer's own Chords / Part switches, `#part-strip` — the one thing its pane answers; they change what is shown, never the song). `patch` is the view as it now stands (`{ showLane }`): the stand writes it into its own view for the pane, takes `info()` again, shares the room out again, and — playing — reads the song's `timeline()` again on the next beat. Not an edit |
 | `onNeedAudio` | song only: set by the Music Stand; the frame calls it if its sound engine wakes before the stand has attached (the stand makes its context and attaches) |
 | `setVoiceMuted(voice, muted)` | ostinato only: show that voice muted in the pane. The mute is the Music Stand's, not the piece's — the song is not changed |
 | `onInstrumentPick` | ostinato only: set by the Music Stand; the frame calls it with the voice when an instrument picture in the pane is pressed |

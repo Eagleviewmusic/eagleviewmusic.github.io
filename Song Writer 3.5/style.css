@@ -2166,11 +2166,22 @@ html.stand-embed body { background: var(--paper); }
 html.stand-embed .present-bar,
 html.stand-embed .toast,
 html.stand-embed .eb-rail,
-html.stand-embed #part-strip,
 html.stand-embed .chord-strip,
 html.stand-embed .keyboard-dock,
 html.stand-embed .dock-corner,
 html.stand-embed .note-tools { display: none !important; }
+/* THE TABS (2026-12-06, the user): the Chords / Part switches come to the stand with the
+   song, and are the one thing in the pane that answers a press (js/embed.js). One row that
+   never wraps, held over the music: the stage starts under it, so the song scrolls and
+   follows along exactly as it did (nothing is ever behind the tabs). */
+html.stand-embed #part-strip {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 6; height: 36px; margin: 0; padding: 0 14px;
+  flex-direction: row; align-items: center; background: var(--paper); border-bottom: 1px solid var(--hairline);
+}
+html.stand-embed #part-strip .ps-tabs { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html.stand-embed #part-strip .ps-tabs::-webkit-scrollbar { display: none; }
+html.stand-embed #part-strip .ps-tab { flex: none; padding: 3px 12px; }
+html.stand-embed body.has-part-strip .workspace { margin-top: 36px; }
 html.stand-embed body.present-mode .stage { padding: 12px 14px 40px; }
 html.stand-embed body.present-mode .notation-container { justify-content: flex-start; min-height: 0; }
 html.stand-embed body { cursor: default; }

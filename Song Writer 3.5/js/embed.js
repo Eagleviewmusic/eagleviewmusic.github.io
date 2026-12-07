@@ -155,8 +155,13 @@
        app's own listeners, so none of them hears a press first. As in
        Ostinato Builder's pane, only a click's own action is cancelled, so
        a scrollbar still drags; a wheel and a finger still scroll. Keys go
-       up to the stand (Space plays from anywhere). */
+       up to the stand (Space plays from anywhere).
+       THE ONE EXCEPTION (2026-12-06, the user: "I want to be able to turn
+       off the visuals of the chords by pressing that button"): the tabs
+       over the song (#part-strip — Chords, Part 1, Part 2 …) answer a
+       press. They change what is shown, never the song. */
     const swallow = e => {
+      if (e.target && e.target.closest && e.target.closest('#part-strip')) return;
       e.stopImmediatePropagation();
       if (e.type === 'click' || e.type === 'dblclick' || e.type === 'contextmenu') e.preventDefault();
     };
