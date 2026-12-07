@@ -31,6 +31,7 @@
      from), so the rest of what they sent, and what they send later, is there too. A message is always in All and in
      the class it came from; once its student is in one of the teacher's classes it is in that one as well, in its
      colour. (Two students with the same first name in one grade count as one.)
+     2026-12-07: a student is a BIN now (below): one computer, whatever name is typed. Moving a message moves its bin.
      Kept in the mailbox (PUT /prefs; GET /inbox hands it back), so the classes follow the teacher to any computer,
      and in this browser (drawn at once; and kept here if the mailbox can't keep them yet). The newer copy wins. */
   const PREFS_KEY = 'classroom_inbox_classes_v1';
@@ -45,7 +46,9 @@
   const paint = id => { const c = PALETTE.find(x => x.id === id) || C.color(id); return `--main:${c.main};--soft:${c.soft};--ink:${c.ink}`; };
   const isColor = id => PALETTE.some(x => x.id === id);
 
-  const blankPrefs = () => ({ v: 1, at: 0, classes: [], colors: {}, students: {} });
+  const blankPrefs = () => ({ v: 2, at: 0, classes: [], colors: {}, students: {}, bins: [], pins: {} });
+  const BIN_ID = /^[A-HJ-NP-Z2-9]{5}$/, MESSAGE_ID = /^[0-9]{13}-[0-9a-f]{8}$/;
+  const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   function tidyPrefs(p) {
     const out = blankPrefs();
     if (!p || typeof p !== 'object') return out;
@@ -59,8 +62,23 @@
     if (p.students && typeof p.students === 'object') Object.keys(p.students).forEach(key => {
       if (out.classes.some(k => k.id === p.students[key])) out.students[key] = p.students[key];
     });
+    // BINS (below): one computer is in one bin; a class deleted leaves its bins in no class
+    const seen = new Set();
+    (Array.isArray(p.bins) ? p.bins : []).slice(0, 600).forEach(b => {
+      if (!b || typeof b.id !== 'string' || !BIN_ID.test(b.id) || out.bins.some(x => x.id === b.id)) return;
+      const name = cleanName(b.name);
+      if (!name) return;
+      const devs = (Array.isArray(b.devs) ? b.devs : []).filter(d => typeof d === 'string' && /^[0-9a-f]{16}$/.test(d) && !seen.has(d) && seen.add(d));
+      out.bins.push({ id: b.id, name, named: !!b.named, first: cleanName(b.first) || name, from: typeof b.from === 'string' ? b.from.slice(0, 30) : '',
+        cls: out.classes.some(k => k.id === b.cls) ? b.cls : '', grade: typeof b.grade === 'string' ? b.grade.slice(0, 20) : '',
+        devs: devs.slice(0, 20), at: Number(b.at) || 0 });
+    });
+    if (p.pins && typeof p.pins === 'object') Object.keys(p.pins).forEach(id => {
+      if (MESSAGE_ID.test(id) && out.bins.some(b => b.id === p.pins[id])) out.pins[id] = p.pins[id];
+    });
     return out;
   }
+  let devIndex = new Map();     // BINS: a computer → its bin (indexBins)
   let prefs = (() => { try { return tidyPrefs(JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')); } catch (e) { return blankPrefs(); } })();
   let core = [];               // the Classroom's classes, [{ id, name, color }], from lessons.json
   let mailboxKeeps = null;     // the mailbox keeps the classes: true, false (an older mailbox), null (not known yet)
@@ -69,6 +87,7 @@
 
   const keepHere = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* fine */ } };
   function savePrefs() {
+    indexBins();
     prefs.at = Date.now();
     keepHere();
     clearTimeout(saveTimer);
@@ -87,7 +106,7 @@
     if (!body || !('prefs' in body)) { mailboxKeeps = false; return false; }
     mailboxKeeps = true;
     const theirs = body.prefs ? tidyPrefs(body.prefs) : null;
-    if (theirs && theirs.at > prefs.at) { prefs = theirs; keepHere(); return true; }
+    if (theirs && theirs.at > prefs.at) { prefs = theirs; keepHere(); indexBins(); return true; }
     if (prefs.at > (theirs ? theirs.at : 0) && !saveTimer) pushPrefs();   // made before the mailbox could keep them
     return false;
   }
@@ -104,16 +123,18 @@
   const normName = n => String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
   const studentKey = m => (m.classId || m.className || '') + '|' + normName(m.name);
   const coreOf = m => core.find(k => k.id === m.classId) || (m.className && core.find(k => k.name === m.className)) || null;
-  const ownOf = m => prefs.classes.find(k => k.id === prefs.students[studentKey(m)]) || null;
+  // the teacher's class a message is in: its bin's (BINS); a message no bin has yet, its student's (the first Classes)
+  const ownOf = m => { const b = binOf(m), id = b ? b.cls : prefs.students[studentKey(m)]; return (id && prefs.classes.find(k => k.id === id)) || null; };
   const coreColor = k => prefs.colors[k.id] || k.color;
   const colorOf = m => { const own = ownOf(m); if (own) return own.color; const k = coreOf(m); return k ? coreColor(k) : null; };
   const inTab = (m, id) => id === 'all' || (coreOf(m) || {}).id === id || (ownOf(m) || {}).id === id;
   const tabIds = () => ['all'].concat(core.map(k => k.id), prefs.classes.map(k => k.id));
 
   function drawTabs() {
+    const count = id => mode === 'bins' ? binsIn(id).length : items.filter(m => inTab(m, id)).length;
     const tab = (id, name, color, own) => `<button class="drawer-tab class-tab${filter === id ? ' on' : ''}${own ? ' own' : ''}" data-filter="${esc(id)}"
-        type="button" style="${paint(color || 'slate')}">${color ? '<i class="tab-dot" aria-hidden="true"></i>' : ''}${esc(name)}<span class="tab-n">${items.filter(m => inTab(m, id)).length}</span></button>`;
-    $('#filters').hidden = false;
+        type="button" style="${paint(color || 'slate')}">${color ? '<i class="tab-dot" aria-hidden="true"></i>' : ''}${esc(name)}<span class="tab-n">${count(id)}</span></button>`;
+    $('#filters').hidden = mode === 'bin';
     $('#filters').innerHTML = tab('all', 'All', null)
       + core.map(k => tab(k.id, k.name, coreColor(k))).join('')
       + prefs.classes.map(k => tab(k.id, k.name, k.color, true)).join('')
@@ -150,36 +171,283 @@
   // the tick-all box; with messages ticked: Move to <each of the teacher's classes> · Take out of their class · ✕
   function drawPicker(shown) {
     const bar = $('#picker');
-    bar.hidden = !shown.length;
-    if (!shown.length) { bar.innerHTML = ''; return; }
+    bar.hidden = !shown.length || mode === 'bin';
+    if (bar.hidden) { bar.innerHTML = ''; return; }
     const n = shown.filter(m => picked.has(m.id)).length, all = n === shown.length;
+    const isBins = mode === 'bins';
     let rest;
-    if (!n) rest = '<span class="pick-hint">Tick messages to put those students in a class.</span>';
+    if (!n) rest = `<span class="pick-hint">${isBins ? 'Tick bins to put them in a class.' : 'Tick messages to put those students in a class.'}</span>`;
     else if (!prefs.classes.length) rest = `<b class="pick-n">${n} ticked</b><span class="pick-hint">Make a class of your own first:</span>
         <button class="btn small" type="button" data-open-edit>✎ Edit classes</button>`;
     else {
-      const anyIn = shown.some(m => picked.has(m.id) && ownOf(m));
+      const anyIn = shown.some(m => picked.has(m.id) && (isBins ? !!m.cls : ownOf(m)));
       rest = `<b class="pick-n">${n} ticked</b><span class="pick-hint">Move to</span>`
         + prefs.classes.map(k => `<button type="button" class="pick-to" data-move="${esc(k.id)}" style="${paint(k.color)}"><i class="tab-dot" aria-hidden="true"></i>${esc(k.name)}</button>`).join('')
         + (anyIn ? '<button type="button" class="btn small" data-move="">Take out of their class</button>' : '')
         + '<button type="button" class="btn small" data-unpick title="Untick them all" aria-label="Untick them all">✕</button>';
     }
-    bar.innerHTML = `<label class="pick-all" title="${all ? 'Untick' : 'Tick'} every message shown"><input type="checkbox" id="pick-all"${all ? ' checked' : ''}
-      aria-label="Tick every message shown"></label>${rest}`;
+    const word = isBins ? 'bin' : 'message';
+    bar.innerHTML = `<label class="pick-all" title="${all ? 'Untick' : 'Tick'} every ${word} shown"><input type="checkbox" id="pick-all"${all ? ' checked' : ''}
+      aria-label="Tick every ${word} shown"></label>${rest}`;
     $('#pick-all').indeterminate = n > 0 && !all;
   }
 
+  // BINS: ticked messages (or, in Bins, ticked bins) → their bins go into the class (each student once)
   function moveTo(classId) {
-    const ms = items.filter(m => picked.has(m.id));
-    const who = new Map();       // each student once, named as on their newest message (the list is newest first)
-    ms.forEach(m => { if (!who.has(studentKey(m))) who.set(studentKey(m), m.name.trim()); });
-    who.forEach((name, key) => { if (classId) prefs.students[key] = classId; else delete prefs.students[key]; });
+    const them = new Map();
+    if (mode === 'bins') prefs.bins.forEach(b => { if (picked.has(b.id)) them.set(b.id, b); });
+    else items.filter(m => picked.has(m.id)).forEach(m => {
+      const b = binOf(m);
+      if (b) { if (!them.has(b.id)) them.set(b.id, b); return; }
+      const key = studentKey(m);     // no bin yet (it gets one on the next load): the first Classes' way
+      if (!them.has(key)) them.set(key, { name: m.name.trim(), key });
+    });
+    them.forEach(b => {
+      if (b.key) { if (classId) prefs.students[b.key] = classId; else delete prefs.students[b.key]; }
+      else b.cls = classId || '';
+    });
     savePrefs();
     picked.clear();
     render();
-    const names = [...who.values()], k = prefs.classes.find(x => x.id === classId);
+    const names = [...them.values()].map(b => b.name), k = prefs.classes.find(x => x.id === classId);
     const said = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
     toast(k ? `${said} ${names.length === 1 ? 'is' : 'are'} in ${k.name} now` : `${said} taken out of their class`);
+  }
+
+  /* ---------- BINS (2026-12-07, the user: "In the teacher side, I want to create a series of bins, organized by class
+     (not grade), and based on their unique computer IDs and their names. Each bin should have a unique id, and a name
+     based on that initial assignment they turned in. … I want power to edit the name- so regardless of what they write
+     down as the name, it will go to that particular bin when they turn it in.") ----------
+     A bin is one student: { id: 5 letters/digits, name, named (the teacher typed it), first + from (the name on the
+     first work in it, and when that was sent), cls (one of the teacher's classes, or ''), grade (the class box it was
+     first sent from), devs (the computers it has) }. A web page can't read a computer's own ID, so the student's
+     Classroom makes one up and keeps it (student.js BINS); the mailbox keeps a short hash of it on each message (`dev`).
+     • Work with a computer goes to the bin that has that computer, whatever name was typed. A computer no bin has yet
+       gets a new bin, named from that work (or the name-made bin below, same grade and name, takes the computer).
+     • Work sent before computers were known has no computer: it is filed by its name (one bin per grade + first name,
+       the way the first Classes grouped students: prefs.pins, message id → bin). When that student's Classroom next
+       opens, it links its own earlier sends to its computer (proved with their return tickets), and the bin learns
+       the computer. If that bin already has another computer, the work gets a bin of its own (one computer, one bin;
+       👥 marks two bins with the same name in a grade, and Join puts two bins together).
+     • The teacher renames a bin, puts bins in classes (tick + Move to, or the bin's own Class box), joins two bins
+       (a student with two computers, or one who cleared the browser), moves one piece of work to another bin, and
+       deletes an empty bin. Kept with the Classes in the mailbox (PUT /prefs), so they are on any computer.
+     • Messages still go after 30 days; bins stay. */
+  let mode = 'messages', openBin = null, place = '#/';     // #/ · #/bins · #/b/<bin id>
+  const binById = id => (id && prefs.bins.find(b => b.id === id)) || null;
+  function indexBins() { devIndex = new Map(); prefs.bins.forEach(b => b.devs.forEach(d => devIndex.set(d, b))); }
+  indexBins();
+  const binOf = m => (m.dev && devIndex.get(m.dev)) || binById(prefs.pins[m.id]);
+  const who = m => { const b = binOf(m); return b ? b.name : m.name; };       // the name the teacher sees
+  const binItems = b => items.filter(m => binOf(m) === b);                     // newest first, as the list
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+  function gradeName(id) {
+    const k = core.find(x => x.id === id);
+    if (k) return k.name;
+    const m = items.find(x => x.classId === id && x.className);
+    return m ? m.className : id || 'No class box';
+  }
+  const ownName = id => (prefs.classes.find(k => k.id === id) || {}).name || '';
+  function binColor(b) {
+    const own = b.cls && prefs.classes.find(k => k.id === b.cls);
+    if (own) return own.color;
+    const k = core.find(x => x.id === b.grade);
+    return k ? coreColor(k) : 'slate';
+  }
+  // the bins under a tab: All, a grade (the class box they first sent from), one of the teacher's classes
+  const binsIn = id => id === 'all' ? prefs.bins : core.some(k => k.id === id) ? prefs.bins.filter(b => b.grade === id) : prefs.bins.filter(b => b.cls === id);
+  const twinsOf = b => prefs.bins.filter(x => x !== b && x.grade === b.grade && normName(x.name) === normName(b.name));
+  const computers = b => b.devs.length ? `💻 ${b.devs.length === 1 ? '1 computer' : b.devs.length + ' computers'}` : '⏳ Computer not known yet';
+
+  const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';     // no 0/O, 1/I
+  function newBinId() {
+    let id;
+    do id = [...crypto.getRandomValues(new Uint8Array(5))].map(x => LETTERS[x % 32]).join('');
+    while (binById(id));
+    return id;
+  }
+  function newBin(m, cls) {
+    const own = cls != null ? cls : prefs.students[studentKey(m)];       // the first Classes put this name in a class
+    const name = cleanName(m.name) || 'Student';
+    const b = { id: newBinId(), name, named: false, first: name, from: m.at || '', cls: own && prefs.classes.some(k => k.id === own) ? own : '',
+      grade: m.classId || '', devs: m.dev ? [m.dev] : [], at: Date.now() };
+    prefs.bins.push(b);
+    if (m.dev) devIndex.set(m.dev, b);
+    return b;
+  }
+
+  // every message into its bin (after each load) → true when the bins changed (they are saved then)
+  function fileMessages() {
+    indexBins();
+    let changed = false;
+    const oldest = items.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    // 1. work filed by its name that has its computer now: the bin learns the computer, unless it has another one
+    oldest.forEach(m => {
+      if (!m.dev || !(m.id in prefs.pins)) return;
+      const b = binById(prefs.pins[m.id]);
+      delete prefs.pins[m.id];
+      changed = true;
+      if (devIndex.has(m.dev)) return;
+      if (b && !b.devs.length) { b.devs.push(m.dev); devIndex.set(m.dev, b); }
+      else newBin(m, b ? b.cls : undefined);
+    });
+    // 2. a computer no bin has: a bin made from names (same grade and first name, no computer yet) takes it, or a new bin
+    oldest.forEach(m => {
+      if (!m.dev || devIndex.has(m.dev)) return;
+      const twin = prefs.bins.find(b => !b.devs.length && b.grade === (m.classId || '') && normName(b.first) === normName(m.name));
+      if (twin) { twin.devs.push(m.dev); devIndex.set(m.dev, twin); } else newBin(m);
+      changed = true;
+    });
+    // 3. work with no computer and no bin: the bin of that first name in that grade (one without a computer first), or a new one
+    oldest.forEach(m => {
+      if (m.dev || binById(prefs.pins[m.id])) return;
+      const same = prefs.bins.filter(b => b.grade === (m.classId || '') && normName(b.first) === normName(m.name));
+      prefs.pins[m.id] = (same.find(b => !b.devs.length) || same[0] || newBin(m)).id;
+      changed = true;
+    });
+    // 4. a bin is named from the first work in it, until the teacher names it
+    oldest.forEach(m => {
+      const b = binOf(m);
+      if (!b || b.named || (b.from && String(m.at) >= b.from) || !cleanName(m.name)) return;
+      b.name = b.first = cleanName(m.name); b.from = m.at; changed = true;
+    });
+    // 5. when the Inbox has everything (the mailbox hands back 500 at most): forget work that is gone (30 days,
+    //    deleted), and bins made from names that are empty now (not named, in no class, no computer)
+    if (items.length < 500) {
+      const ids = new Set(items.map(m => m.id)), used = new Set();
+      items.forEach(m => { const b = binOf(m); if (b) used.add(b); });
+      Object.keys(prefs.pins).forEach(id => { if (!ids.has(id)) { delete prefs.pins[id]; changed = true; } });
+      const n = prefs.bins.length;
+      prefs.bins = prefs.bins.filter(b => b.named || b.cls || b.devs.length || used.has(b));
+      if (prefs.bins.length !== n) changed = true;
+    }
+    if (changed) savePrefs(); else indexBins();
+    return changed;
+  }
+
+  function renameBin(b, text) {
+    const name = cleanName(text);
+    if (!name) { if (!b.named) return false; b.name = b.first; b.named = false; }     // emptied: back to the name on the first work
+    else if (name === b.name && b.named) return false;
+    else { b.name = name; b.named = true; }
+    savePrefs();
+    return true;
+  }
+  // gone's computers and work go into keep; gone goes away
+  function joinBins(keep, gone) {
+    gone.devs.forEach(d => { if (!keep.devs.includes(d)) keep.devs.push(d); });
+    Object.keys(prefs.pins).forEach(id => { if (prefs.pins[id] === gone.id) prefs.pins[id] = keep.id; });
+    if (!keep.cls) keep.cls = gone.cls;
+    if (!keep.named && gone.named) { keep.name = gone.name; keep.named = true; }
+    if (gone.from && (!keep.from || gone.from < keep.from)) { keep.first = gone.first; keep.from = gone.from; if (!keep.named) keep.name = gone.first; }
+    prefs.bins = prefs.bins.filter(b => b !== gone);
+    savePrefs();
+  }
+  // one piece of work to another bin, or a new one. Work with a computer takes the computer: all it sent goes too
+  function moveMessage(m, toId) {
+    const from = binOf(m);
+    let to = toId === 'new' ? null : binById(toId);
+    if (m.dev) {
+      if (from) from.devs = from.devs.filter(d => d !== m.dev);
+      // a new bin is named from the first work that computer sent
+      const first = items.filter(x => x.dev === m.dev).sort((a, b) => String(a.at).localeCompare(String(b.at)))[0] || m;
+      if (!to) to = newBin(first, from ? from.cls : undefined);
+      else if (!to.devs.includes(m.dev)) to.devs.push(m.dev);
+    } else {
+      if (!to) to = newBin(m, from ? from.cls : undefined);
+      prefs.pins[m.id] = to.id;
+    }
+    savePrefs();
+    return to;
+  }
+  function deleteBin(b) {
+    Object.keys(prefs.pins).forEach(id => { if (prefs.pins[id] === b.id) delete prefs.pins[id]; });
+    prefs.bins = prefs.bins.filter(x => x !== b);
+    savePrefs();
+  }
+
+  // Messages | Bins, in the header
+  function drawViews() {
+    const v = $('#views');
+    v.hidden = !loaded;
+    v.innerHTML = `<a class="view-tab${mode === 'messages' ? ' on' : ''}" href="#/"${mode === 'messages' ? ' aria-current="page"' : ''}>📨 Messages</a>`
+      + `<a class="view-tab${mode !== 'messages' ? ' on' : ''}" href="#/bins"${mode === 'bins' ? ' aria-current="page"' : ''}>🗃️ Bins<span class="tab-n">${prefs.bins.length}</span></a>`;
+  }
+
+  // the Bins page: by the teacher's classes, then the bins in no class yet (by the grade they send from)
+  function binsHtml() {
+    if (!prefs.bins.length) return `<div class="empty-card"><b>No bins yet.</b><br>Each student gets a bin the first time their work comes in.</div>`;
+    const list = binsIn(filter).slice().sort(byName), ownTab = prefs.classes.find(k => k.id === filter);
+    const groups = [];
+    prefs.classes.forEach(k => { const bs = list.filter(b => b.cls === k.id); if (bs.length || ownTab === k) groups.push({ title: k.name, color: k.color, bins: bs }); });
+    const loose = list.filter(b => !b.cls);
+    [...new Set(loose.map(b => b.grade))].sort((a, b) => gradeName(a).localeCompare(gradeName(b), undefined, { numeric: true }))
+      .forEach(g => groups.push({ title: 'Not in a class yet · ' + gradeName(g), color: null, bins: loose.filter(b => b.grade === g), loose: true }));
+    if (!groups.length) return `<div class="empty-card"><b>No bins here.</b></div>`;
+    const hint = prefs.classes.length ? 'Tick bins, then <b>Move to</b> one of your classes.'
+      : 'Make your classes with <b>✎ Edit</b> (at the end of the tabs), then tick bins and <b>Move to</b> a class.';
+    return groups.map(g => `<section class="bin-group${g.loose ? ' loose' : ''}" style="${paint(g.color || 'slate')}">
+        <h2 class="bin-group-head"><i class="tab-dot" aria-hidden="true"></i>${esc(g.title)}<span class="tab-n">${g.bins.length}</span></h2>
+        ${g.loose ? `<p class="fine bin-hint">${hint}</p>` : ''}
+        ${g.bins.length ? `<div class="bin-grid">${g.bins.map(binCard).join('')}</div>`
+          : `<p class="fine bin-hint">No one in ${esc(g.title)} yet. In <b>All</b> or a grade, tick bins and press <b>Move to ${esc(g.title)}</b>.</p>`}
+      </section>`).join('');
+  }
+  function binCard(b) {
+    const ms = binItems(b), isPicked = picked.has(b.id), twins = twinsOf(b).length;
+    const pills = ms.filter(m => m.score).slice(0, 5).map(m => `<span class="msg-score" title="${esc(m.item || '')}">${esc(m.score.label)}</span>`).join('');
+    return `<article class="bin-card${isPicked ? ' is-picked' : ''}" data-bin="${b.id}" style="${paint(binColor(b))}">
+      <label class="msg-pick" title="Tick to put ${esc(b.name)} in a class"><input type="checkbox" data-pick="${b.id}"${isPicked ? ' checked' : ''}
+        aria-label="Tick ${esc(b.name)}’s bin"></label>
+      <a class="bin-main" href="#/b/${b.id}" title="Open ${esc(b.name)}’s bin">
+        <span class="bin-top"><b class="bin-name">${esc(b.name)}</b>${twins ? `<span class="bin-twin" title="Another bin from ${esc(gradeName(b.grade))} has this name">👥</span>` : ''}</span>
+        <span class="bin-sub">Bin ${b.id} · ${computers(b)}</span>
+        <span class="bin-stats">${ms.length ? (ms.length === 1 ? '1 thing sent' : ms.length + ' things sent') : 'Nothing in the Inbox now'}${pills ? ' ' + pills : ''}</span>
+      </a></article>`;
+  }
+  // one bin's page: its name (type to rename), ID, class, computers, the names typed; Join, Delete; then its work
+  function binPageHtml(b) {
+    const ms = binItems(b), twins = twinsOf(b), others = prefs.bins.filter(x => x !== b).sort(byName);
+    const typed = [...new Set(ms.map(m => cleanName(m.name)).filter(Boolean))];
+    const where = x => x.cls ? ownName(x.cls) : gradeName(x.grade);
+    return `<section class="bin-page" style="${paint(binColor(b))}">
+      <div class="bin-head">
+        <a class="btn small" href="#/bins">◀ Bins</a>
+        <input class="field bin-rename" data-rename-bin="${b.id}" value="${esc(b.name)}" maxlength="40" aria-label="The bin’s name"
+          title="Type a name, then press Enter">
+        <span class="bin-id" title="This bin’s own ID: it never changes">Bin <b>${b.id}</b></span>
+      </div>
+      <div class="bin-facts">
+        <label class="bin-class">Class <select class="field" data-bin-class="${b.id}"><option value="">Not in a class</option>
+          ${prefs.classes.map(k => `<option value="${esc(k.id)}"${k.id === b.cls ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
+        <span>Sends from <b>${esc(gradeName(b.grade))}</b></span>
+        <span>${computers(b)}</span>
+        ${typed.length ? `<span>${typed.length > 1 ? 'Names' : 'Name'} typed: ${typed.map(n => `<b>${esc(n)}</b>`).join(', ')}</span>` : ''}
+      </div>
+      <p class="fine bin-explain">${b.devs.length
+        ? `Whatever name is typed, work sent from ${b.devs.length > 1 ? 'these computers' : 'this computer'} comes to this bin.`
+        : 'No computer in this bin yet. Work sent before computers were known is filed here by its name, and the bin learns the student’s computer the next time they open the Classroom.'}
+        ${b.named ? '' : 'Named from the first work in it: type a new name above.'}</p>
+      ${twins.length ? `<p class="bin-twin-note">👥 ${twins.map(x => `<a href="#/b/${x.id}">${esc(x.name)} (Bin ${x.id}, ${esc(where(x))})</a>`).join(', ')}
+        ${twins.length > 1 ? 'have' : 'has'} the same name. The same student on another computer?
+        <button class="btn small" type="button" data-join-to="${twins[0].id}">Join ${twins.length > 1 ? 'the first' : 'it'} into this bin</button>
+        Two students? Rename one.</p>` : ''}
+      <div class="bin-tools">
+        <label>Join another bin into this one <select class="field" data-join="${b.id}"><option value="">Pick a bin…</option>
+          ${others.map(x => `<option value="${x.id}">${esc(x.name)} · ${esc(where(x))} · ${x.id}</option>`).join('')}</select></label>
+        <button class="btn small danger" type="button" data-delete-bin="${b.id}"${ms.length ? ' disabled title="Only an empty bin can be deleted: Join it into another one instead"' : ''}>🗑 Delete bin</button>
+      </div>
+    </section>`;
+  }
+  // in an opened message: its bin, and Move to another bin
+  function msgBinHtml(m) {
+    const b = binOf(m);
+    if (!b) return '';
+    const others = prefs.bins.filter(x => x !== b).sort(byName);
+    return `<div class="msg-bin">🗃️ ${mode === 'bin' ? '' : `In <a href="#/b/${b.id}">${esc(b.name)}’s bin</a> (${b.id}) ·`}
+      <label>Move to <select class="field" data-move-msg="${esc(m.id)}"><option value="">another bin…</option><option value="new">A new bin of its own</option>
+        ${others.map(x => `<option value="${x.id}">${esc(x.name)} · ${esc(x.cls ? ownName(x.cls) : gradeName(x.grade))} · ${x.id}</option>`).join('')}</select></label>
+      ${m.dev ? '<span class="fine">Everything sent from that computer goes with it.</span>' : ''}</div>`;
   }
 
   /* ---------- SCORES (2026-12-01, the user: "If the teacher then gave it a score, is it possible to send that score
@@ -202,7 +470,7 @@
   const sameScore = (m, s) => (m.score ? m.score.value : null) === (s ? s.value : null);
   const scoreBox = (m, cls) => `<form class="${cls}" data-score-for="${esc(m.id)}" autocomplete="off" novalidate>
       <label>Score <input class="score-in" name="score" inputmode="decimal" maxlength="4" value="${m.score ? esc(m.score.value) : ''}"
-        aria-label="Score out of ${OUT_OF} for ${esc(m.name)}" title="0 to ${OUT_OF}; empty it to take the score back"><span class="score-of">/ ${OUT_OF}</span></label>
+        aria-label="Score out of ${OUT_OF} for ${esc(who(m))}" title="0 to ${OUT_OF}; empty it to take the score back"><span class="score-of">/ ${OUT_OF}</span></label>
       <button class="score-send" type="submit">${m.score ? '✓ Sent' : 'Send'}</button></form>`;
   // the button says whether what is typed is what the student will get
   function scoreState(form) {
@@ -228,7 +496,7 @@
     }
     m.score = r.body.score || null;
     scoreState(form);
-    toast(m.score ? `${m.name} gets ${m.score.label}` : `${m.name}’s score taken back`);
+    toast(m.score ? `${who(m)} gets ${m.score.label}` : `${who(m)}’s score taken back`);
     const inList = !!form.closest('#list');
     render({ keepPanel: true });                     // the line's score (under the view too, for the way back)
     if (inList) { const again = document.querySelector(`#list [data-score-for="${CSS.escape(m.id)}"] .score-in`); if (again) again.focus(); }
@@ -246,7 +514,7 @@
   }
 
   function showLogin(message) {
-    $('#login').hidden = false; $('#filters').hidden = true; $('#list').innerHTML = ''; $('#note').hidden = true;
+    $('#login').hidden = false; $('#filters').hidden = true; $('#list').innerHTML = ''; $('#note').hidden = true; $('#views').hidden = true;
     $('#classes').hidden = true; $('#picker').hidden = true; editing = false; picked.clear(); loaded = false;
     $('#refresh').hidden = true; $('#lock').hidden = true; $('#expand').hidden = true; $('#count').textContent = '';
     $('#login-msg').textContent = message || '';
@@ -264,23 +532,40 @@
   // keepPanel: the 30 s refresh leaves the Edit panel alone (a class name half typed in it stays)
   function render(o) {
     if (!tabIds().includes(filter)) filter = 'all';
-    [...picked].forEach(id => { if (!items.some(m => m.id === id && inTab(m, filter))) picked.delete(id); });
+    // BINS: a bin that is gone (joined, deleted, here or on another computer) → the Bins page
+    if (mode === 'bin' && !binById(openBin)) { mode = 'bins'; openBin = null; place = '#/bins'; history.replaceState(null, '', '#/bins'); }
+    const pool = pickPool();
+    [...picked].forEach(id => { if (!pool.some(x => x.id === id)) picked.delete(id); });
+    drawViews();
     drawTabs();
     if (!(o && o.keepPanel)) drawClasses();
-    const shown = shownItems();
-    drawPicker(shown);
+    drawPicker(pool);
     $('#count').className = 'status' + (items.length ? ' waiting' : '');
     $('#count').textContent = items.length === 1 ? '1 message' : items.length + ' messages';
+    $('#note').textContent = mode === 'messages' ? 'New messages can take up to a minute to show. Messages delete themselves after 30 days.'
+      : 'Bins stay. The work in them is kept for 30 days, like every message.';
+    if (mode === 'bins') { $('#expand').hidden = true; $('#list').innerHTML = binsHtml(); return; }
+    const shown = shownItems();
     const allOpen = shown.length > 0 && shown.every(m => opened.has(m.id));
     $('#expand').hidden = !shown.length;
     $('#expand').textContent = allOpen ? '▴ Compact' : '▾ Expand all';
     $('#expand').dataset.open = allOpen ? '1' : '';
+    if (mode === 'bin') {
+      const b = binById(openBin);
+      $('#list').innerHTML = binPageHtml(b) + (shown.length ? shown.map(rowHtml).join('')
+        : `<div class="empty-card"><b>Nothing from ${esc(b.name)} in the Inbox now.</b><br>Their next work comes here, whatever name they type.</div>`);
+      return;
+    }
     const own = prefs.classes.find(k => k.id === filter);
     $('#list').innerHTML = shown.length ? shown.map(rowHtml).join('')
       : own ? `<div class="empty-card"><b>No one in ${esc(own.name)} yet.</b><br>In All or a grade, tick their messages and press <b>Move to ${esc(own.name)}</b>.</div>`
       : '<div class="empty-card"><b>No messages yet.</b><br>When students press Send, their work shows up here.</div>';
   }
-  const shownItems = () => items.filter(m => inTab(m, filter));
+  // the messages showing: the tab's, or (BINS) one bin's
+  const shownItems = () => mode === 'bin' ? items.filter(m => { const b = binOf(m); return !!b && b.id === openBin; })
+    : mode === 'bins' ? [] : items.filter(m => inTab(m, filter));
+  // what the tick boxes are on: messages, or (BINS) bins
+  const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' ? [] : shownItems();
 
   function rowHtml(m, i) {
     const link = m.link ? C.parseLink(m.link) : null;
@@ -296,7 +581,9 @@
       : m.message ? `💬 ${esc(m.message)}`
       : link && link.ok ? `🔗 A link to their ${esc(link.app.name)}` : '';
     const peek = kindish && m.message ? `<span class="msg-peek"> · 💬 ${esc(m.message)}</span>` : '';
-    const whose = esc(m.name) + '’s ' + (m.kind === 'work' || isChain ? 'work' : link && link.ok ? link.app.name : 'link');
+    const name = who(m), bin = binOf(m);                    // BINS: the bin's name; the name typed, if it differs
+    const typed = bin && normName(m.name) !== normName(bin.name) ? `<span class="msg-typed">typed “${esc(m.name)}”</span>` : '';
+    const whose = esc(name) + '’s ' + (m.kind === 'work' || isChain ? 'work' : link && link.ok ? link.app.name : 'link');
     const open = !link || !link.ok ? ''
       : opensHere(m) ? `<a class="btn small primary msg-open" href="#/m/${encodeURIComponent(m.id)}" title="Open ${whose}">${workIcon} Open</a>`
       : `<a class="btn small primary msg-open" href="${esc(link.url)}" target="_blank" rel="noopener" title="Open ${whose} in a new tab">${m.kind === 'work' ? workIcon + ' ' : ''}Open ↗</a>`;
@@ -308,22 +595,23 @@
         ${what ? `<div class="msg-what">${what}</div>` : ''}
         <div class="msg-meta">${m.className ? `<span class="msg-class">${esc(m.className)}</span>` : ''}
           <span class="msg-when">${esc(when(m.at))}</span>
-          ${m.lesson ? `<span class="msg-lesson">${esc(m.lesson)}</span>` : ''}</div>
+          ${m.lesson ? `<span class="msg-lesson">${esc(m.lesson)}</span>` : ''}${typed}</div>
         ${m.message ? `<p class="msg-text">${esc(m.message)}</p>` : ''}
         <div class="msg-actions">${m.scorable ? scoreBox(m, 'msg-score-form') : ''}<button class="btn small danger" data-delete="${esc(m.id)}" type="button">🗑 Delete</button></div>
+        ${msgBinHtml(m)}
       </div>`;
     // its class's colour (the teacher's class its student is in, else the class it was sent from); a tick box first
     const own = ownOf(m), color = colorOf(m), isPicked = picked.has(m.id);
     return `<article class="msg msg-${esc(m.kind || 'message')}${isOpen ? ' is-open' : ''}${color ? ' has-color' : ''}${isPicked ? ' is-picked' : ''}"
         data-id="${esc(m.id)}"${color ? ` style="${paint(color)}"` : ''}>
       <div class="msg-line">
-        <label class="msg-pick" title="Tick to put ${esc(m.name)} in a class"><input type="checkbox" data-pick="${esc(m.id)}"${isPicked ? ' checked' : ''}
-          aria-label="Tick ${esc(m.name)}’s message"></label>
+        ${mode === 'bin' ? '' : `<label class="msg-pick" title="Tick to put ${esc(name)} in a class"><input type="checkbox" data-pick="${esc(m.id)}"${isPicked ? ' checked' : ''}
+          aria-label="Tick ${esc(name)}’s message"></label>`}
         <button class="msg-toggle" type="button" data-toggle aria-expanded="${isOpen}" aria-controls="msg-more-${i}"
-          title="${isOpen ? 'Show less' : 'Show everything'}"><span class="msg-chev" aria-hidden="true">▸</span><b class="msg-name">${esc(m.name)}</b></button>
-        ${own && filter !== own.id ? `<span class="msg-chip" title="In your class ${esc(own.name)}">${esc(own.name)}</span>` : ''}
+          title="${isOpen ? 'Show less' : 'Show everything'}${typed ? ' (they typed “' + esc(m.name) + '”)' : ''}"><span class="msg-chev" aria-hidden="true">▸</span><b class="msg-name">${esc(name)}</b></button>
+        ${own && filter !== own.id && mode !== 'bin' ? `<span class="msg-chip" title="In your class ${esc(own.name)}">${esc(own.name)}</span>` : ''}
         <span class="msg-work-text">${work}${peek}</span>
-        ${m.score ? `<span class="msg-score" title="Score sent to ${esc(m.name)}">${esc(m.score.label)}</span>` : ''}
+        ${m.score ? `<span class="msg-score" title="Score sent to ${esc(name)}">${esc(m.score.label)}</span>` : ''}
         ${open}
       </div>
       ${isOpen ? more : ''}
@@ -342,8 +630,10 @@
     items = r.body.items || [];
     loaded = true;
     const changed = adoptPrefs(r.body);
-    // the 30 s refresh never redraws a line's score box while a score is being typed in it
-    const typing = quiet && document.activeElement && document.activeElement.closest && document.activeElement.closest('#list form[data-score-for]');
+    fileMessages();                                   // BINS: every message into its bin
+    // the 30 s refresh never redraws a line's score box while a score is being typed in it (nor a bin's name, a menu)
+    const typing = quiet && document.activeElement && document.activeElement.closest
+      && document.activeElement.closest('#list form[data-score-for], #list [data-rename-bin], #list select');
     if (!typing) render({ keepPanel: quiet && !changed });
     route();
   }
@@ -401,9 +691,9 @@
     const set = (dir, to) => {
       const b = nav.querySelector(`[data-go="${dir}"]`);
       b.disabled = !to;
-      b.title = to ? `${dir === 'up' ? 'Up' : 'Down'} the list: ${to.name}’s work${to.item ? ' · ' + to.item : ''}`
+      b.title = to ? `${dir === 'up' ? 'Up' : 'Down'} the list: ${who(to)}’s work${to.item ? ' · ' + to.item : ''}`
         : dir === 'up' ? 'This is the newest' : 'This is the oldest';
-      b.setAttribute('aria-label', to ? `${dir === 'up' ? 'Next message up' : 'Next message down'}: ${to.name}` : b.title);
+      b.setAttribute('aria-label', to ? `${dir === 'up' ? 'Next message up' : 'Next message down'}: ${who(to)}` : b.title);
     };
     set('up', w.up);
     set('down', w.down);
@@ -426,12 +716,12 @@
     const isChain = C.isChainLink(m.link);
     const apiName = isChain ? '' : VIEW_APPS[link.app.name];
     const src = isChain ? '' : new URL(link.url).pathname + '?embed=preview';
-    const item = m.item || (isChain ? 'A chain' : link.app.name), own = ownOf(m);
+    const item = m.item || (isChain ? 'A chain' : link.app.name), own = ownOf(m), name = who(m);
     // the bar in the message's colour (CLASSES): the teacher's class its student is in, else the class it came from
     viewer.innerHTML = `<div class="player viewer" style="${paint(colorOf(m) || 'blue')}">
-      <div class="player-bar"><a class="back" href="#/">◀ Inbox</a>
+      <div class="player-bar"><a class="back" href="${esc(place)}">◀ ${mode === 'bin' && binById(openBin) ? esc(binById(openBin).name) : mode === 'bins' ? 'Bins' : 'Inbox'}</a>
         <span class="player-title viewer-title"><span class="player-icon">${isChain ? '<span>🔗</span>' : C.iconHtml(link.app)}</span>
-          <span class="viewer-names"><b class="viewer-name">${esc(m.name)}</b>
+          <span class="viewer-names"><b class="viewer-name"${name !== m.name ? ` title="They typed “${esc(m.name)}”"` : ''}>${esc(name)}</b>
             <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
         ${isChain ? '<span class="chain-dots" role="group" aria-label="The parts of this work" hidden></span>' : ''}
         <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
@@ -441,13 +731,13 @@
           <span class="viewer-count" aria-live="polite"></span>
           <button type="button" class="viewer-go" data-go="up">${ARROW.up}</button></span></div>
       ${m.message ? `<div class="player-note">💬 ${esc(m.message)}</div>` : ''}
-      ${isChain ? `<div class="viewer-body chain-stage"><div class="viewer-wait" role="status">Opening ${esc(m.name)}'s work…</div></div></div>`
+      ${isChain ? `<div class="viewer-body chain-stage"><div class="viewer-wait" role="status">Opening ${esc(name)}'s work…</div></div></div>`
       : `<div class="viewer-body">
-        <iframe class="player-frame" title="${esc(m.name)}'s work" src="${esc(src)}" allow="autoplay"></iframe>
-        <div class="viewer-wait" role="status">Opening ${esc(m.name)}'s work…</div></div></div>`}`;
+        <iframe class="player-frame" title="${esc(name)}'s work" src="${esc(src)}" allow="autoplay"></iframe>
+        <div class="viewer-wait" role="status">Opening ${esc(name)}'s work…</div></div></div>`}`;
     document.body.classList.add('viewing');
     viewer.hidden = false;
-    document.title = m.name + '’s work · Inbox';
+    document.title = name + '’s work · Inbox';
     drawNav();
     // came by an arrow: straight into this one's score box (type, then ← → or Enter), else the arrow keeps the keys
     if (from) {
@@ -507,7 +797,7 @@
       if (!ch) { wait.innerHTML = '<span><b>This work couldn\'t be opened here.</b></span>'; return; }
       wait.remove();
       chainNow = C.chainView({ stage, dots: viewer.querySelector('.chain-dots'), sides: viewer.querySelector('.viewer-sides'),
-        parts: ch.parts, who: m.name,
+        parts: ch.parts, who: who(m),
         onPart: (i, p) => { sub.textContent = `${i + 1} of ${ch.parts.length}: ${p.title} · ${rest}`; },
         // the work gets the keys, unless the bar has them (the teacher is flipping or scoring)
         onReady: (i, frame) => {
@@ -542,17 +832,25 @@
       setTimeout(() => row.classList.remove('just-seen'), 1800);
     }
   }
-  function back() { if (location.hash && location.hash !== '#/') location.hash = '#/'; else hideViewer(); }
+  // back from the work: to where it was opened from (the list, or a bin)
+  function back() { if ((location.hash || '#/') !== place) location.hash = place; else hideViewer(); }
 
   function route() {
-    const hit = /^#\/m\/(.+)$/.exec(location.hash);
+    const h = location.hash || '#/';
+    const hit = /^#\/m\/(.+)$/.exec(h);
     const id = hit ? decodeURIComponent(hit[1]) : null;
     const m = id && pw ? items.find(x => x.id === id) : null;
-    if (m) showViewer(m);
-    else {
-      hideViewer();
-      if (id && pw && items.length) history.replaceState(null, '', '#/');      // gone (deleted, or 30 days old)
+    if (m) { showViewer(m); return; }
+    // BINS: the page under the work: the messages, the Bins, one bin
+    const bh = /^#\/b\/([A-Z0-9]{5})$/.exec(h);
+    const next = bh ? 'bin' : h === '#/bins' ? 'bins' : 'messages', nextBin = bh ? bh[1] : null;
+    if (!hit) place = next === 'messages' ? '#/' : h;
+    if (next !== mode || nextBin !== openBin) {
+      mode = next; openBin = nextBin; picked.clear();
+      if (loaded) { render({ keepPanel: true }); window.scrollTo(0, 0); }
     }
+    hideViewer();
+    if (id && pw && items.length) history.replaceState(null, '', place);      // gone (deleted, or 30 days old)
   }
   window.addEventListener('hashchange', route);
   // Esc goes back to the Inbox (and from inside the frame: the apps call ClassroomViewer.back); ← → walk the work
@@ -635,10 +933,11 @@
     const rm = e.target.closest('[data-remove]');
     const k = rm && prefs.classes.find(x => x.id === rm.dataset.remove);
     if (!k) return;
-    const n = Object.values(prefs.students).filter(v => v === k.id).length;
-    if (!confirm(`Delete the class “${k.name}”?\n\n${n ? (n === 1 ? 'The student in it goes' : `The ${n} students in it go`) + ' back to just All and the class they sent from. ' : ''}No messages are deleted.`)) return;
+    const n = prefs.bins.filter(b => b.cls === k.id).length;
+    if (!confirm(`Delete the class “${k.name}”?\n\n${n ? (n === 1 ? 'The bin in it goes' : `The ${n} bins in it go`) + ' back to Not in a class. ' : ''}No messages or bins are deleted.`)) return;
     prefs.classes = prefs.classes.filter(x => x !== k);
     Object.keys(prefs.students).forEach(key => { if (prefs.students[key] === k.id) delete prefs.students[key]; });
+    prefs.bins.forEach(b => { if (b.cls === k.id) b.cls = ''; });
     savePrefs();
     render();
   });
@@ -672,7 +971,7 @@
   // the tick boxes: one message, or every one shown; then Move to <class>
   $('#picker').addEventListener('change', e => {
     if (e.target.id !== 'pick-all') return;
-    shownItems().forEach(m => { if (e.target.checked) picked.add(m.id); else picked.delete(m.id); });
+    pickPool().forEach(m => { if (e.target.checked) picked.add(m.id); else picked.delete(m.id); });
     render({ keepPanel: true });
     $('#pick-all').focus();
   });
@@ -688,12 +987,72 @@
     }
   });
   $('#list').addEventListener('change', e => {
+    if (binChange(e)) return;
     const box = e.target.closest('[data-pick]');
     if (!box) return;
     if (box.checked) picked.add(box.dataset.pick); else picked.delete(box.dataset.pick);
-    const row = box.closest('.msg');
+    const row = box.closest('.msg, .bin-card');
     if (row) row.classList.toggle('is-picked', box.checked);
-    drawPicker(shownItems());
+    drawPicker(pickPool());
+  });
+
+  // BINS: a bin's name, class, Join; one message to another bin
+  function binChange(e) {
+    const t = e.target;
+    if (t.matches('[data-rename-bin]')) {
+      const b = binById(t.dataset.renameBin);
+      if (b && renameBin(b, t.value)) { render({ keepPanel: true }); toast(b.named ? `The bin is called ${b.name} now` : `Back to the name on the first work: ${b.name}`); }
+      else if (b) t.value = b.name;
+      return true;
+    }
+    if (t.matches('[data-bin-class]')) {
+      const b = binById(t.dataset.binClass);
+      if (!b) return true;
+      b.cls = prefs.classes.some(k => k.id === t.value) ? t.value : '';
+      savePrefs();
+      render({ keepPanel: true });
+      toast(b.cls ? `${b.name} is in ${ownName(b.cls)} now` : `${b.name} is in no class now`);
+      const again = document.querySelector('[data-bin-class]');
+      if (again) again.focus();
+      return true;
+    }
+    if (t.matches('[data-join]')) {
+      const keep = binById(t.dataset.join), gone = binById(t.value);
+      if (!keep || !gone) return true;
+      if (!confirm(`Put ${gone.name}’s bin (${gone.id}) into ${keep.name}’s bin (${keep.id})?\n\nIts work and computers come here, and ${gone.id} goes away.`)) { t.value = ''; return true; }
+      joinBins(keep, gone);
+      render({ keepPanel: true });
+      toast(`${gone.name}’s bin is part of ${keep.name}’s now`);
+      return true;
+    }
+    if (t.matches('[data-move-msg]')) {
+      const m = items.find(x => x.id === t.dataset.moveMsg);
+      if (!m || !t.value) return true;
+      const to = moveMessage(m, t.value);
+      render({ keepPanel: true });
+      toast(t.value === 'new' ? `A new bin: ${to.name} (${to.id})` : m.dev ? `Everything from that computer is in ${to.name}’s bin now` : `Moved to ${to.name}’s bin`);
+      return true;
+    }
+    return false;
+  }
+  $('#list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-rename-bin]')) { e.preventDefault(); e.target.blur(); } });
+  $('#list').addEventListener('click', e => {
+    const j = e.target.closest('[data-join-to]');
+    if (j) {
+      const keep = binById(openBin), gone = binById(j.dataset.joinTo);
+      if (!keep || !gone || !confirm(`Put ${gone.name}’s bin (${gone.id}) into this one (${keep.id})?\n\nIts work and computers come here, and ${gone.id} goes away.`)) return;
+      joinBins(keep, gone);
+      render({ keepPanel: true });
+      toast(`${gone.name}’s bin is part of this one now`);
+      return;
+    }
+    const d = e.target.closest('[data-delete-bin]');
+    const b = d && binById(d.dataset.deleteBin);
+    if (!b || d.disabled) return;
+    if (!confirm(`Delete ${b.name}’s bin (${b.id})?\n\nIf ${b.devs.length ? 'its computer sends' : 'they send'} again, a new bin is made.`)) return;
+    deleteBin(b);
+    location.hash = '#/bins';
+    toast(`${b.name}’s bin is deleted`);
   });
   $('#expand').addEventListener('click', () => {
     const shown = shownItems();
@@ -717,7 +1076,7 @@
       return;
     }
     const m = items.find(x => x.id === b.dataset.delete);
-    if (!m || !confirm(`Delete ${m.name}'s message? This can't be undone.`)) return;
+    if (!m || !confirm(`Delete ${who(m)}'s message? This can't be undone.`)) return;
     b.disabled = true;
     const r = await C.mailbox('/inbox/' + encodeURIComponent(m.id), { method: 'DELETE', password: pw });
     if (r.ok) { items = items.filter(x => x !== m); opened.delete(m.id); render(); }
@@ -725,6 +1084,7 @@
   });
   setInterval(() => { if (pw && document.visibilityState === 'visible') load(true); }, 30000);
 
+  route();                    // the page the address names (#/bins, #/b/<id>), before the first drawing
   pw = readPw();
   if (pw) load(); else showLogin();
 })();

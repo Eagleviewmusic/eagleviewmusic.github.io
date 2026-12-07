@@ -483,7 +483,7 @@
       catch (err) { fail('Your work couldn\'t be packed up. Try again, or tell your teacher.'); return; }
       btn.textContent = 'Sending…';
       const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), item: summary.slice(0, 120),
-        name, message, kind: parts.some(p => p.kind === 'work') ? 'work' : 'done', link, ticket: newTicket() };
+        name, message, kind: parts.some(p => p.kind === 'work') ? 'work' : 'done', link, ticket: newTicket(), device: deviceId() };
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
         keepCopy(body, r);
@@ -564,6 +564,7 @@
         }
       }
       body.ticket = newTicket();                     // MY WORK: the score finds its way back with this
+      body.device = deviceId();                      // BINS: the Inbox files it in this computer's bin
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
         keepCopy(body, r);
@@ -619,8 +620,43 @@
     const list = readWork();
     list.unshift({ id: (r.body && r.body.id) || 'local-' + Date.now().toString(36), ticket: body.ticket, at: new Date().toISOString(),
       name: body.name, classId: body.classId, className: body.className, lesson: body.lesson, item: body.item || '',
-      kind: body.kind || 'message', message: body.message || '', link: body.link || '', score: null, fresh: false });
+      kind: body.kind || 'message', message: body.message || '', link: body.link || '', score: null, fresh: false,
+      linked: !!(r.body && r.body.dev) });
     writeWork(list);
+  }
+
+  /* ---------- BINS (2026-12-07, the user: "a series of bins … based on their unique computer IDs and their names …
+     regardless of what they write down as the name, it will go to that particular bin when they turn it in") ----------
+     A web page can't read a computer's own ID, so the Classroom makes one the first time it is needed: 32 random hex
+     characters kept in this browser (on eagleviewmusic.com; a student's own device). Every send carries it; the
+     mailbox keeps only a short hash of it, and the teacher's Inbox files the work in the bin that has that computer.
+     Work sent before this has none, so this computer also links its own earlier sends (the ones in 📁 My Work) to
+     its ID: POST /link, each proved with the send's return ticket. That runs with the score check, once per send. */
+  const DEVICE_KEY = 'classroom_device_v1';
+  let device = '';
+  function deviceId() {
+    if (device) return device;
+    try { device = localStorage.getItem(DEVICE_KEY) || ''; } catch (e) { /* fine */ }
+    if (!/^[0-9a-f]{32}$/.test(device)) {
+      device = newTicket();
+      try { localStorage.setItem(DEVICE_KEY, device); } catch (e) { /* this page only, then */ }
+    }
+    return device;
+  }
+  let canLink = true;           // false once an older mailbox says it can't (404): not asked again on this page
+  async function linkSends(list) {
+    const due = list.filter(w => !w.linked && w.ticket && /^[0-9]{13}-[0-9a-f]{8}$/.test(w.id) && Date.now() - Date.parse(w.at) < 31 * DAY).slice(0, 60);
+    if (!canLink || !due.length) return;
+    const r = await C.mailbox('/link', { method: 'POST', body: { device: deviceId(), claims: due.map(w => ({ id: w.id, ticket: w.ticket })) }, timeout: 10000 });
+    if (r.status === 404 || r.status === 405) { canLink = false; return; }
+    if (!r.ok || !Array.isArray(r.body.linked)) return;
+    const now = readWork();       // read again: a send may have happened meanwhile
+    let changed = false;
+    due.forEach((w, i) => {
+      const mine = now.find(x => x.id === w.id);
+      if (mine && r.body.linked[i]) { mine.linked = true; changed = true; }    // any answer: never asked again
+    });
+    if (changed) writeWork(now);
   }
 
   let lastCheck = 0, checking = false;
@@ -630,7 +666,10 @@
     if (!due.length) return;
     checking = true; lastCheck = Date.now();
     let r = null;
-    try { r = await C.mailbox('/scores', { method: 'POST', body: { tickets: due.map(w => w.ticket) }, timeout: 10000 }); }
+    try {
+      r = await C.mailbox('/scores', { method: 'POST', body: { tickets: due.map(w => w.ticket) }, timeout: 10000 });
+      await linkSends(readWork()).catch(() => { /* next time */ });       // BINS
+    }
     finally { checking = false; }
     if (!r || !r.ok || !Array.isArray(r.body.scores)) return;
     const list = readWork();               // read again: a send may have happened meanwhile
@@ -794,7 +833,7 @@
       if (link && !/^https?:\/\//i.test(link)) { msg.textContent = 'That link should start with https://'; form.link.focus(); return; }
       try { localStorage.setItem(C.NAME_KEY, name); } catch (err) { /* fine */ }
       btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
-      const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), name, message, link, ticket: newTicket() };
+      const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), name, message, link, ticket: newTicket(), device: deviceId() };
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
         keepCopy(body, r);

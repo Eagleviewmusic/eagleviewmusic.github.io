@@ -9,11 +9,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="classroom.css">
+  <link rel="stylesheet" href="classroom.css?v=bins1">
 </head>
 <body class="teacher">
   <header class="t-top">
     <div><div class="brand">🦅 Eagle View Music</div><h1>📬 Classroom Inbox</h1></div>
+    <!-- Messages | Bins (inbox.js BINS: a bin per student, found by their computer) -->
+    <nav id="views" class="inbox-views" aria-label="Messages or bins" hidden></nav>
     <div class="t-actions">
       <span id="count" class="status"></span>
       <button class="btn" id="expand" type="button" hidden>▾ Expand all</button>
@@ -47,6 +49,6 @@
 
   <script src="classroom-core.js"></script>
   <script src="chain.js"></script>
-  <script src="inbox.js"></script>
+  <script src="inbox.js?v=bins1"></script>
 </body>
 </html>
