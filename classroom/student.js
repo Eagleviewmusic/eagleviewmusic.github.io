@@ -13,6 +13,7 @@
   const root = document.getElementById('app');
   const PREVIEW = /[?&]draft\b/.test(location.search);
   let data = null, shownJson = '', openFrameKey = '';
+  let chain = null;      // CHAINS: the chain on screen { key, c, run, itemBase, frames: Map id → frame or card, opened: Set, at, flip }
 
   const parts = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   const findClass = id => data.classes.find(c => c.id === id);
@@ -33,7 +34,7 @@
     }).join('');
     const cabinet = `<a class="class-box cabinet-box" href="#/f">
         <span class="cab-drawers" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="box-name">Filing Cabinet</span><span class="box-line">Older lessons to practice</span></a>`;
+        <span class="box-name">Filing Cabinet</span><span class="box-line">Older assignments to practice</span></a>`;
     // MY WORK: once something has been sent from this computer
     const mine = readWork(), fresh = mine.filter(w => w.fresh).length;
     const work = mine.length ? `<a class="class-box work-box" href="#/w">
@@ -46,11 +47,21 @@
         ${data.classes.length ? '' : '<p class="empty">No classes yet.</p>'}</main>`;
   }
 
+  const appOf = it => { const link = C.parseLink(it.url); return link.ok ? link.app : { name: 'Link', emoji: '🔗', icon: null }; };
   function itemsHtml(items, hrefBase) {
     if (!items.length) return '';
-    return `<div class="items">${items.map(it => {
-      const link = C.parseLink(it.url);
-      const app = link.ok ? link.app : { name: 'Link', emoji: '🔗', icon: null };
+    // CHAINS: things linked on the teacher page are one card, numbered in order; Open starts at the first
+    return `<div class="items">${C.chainBlocks(items).map(b => {
+      if (b.chain) {
+        const run = items.slice(b.start, b.end + 1);
+        return `<a class="item chain-item" href="${hrefBase}/${encodeURIComponent(run[0].id)}">
+          <span class="chain-icons">${run.slice(0, 4).map(it => `<span class="item-icon">${C.iconHtml(appOf(it))}</span>`).join('')}</span>
+          <span class="item-text"><span class="chain-label">🔗 ${run.length} together · flip between them with the ◀ ▶ arrows</span>
+            <span class="chain-steps">${run.map((it, k) => `<span class="chain-step"><i>${k + 1}</i><span><span class="item-title">${esc(it.title || appOf(it).name)}</span>
+              ${it.note ? `<span class="item-note">${esc(it.note)}</span>` : ''}</span></span>`).join('')}</span></span>
+          <span class="item-go">Open</span></a>`;
+      }
+      const it = items[b.start], app = appOf(it);
       return `<a class="item" href="${hrefBase}/${encodeURIComponent(it.id)}">
         <span class="item-icon">${C.iconHtml(app)}</span>
         <span class="item-text"><span class="item-title">${esc(it.title || app.name)}</span>
@@ -78,12 +89,26 @@
       : `<div class="empty-card"><b>Nothing here yet.</b><br>Mr. Walby will put today's lesson here.</div>`;
     return `<header class="bar" style="${C.colorVars(c.color)}"><a class="back" href="#/">◀ All classes</a><h1>${esc(c.name)}</h1></header>
       <main class="lesson" style="${C.colorVars(c.color)}">${body}
-        <a class="to-cabinet" href="#/f/${encodeURIComponent(c.id)}">Looking for an older lesson? <b>Open the Filing Cabinet</b></a></main>`;
+        <a class="to-cabinet" href="#/f/${encodeURIComponent(c.id)}">Looking for something older? <b>Open the Filing Cabinet</b></a></main>`;
   }
 
   function cabinetHtml(c) {
     const tabs = data.classes.map(k => `<a class="drawer-tab${k === c ? ' on' : ''}" href="#/f/${encodeURIComponent(k.id)}" style="${C.colorVars(k.color)}">${esc(k.name)}</a>`).join('');
+    /* FILED ONE AT A TIME (2026-12-06, the user: "allow individual class assignments to be saved … one thing among
+       many"): an entry that is one thing (or one chain) is a row with its icon, title, date and the lesson it came
+       from, and opens the thing straight away (◀ Filing Cabinet comes back here). A whole lesson filed before is
+       still a folder. */
     const folders = c ? c.cabinet.map(L => {
+      if (C.isThing(L)) {
+        const run = L.items, chained = run.length > 1, app = appOf(run[0]);
+        const icons = chained ? `<span class="chain-icons">${run.slice(0, 4).map(it => `<span class="item-icon">${C.iconHtml(appOf(it))}</span>`).join('')}</span>`
+                              : `<span class="item-icon">${C.iconHtml(app)}</span>`;
+        const sub = [C.niceDate(L.date), chained ? `🔗 ${run.length} together` : app.name, L.from].filter(Boolean).join(' · ');
+        return `<a class="folder cab-thing" href="#/f/${encodeURIComponent(c.id)}/${encodeURIComponent(L.id)}/${encodeURIComponent(run[0].id)}" style="${C.colorVars(c.color)}">
+          ${icons}<span class="cab-thing-text"><span class="cab-thing-sub">${esc(sub)}</span>
+            <span class="folder-title">${esc(run.map(it => it.title || appOf(it).name).join(' · '))}</span></span>
+          <span class="item-go">Open</span></a>`;
+      }
       const apps = [...new Set(L.items.map(it => { const p = C.parseLink(it.url); return p.ok ? p.app.emoji : '🔗'; }))].join(' ');
       return `<a class="folder" href="#/f/${encodeURIComponent(c.id)}/${encodeURIComponent(L.id)}" style="${C.colorVars(c.color)}">
         <span class="folder-date">${esc(C.niceDate(L.date))}</span>
@@ -110,12 +135,16 @@
   // sendable: the lesson lets students send work back → "Send to the Teacher" at the top right.
   // Every thing open in the frame has ↺ Clear All beside it (2026-12-01): back the way the teacher sent it.
   // (The ↗ "open in its own tab" button was taken out 2026-11-23, the user's ask: students stay in the Classroom.)
-  function showPlayer(c, it, backHref, backLabel, sendable) {
+  // itemBase: the address its things are under (+ '/<id>'), when not backHref (a filed thing: Back goes to the drawer)
+  function showPlayer(c, L, it, backHref, backLabel, sendable, itemBase) {
+    const run = C.chainAround(L.items, it);
+    if (run) { showChain(c, run, it, backHref, backLabel, sendable, itemBase || backHref); return; }
     const link = C.parseLink(it.url);
     const app = link.ok ? link.app : { name: 'Link', emoji: '🔗', icon: null };
     const key = backHref + '|' + it.id + '|' + it.url + '|' + !!sendable;
     if (key === openFrameKey && root.querySelector('.player')) return;
     openFrameKey = key;
+    chain = null;
     const title = esc(it.title || app.name);
     const framed = link.ok && link.framePath;
     const bar = `<div class="player-bar" style="${C.colorVars(c.color)}"><a class="back" href="${backHref}">◀ ${esc(backLabel)}</a>
@@ -143,6 +172,106 @@
     frame.addEventListener('load', () => { try { frame.contentWindow.focus(); } catch (e) { /* fine */ } });
   }
 
+  /* ---------- CHAINS (2026-12-06, the user: "they would be working on one activity, and then could press a left or
+     right arrow at the far centers of the window, and it would flip straight into the other activity. This way, they
+     could flip back and forth with ease") ----------
+     A thing chained to others opens as the chain: the bar says which one is showing (and numbered dots, 1 2 3, go
+     straight to one), and the arrows at the middle of the left and right edges flip to the one before / after
+     (chain.js). Each thing gets its own frame the first time it is shown, and KEEPS it: flipping back is instant and
+     finds the work as it was left (a shared song's changes live only in its open page). One flipped away from goes
+     quiet (chain.js soundHush). The address follows the one showing without a step in the history, so a reload comes
+     back to it and Back still goes to the lesson. Send to the Teacher sends the whole chain as one; ↺ Clear All puts
+     back the one showing. */
+  const chainItem = () => chain && chain.run.find(x => x.id === chain.at);
+  const chainFrame = () => { const el = chain && chain.frames.get(chain.at); return el && el.tagName === 'IFRAME' ? el : null; };
+  function showChain(c, run, it, backHref, backLabel, sendable, itemBase) {
+    const key = 'chain|' + backHref + '|' + run.map(x => [x.id, x.url, x.title, x.note].join(' ')).join('|') + '|' + !!sendable;
+    if (key === openFrameKey && chain && root.querySelector('.chain-player')) { flipTo(it.id); return; }
+    openFrameKey = key;
+    root.innerHTML = `<div class="player chain-player" style="${C.colorVars(c.color)}">
+      <div class="player-bar"><a class="back" href="${backHref}">◀ ${esc(backLabel)}</a>
+        <span class="player-title"><span class="player-icon"></span><span class="chain-now"></span></span>
+        <span class="chain-dots" role="group" aria-label="The activities in this chain" hidden></span>
+        <button class="clear-btn" type="button" aria-label="Clear All" title="Put the one showing back the way your teacher sent it">↺ <span class="clear-word">Clear All</span><span class="clear-short">Clear</span></button>
+        ${sendable ? `<button class="send-btn" type="button" title="Sends all ${run.length} together">📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>` : ''}</div>
+      <div class="player-note" hidden></div>
+      <div class="chain-stage"></div></div>`;
+    chain = { key, c, run, itemBase, frames: new Map(), opened: new Set(), at: null };
+    chain.flip = C.flipControls({ stage: root.querySelector('.chain-stage'), dots: root.querySelector('.chain-dots'), n: run.length,
+      label: i => run[i].title || appOf(run[i]).name, go: i => goTo(run[i].id) });
+    root.querySelector('.clear-btn').addEventListener('click', () => {
+      const now = chainItem();
+      if (now) openClearDialog(c, now, C.parseLink(now.url));
+    });
+    const sendBtn = root.querySelector('.send-btn');
+    if (sendBtn) sendBtn.addEventListener('click', () => openChainSendDialog(c));
+    flipTo(it.id);
+  }
+  // an arrow or a dot
+  function goTo(id) {
+    if (!chain) return;
+    history.replaceState(null, '', chain.itemBase + '/' + encodeURIComponent(id));
+    flipTo(id);
+  }
+  function flipTo(id) {
+    const i = chain.run.findIndex(x => x.id === id);
+    if (i < 0 || chain.at === id) return;
+    const old = chain.frames.get(chain.at);
+    if (old) {
+      if (old.tagName === 'IFRAME') C.soundHush.hush(old);
+      old.classList.add('off'); old.inert = true;
+    }
+    chain.at = id;
+    chain.opened.add(id);
+    const it = chain.run[i], link = C.parseLink(it.url), app = appOf(it);
+    let el = chain.frames.get(id);
+    if (el) {
+      el.classList.remove('off'); el.inert = false;
+      if (el.tagName === 'IFRAME') C.soundHush.wake(el);
+    } else el = makeChainFrame(it);
+    // the bar and the note strip: the one showing
+    root.querySelector('.chain-player .player-icon').innerHTML = C.iconHtml(app);
+    root.querySelector('.chain-now').textContent = it.title || app.name;
+    const note = root.querySelector('.chain-player .player-note');
+    note.textContent = it.note || '';
+    note.hidden = !it.note;
+    root.querySelector('.chain-player .clear-btn').hidden = !(link.ok && link.framePath);
+    chain.flip.draw(i);
+    document.title = (it.title || app.name) + ' · The Classroom';
+    if (el.tagName === 'IFRAME') try { el.contentWindow.focus(); } catch (e) { /* fine */ }
+  }
+  // its frame (or, for a link that opens in its own tab, a card), the first time it is shown; hidden: made only to
+  // pack its work for Send (one the student never flipped to)
+  function makeChainFrame(it, hidden) {
+    const link = C.parseLink(it.url), stage = root.querySelector('.chain-stage');
+    let el;
+    if (link.ok && link.framePath) {
+      el = document.createElement('iframe');
+      el.className = 'player-frame';
+      el.title = it.title || link.app.name;
+      el.allow = 'autoplay; fullscreen; microphone; camera; midi; clipboard-read; clipboard-write';
+      el.src = link.framePath;
+      wireChainFrame(el, it.id);
+    } else {
+      el = document.createElement('div');
+      el.className = 'chain-card';
+      el.innerHTML = `<div class="empty-card">${link.ok
+        ? `<b>This one opens in its own tab.</b><br><a class="big-btn" href="${esc(link.url)}" target="_blank" rel="noopener">Open ${esc(it.title || link.app.name)}</a>`
+        : '<b>This link doesn\'t work.</b><br>Tell Mr. Walby.'}</div>`;
+    }
+    if (hidden) { el.classList.add('off'); el.inert = true; }
+    stage.insertBefore(el, stage.querySelector('.flip'));
+    chain.frames.set(it.id, el);
+    return el;
+  }
+  function wireChainFrame(frame, id) {
+    frame.addEventListener('load', () => {
+      frame.__loadedAt = Date.now();          // Send waits a moment after this for its work (readyPacker)
+      C.soundHush.hook(frame);
+      if (chain && chain.at === id && chain.frames.get(id) === frame) try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
+    });
+  }
+
   /* ---------- Clear All (2026-12-01, the user: "a Clear All button that reverts the work to what the teacher
      sent out … when I show the kids how to do something and I change it … I need to change it back. If a kid goes
      crazy and messes it all up, they need a way to return to the original version of what was assigned") ----------
@@ -166,12 +295,15 @@
     } catch (e) { console.error('Clear All:', e); }
     return false;
   }
+  // the frame on screen (in a chain: the one showing)
+  const currentFrame = () => (chain ? chainFrame() : root.querySelector('.player-frame'));
   function freshFrame(src) {
-    const old = root.querySelector('.player-frame');
+    const old = currentFrame();
     if (!old) return;
     const fresh = old.cloneNode(false);
     fresh.src = src;
-    focusOnLoad(fresh);
+    if (chain) { C.soundHush.hush(old); wireChainFrame(fresh, chain.at); chain.frames.set(chain.at, fresh); }
+    else focusOnLoad(fresh);
     old.replaceWith(fresh);
   }
   function openClearDialog(c, it, link) {
@@ -187,12 +319,12 @@
       <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn warn" type="submit">↺ Clear All</button></div>
     </form>`;
     document.body.appendChild(dlg);
-    const close = () => { dlg.close(); dlg.remove(); try { root.querySelector('.player-frame').contentWindow.focus(); } catch (e) { /* fine */ } };
+    const close = () => { dlg.close(); dlg.remove(); try { currentFrame().contentWindow.focus(); } catch (e) { /* fine */ } };
     dlg.querySelector('[data-cancel]').addEventListener('click', close);
     dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
     dlg.querySelector('form').addEventListener('submit', e => {
       e.preventDefault();
-      const frame = root.querySelector('.player-frame');
+      const frame = currentFrame();
       if (!startOverIn(frame)) freshFrame(link.framePath);
       close();
       flash('↺ Back to the way your teacher sent it');
@@ -259,6 +391,112 @@
       savedAt: new Date().toISOString(),
     };
     return { link: await L.shortLinkFor(payload, 'work'), title: rec.title };
+  }
+
+  /* CHAINS: Send to the Teacher sends every thing in the chain, as ONE message (one score): each thing's work as it
+     would go on its own, packed into the Classroom's chain link (classroom-core.js). A thing never flipped to that
+     keeps work (one of WORK_APPS) is opened out of sight when the dialog opens, so its saved work goes too. */
+  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone'];
+  // the frame's work, packed: (name) → { link, item }; null for an app that keeps no work (a check-in)
+  function workPacker(frame) {
+    const sw = songWriterIn(frame);
+    if (sw) return async name => { const w = await songWriterWorkLink(sw, name); return { link: w.link, item: w.title || '' }; };
+    const api = musicStandIn(frame) || ostinatoIn(frame) || chordophoneIn(frame) || rhythmPoetryIn(frame);
+    if (!api) return null;
+    return async name => {
+      const w = await api.link({ name });
+      if (!w || !/^https?:\/\//.test(w.link || '')) throw new Error('no link');
+      return { link: w.link, item: w.item || '' };
+    };
+  }
+  // waits for the app in the frame to be ready to pack (one just opened: a moment more, to open its lesson)
+  async function readyPacker(frame) {
+    for (let k = 0; k < 150; k++) {
+      let doc = null;
+      try { doc = frame.contentDocument; } catch (e) { return null; }
+      const pack = doc && doc.readyState === 'complete' && doc.URL !== 'about:blank' && frame.__loadedAt ? workPacker(frame) : null;
+      if (pack) {
+        const settle = 1500 - (Date.now() - frame.__loadedAt);
+        if (settle > 0) await sleep(settle);
+        return workPacker(frame);
+      }
+      await sleep(100);
+    }
+    return null;
+  }
+  function openChainSendDialog(c) {
+    const ch = chain;
+    if (!ch) return;
+    ch.run.forEach(it => {
+      const link = C.parseLink(it.url);
+      if (!ch.frames.has(it.id) && link.ok && link.framePath && WORK_APPS.includes(link.app.name)) makeChainFrame(it, true);
+    });
+    const steps = ch.run.map((it, k) => `<li><i>${k + 1}</i><span>${appOf(it).emoji} ${esc(it.title || appOf(it).name)}</span></li>`).join('');
+    const old = document.querySelector('dialog.send-dialog');
+    if (old) old.remove();
+    const dlg = document.createElement('dialog');
+    dlg.className = 't-dialog send-dialog';
+    dlg.style.cssText = C.colorVars(c.color);
+    dlg.innerHTML = `<form novalidate>
+      <h2>📬 Send to the Teacher</h2>
+      <div class="send-what">🔗 All ${ch.run.length} go together, as one:<ol class="send-chain">${steps}</ol>
+        Your teacher flips through them and gives one score.</div>
+      <label>Your first name<input class="field" name="name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></label>
+      <label>Anything to add? <span class="optional">(you don't have to)</span><textarea class="field" name="message" rows="2" maxlength="2000"></textarea></label>
+      <p class="send-msg" role="status"></p>
+      <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" type="submit">📬 Send</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    const form = dlg.querySelector('form'), msg = dlg.querySelector('.send-msg'), btn = form.querySelector('[type=submit]');
+    const close = () => { dlg.close(); dlg.remove(); try { currentFrame().contentWindow.focus(); } catch (e) { /* fine */ } };
+    const fail = text => { btn.disabled = false; btn.textContent = '📬 Try again'; msg.className = 'send-msg bad'; msg.textContent = text; };
+    dlg.querySelector('[data-cancel]').addEventListener('click', close);
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    dlg.showModal();
+    (form.name.value ? form.message : form.name).focus();
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = form.name.value.trim(), message = form.message.value.trim();
+      msg.className = 'send-msg';
+      if (!name) { msg.textContent = 'Type your first name.'; form.name.focus(); return; }
+      try { localStorage.setItem(C.NAME_KEY, name); } catch (err) { /* fine */ }
+      btn.disabled = true; btn.textContent = 'Packing up…'; msg.textContent = '';
+      const parts = [];
+      for (const it of ch.run) {
+        const app = appOf(it), title = it.title || app.name;
+        const part = { title, app: app.name, kind: ch.opened.has(it.id) ? 'done' : 'none', link: '' };
+        const el = ch.frames.get(it.id);
+        if (el && el.tagName === 'IFRAME' && WORK_APPS.includes(app.name)) {
+          const pack = await readyPacker(el);
+          if (pack) {
+            try {
+              const work = await pack(name);
+              Object.assign(part, { kind: 'work', link: work.link, item: work.item });
+            } catch (err) { fail(`Your work on “${title}” couldn't be packed up. Try again, or tell your teacher.`); return; }
+          }
+        }
+        parts.push(part);
+      }
+      const summary = parts.map(p => p.title).join(' · ');
+      let link = '';
+      try { link = await C.chainLink({ v: 1, kind: 'chain', title: summary, parts }); }
+      catch (err) { fail('Your work couldn\'t be packed up. Try again, or tell your teacher.'); return; }
+      btn.textContent = 'Sending…';
+      const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), item: summary.slice(0, 120),
+        name, message, kind: parts.some(p => p.kind === 'work') ? 'work' : 'done', link, ticket: newTicket() };
+      const r = await C.mailbox('/send', { method: 'POST', body });
+      if (r.ok) {
+        keepCopy(body, r);
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got all ${parts.length}, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up. You can keep working: send again any time.</p>
+          <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
+        form.querySelector('[data-cancel]').addEventListener('click', close);
+        form.querySelector('[data-cancel]').focus();
+        return;
+      }
+      fail(r.blocked
+        ? 'Couldn\'t reach the mailbox. The school network may be blocking it. Tell your teacher: "the mailbox didn\'t work."'
+        : (r.body.error || 'The mailbox had a problem. Try again.'));
+    });
   }
 
   function openSendDialog(c, it, frame) {
@@ -358,8 +596,7 @@
      Work has been looked at. */
   const WORK_KEY = 'classroom_my_work_v1';
   const WORK_MAX = 150, WORK_BYTES = 1000000, DAY = 86400000;
-  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview', 'Virtual Chordophone': 'ChordophonePreview', 'Music Stand': 'MusicStandPreview' };
-  const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work|pair)=/.test(link.url));
+  const VIEW_APPS = C.VIEW_APPS, viewable = C.viewableWork;     // chain.js (the Inbox uses the same)
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   function readWork() {
@@ -414,6 +651,7 @@
 
   const classColor = id => { const c = data && findClass(id); return c ? c.color : 'blue'; };
   function workApp(w) {
+    if (C.isChainLink(w.link)) return { name: 'Chain', emoji: '🔗', icon: null };
     const link = w.link ? C.parseLink(w.link) : null;
     if (link && link.ok) return link.app;
     return w.kind === 'done' ? { name: 'Did it', emoji: '✅', icon: null } : { name: 'Message', emoji: '💬', icon: null };
@@ -460,15 +698,30 @@
     const key = 'work|' + w.id;
     if (key === openFrameKey && root.querySelector('.player')) { drawWorkScore(w); return; }
     openFrameKey = key;
+    chain = null;
     const link = w.link ? C.parseLink(w.link) : null, app = workApp(w), title = workTitle(w);
     const bar = `<div class="player-bar" style="${C.colorVars(classColor(w.classId))}"><a class="back" href="#/w">◀ My Work</a>
       <span class="player-title viewer-title"><span class="player-icon">${C.iconHtml(app)}</span>
         <span class="viewer-names"><b class="viewer-name">${esc(title)}</b>
           <small class="viewer-sub">Sent ${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}</small></span></span>
+      ${C.isChainLink(w.link) ? '<span class="chain-dots" role="group" aria-label="The activities you sent" hidden></span>' : ''}
       <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
       <span class="work-bar-score${w.score ? '' : ' none'}" title="Your teacher's score">${w.score ? `⭐ ${esc(w.score.label)}` : 'No score yet'}</span></div>`;
     const note = w.message ? `<div class="player-note">💬 ${esc(w.message)}</div>` : '';
-    if (viewable(link)) {
+    if (C.isChainLink(w.link)) {
+      // CHAINS: every part, flipped with the same arrows; one score (in the bar) for all of them
+      root.innerHTML = `<div class="player viewer" style="${C.colorVars(classColor(w.classId))}">${bar}${note}
+        <div class="viewer-body chain-stage"><div class="viewer-wait" role="status">Opening your work…</div></div></div>`;
+      const stage = root.querySelector('.chain-stage'), sub = root.querySelector('.viewer-sub');
+      C.readChain(w.link).then(ch => {
+        if (openFrameKey !== key) return;
+        if (!ch) { stage.querySelector('.viewer-wait').innerHTML = '<span><b>Your work couldn’t be opened here.</b></span>'; return; }
+        stage.querySelector('.viewer-wait').remove();
+        C.chainView({ stage, dots: root.querySelector('.chain-dots'), sides: root.querySelector('.viewer-sides'), parts: ch.parts, who: 'You',
+          onPart: (i, p) => { sub.textContent = `${i + 1} of ${ch.parts.length}: ${p.title} · Sent ${sentWhen(w.at)}${w.className ? ' · ' + w.className : ''}`; },
+          onReady: (i, frame) => { try { frame.contentWindow.focus(); } catch (e) { /* fine */ } } }).show(0);
+      });
+    } else if (viewable(link)) {
       const apiName = VIEW_APPS[link.app.name];
       root.innerHTML = `<div class="player viewer">${bar}${note}<div class="viewer-body">
         <iframe class="player-frame" title="Your work" src="${esc(new URL(link.url).pathname + '?embed=preview')}" allow="autoplay"></iframe>
@@ -516,6 +769,7 @@
   function savedName() { try { return localStorage.getItem(C.NAME_KEY) || ''; } catch (e) { return ''; } }
   function showSend(c) {
     openFrameKey = '';
+    chain = null;
     const back = `#/c/${encodeURIComponent(c.id)}`;
     root.innerHTML = `<header class="bar" style="${C.colorVars(c.color)}"><a class="back" href="${back}">◀ ${esc(c.name)}</a><h1>📬 Send to the Teacher</h1></header>
       <main class="lesson send" style="${C.colorVars(c.color)}">
@@ -571,7 +825,7 @@
           return;
         }
         const it = p[2] && c.lesson.items.find(x => x.id === p[2]);
-        if (it) { showPlayer(c, it, `#/c/${encodeURIComponent(c.id)}`, c.name, canSend(c.lesson)); return; }
+        if (it) { showPlayer(c, c.lesson, it, `#/c/${encodeURIComponent(c.id)}`, c.name, canSend(c.lesson)); return; }
         draw(preview + classHtml(c), c.name);
         return;
       }
@@ -582,7 +836,9 @@
         const L = c.cabinet.find(x => x.id === p[2]);
         if (L) {
           const it = p[3] && L.items.find(x => x.id === p[3]);
-          if (it) { showPlayer(c, it, `#/f/${encodeURIComponent(c.id)}/${encodeURIComponent(L.id)}`, L.title || 'Filing Cabinet'); return; }
+          const lessonHref = `#/f/${encodeURIComponent(c.id)}/${encodeURIComponent(L.id)}`;
+          if (it && C.isThing(L)) { showPlayer(c, L, it, `#/f/${encodeURIComponent(c.id)}`, 'Filing Cabinet', false, lessonHref); return; }
+          if (it) { showPlayer(c, L, it, lessonHref, L.title || 'Filing Cabinet'); return; }
           draw(preview + oldLessonHtml(c, L), 'Filing Cabinet');
           return;
         }
@@ -603,6 +859,7 @@
   }
   function draw(html, title) {
     openFrameKey = '';
+    chain = null;
     root.innerHTML = html;
     document.title = (title ? title + ' · ' : '') + 'The Classroom';
     window.scrollTo(0, 0);

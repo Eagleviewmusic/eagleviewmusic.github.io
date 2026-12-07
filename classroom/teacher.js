@@ -13,6 +13,7 @@
   let draft = null;        // { data, basedOn }
   let saved = null;        // see SAVED_KEY
   let keptMine = null;     // the site version the teacher chose to ignore (newer-on-site notice)
+  let lastFiled = null;    // { classId, entryId, at }: the last 🗄️ File, for its Undo
 
   const persist = () => { if (!C.writeDraft(draft)) toastNotice('This browser would not save the draft (storage is full or blocked).', true); refreshStatus(); };
   const cls = i => draft.data.classes[i];
@@ -21,13 +22,17 @@
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
   /* ---------- drawing ---------- */
-  function itemRow(it, ci, ii, count) {
+  // pos: { inChain, first, last } — in a chain ↑ ↓ move it inside the chain; on its own they move it past the
+  // next thing or the next whole chain (blockUp / blockDown), so a chain is never split by moving
+  function itemRow(it, ci, ii, pos) {
     const link = C.parseLink(it.url);
     const app = link.ok ? link.app : { name: 'Link', emoji: '🔗', icon: null };
     let warn = '';
     if (!link.ok) warn = '<span class="warn">⚠ This is not a working link</span>';
     else if (link.local) warn = '<span class="warn">⚠ Link to a copy on this computer: students can\'t open it</span>';
     else if (!link.onSite) warn = '<span class="warn">Opens in a new tab, outside the Classroom</span>';
+    const [up, down] = pos.inChain ? ['itemUp', 'itemDown'] : ['blockUp', 'blockDown'];
+    const where = pos.inChain ? ' in the chain' : '';
     return `<li class="t-item" data-item-id="${esc(it.id)}">
       <span class="item-icon">${C.iconHtml(app)}</span>
       <div class="t-item-main">
@@ -36,16 +41,121 @@
         <input class="field" data-act="itemNote" data-c="${ci}" data-i="${ii}" value="${esc(it.note)}" placeholder="Note for students (optional), e.g. Play it 3 times" aria-label="Note for students">
       </div>
       <div class="t-item-btns">
-        <button class="icon-btn" data-act="itemUp" data-c="${ci}" data-i="${ii}" title="Move up" ${ii === 0 ? 'disabled' : ''}>↑</button>
-        <button class="icon-btn" data-act="itemDown" data-c="${ci}" data-i="${ii}" title="Move down" ${ii === count - 1 ? 'disabled' : ''}>↓</button>
+        <button class="icon-btn" data-act="${up}" data-c="${ci}" data-i="${ii}" title="Move up${where}" ${pos.first ? 'disabled' : ''}>↑</button>
+        <button class="icon-btn" data-act="${down}" data-c="${ci}" data-i="${ii}" title="Move down${where}" ${pos.last ? 'disabled' : ''}>↓</button>
+        ${pos.inChain ? '' : `<button class="btn small t-file-btn" data-act="fileThing" data-c="${ci}" data-i="${ii}" title="Done with this one: put it in the Filing Cabinet, where students can still find it">🗄️ File</button>`}
         <button class="icon-btn danger" data-act="itemDelete" data-c="${ci}" data-i="${ii}" title="Remove">✕</button>
       </div></li>`;
   }
 
+  /* CHAINS (classroom-core.js): between two things, 🔗 Link; linked things sit together in a chain box (students
+     flip between them with ◀ ▶, send them as one, and the teacher gives one score); between two in a chain,
+     ✂ Unlink splits it there. ii = the thing above the gap. */
+  function gapHtml(ci, ii, linked) {
+    return linked
+      ? `<li class="t-gap linked"><span class="t-gap-chip" aria-hidden="true">🔗</span>
+          <button class="t-link-btn" data-act="chainUnlink" data-c="${ci}" data-i="${ii}" title="Split the chain here">✂ Unlink</button></li>`
+      : `<li class="t-gap"><button class="t-link-btn" data-act="chainLink" data-c="${ci}" data-i="${ii}"
+          title="Chain these two: students flip between them with arrows and send them as one; you give one score">🔗 Link</button></li>`;
+  }
+  function itemsHtml(c, ci) {
+    const items = c.lesson.items, blocks = C.chainBlocks(items);
+    if (!items.length) return '';
+    let html = '';
+    blocks.forEach((b, bi) => {
+      if (bi > 0) html += gapHtml(ci, b.start - 1, false);
+      const edge = { first: bi === 0, last: bi === blocks.length - 1 };
+      if (!b.chain) { html += itemRow(items[b.start], ci, b.start, edge); return; }
+      let inner = '';
+      for (let i = b.start; i <= b.end; i++) {
+        if (i > b.start) inner += gapHtml(ci, i - 1, true);
+        inner += itemRow(items[i], ci, i, { inChain: true, first: i === b.start, last: i === b.end });
+      }
+      const n = b.end - b.start + 1;
+      html += `<li class="t-chain">
+        <div class="t-chain-head"><span class="t-chain-what">🔗 <b>Chain of ${n}</b> · students flip between these with ◀ ▶ arrows,
+          send them as one, and get one score</span>
+          <button class="icon-btn" data-act="blockUp" data-c="${ci}" data-i="${b.start}" title="Move the whole chain up" ${edge.first ? 'disabled' : ''}>↑</button>
+          <button class="icon-btn" data-act="blockDown" data-c="${ci}" data-i="${b.start}" title="Move the whole chain down" ${edge.last ? 'disabled' : ''}>↓</button>
+          <button class="btn small t-file-btn" data-act="fileThing" data-c="${ci}" data-i="${b.start}" title="Done with this chain: put it in the Filing Cabinet, all together">🗄️ File</button></div>
+        <ol class="t-chain-items">${inner}</ol></li>`;
+    });
+    return `<ol class="t-items">${html}</ol>`;
+  }
+  // a thing on its own, or a whole chain, past the next block up (dir -1) or down (+1)
+  function moveBlock(items, ii, dir) {
+    const blocks = C.chainBlocks(items).map(b => items.slice(b.start, b.end + 1));
+    const bi = blocks.findIndex(b => b.includes(items[ii]));
+    if (bi < 0 || !blocks[bi + dir]) return;
+    [blocks[bi], blocks[bi + dir]] = [blocks[bi + dir], blocks[bi]];
+    items.splice(0, items.length, ...blocks.flat());
+  }
+  function linkBelow(items, ii) {     // the block holding ii and the block after it become one chain
+    const blocks = C.chainBlocks(items);
+    const a = blocks.find(b => ii >= b.start && ii <= b.end), b = a && blocks.find(x => x.start === a.end + 1);
+    if (!b) return;
+    const id = a.chain || b.chain || C.uid();
+    for (let i = a.start; i <= b.end; i++) items[i].chain = id;
+  }
+  function unlinkBelow(items, ii) {   // split the chain between ii and the one after it
+    const b = C.chainBlocks(items).find(x => ii >= x.start && ii < x.end);
+    if (!b) return;
+    const id = C.uid();
+    for (let i = ii + 1; i <= b.end; i++) items[i].chain = id;
+    C.tidyChains(items);
+  }
+  // a copy of things (Use again): new ids, and new chain ids, so a copy never joins a chain already in the lesson
+  function copyItems(list) {
+    const ids = {};
+    return list.map(it => {
+      const x = Object.assign(clone(it), { id: C.uid() });
+      if (x.chain) x.chain = ids[x.chain] || (ids[x.chain] = C.uid());
+      return x;
+    });
+  }
+
+  /* FILING ONE THING AT A TIME (2026-12-06, the user: "rather than save the entire class layout — allow individual
+     class assignments to be saved. So it can just be one thing among many that gets saved in the filing cabinet")
+     🗄️ File on a thing (or on a chain's box) moves just that one out of today's lesson into the Filing Cabinet, as
+     an entry of its own: { id, title: '', date: the lesson's, from: the lesson's name, items: [it] or the chain }.
+     "Lesson done" files every thing the same way, each on its own. Students find each thing in their drawer and
+     open it straight from there. A cabinet entry holding more than one thing (filed whole, before this) is still a
+     folder. */
+  const isThing = C.isThing;
+  function fileBlock(c, ii) {
+    const items = c.lesson.items, b = C.chainBlocks(items).find(x => ii >= x.start && ii <= x.end);
+    if (!b) return null;
+    const moved = items.splice(b.start, b.end - b.start + 1);
+    const F = { id: C.uid(), title: '', note: '', date: c.lesson.date, items: moved };
+    if (c.lesson.title) F.from = c.lesson.title;
+    c.cabinet.unshift(F);
+    c.cabinet.sort(byDate);
+    return { F, at: b.start };
+  }
+  const thingName = list => list.map(it => it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'Link')).join(' · ');
+  function thingRow(F, ci, fi) {
+    const it = F.items[0], link = C.parseLink(it.url), app = link.ok ? link.app : { name: 'Link', emoji: '🔗', icon: null };
+    const chained = F.items.length > 1;
+    const what = chained
+      ? `<span class="t-thing-name">🔗 ${esc(thingName(F.items))}</span>`
+      : `<input class="field" value="${esc(it.title)}" data-act="thingTitle" data-c="${ci}" data-f="${fi}" placeholder="${esc(app.name)} (title students see)" aria-label="Title students see">`;
+    return `<div class="t-folder t-thing">
+      <div class="t-folder-row">
+        <input type="date" value="${esc(F.date)}" data-act="folderDate" data-c="${ci}" data-f="${fi}" aria-label="Date">
+        <span class="item-icon">${C.iconHtml(app)}</span>
+        ${what}
+        ${F.from ? `<span class="t-thing-from" title="The lesson it was in">${esc(F.from)}</span>` : ''}
+        ${!chained && link.ok ? `<a href="${esc(link.url)}" target="_blank" rel="noopener">try ↗</a>` : ''}
+        <button class="btn small" data-act="folderUse" data-c="${ci}" data-f="${fi}" title="Copy ${chained ? 'this chain' : 'it'} into today's lesson">Use again</button>
+        <button class="btn small danger" data-act="folderDelete" data-c="${ci}" data-f="${fi}" title="Take it out of the Filing Cabinet">🗑</button>
+      </div></div>`;
+  }
+
   function folderRow(L, ci, fi) {
+    if (isThing(L)) return thingRow(L, ci, fi);
     const items = L.items.map((it, k) => {
       const link = C.parseLink(it.url), app = link.ok ? link.app : { emoji: '🔗', name: 'Link' };
-      return `<li><span>${app.emoji}</span><span class="t-fi-title">${esc(it.title || app.name)}</span>
+      return `<li><span>${app.emoji}</span><span class="t-fi-title">${it.chain ? '<span class="t-fi-chain" title="Chained with the one next to it">🔗</span> ' : ''}${esc(it.title || app.name)}</span>
         ${link.ok ? `<a href="${esc(link.url)}" target="_blank" rel="noopener">try ↗</a>` : ''}
         <button class="btn small danger" data-act="folderItemDelete" data-c="${ci}" data-f="${fi}" data-i="${k}" title="Remove just this one from the folder">✕ Remove</button></li>`;
     }).join('');
@@ -77,7 +187,7 @@
           <input class="field" value="${esc(L.title)}" data-act="lessonTitle" data-c="${ci}" placeholder="Lesson name (optional), e.g. Hot Cross Buns" aria-label="Lesson name">
           <textarea class="field" rows="1" data-act="lessonNote" data-c="${ci}" placeholder="Directions for students (optional)" aria-label="Directions for students">${esc(L.note)}</textarea>
         </div>
-        ${L.items.length ? `<ol class="t-items">${L.items.map((it, ii) => itemRow(it, ci, ii, L.items.length)).join('')}</ol>` : ''}
+        ${itemsHtml(c, ci)}
         <form class="t-add" data-act="addItem" data-c="${ci}">
           <input class="field" name="link" placeholder="Paste a link from any Eagle View Music app" aria-label="Paste a link" autocomplete="off">
           <button class="btn primary" type="submit">Add</button>
@@ -86,12 +196,13 @@
         <label class="t-check"><input type="checkbox" data-act="lessonSendBack" data-c="${ci}" ${L.sendBack ? 'checked' : ''}>
           📬 Students can send work back (a <b>Send to the Teacher</b> card and button; read it in the <a href="inbox.html">Inbox</a>)</label>
         <div class="t-lesson-foot">
-          <button class="btn" data-act="toCabinet" data-c="${ci}" ${L.items.length || L.title ? '' : 'disabled'}>🗄️ Lesson done: move it to the Filing Cabinet</button>
+          <button class="btn" data-act="toCabinet" data-c="${ci}" ${L.items.length ? '' : 'disabled'}
+            title="Every thing in today's lesson goes to the Filing Cabinet, each on its own">🗄️ Lesson done: file every thing</button>
         </div>
       </div>
       <details class="t-cab"${c.cabinet.length && c.cabinet.length <= 3 ? ' open' : ''}>
-        <summary>🗄️ Filing Cabinet · ${plural(c.cabinet.length, 'older lesson', 'older lessons')}</summary>
-        <div class="t-cab-list">${c.cabinet.map((F, fi) => folderRow(F, ci, fi)).join('') || '<p class="empty">Empty. Finished lessons land here.</p>'}</div>
+        <summary>🗄️ Filing Cabinet · ${plural(c.cabinet.length, 'thing', 'things')}</summary>
+        <div class="t-cab-list">${c.cabinet.map((F, fi) => folderRow(F, ci, fi)).join('') || '<p class="empty">Empty. Press 🗄️ File on a thing when you\'re done with it: students can still find it here.</p>'}</div>
       </details>
     </section>`;
   }
@@ -171,6 +282,7 @@
       case 'itemTitle': c.lesson.items[ii].title = el.value; persist(); return;
       case 'itemNote': c.lesson.items[ii].note = el.value; persist(); return;
       case 'folderTitle': c.cabinet[fi].title = el.value; persist(); return;
+      case 'thingTitle': c.cabinet[fi].items[0].title = el.value; persist(); return;   // a filed thing: the title students see
       case 'folderDate': if (el.value) { c.cabinet[fi].date = el.value; c.cabinet.sort(byDate); persist(); render(); } return;
       case 'classColor': c.color = el.dataset.color; break;
       case 'classUp': swap(draft.data.classes, ci, ci - 1); break;
@@ -190,36 +302,74 @@
         if (last) { last.focus(); last.select(); }
         return;
       }
-      case 'itemUp': swap(c.lesson.items, ii, ii - 1); break;
+      case 'itemUp': swap(c.lesson.items, ii, ii - 1); break;        // inside a chain
       case 'itemDown': swap(c.lesson.items, ii, ii + 1); break;
+      case 'blockUp': moveBlock(c.lesson.items, ii, -1); break;      // a thing on its own, or a whole chain
+      case 'blockDown': moveBlock(c.lesson.items, ii, 1); break;
+      case 'chainLink': linkBelow(c.lesson.items, ii); break;
+      case 'chainUnlink': unlinkBelow(c.lesson.items, ii); break;
       case 'itemDelete': {
         const it = c.lesson.items[ii];
         if (!confirm(`Remove "${it.title || 'this link'}" from today's lesson?`)) return;
-        c.lesson.items.splice(ii, 1); break;
+        c.lesson.items.splice(ii, 1);
+        C.tidyChains(c.lesson.items);                              // a chain left with one thing is no chain
+        break;
       }
+      // FILING ONE THING AT A TIME: just this one (or this chain) to the Filing Cabinet; the notice can undo it
+      case 'fileThing': {
+        const done = fileBlock(c, ii);
+        if (!done) return;
+        lastFiled = { classId: c.id, entryId: done.F.id, at: done.at };
+        persist(); render();
+        const name = thingName(done.F.items);
+        noticeEl.dataset.toast = '1';
+        noticeEl.innerHTML = `<div class="notice info"><p>🗄️ <b>${esc(name)}</b> is in ${esc(c.name)}'s Filing Cabinet. Students can still find it there.</p>
+          <button class="btn small" data-act="undoFile">↶ Undo</button><button class="btn small" data-act="closeNotice">OK</button></div>`;
+        return;
+      }
+      case 'undoFile': {
+        const k = lastFiled && draft.data.classes.find(x => x.id === lastFiled.classId);
+        const fj = k ? k.cabinet.findIndex(F => F.id === lastFiled.entryId) : -1;
+        if (fj >= 0) {
+          const [F] = k.cabinet.splice(fj, 1);
+          k.lesson.items.splice(Math.min(lastFiled.at, k.lesson.items.length), 0, ...F.items);
+          C.tidyChains(k.lesson.items);
+        }
+        lastFiled = null;
+        noticeEl.dataset.toast = ''; noticeEl.innerHTML = '';
+        break;
+      }
+      // Lesson done: every thing to the Filing Cabinet, each on its own (the first one ends up on top)
       case 'toCabinet': {
-        const L = c.lesson;
-        if (!confirm(`Move "${L.title || 'today\'s lesson'}" to ${c.name}'s Filing Cabinet?\n\nThe ${c.name} box will be empty until you add the next lesson. Students can still find this one in the Filing Cabinet.`)) return;
-        c.cabinet.unshift(L); c.cabinet.sort(byDate);
+        const L = c.lesson, n = C.chainBlocks(L.items).length;
+        if (!n) return;
+        if (!confirm(`Lesson done? ${n === 1 ? 'The thing' : `All ${n} things`} in today's lesson go to ${c.name}'s Filing Cabinet, each on its own, and the ${c.name} box will be empty until you add the next lesson.\n\nStudents can still find ${n === 1 ? 'it' : 'every one'} in the Filing Cabinet.`)) return;
+        const starts = C.chainBlocks(L.items).map(b => b.start).reverse();
+        starts.forEach(i => fileBlock(c, i));
         c.lesson = C.newLesson();
+        if (L.sendBack) c.lesson.sendBack = true;            // the class's setting stays for the next lesson
+        lastFiled = null;
         break;
       }
       case 'folderUse': {
         const F = c.cabinet[fi], L = c.lesson;
         const wasEmpty = !L.items.length && !L.title && !L.note;
-        L.items.push(...F.items.map(it => Object.assign(clone(it), { id: C.uid() })));
-        if (wasEmpty) { L.title = F.title; L.note = F.note; }
+        L.items.push(...copyItems(F.items));
+        if (wasEmpty && !isThing(F)) { L.title = F.title; L.note = F.note; }   // a whole old lesson brings its name back
         break;
       }
       case 'folderDelete': {
         const F = c.cabinet[fi];
-        if (!confirm(`Remove "${F.title || 'this lesson'}" (${C.niceDate(F.date)}) from ${c.name}'s Filing Cabinet? Students won't find it there after you publish.`)) return;
+        const name = isThing(F) ? thingName(F.items) : F.title || 'this lesson';
+        if (!confirm(`Take "${name}" (${C.niceDate(F.date)}) out of ${c.name}'s Filing Cabinet? Students won't find it there after you publish.`)) return;
         c.cabinet.splice(fi, 1); break;
       }
       case 'folderItemDelete': {
         const F = c.cabinet[fi];
         if (!confirm(`Remove "${F.items[ii].title || 'this link'}" from this folder?`)) return;
-        F.items.splice(ii, 1); break;
+        F.items.splice(ii, 1);
+        C.tidyChains(F.items);
+        break;
       }
       case 'useSite':
         if (!confirm('Replace your draft with the version on the site? Changes you haven\'t published will be lost.')) return;
@@ -232,7 +382,7 @@
   }
   function refreshToCabinetButton(ci) {
     const b = main.querySelector(`[data-act="toCabinet"][data-c="${ci}"]`);
-    if (b) b.disabled = !(cls(ci).lesson.items.length || cls(ci).lesson.title);
+    if (b) b.disabled = !cls(ci).lesson.items.length;
   }
 
   main.addEventListener('input', e => { const el = e.target.closest('[data-act]'); if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && el.type !== 'date') act(el, e); });

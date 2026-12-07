@@ -286,20 +286,23 @@
     const link = m.link ? C.parseLink(m.link) : null;
     const isOpen = opened.has(m.id);
     // work: the app the link opens says which (🎼 Song Writer, 📝 Rhythm Poetry)
-    const workIcon = link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
+    const isChain = C.isChainLink(m.link);
+    const workIcon = isChain ? '🔗' : link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
     // their work, in the line: what they did or sent; a message on its own is the work
     const kindish = m.kind === 'done' || m.kind === 'work';
-    const work = m.kind === 'done' ? `✅ Did it: <b>${esc(m.item || 'the activity')}</b>`
+    const work = isChain ? `🔗 <b>${esc(m.item || 'A chain')}</b>`
+      : m.kind === 'done' ? `✅ Did it: <b>${esc(m.item || 'the activity')}</b>`
       : m.kind === 'work' ? `${workIcon} <b>${esc(m.item || (link && link.ok ? link.app.name : 'Song Writer'))}</b>`
       : m.message ? `💬 ${esc(m.message)}`
       : link && link.ok ? `🔗 A link to their ${esc(link.app.name)}` : '';
     const peek = kindish && m.message ? `<span class="msg-peek"> · 💬 ${esc(m.message)}</span>` : '';
-    const whose = esc(m.name) + '’s ' + (m.kind === 'work' ? 'work' : link && link.ok ? link.app.name : 'link');
+    const whose = esc(m.name) + '’s ' + (m.kind === 'work' || isChain ? 'work' : link && link.ok ? link.app.name : 'link');
     const open = !link || !link.ok ? ''
-      : viewable(link) ? `<a class="btn small primary msg-open" href="#/m/${encodeURIComponent(m.id)}" title="Open ${whose}">${workIcon} Open</a>`
+      : opensHere(m) ? `<a class="btn small primary msg-open" href="#/m/${encodeURIComponent(m.id)}" title="Open ${whose}">${workIcon} Open</a>`
       : `<a class="btn small primary msg-open" href="${esc(link.url)}" target="_blank" rel="noopener" title="Open ${whose} in a new tab">${m.kind === 'work' ? workIcon + ' ' : ''}Open ↗</a>`;
     // opened: the work said in full (the line cuts a long title), then the message in full
-    const what = m.kind === 'done' ? `✅ Did it: <b>${esc(m.item || 'the activity')}</b>`
+    const what = isChain ? `🔗 Sent a chain: <b>${esc(m.item || 'their work')}</b>`
+      : m.kind === 'done' ? `✅ Did it: <b>${esc(m.item || 'the activity')}</b>`
       : m.kind === 'work' ? `${workIcon} Sent their work: <b>${esc(m.item || (link && link.ok ? link.app.name : 'Song Writer'))}</b>` : '';
     const more = `<div class="msg-more" id="msg-more-${i}">
         ${what ? `<div class="msg-what">${what}</div>` : ''}
@@ -354,9 +357,10 @@
      link and shows the work, held in the frame's memory only, so nothing is added to the teacher's library and
      nothing the teacher has open changes. #/m/<message id> keeps the place, so the browser's Back works too.
      Any other link still opens in a new tab. */
-  const VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview', 'Virtual Chordophone': 'ChordophonePreview', 'Music Stand': 'MusicStandPreview' };
-  // #pair=: a Music Stand arrangement (2026-12-03), opened in the stand's own ?embed=preview view
-  const viewable = link => !!(link && link.ok && link.onSite && VIEW_APPS[link.app.name] && /[#?&](song|work|pair)=/.test(link.url));
+  // #pair=: a Music Stand arrangement (2026-12-03), opened in the stand's own ?embed=preview view (chain.js: shared with My Work)
+  const VIEW_APPS = C.VIEW_APPS, viewable = C.viewableWork;
+  // CHAINS (2026-12-06): a chain a student sent (classroom-core.js) opens here too, every part, one score
+  const opensHere = m => !!m && (C.isChainLink(m.link) || viewable(C.parseLink(m.link)));
   const SIDE_WORD = { rhythm: 'Rhythm', poetry: 'Poem' };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let viewing = null;
@@ -384,7 +388,7 @@
   function walk() {
     const list = shownItems();
     const pool = list.some(x => x.id === viewing) ? list : items;
-    const seq = pool.filter(x => viewable(C.parseLink(x.link)));
+    const seq = pool.filter(opensHere);
     const at = seq.findIndex(x => x.id === viewing);
     return { seq, at, up: at > 0 ? seq[at - 1] : null, down: at >= 0 && at < seq.length - 1 ? seq[at + 1] : null };
   }
@@ -416,18 +420,20 @@
   function showViewer(m, from) {
     if (viewing === m.id) { drawNav(); return; }
     const link = C.parseLink(m.link);
-    if (!viewable(link)) { back(); return; }
+    if (!opensHere(m)) { back(); return; }
     stopFrame();
     viewing = m.id;
-    const apiName = VIEW_APPS[link.app.name];
-    const src = new URL(link.url).pathname + '?embed=preview';
-    const item = m.item || link.app.name, own = ownOf(m);
+    const isChain = C.isChainLink(m.link);
+    const apiName = isChain ? '' : VIEW_APPS[link.app.name];
+    const src = isChain ? '' : new URL(link.url).pathname + '?embed=preview';
+    const item = m.item || (isChain ? 'A chain' : link.app.name), own = ownOf(m);
     // the bar in the message's colour (CLASSES): the teacher's class its student is in, else the class it came from
     viewer.innerHTML = `<div class="player viewer" style="${paint(colorOf(m) || 'blue')}">
       <div class="player-bar"><a class="back" href="#/">◀ Inbox</a>
-        <span class="player-title viewer-title"><span class="player-icon">${C.iconHtml(link.app)}</span>
+        <span class="player-title viewer-title"><span class="player-icon">${isChain ? '<span>🔗</span>' : C.iconHtml(link.app)}</span>
           <span class="viewer-names"><b class="viewer-name">${esc(m.name)}</b>
             <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
+        ${isChain ? '<span class="chain-dots" role="group" aria-label="The parts of this work" hidden></span>' : ''}
         <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
         ${m.scorable ? scoreBox(m, 'viewer-score') : ''}
         <span class="viewer-nav" role="group" aria-label="Other students' work" hidden>
@@ -435,9 +441,10 @@
           <span class="viewer-count" aria-live="polite"></span>
           <button type="button" class="viewer-go" data-go="up">${ARROW.up}</button></span></div>
       ${m.message ? `<div class="player-note">💬 ${esc(m.message)}</div>` : ''}
-      <div class="viewer-body">
+      ${isChain ? `<div class="viewer-body chain-stage"><div class="viewer-wait" role="status">Opening ${esc(m.name)}'s work…</div></div></div>`
+      : `<div class="viewer-body">
         <iframe class="player-frame" title="${esc(m.name)}'s work" src="${esc(src)}" allow="autoplay"></iframe>
-        <div class="viewer-wait" role="status">Opening ${esc(m.name)}'s work…</div></div></div>`;
+        <div class="viewer-wait" role="status">Opening ${esc(m.name)}'s work…</div></div></div>`}`;
     document.body.classList.add('viewing');
     viewer.hidden = false;
     document.title = m.name + '’s work · Inbox';
@@ -448,6 +455,7 @@
       const b = nav.querySelector(`[data-go="${from}"]:not(:disabled)`) || nav.querySelector('[data-go]:not(:disabled)');
       if (box) { box.focus(); box.select(); } else if (b) b.focus();
     }
+    if (isChain) { openChain(m, own); return; }
     const frame = viewer.querySelector('iframe'), wait = viewer.querySelector('.viewer-wait');
     frame.addEventListener('load', async () => {
       let A = null;
@@ -484,7 +492,34 @@
     });
   }
 
+  /* CHAINS (2026-12-06, the user: "when they send to teacher — the teacher sees it in the same way — flipping back and
+     forth and then giving them one grade for the entire thing"): a chain opens as the student had it, with the same
+     arrows at the middle of the left and right edges and numbered dots in the bar (chain.js chainView); the line
+     under the name says which part is showing. The score in the bar is for the whole chain, and ← N of M → still go
+     from student to student. */
+  let chainNow = null;
+  function openChain(m, own) {
+    const stage = viewer.querySelector('.chain-stage'), sub = viewer.querySelector('.viewer-sub');
+    const rest = [m.className, own && own.name, when(m.at)].filter(Boolean).join(' · ');
+    C.readChain(m.link).then(ch => {
+      if (viewing !== m.id || !stage.isConnected) return;
+      const wait = stage.querySelector('.viewer-wait');
+      if (!ch) { wait.innerHTML = '<span><b>This work couldn\'t be opened here.</b></span>'; return; }
+      wait.remove();
+      chainNow = C.chainView({ stage, dots: viewer.querySelector('.chain-dots'), sides: viewer.querySelector('.viewer-sides'),
+        parts: ch.parts, who: m.name,
+        onPart: (i, p) => { sub.textContent = `${i + 1} of ${ch.parts.length}: ${p.title} · ${rest}`; },
+        // the work gets the keys, unless the bar has them (the teacher is flipping or scoring)
+        onReady: (i, frame) => {
+          const bar = viewer.querySelector('.player-bar');
+          if (!(bar && bar.contains(document.activeElement))) try { frame.contentWindow.focus(); } catch (e) { /* fine */ }
+        } });
+      chainNow.show(0);
+    });
+  }
+
   function stopFrame() {
+    if (chainNow) { chainNow.stopAll(); chainNow = null; }
     const frame = viewer.querySelector('iframe');
     if (!frame) return;
     Object.values(VIEW_APPS).forEach(n => { const A = frameApi(frame, n); if (A && A.stop) try { A.stop(); } catch (e) { /* fine */ } });

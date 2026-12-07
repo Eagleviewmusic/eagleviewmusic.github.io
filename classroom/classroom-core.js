@@ -107,6 +107,18 @@
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
     return new TextDecoder().decode(await new Response(stream).arrayBuffer());
   }
+  function toBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  // the reverse of decodeValue: '~' + base64url of deflated JSON (plain base64url JSON where a browser can't deflate)
+  async function encodeValue(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (typeof CompressionStream === 'undefined') return toBase64Url(bytes);
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+    return '~' + toBase64Url(new Uint8Array(await new Response(stream).arrayBuffer()));
+  }
   async function decodeValue(v) {
     if (!v) return null;
     if (v.charAt(0) === '~') {   // the apps' short links: '~' + base64url of deflated JSON
@@ -167,16 +179,88 @@
   C.newClass = (name, color) => ({ id: C.uid(), name, color, lesson: C.newLesson(), cabinet: [] });
   C.emptyData = () => ({ version: 1, published: null, classes: [C.newClass('6th Grade', 'teal'), C.newClass('5th Grade', 'purple')] });
 
+  /* ---------- CHAINS (2026-12-06, the user: "the ability to chain activities together … I could set up one activity,
+     and link it to another. In the student window, they would be working on one activity, and then could press a left
+     or right arrow at the far centers of the window, and it would flip straight into the other activity … And when they
+     send to teacher — the teacher sees it in the same way — flipping back and forth and then giving them one grade for
+     the entire thing") ----------
+     In lessons.json a chain is two or more things NEXT TO EACH OTHER in a lesson with the same `chain` id. The list
+     stays flat, so a page that doesn't know chains (an old copy in a browser's cache) still shows every thing, one
+     card each. A lone thing never keeps a chain id, and an id belongs to one run only (tidyChains). */
+  // the lesson's things in blocks: a chain, or one thing on its own. [{ start, end (both counted from 0), chain }]
+  C.chainBlocks = function (items) {
+    const out = [];
+    for (let i = 0; i < items.length;) {
+      const id = items[i].chain;
+      let end = i;
+      while (id && end + 1 < items.length && items[end + 1].chain === id) end++;
+      out.push({ start: i, end, chain: end > i ? id : null });
+      i = end + 1;
+    }
+    return out;
+  };
+  // a Filing Cabinet entry that is ONE thing (or one chain), filed on its own (2026-12-06): students open it straight
+  // from their drawer. More than one = a whole lesson filed as a folder (the way before).
+  C.isThing = L => !!(L && L.items.length && C.chainBlocks(L.items).length === 1);
+  // the things chained with this one (two or more, in order), or null
+  C.chainAround = function (items, it) {
+    const k = items.indexOf(it);
+    const b = k < 0 ? null : C.chainBlocks(items).find(x => k >= x.start && k <= x.end);
+    return b && b.chain ? items.slice(b.start, b.end + 1) : null;
+  };
+  // in place: a thing on its own loses its chain id; an id seen in an earlier run gets a new one. Returns items.
+  C.tidyChains = function (items) {
+    const used = new Set();
+    C.chainBlocks(items).forEach(b => {
+      if (!b.chain) { if (items[b.start].chain) delete items[b.start].chain; return; }
+      let id = b.chain;
+      if (used.has(id)) { id = C.uid(); for (let i = b.start; i <= b.end; i++) items[i].chain = id; }
+      used.add(id);
+    });
+    return items;
+  };
+
+  /* What a student sends from a chain: ONE message whose link is the Classroom's own chain link,
+     <classroom>/#chain=~… = { v: 1, kind: 'chain', title, parts: [{ title, app, kind, link, item }] }, each part
+     what that thing sends on its own: kind 'work' + its work link, 'done' (opened, an app that keeps no work) or
+     'none' (not opened). The mailbox keeps it as it keeps any link (no change to it); the Inbox and 📁 My Work open
+     it as the chain, with the same arrows. */
+  C.chainLink = async function (chain) {
+    return new URL('./', location.href).href + '#chain=' + await encodeValue(chain);
+  };
+  C.isChainLink = function (url) {
+    if (typeof url !== 'string' || !/[#&]chain=/.test(url)) return false;
+    const p = C.parseLink(url);
+    return !!(p.ok && p.onSite && /(^|&)chain=/.test(new URL(p.url).hash.replace(/^#/, '')));
+  };
+  C.readChain = async function (url) {
+    try {
+      const raw = new URLSearchParams(new URL(url).hash.replace(/^#/, '')).get('chain');
+      const d = await decodeValue(raw);
+      if (!d || !Array.isArray(d.parts) || !d.parts.length) return null;
+      const s = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
+      return { title: s(d.title, 200), parts: d.parts.slice(0, 30).map(p => ({
+        title: s(p && p.title, 120) || 'Activity', app: s(p && p.app, 60), item: s(p && p.item, 200),
+        kind: ['work', 'done', 'none'].includes(p && p.kind) ? p.kind : 'none',
+        link: /^https?:\/\//i.test((p && p.link) || '') ? p.link : '' })) };
+    } catch (e) { return null; }
+  };
+
   // Makes any loaded file safe to use: fills what is missing, drops what is broken.
   C.clean = function (raw) {
     const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max || 500);
-    const item = it => (it && typeof it === 'object' && typeof it.url === 'string' && it.url
-      ? { id: str(it.id, 20) || C.uid(), title: str(it.title, 120), url: it.url.slice(0, 20000), note: str(it.note, 300) } : null);
+    const item = it => {
+      if (!(it && typeof it === 'object' && typeof it.url === 'string' && it.url)) return null;
+      const out = { id: str(it.id, 20) || C.uid(), title: str(it.title, 120), url: it.url.slice(0, 20000), note: str(it.note, 300) };
+      if (str(it.chain, 20)) out.chain = str(it.chain, 20);   // CHAINS (only written when linked, so older files stay the same)
+      return out;
+    };
     const lesson = l => {
       l = l && typeof l === 'object' ? l : {};
       const out = { id: str(l.id, 20) || C.uid(), title: str(l.title, 120), note: str(l.note, 1000),
-        date: /^\d{4}-\d{2}-\d{2}$/.test(l.date) ? l.date : C.today(), items: (Array.isArray(l.items) ? l.items : []).map(item).filter(Boolean) };
+        date: /^\d{4}-\d{2}-\d{2}$/.test(l.date) ? l.date : C.today(), items: C.tidyChains((Array.isArray(l.items) ? l.items : []).map(item).filter(Boolean)) };
       if (l.sendBack === true) out.sendBack = true;   // students see "Send to Mr. Walby" (only written when on, so older files stay the same)
+      if (str(l.from, 120)) out.from = str(l.from, 120);   // a Filing Cabinet entry of one thing: the lesson it was filed from (2026-12-06)
       return out;
     };
     const classes = (raw && Array.isArray(raw.classes) ? raw.classes : []).filter(c => c && typeof c === 'object').map(c => ({
