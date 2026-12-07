@@ -1335,11 +1335,43 @@
   /* `repeatInterval` lets the kit pick its fast-repeat envelope when hits
      land close together — without it, sixteenths at any speed turn to
      mush. The guiro also needs its stroke choosing from the same figure. */
-  function playInstrument(id, intervalMs, gain) {
+  function playInstrument(id, intervalMs, gain, note) {
     const opts = intervalMs > 0 ? kit.optionsForRepeat(id, intervalMs) : {};
+    // a note of the music (not a dot tapped to hear it): the tambourine is played the way it is written
+    if (id === 'tambourine' && note && note.gapTicks > 0 && intervalMs > 0) {
+      Object.assign(opts, tambourineStroke(note, intervalMs / note.gapTicks));
+    }
     // a line's volume (trackVolume); the kit takes it per hit
     if (typeof gain === 'number' && gain !== 1) opts.gain = gain;
     kit.play(id, opts);
+  }
+
+  /* THE TAMBOURINE is played the way the rhythm reads, as a player would
+     play it (the kit's tambourine has a stroke for each):
+       - a half note or longer (half, dotted half, whole) is a tremolo:
+         32nd notes for its whole length, each one turn of the wrist;
+       - fast notes bounce between the fist (the even dots of a beat) and
+         the knee (the odd ones); faster still, each is one turn of the
+         wrist, and a run of them is a shake roll;
+       - any other note a beat long is struck with the hand, and a
+         shorter one tapped with the fingertips.
+     `note` is one of trackOnsets', `ms` how long a tick is now. Fast is
+     counted in real time (a sixteenth is fast at 120, not at 60), long in
+     beats. A dot tapped to hear it has no note, and the kit goes by how
+     close the taps are. */
+  function tambourineStroke(note, ms) {
+    const pace = VI.TAMBOURINE_PACE;
+    if (!pace) return {};                // an older copy of the kit, still in a browser's cache: it plays as it did
+    const bt = beatTicks();
+    const beats = note.holdTicks / bt;
+    // (a beat is a quarter note, or in 6/8 a dotted quarter: twelve 32nd notes, and a half note is 1 1/3 beats)
+    if (note.holdTicks >= bt * (isCompound() ? 4 / 3 : 2) - 1e-6) {
+      return { stroke: 'tremolo', length: note.holdTicks * ms / 1000, step: bt * ms / (isCompound() ? 12 : 8) / 1000 };
+    }
+    const near = Math.min(note.gapTicks, note.backTicks) * ms;
+    if (near <= pace.ROLL_MS) return { stroke: 'turn', length: near / 1000 };
+    if (near <= pace.FAST_MS) return { stroke: note.odd ? 'knee' : 'fist' };
+    return { stroke: beats >= 1 - 1e-6 ? 'strike' : 'tap' };
   }
 
   /* The count, when it is switched on. Kept deliberately plain and quiet
@@ -2608,26 +2640,42 @@
      the beat line, so a half note is one onset rather than two. Taking
      the onsets from the same colours the notation is built from is what
      keeps the two from ever disagreeing. Each comes with how long it is
-     until the track's next hit, round the loop. */
+     until the track's next hit and since its last (round the loop), how
+     long the note is written (`holdTicks`: the dot and every held dot
+     after it) and whether it sits on an odd dot of its beat: what an
+     instrument played more than one way goes by (tambourineStroke). */
   function trackOnsets(track) {
     const bt = beatTicks();
     const onsets = [];
     trackGroups(track).forEach(group => {
       const colours = groupColours(track, group);
       let at = 0;
+      let sounding = null;
       for (let b = group.start; b <= group.end; b++) {
         const beat = track.beats[b];
         const slotTicks = bt / beat.slots;
         for (let i = 0; i < beat.slots; i++) {
-          if (colours[at + i] === 'active') onsets.push(b * bt + i * slotTicks);
+          const colour = colours[at + i];
+          if (colour === 'active') {
+            sounding = { tick: b * bt + i * slotTicks, holdTicks: slotTicks, odd: i % 2 === 1 };
+            onsets.push(sounding);
+          } else if (sounding && String(colour).indexOf('sustain') === 0) {
+            sounding.holdTicks += slotTicks;
+          } else {
+            sounding = null;
+          }
         }
         at += beat.slots;
       }
     });
     const loopTicks = totalTicks();
-    return onsets.map((t, i) => ({
-      tick: t,
-      gapTicks: (i + 1 < onsets.length ? onsets[i + 1] : onsets[0] + loopTicks) - t
+    const n = onsets.length;
+    return onsets.map((o, i) => ({
+      tick: o.tick,
+      gapTicks: (i + 1 < n ? onsets[i + 1].tick : onsets[0].tick + loopTicks) - o.tick,
+      backTicks: o.tick - (i > 0 ? onsets[i - 1].tick : onsets[n - 1].tick - loopTicks),
+      holdTicks: o.holdTicks,
+      odd: o.odd
     }));
   }
 
@@ -2638,7 +2686,7 @@
     song.tracks.forEach((track, ti) => {
       if (track.muted) return;
       trackOnsets(track).forEach(o => {
-        events.push({ tick: o.tick, kind: 'note', track: ti, gapTicks: o.gapTicks });
+        events.push(Object.assign({}, o, { kind: 'note', track: ti }));
       });
     });
 
@@ -2658,7 +2706,7 @@
     if (ev.kind === 'note') {
       const track = song.tracks[ev.track];
       if (track && !track.muted && trackSounds(track)) {
-        soundAt(due, () => playInstrument(track.instrument, ev.gapTicks * tickMs(), trackVolume(track)));
+        soundAt(due, () => playInstrument(track.instrument, ev.gapTicks * tickMs(), trackVolume(track), ev));
       }
     } else if (metronomeOn) {
       soundAt(due, () => playClick(ev.beat % beatsPerMeasure() === 0));
@@ -2893,6 +2941,7 @@
   }
 
   function stopPlayback() {
+    if (kit.hush) kit.hush();            // a tambourine's tremolo is booked to the end of its note
     playToken++;
     playTimers.forEach(clearTimeout);
     playTimers = [];
@@ -10999,13 +11048,13 @@
           const one = withSection(section, () => {
             const list = [];
             song.tracks.forEach((track, ti) => {
-              trackOnsets(track).forEach(o => list.push({ tick: o.tick, voice: ti, gapTicks: o.gapTicks }));
+              trackOnsets(track).forEach(o => list.push(Object.assign({}, o, { voice: ti })));
             });
             return { list: list, beats: totalBeats() };
           });
           for (let x = 0; x < times; x++) {
             passes.push({ section: section, beat: beat, beats: one.beats });
-            one.list.forEach(o => notes.push({ tick: o.tick + beat * bt, voice: o.voice, gapTicks: o.gapTicks }));
+            one.list.forEach(o => notes.push(Object.assign({}, o, { tick: o.tick + beat * bt })));
             beat += one.beats;
           }
         });
@@ -11029,7 +11078,9 @@
 
       sound(voice, opts) {
         const track = song.tracks[voice];
-        if (track) playInstrument(track.instrument, (opts && opts.gapMs) || 0, trackVolume(track));
+        /* `opts.event` is the timeline's own note, handed back: what the
+           tambourine goes by (tambourineStroke) */
+        if (track) playInstrument(track.instrument, (opts && opts.gapMs) || 0, trackVolume(track), opts && opts.event);
       },
 
       /* ---- the mixer's two jobs, done from the pane ------------------
@@ -11100,6 +11151,7 @@
 
       /* Back to the top of the piece, the way a stopped score sits. */
       stop() {
+        if (kit.hush) kit.hush();
         clearHighlights();
         if (currentPage !== 0) goToPage(0);
         if (stage.scrollLeft) stage.scrollTo({ left: 0 });

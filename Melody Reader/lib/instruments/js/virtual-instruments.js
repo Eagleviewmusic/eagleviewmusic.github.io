@@ -4,6 +4,8 @@
  * 14 percussion instruments synthesised live with the Web Audio API.
  * No audio files, no samples, no network requests — every voice is built from
  * oscillators and filtered noise, so the whole kit is ~90 KB of JavaScript.
+ * (The tambourine alone works its sounds out once, as numbers, and plays them
+ * from memory: see TAMBOURINE VOICE below and "Sound revision 1.2" in README.md.)
  *
  * Originally extracted from Virtual Drum Kit (index.html), and since revised —
  * this copy is the newer one, so do not re-sync from the drum kit (see
@@ -42,7 +44,7 @@
         { id: 'cowbell',    label: 'Cowbell',    alt: 'Cowbell',         image: 'images/cowbell.png',    family: 'metal',      pitched: true,  repeat: false, defaultRepeat: 0, decayMs: 450,  baseFrequency: 580,  options: ['strikePosition'] },
         { id: 'hihat',      label: 'Hi-Hat',     alt: 'Hi-Hat',          image: 'images/hihat.png',      family: 'cymbal',     pitched: false, repeat: true,  defaultRepeat: 4, decayMs: 600,  baseFrequency: 8500, options: [] },
         { id: 'crash',      label: 'Crash',      alt: 'Crash Cymbal',    image: 'images/crash.png',      family: 'cymbal',     pitched: false, repeat: true,  defaultRepeat: 3, decayMs: 3000, baseFrequency: 5500, options: [] },
-        { id: 'tambourine', label: 'Tambourine', alt: 'Tambourine',      image: 'images/tambourine.png', family: 'jingle',     pitched: false, repeat: true,  defaultRepeat: 4, decayMs: 350,  baseFrequency: 6300, options: ['gestureType'] },
+        { id: 'tambourine', label: 'Tambourine', alt: 'Tambourine',      image: 'images/tambourine.png', family: 'jingle',     pitched: false, repeat: true,  defaultRepeat: 4, decayMs: 350,  baseFrequency: 6300, options: ['stroke', 'length', 'step'] },
         { id: 'shaker',     label: 'Shaker',     alt: 'Shaker',          image: 'images/shaker.png',     family: 'shaken',     pitched: false, repeat: true,  defaultRepeat: 5, decayMs: 600,  baseFrequency: 8500, options: [] },
         { id: 'triangle',   label: 'Triangle',   alt: 'Triangle',        image: 'images/triangle.png',   family: 'metal',      pitched: true,  repeat: false, defaultRepeat: 0, decayMs: 3500, baseFrequency: 4500, options: [] }
     ];
@@ -59,6 +61,262 @@
      * defaultRepeat above indexes into this list. Scale by (120 / bpm) for other tempos. */
     var NOTE_INTERVALS_120BPM = [0, 2000, 1000, 500, 250, 125, 62.5];
     var NOTE_LABELS = ['off', 'whole', 'half', 'quarter', 'eighth', 'sixteenth', 'thirtysecond'];
+
+    /* >>> TAMBOURINE VOICE (shared block) ------------------------------------
+     * The Virtual Orchestra's tambourine (virtual-tambourine/tambourine.js),
+     * set up to be played by a kit: every jingle is a pair of small brass
+     * discs that clatter with a spray of very high tones, not in tune with
+     * each other, a moment after the hit and again as they bounce; under
+     * them is the short thump of the head. The sounds are worked out once,
+     * as numbers, and played from memory.
+     *
+     * It is played these ways, and picks one from how it is being played:
+     *   strike  the whole hand: full jingles and a clear thump of the head
+     *   tap     fingertips: lighter and a little brighter, hardly any thump
+     *   knee    } fast notes, the tambourine bouncing between the knee and
+     *   fist    } the fist: two colours, turn about
+     *   turn    one turn of the wrist; a quick run of them is a shake roll
+     *   tremolo a long note played as fast even notes: a turn every `step`
+     *           seconds (a 32nd note, say) for `length` seconds
+     *   shake   a free shake roll `length` seconds long
+     * play(ctx, out, t, opts) reads opts.stroke if the app names one; else
+     * it goes by how close the hits are: opts.repeatInterval (ms to the next
+     * hit) when the app knows it, the time since the last hit when it does
+     * not. PACE holds the three speeds where the stroke changes.
+     *
+     * The same text stands in Virtual Instrument Assets/js/virtual-instruments.js
+     * and in virtual-drum-kit/index.html (only the indent differs): change
+     * one, then paste it over the other.
+     * --------------------------------------------------------------------- */
+    function createTambourineVoice(setup) {
+        setup = setup || {};
+        const SR = 44100;                    // the rate the sounds are worked out at; the browser plays them at its own
+        const LEVEL = typeof setup.level === 'number' ? setup.level : 1;
+        const PACE = createTambourineVoice.PACE;
+        const VARIANTS = 4;                  // no two hits in a row are the same clatter
+
+        let seed = 20261128;
+        const rand = () => {                 // the same "random" numbers every time: the same tambourine every time
+            seed = seed + 0x6D2B79F5 | 0;
+            let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+            x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+            return ((x ^ x >>> 14) >>> 0) / 4294967296;
+        };
+        const data = seconds => new Float32Array(Math.ceil(seconds * SR));
+
+        // a pure tone that dies away, added into d from `at` seconds in (worked out by a running sum, not a sine a sample)
+        function tone(d, freq, amp, tau, at) {
+            if (freq > SR * 0.46 || amp <= 2e-5) return;
+            const start = Math.floor(at * SR), w = 2 * Math.PI * freq / SR, ph = rand() * 6.2832;
+            const k = Math.exp(-1 / (tau * SR)), c = 2 * k * Math.cos(w), kk = k * k, RISE = 13;
+            const n = Math.min(d.length - start, Math.ceil(tau * SR * Math.log(amp / 2e-5)));
+            let s0 = Math.sin(ph), s1 = k * Math.sin(w + ph), s = 0;
+            for (let i = 0; i < n; i++) {
+                if (i === 0) s = s0;
+                else if (i === 1) s = s1;
+                else { s = c * s1 - kk * s0; s0 = s1; s1 = s; }
+                d[start + i] += amp * (i < RISE ? i / RISE : 1) * s;
+            }
+        }
+        // a burst of noise that dies away, ringing at f (q: how sharply)
+        function noise(d, amp, tau, f, q) {
+            const k = Math.exp(-1 / (tau * SR)), w = 2 * Math.PI * f / SR, r = Math.exp(-w / (2 * q));
+            const c1 = 2 * r * Math.cos(w), c2 = r * r;
+            let a = amp, y1 = 0, y2 = 0;
+            for (let n = 0; n < d.length && (a > 2e-5 || Math.abs(y1) > 2e-5); n++) {
+                const y = (rand() * 2 - 1) * a * (1 - r) + c1 * y1 - c2 * y2;
+                a *= k; y2 = y1; y1 = y; d[n] += y;
+            }
+        }
+        function level(d, peak) {
+            let m = 0;
+            for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i]));
+            if (m > 0) { const g = peak / m; for (let i = 0; i < d.length; i++) d[i] *= g; }
+            return d;
+        }
+        const layer = (seconds, fill) => { const d = data(seconds); fill(d); return level(d, 1); };
+        const mix = (d, part, gain) => { for (let i = 0; i < part.length && i < d.length; i++) d[i] += part[i] * gain; };
+        // brought to its playing size, the last few milliseconds faded so it never clicks (a sound that goes round has no end)
+        function finish(d, loops) {
+            level(d, 0.9);
+            const fade = loops ? 0 : Math.min(d.length, Math.floor(0.006 * SR));
+            for (let i = 0; i < fade; i++) d[d.length - 1 - i] *= i / fade;
+            return d;
+        }
+        const clink = (d, at, amp, tones, long) => {
+            for (let m = 0; m < tones; m++) tone(d, 3000 * Math.pow(4.6, rand()), amp * (0.4 + 0.6 * rand()), 0.012 + long * rand() * rand(), at);
+        };
+
+        // ----- the three sounds, as numbers -----
+        function makeJingles() {             // a dozen pairs of jingles, each clattering and bouncing once
+            const d = data(0.8);
+            for (let j = 0; j < 12; j++) {
+                const at = 0.002 + rand() * 0.022, amp = 0.5 + rand() * 0.5;
+                clink(d, at, amp, 6, 0.24);
+                clink(d, at + 0.03 + rand() * 0.06, amp * 0.4, 3, 0.14);
+            }
+            level(d, 1);
+            mix(d, layer(0.25, c => noise(c, 1, 0.03, 8500, 0.7)), 0.3);
+            return finish(d);
+        }
+        function makeThump() {               // the head: a low note that drops as it dies
+            const d = data(0.35);
+            let ph = 0;
+            for (let i = 0; i < d.length; i++) {
+                const x = i / SR;
+                ph += 2 * Math.PI * (185 + 85 * Math.exp(-x / 0.025)) / SR;
+                d[i] = Math.sin(ph) * Math.exp(-x / 0.045) * Math.min(1, x / 0.001);
+            }
+            mix(d, layer(0.1, c => noise(c, 1, 0.012, 420, 0.8)), 0.5);
+            return finish(d);
+        }
+        function makeShimmer() {             // jingles that never settle: this goes round and round under a roll
+            const L = 1.2, long = data(L + 0.3), d = data(L);
+            for (let g = 0; g < 220; g++) clink(long, rand() * L, 0.3 + 0.7 * rand(), 4, 0.05);
+            for (let i = 0; i < long.length; i++) d[i % d.length] += long[i];   // what runs past the end comes back in at the start
+            return finish(d, true);
+        }
+
+        // They are made a piece at a time, so a slow laptop never stalls on them: prepare() makes them in the
+        // background; a hit that comes before they are done makes the rest there and then.
+        const raw = { jingles: [], thump: null, shimmer: null };
+        const todo = [];
+        for (let v = 0; v < VARIANTS; v++) todo.push(() => raw.jingles.push(makeJingles()));
+        todo.push(() => { raw.thump = makeThump(); });
+        todo.push(() => { raw.shimmer = makeShimmer(); });
+        let made = 0, preparing = false;
+        function prepare() {
+            if (preparing) return;
+            preparing = true;
+            (function next() { if (made < todo.length) { todo[made++](); setTimeout(next, 40); } })();
+        }
+        let sound = null;                    // the same three, as sounds the browser can play
+        function ready(ctx) {
+            if (sound) return sound;
+            while (made < todo.length) todo[made++]();
+            const buffer = d => {
+                let b;
+                try { b = new AudioBuffer({ length: d.length, sampleRate: SR, numberOfChannels: 1 }); }
+                catch (e) { b = ctx.createBuffer(1, d.length, SR); }
+                b.getChannelData(0).set(d);
+                return b;
+            };
+            sound = { jingles: raw.jingles.map(buffer), thump: buffer(raw.thump), shimmer: buffer(raw.shimmer) };
+            return sound;
+        }
+
+        // ----- playing them -----
+        function fire(ctx, out, buf, t, gain, rate) {
+            const src = ctx.createBufferSource(), g = ctx.createGain();
+            src.buffer = buf;
+            if (rate) src.playbackRate.value = rate;
+            g.gain.value = gain;
+            src.connect(g); g.connect(out);
+            src.start(t);
+            src.onended = () => g.disconnect();
+        }
+        let variant = 0;
+        function hit(ctx, out, t, amp, jingle, jingleRate, thump, thumpRate) {
+            const s = ready(ctx);
+            variant = (variant + 1) % VARIANTS;
+            fire(ctx, out, s.jingles[variant], t, amp * jingle * (0.94 + 0.12 * Math.random()), jingleRate);
+            fire(ctx, out, s.thump, t, amp * thump, thumpRate);
+        }
+        // one turn of the wrist: the jingles surge and fall away over about `len` seconds
+        function turn(ctx, out, t, len, amp) {
+            const s = ready(ctx), src = ctx.createBufferSource(), g = ctx.createGain();
+            len = Math.min(0.25, Math.max(0.04, len));
+            src.buffer = s.shimmer; src.loop = true;
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(amp * 1.5, t + 0.014);
+            g.gain.setTargetAtTime(0, t + 0.014, len * 0.55);
+            src.connect(g); g.connect(out);
+            src.start(t, Math.random() * s.shimmer.duration * 0.8);
+            src.stop(t + 0.014 + len * 3.5);
+            src.onended = () => g.disconnect();
+            return src;
+        }
+        // What is booked ahead and can be stopped early (the music stopping): tremolos and shake rolls.
+        const rolls = [];
+        // a tremolo: a long note played as fast even notes, one turn of the wrist every `step` seconds for `len` seconds
+        function tremolo(ctx, out, t, len, step, amp) {
+            const s = ready(ctx), gate = ctx.createGain();
+            step = Math.max(0.03, step);
+            const n = Math.min(240, Math.max(1, Math.round(len / step)));
+            gate.connect(out);
+            fire(ctx, gate, s.jingles[variant = (variant + 1) % VARIANTS], t, amp * 0.42, 1.05);   // a long note still starts on time
+            let last = null;
+            for (let k = 0; k < n; k++) last = turn(ctx, gate, t + k * step, step, amp);
+            const live = { stop(at) { gate.gain.setTargetAtTime(0, Math.max(at || 0, ctx.currentTime), 0.025); } };
+            rolls.push(live);
+            last.addEventListener('ended', () => { const i = rolls.indexOf(live); if (i >= 0) rolls.splice(i, 1); gate.disconnect(); });
+            return live;
+        }
+        // a shake roll: the wrist goes back and forth eleven times a second, and the jingles surge with each turn.
+        function roll(ctx, out, t, len, amp, lead) {
+            const s = ready(ctx), src = ctx.createBufferSource(), shape = ctx.createGain(), gate = ctx.createGain();
+            const n = Math.max(12, Math.round(len * 240)), curve = new Float32Array(n);
+            for (let i = 0; i < n - 1; i++) {
+                const x = i / (n - 1) * len;
+                curve[i] = amp * 1.36 * Math.min(1, x / 0.012) * Math.min(1, (len - x) / 0.05) * (0.42 + 0.58 * Math.pow(Math.abs(Math.cos(Math.PI * 11 * x)), 1.3));
+            }
+            if (lead) fire(ctx, out, s.jingles[variant = (variant + 1) % VARIANTS], t, amp * 0.42, 1.05);   // a long note still starts on time
+            src.buffer = s.shimmer; src.loop = true;
+            shape.gain.value = 0;
+            shape.gain.setValueCurveAtTime(curve, t, len);
+            src.connect(shape); shape.connect(gate); gate.connect(out);
+            src.start(t, Math.random() * s.shimmer.duration * 0.8);
+            src.stop(t + len + 0.03);
+            const live = {
+                stop(at) {
+                    at = Math.max(at || 0, ctx.currentTime);
+                    gate.gain.setTargetAtTime(0, at, 0.025);
+                    try { src.stop(Math.max(at, t) + 0.2); } catch (e) {}
+                }
+            };
+            rolls.push(live);
+            src.onended = () => { const i = rolls.indexOf(live); if (i >= 0) rolls.splice(i, 1); gate.disconnect(); };
+            return live;
+        }
+
+        let lastAt = null, lastCtx = null, lastStroke = '';
+        function play(ctx, out, t, opts) {
+            opts = opts || {};
+            t = Math.max(t, ctx.currentTime);
+            const gap = opts.repeatInterval > 0 ? opts.repeatInterval / 1000 : 0;
+            const since = (lastAt === null || lastCtx !== ctx) ? Infinity : Math.abs(t - lastAt);   // (another context keeps another clock)
+            let stroke = opts.stroke || (opts.gestureType === 'shake' ? 'turn' : opts.gestureType === 'hit' ? 'strike' : '');
+            if (!stroke) {
+                const pace = (gap || since) * 1000;
+                if (opts.is32nd || pace <= PACE.ROLL_MS) stroke = 'turn';
+                else if (pace <= PACE.FAST_MS) stroke = (since > 0.25 || lastStroke === 'knee') ? 'fist' : 'knee';
+                else stroke = pace <= PACE.TAP_MS ? 'tap' : 'strike';
+            }
+            if (stroke === 'tremolo') tremolo(ctx, out, t, opts.length > 0 ? opts.length : 0.5, opts.step > 0 ? opts.step : 0.0625, LEVEL);
+            else if (stroke === 'shake') roll(ctx, out, t, opts.length > 0 ? opts.length : 0.5, LEVEL, true);
+            else if (stroke === 'turn') turn(ctx, out, t, opts.length > 0 ? opts.length : gap || (since < 0.2 ? since : 0.09), LEVEL);
+            else if (stroke === 'knee') hit(ctx, out, t, LEVEL, 0.7, 0.9, 0.55, 0.85);
+            else if (stroke === 'fist') hit(ctx, out, t, LEVEL, 0.92, 1, 0.45, 1);
+            else if (stroke === 'tap') hit(ctx, out, t, LEVEL, 0.78, 1.03, 0.2, 1.15);
+            else { stroke = 'strike'; hit(ctx, out, t, LEVEL, 1, 1, 0.5, 1); }
+            lastAt = t; lastCtx = ctx; lastStroke = stroke;
+            return { frequency: 6300, volume: stroke === 'turn' ? 0.65 : 0.85, stroke: stroke };
+        }
+
+        return {
+            play: play,
+            prepare: prepare,
+            // every tremolo and roll still sounding, or booked, stops now
+            hush() { rolls.slice().forEach(r => r.stop(0)); }
+        };
+    }
+    // a hit this many milliseconds from its neighbour, or closer, is played as: a turn of a shake roll; knee and fist; a tap
+    createTambourineVoice.PACE = { ROLL_MS: 95, FAST_MS: 170, TAP_MS: 400 };
+    /* <<< TAMBOURINE VOICE (shared block) */
+
+    /* One tambourine for every kit: its sounds are made once. Its level sits
+     * with the other voices' (see AI-INTEGRATION-GUIDE.md S 9). */
+    var tambourine = createTambourineVoice({ level: 0.5 });
 
     /* ------------------------------------------------------------------ *
      * Kit factory — one independent engine per call
@@ -141,6 +399,7 @@
                 }
                 tail.connect(externalDestination || audioContext.destination);
                 getNoiseBuffer();
+                tambourine.prepare();
             }
             if (audioContext.state === 'suspended') {
                 audioContext.resume();
@@ -1164,173 +1423,8 @@
             },
             'tambourine': function(opts = {}) {
                 if (!audioContext) return null;
-                const t = audioContext.currentTime;
-                const is32nd = Boolean(opts && (opts.is32nd || (opts.repeatInterval > 0 && opts.repeatInterval <= 70)));
-                const attackScale = is32nd ? 0.25 : 1.0; // 75% lower attack for 32nd notes
-
-                // Gesture: 'hit' (manual strike with frame thump) vs 'shake' (repeats/rolls with ramped jingles, no frame thud)
-                const gestureType = opts.gestureType || (is32nd ? 'shake' : 'hit');
-                const isShake = gestureType === 'shake';
-
-                // Output trim: the jingle bus below summed to a peak of 1.28 (max 1.50),
-                // i.e. hard clipping on every hit. Both gestures are scaled by the same
-                // factor, so the hit / shake balance is unchanged.
-                const tambTrim = 0.55;
-
-                const tambBus = audioContext.createGain();
-                tambBus.gain.setValueAtTime((is32nd ? 0.70 : 0.95) * tambTrim, t);
-                tambBus.connect(analyser);
-
-                // 1. Frame Body Generator (Only active on "hit" gesture - very subtle, light organic wood tap)
-                if (!isShake) {
-                    // Low-mid thud (Sine pitch drop: 320 Hz -> 180 Hz, decay 22ms)
-                    const frameOsc = audioContext.createOscillator();
-                    frameOsc.type = 'sine';
-                    frameOsc.frequency.setValueAtTime(320, t);
-                    frameOsc.frequency.exponentialRampToValueAtTime(180, t + 0.022);
-
-                    const frameGain = audioContext.createGain();
-                    frameGain.gain.setValueAtTime(0.05 * attackScale, t);
-                    frameGain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
-
-                    frameOsc.connect(frameGain);
-                    frameGain.connect(tambBus);
-                    frameOsc.start(t);
-                    frameOsc.stop(t + 0.025);
-
-                    // Frame clack (Bandpass 900 Hz, Q: 3, decay: 15ms)
-                    const { source: clackNoise, startOffset: clackOffset } = createNoiseSource();
-                    const clackFilter = audioContext.createBiquadFilter();
-                    clackFilter.type = 'bandpass';
-                    clackFilter.frequency.setValueAtTime(900, t);
-                    clackFilter.Q.setValueAtTime(3.0, t);
-
-                    const clackGain = audioContext.createGain();
-                    clackGain.gain.setValueAtTime(0.035 * attackScale, t);
-                    clackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
-
-                    clackNoise.connect(clackFilter);
-                    clackFilter.connect(clackGain);
-                    clackGain.connect(tambBus);
-                    clackNoise.start(t, clackOffset);
-                    clackNoise.stop(t + 0.018);
-                }
-
-                // 2. Stochastic Collision Cascade of Jingles (Prominent, bright, loud shimmering cymbals)
-                // High-Q Jingle Resonator Bank (Parallel Bandpass Filters)
-                // Mode 1: 4.6 kHz (Q: 25, decay: 90ms)
-                // Mode 2: 6.3 kHz (Q: 30, decay: 110ms)
-                // Mode 3: 8.2 kHz (Q: 20, decay: 80ms)
-                // Mode 4: 11.5 kHz (Q: 12, decay: 50ms)
-                const jingleModes = [
-                    { freq: 4600, q: 25, decay: 0.090, gain: 0.65 },
-                    { freq: 6300, q: 30, decay: 0.110, gain: 0.80 },
-                    { freq: 8200, q: 20, decay: 0.080, gain: 0.65 },
-                    { freq: 11500, q: 12, decay: 0.050, gain: 0.55 }
-                ];
-
-                const jingleBus = audioContext.createGain();
-                jingleBus.gain.setValueAtTime(3.8, t);
-                jingleBus.connect(tambBus);
-
-                // High-Frequency Air / Sizzle Path (> 8.5kHz with subtle saturation)
-                const airFilter = audioContext.createBiquadFilter();
-                airFilter.type = 'highpass';
-                airFilter.frequency.setValueAtTime(9000, t);
-                const airGain = audioContext.createGain();
-                airGain.gain.setValueAtTime(0.75 * attackScale, t);
-                airFilter.connect(airGain);
-                airGain.connect(tambBus);
-
-                // Build parallel resonators
-                jingleModes.forEach(m => {
-                    const bp = audioContext.createBiquadFilter();
-                    bp.type = 'bandpass';
-                    bp.frequency.setValueAtTime(m.freq, t);
-                    bp.Q.setValueAtTime(m.q, t);
-
-                    const g = audioContext.createGain();
-                    g.gain.setValueAtTime(m.gain, t);
-
-                    bp.connect(g);
-                    g.connect(jingleBus);
-                    m.node = bp;
-                });
-
-                // Generate stochastic collision impulse buffer
-                const sr = audioContext.sampleRate || 44100;
-                const bufferDuration = is32nd ? 0.065 : (isShake ? 0.14 : 0.22);
-                const numSamples = Math.floor(sr * bufferDuration);
-                const impulseBuffer = audioContext.createBuffer(1, numSamples, sr);
-                const channelData = impulseBuffer.getChannelData(0);
-
-                // Generate 12-16 micro-rebound impulses
-                const numImpulses = is32nd ? 8 : 16;
-                const impulseTimes = [];
-
-                if (isShake) {
-                    // Soft ramped attack: jingles slide together then chatter
-                    for (let i = 0; i < numImpulses; i++) {
-                        const prog = (i + 1) / numImpulses;
-                        const timeMs = (Math.pow(prog, 1.4) * (bufferDuration * 1000 * 0.85)) + (Math.random() * 4);
-                        impulseTimes.push({ timeMs, amp: Math.sin(prog * Math.PI) * (0.6 + Math.random() * 0.4) });
-                    }
-                } else {
-                    // Hit: dense burst at onset (0-8ms) followed by decaying rebounds
-                    impulseTimes.push({ timeMs: 0, amp: 1.0 * attackScale });
-                    impulseTimes.push({ timeMs: 2.2, amp: 0.85 * attackScale });
-                    impulseTimes.push({ timeMs: 4.8, amp: 0.75 * attackScale });
-                    impulseTimes.push({ timeMs: 7.5, amp: 0.65 * attackScale });
-
-                    let currentTime = 11;
-                    for (let i = 4; i < numImpulses; i++) {
-                        currentTime += 4.5 + (Math.random() * 8.5); // 4.5 to 13ms apart
-                        if (currentTime >= bufferDuration * 1000) break;
-                        const decayAmp = Math.exp(-currentTime / 48) * (0.5 + Math.random() * 0.5) * attackScale;
-                        impulseTimes.push({ timeMs: currentTime, amp: decayAmp });
-                    }
-                }
-
-                // Render micro-grains of shaped white noise into channelData
-                impulseTimes.forEach(imp => {
-                    const startSample = Math.floor((imp.timeMs / 1000) * sr);
-                    const grainDuration = 0.0025 + (Math.random() * 0.0015); // 2.5 - 4ms
-                    const grainSamples = Math.floor(grainDuration * sr);
-
-                    for (let s = 0; s < grainSamples; s++) {
-                        const idx = startSample + s;
-                        if (idx < numSamples) {
-                            const env = Math.sin((s / grainSamples) * Math.PI); // Hann micro-window
-                            const noiseVal = (Math.random() * 2 - 1);
-                            channelData[idx] += noiseVal * env * imp.amp;
-                        }
-                    }
-                });
-
-                // Normalize/protect buffer
-                let peak = 0;
-                for (let i = 0; i < numSamples; i++) {
-                    const abs = Math.abs(channelData[i]);
-                    if (abs > peak) peak = abs;
-                }
-                if (peak > 0.001) {
-                    for (let i = 0; i < numSamples; i++) {
-                        channelData[i] /= peak;
-                    }
-                }
-
-                const impulseSource = audioContext.createBufferSource();
-                impulseSource.buffer = impulseBuffer;
-
-                // Drive parallel resonators and air filter
-                jingleModes.forEach(m => {
-                    impulseSource.connect(m.node);
-                });
-                impulseSource.connect(airFilter);
-
-                impulseSource.start(t);
-
-                return { frequency: 6300, volume: is32nd ? 0.65 : 0.85 };
+                // the voice itself is the shared block near the top of this file
+                return tambourine.play(audioContext, analyser, audioContext.currentTime, opts);
             },
             'shaker': function(opts = {}) {
                 if (!audioContext) return;
@@ -1519,6 +1613,12 @@
             }
         }
 
+        /** Stop what is booked ahead or would ring on: a tambourine's tremolo. Call
+         *  it when the music stops. A struck sound dies away by itself. */
+        function hush() {
+            tambourine.hush();
+        }
+
         /** Fill and return a Uint8Array of frequency data, for visualisers. */
         function getFrequencyData(target) {
             if (!analyser) return null;
@@ -1532,6 +1632,7 @@
             unlock: unlock,
             optionsForRepeat: optionsForRepeat,
             setVolume: setVolume,
+            hush: hush,
             getFrequencyData: getFrequencyData,
             sounds: sounds,
             instruments: INSTRUMENTS,
@@ -1569,6 +1670,7 @@
         INSTRUMENT_IDS: INSTRUMENT_IDS,
         NOTE_INTERVALS_120BPM: NOTE_INTERVALS_120BPM,
         NOTE_LABELS: NOTE_LABELS,
+        TAMBOURINE_PACE: createTambourineVoice.PACE,
         noteIntervalMs: noteIntervalMs,
         imagePath: imagePath,
         version: '1.0.0'
