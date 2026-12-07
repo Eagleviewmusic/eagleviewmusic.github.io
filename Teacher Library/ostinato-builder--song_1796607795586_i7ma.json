@@ -6,7 +6,7 @@
   "id": "song_1796607795586_i7ma",
   "title": "Starter 4/4 Beat",
   "createdAt": 1796607795586,
-  "updatedAt": 1796607795586,
+  "updatedAt": 1796608190623,
   "book": "More songs",
   "data": {
     "bpm": 92,
@@ -35,8 +35,8 @@
           {
             "slots": 2,
             "cells": [
-              true,
-              true
+              false,
+              false
             ]
           },
           {
@@ -56,8 +56,10 @@
         "muted": false,
         "beats": [
           {
-            "slots": 2,
+            "slots": 4,
             "cells": [
+              true,
+              true,
               true,
               true
             ]
@@ -65,15 +67,15 @@
           {
             "slots": 2,
             "cells": [
-              true,
-              true
+              false,
+              false
             ]
           },
           {
             "slots": 2,
             "cells": [
-              true,
-              true
+              false,
+              false
             ]
           },
           {
