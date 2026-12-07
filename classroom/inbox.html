@@ -9,19 +9,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="classroom.css?v=merge1">
+  <link rel="stylesheet" href="classroom.css?v=head1">
 </head>
 <body class="teacher">
   <header class="t-top">
     <div><div class="brand">🦅 Eagle View Music</div><h1>📬 Classroom Inbox</h1></div>
-    <!-- Messages | Bins (inbox.js BINS: a bin per student, found by their computer) -->
-    <nav id="views" class="inbox-views" aria-label="Messages or bins" hidden></nav>
-    <div class="t-actions">
-      <span id="count" class="status"></span>
-      <button class="btn" id="expand" type="button" hidden>▾ Expand all</button>
-      <button class="btn" id="refresh" type="button" hidden>↻ Refresh</button>
-      <button class="btn" id="lock" type="button" hidden title="Forget the password on this computer">🔒 Lock</button>
-      <a class="btn" href="teacher.html">← Teacher page</a>
+    <div class="inbox-right">
+      <div class="t-actions">
+        <button class="btn" id="refresh" type="button" hidden>↻ Refresh</button>
+        <button class="btn" id="lock" type="button" hidden title="Forget the password on this computer">🔒 Lock</button>
+        <a class="btn" href="teacher.html">← Teacher page</a>
+      </div>
+      <!-- Messages | Bins (inbox.js BINS: a bin per student, found by their computer), at the far right -->
+      <nav id="views" class="inbox-views" aria-label="Messages or bins" hidden></nav>
     </div>
   </header>
 
@@ -36,7 +36,8 @@
       </div>
     </form>
     <!-- Classes (inbox.js CLASSES): All, the Classroom's classes, the teacher's own; ✎ Edit at the far right -->
-    <nav id="filters" class="drawer-tabs inbox-filters" aria-label="Classes" hidden></nav>
+    <!-- inbox.js drawTabs keeps ▾ Expand all here, just before ✎ Edit -->
+    <nav id="filters" class="drawer-tabs inbox-filters" aria-label="Classes" hidden><button class="btn small expand-all" id="expand" type="button" hidden>▾ Expand all</button></nav>
     <section id="classes" aria-label="Edit classes" hidden></section>
     <!-- the tick-all box and, with messages ticked, Move to <class> -->
     <div id="picker" hidden></div>
@@ -49,6 +50,6 @@
 
   <script src="classroom-core.js"></script>
   <script src="chain.js"></script>
-  <script src="inbox.js?v=merge1"></script>
+  <script src="inbox.js?v=head1"></script>
 </body>
 </html>

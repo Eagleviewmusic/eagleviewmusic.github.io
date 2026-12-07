@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="t-locked">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="classroom.css">
+  <link rel="stylesheet" href="classroom.css?v=lock1">
 </head>
 <body class="teacher">
   <header class="t-top">
@@ -22,9 +22,23 @@
       <button class="btn" id="save-file" type="button" title="Download lessons.json: a backup, or to upload on GitHub yourself">⬇ Save a file</button>
       <button class="btn" id="connect" type="button">🔗 Connect to GitHub</button>
       <button class="btn primary" id="publish" type="button" title="Put your changes on the site for students">🚀 Publish</button>
+      <button class="btn" id="t-lock-btn" type="button" title="Forget the password on this computer">🔒 Lock</button>
       <input type="file" id="file-input" accept=".json,application/json" hidden>
     </div>
   </header>
+
+  <!-- The teacher page's password (teacher-lock.js): until it is typed, only this shows and teacher.js isn't loaded -->
+  <main class="t-main t-lock-main">
+    <form id="t-lock" class="t-class login-card" hidden>
+      <div class="t-section">
+        <div class="t-label">🔒 Teacher password</div>
+        <input class="field" type="password" name="pw" autocomplete="current-password" aria-label="Teacher password">
+        <label class="remember"><input type="checkbox" name="remember" checked> Remember on this computer</label>
+        <p class="t-add-msg" id="t-lock-msg" role="status"></p>
+        <button class="btn primary" type="submit">Open the teacher page</button>
+      </div>
+    </form>
+  </main>
 
   <details class="help" open>
     <summary>ⓘ How it works</summary>
@@ -74,6 +88,6 @@
 
   <script src="classroom-core.js"></script>
   <script src="github.js"></script>
-  <script src="teacher.js"></script>
+  <script src="teacher-lock.js"></script>   <!-- loads teacher.js once the password is typed -->
 </body>
 </html>

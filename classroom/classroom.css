@@ -240,6 +240,10 @@ textarea.field { resize: vertical; min-height: 2.6rem; }
 /* one line per message; pressing it opens the rest under it (inbox.js rowHtml). minmax(0, 1fr) + min-width: 0 keep
    a long word ("Hi!!!!!!…") from stretching the page sideways: it is cut to the line, and wraps when opened. */
 .t-main.inbox { grid-template-columns: minmax(0, 1fr); }
+/* the teacher page's password (teacher-lock.js): locked = the title and the password card only */
+html.t-locked .t-top .t-actions, html.t-locked .help, html.t-locked #notice, html.t-locked #classes { display: none; }
+html:not(.t-locked) .t-lock-main { display: none; }
+.t-lock-main .login-card { width: 100%; margin: 1.5rem auto 0; }
 #list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 .msg { min-width: 0; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .msg-line { display: flex; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.3rem 0.6rem 0.3rem 0.2rem; cursor: pointer; }
@@ -273,6 +277,10 @@ textarea.field { resize: vertical; min-height: 2.6rem; }
 .tab-dot { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--main); }
 .tab-n { min-width: 1.6em; padding: 0 0.4em; border-radius: 999px; background: var(--soft); color: var(--ink); font-family: var(--body); font-weight: 800; font-size: 0.78rem; line-height: 1.5; text-align: center; }
 .classes-edit { margin-left: auto; align-self: center; }
+/* ▾ Expand all sits just before ✎ Edit (both at the far right of the tabs); on a bin's page, at the end of its tools */
+.inbox-filters .expand-all { margin-left: auto; align-self: center; }
+.inbox-filters .expand-all:not([hidden]) + .classes-edit { margin-left: 0; }
+.bin-tools .expand-all { margin-left: auto; }
 .classes-edit.on { background: #0f172a; border-color: #0f172a; color: #fff; }
 #classes { background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 0.9rem 1rem; display: grid; gap: 0.5rem; box-shadow: var(--shadow); }
 #classes[hidden] { display: none; }
@@ -313,6 +321,9 @@ textarea.field { resize: vertical; min-height: 2.6rem; }
 /* Bins (inbox.js BINS, 2026-12-07): Messages | Bins in the header; the Bins page = a box per class (then the bins in
    no class yet, by grade) with a card per bin; one bin's page = its name (type to rename), ID, class, Join, its work */
 .inbox-views { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: 12px; background: #e2e8f0; }
+/* the Inbox header: the title at the left; Refresh · Lock · Teacher page, then Messages | Bins at the far right */
+.inbox-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem 0.9rem; margin-left: auto; min-width: 0; }
+@media (max-width: 700px) { .inbox-right { justify-content: flex-start; margin-left: 0; } }   /* phones: a line each, at the left */
 .inbox-views[hidden] { display: none; }
 .view-tab { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 38px; padding: 0.3rem 1rem; border-radius: 9px; color: #334155; font-weight: 800; text-decoration: none; white-space: nowrap; }
 .view-tab:hover { background: rgba(255, 255, 255, 0.6); }

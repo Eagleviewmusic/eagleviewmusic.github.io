@@ -91,6 +91,9 @@
   let editing = false, loaded = false, saveTimer = 0;
   let pushedAt = 0;            // KV QUOTA: the newest classes the mailbox said it kept (a stale answer doesn't send them again)
   const picked = new Set();    // the ticked messages (always ones in the tab showing: a new tab unticks them)
+  // ▾ Expand all (2026-12-07, the user: "Expand all next to the edit button"): one button, kept just before ✎ Edit in
+  // the class tabs (drawTabs) and, on a bin's page (no tabs there), at the end of the bin's tools (render)
+  const expandBtn = $('#expand');
 
   const keepHere = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* fine */ } };
   function savePrefs() {
@@ -150,6 +153,7 @@
       + prefs.classes.map(k => tab(k.id, k.name, k.color, true)).join('')
       + `<button class="btn small classes-edit${editing ? ' on' : ''}" id="classes-edit" type="button" aria-pressed="${editing}" aria-controls="classes"
           title="${editing ? 'Finished with the classes' : 'Add classes of your own, delete them, pick colours'}">${editing ? '✓ Done' : '✎ Edit'}</button>`;
+    $('#filters').insertBefore(expandBtn, $('#classes-edit'));
   }
 
   function drawClasses() {
@@ -653,7 +657,7 @@
   function showLogin(message) {
     $('#login').hidden = false; $('#filters').hidden = true; $('#list').innerHTML = ''; $('#note').hidden = true; $('#views').hidden = true;
     $('#classes').hidden = true; $('#picker').hidden = true; editing = false; picked.clear(); loaded = false;
-    $('#refresh').hidden = true; $('#lock').hidden = true; $('#expand').hidden = true; $('#count').textContent = '';
+    $('#refresh').hidden = true; $('#lock').hidden = true; $('#expand').hidden = true;
     $('#login-msg').textContent = message || '';
     $('#login').pw.focus();
   }
@@ -680,8 +684,6 @@
     drawTabs();
     if (!(o && o.keepPanel)) drawClasses();
     drawPicker(pool);
-    $('#count').className = 'status' + (items.length ? ' waiting' : '');
-    $('#count').textContent = items.length === 1 ? '1 message' : items.length + ' messages';
     $('#note').textContent = mode === 'messages' ? 'New messages can take a minute or two to show. Messages leave this list after 30 days; each student’s bin keeps their work for a year.'
       : 'Each bin keeps its student’s work for a year.';
     if (mode !== 'messages') loadOlder();                      // A YEAR (at most every 10 minutes)
@@ -695,6 +697,8 @@
       const b = binById(openBin);
       $('#list').innerHTML = binPageHtml(b) + (shown.length ? shown.map(rowHtml).join('')
         : `<div class="empty-card"><b>Nothing from ${esc(b.name)} yet.</b><br>Their next work comes here, whatever name they type.</div>`);
+      const tools = document.querySelector('#list .bin-tools');
+      if (tools) tools.appendChild(expandBtn);               // the class tabs (and ✎ Edit) aren't on a bin's page
       readWhole(b);                                            // A YEAR: its older work, whole
       return;
     }
@@ -1388,6 +1392,7 @@
     if ($('#expand').dataset.open) shown.forEach(m => opened.delete(m.id));
     else shown.forEach(m => opened.add(m.id));
     render();
+    expandBtn.focus({ preventScroll: true });                 // drawn again in its place: the keyboard stays on it
   });
   $('#list').addEventListener('click', async e => {
     const b = e.target.closest('[data-delete]');
