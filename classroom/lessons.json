@@ -1,6 +1,6 @@
 {
  "version": 1,
- "published": "2026-12-04T16:04:32.789Z",
+ "published": "2026-12-07T02:06:13.382Z",
  "classes": [
   {
    "id": "grade6",
@@ -8,21 +8,23 @@
    "color": "green",
    "lesson": {
     "id": "g6start",
-    "title": "Compound Time Signature (6/8)",
+    "title": "Comparing 6/8 and 4/4",
     "note": "",
-    "date": "2026-11-30",
+    "date": "2026-12-07",
     "items": [
-     {
-      "id": "4bv1r2z",
-      "title": "6/8 Ostinato Beat",
-      "url": "https://eagleviewmusic.com/Ostinato%20Builder%202.0/index.html#lesson=~eJzllMlu3DAMhl8l-M8CsnYw0a0LempzSHIbzEG22ViNFkeUMhkM_O6F5FmNoEuKFi1yISzxpyh-pLyCIWbvIE8FHouNOhqCxOR4evSOVIRA542ul5CrjYRs5_PSagc5ORGw6gny9OxEwPj6nhrIL8ow9QIcQ6pjClT06ukzKU6BGNIlY0rkbVD1_XajVu5tszmgLK_J-kfaHRkV3-fTQruMrf20n1BAu5zRkos88tQ61CYnRqC7ZFSAgPMx14p80ZaMKTVqWkDGkEigC8Tk4nap16UMy9qnnY-XHMluyzC6CiosIeG8I_S9gFFLn2JOsfsagJLigpe17TL8GR4gQAQBZmYItBBYYJ5z2s4n12RRM6iy7KGYkG3TYt4LWIoU-ODUUfjkeAqBy2JPz46nJazRj7qhIewpErnY8hZhTJ2huFtzqm4PtnqBmow5SLvq99OuMomvXrsDzXRfMu0P2jgQLR3yixzU-Lw5UB_Ira9TqXCVbFXKHtwVqTja4qUxqiqDcLhxUxoIiY8h6Xh0XaYrs1_40KzV-fLs3R1DzlbPPRXN7xNHb7cX6Czk5Vl-VpZu9J1TeYCukqWgog-Qk5HrAzlvtRuc09zGzXu5EIjrlzJbQTeQl-fn-6QgUakyLTbFvcHPEIYgNgXd-bZLs3LLQVfsvBd_Xran-F908_yiXWafB3iD_2KEv9VtmYJf5L8138P6I9E_BOvvwH8zgs9Olf_fz8PfT_U6yf5eByajDtRGdS9uwOv8r7yoAfN-3n8DsA5XDQ",
-      "note": ""
-     },
      {
       "id": "stand68",
       "title": "Over the River + Starter 6/8 Beat",
       "url": "https://eagleviewmusic.com/Music%20Stand/#pair=~eNrtWs1y2zYQfhUV11JuJLuuo1vcTDqeiZ1M5GkPHh0gEhJRkYACgGIYj2b6Gn29Pkl3Af6JDWmJsaf22BcKBPf32wV2CeqWaENFQCYjjxhuIkYm5MOGqYEJ2eATx9GPg6mhysDo9KezwTmjhngkYlpLQSa3hAMzkUA4BJahQpahdgzD0-EZOUwuC7ghE6MStvXIWrKYTEQSRR4BbUtUtyGTcatI8GRwHSqZLEM7-4eUgQap2peKVdwrlgHvr_AgZqAfxmAB3Pkh2EMmN7lTq5GdkwpvLmC8jqiPWhdk6xU04zrN7zUiXSM6rhHVaQIYbyTH8c3N8Ngb_jzzbkbeGK7HHo5PvF_geuqNRrNZJe6kJm7Da_Io2c4AHEX9lXVjoWTsQivh5zTn0vbZtx0DcArP5xARIB2h3sdGvAt0Tj1uoW4ivipCsjf0_Uwe9zf5QOoHA_qhoHuR-7L4Hu3iexTBbuzrOfXJE4_JDOtTxAVzNSiicxYB0Rus0VkEt1H-xLAvBus7PAgz1xBA9ZKReyqkyekE-itt2YPaThiM0KKcHXoC0oMNWoc-bND7fJ-5XdbGvI0L27dWtgVtd9L2SXs5-vle8Enzbuxgfdeyj7rflEPmzoAEchhyQKJFTixNeA9imPrnr7873L-DPZSJ7kDd8Dbw0g6uqDU7lvJov0gd2QafFT37AUHtl0Sw1XTh0J7vKyFT3W-h9NKX0mwvtubakn2U-VTtk6Ltm4jK-mw9ndC0s-mI8a6dJ-btSXPHplVj1f1sbbClPOjgU6zN0s5ducbWgCZQfGH2CWW7Zhb0igksj6P9HD0i3ev8CCVb2UV9fynvz6W8e30Ufgj7VYJ0_2p6iIt3VOKUd0WkvRAHkuk-pXgeyfSHBy7GF6ZPBLThYqn_lyCYTjDbg9C5mjpiwA3T976W2he9kJp5XeC06Xuj-1Qd-X3Nw6bfztazsVrCxiaCPt1DyvqA09kK1yIR5nUPeCGTMpmY_MR55BVM7iib-j40FcJQlOggV0yb8iakKpaiFg4hmG-grBcT-SGuk7ahUVLJXrGsHGufRuxSqnW4w3nORClK4yYKVmpQwKW4xmP10g6Q5dN1eTun6iqJ50zp8oA-kv4K7VqAK2wLE1Jbp4vj-W8c8M_XMZm8tkf4MZvypaAmUQwEM0WNVGRy2nj0lgkZc-EenuGRPdUwDUac5EfdLhpcaLAqBlxxvVKNCyFOTGleeQoBtDqSODoGRFhk42pddHT2ahPgoclqFE-Fzh3fIOS3W_tBoo56yEMb4wNhLy9daN5F9ASxvBfMtaCKHYR5XcPzBPRegPcjuu6N-_PcPHrhPqtX02ZdhVqQ2frF4zVWnBso-TCLC0JrWwLw1SIlMyyj8do2DkAUOCok-2wvdgkFIcHabb8J6x2pDXb3tfi1vY7G8INsAd_gUYFl-2IYJEmoy7wwCQgy1b1O5tc7U9sSkErt7bauFlOQ_CkhB-s0Z3WSM6CocjTvA7ZVlQ9k1WQ45Iq0bZR2l8iNqdob_O7ENNMGP9STdyrhZvApzEwYI_ap61Nss4DWa2bcGwPYYvuA0atXaH8izIUojYkYDfB2hP2FXBfarLCpcxTaf8EKBVOjmFia0HLgckTx7q8DBdr2vwP5jW1RCsztB4_LHZ5b63vZ4uT_Oyh7m63liip664OjskNLBiNLyFnqwpX_e2FNl8y294Ziv4Vpyr-yj77JmbHlrO6iTHH_nbTbjW167dEO9pJXNMY4ELlYuG8u2Xt4WXJvDsZmP4T8PRWs1tPLpIrlQkbwVjn1FfyWrubNW7HGIL4YV9tH5T3XR6Y-Og9oYg8qv0oZV_ai0reNHLuUuCiK0KKR526PdCR25sp1x1VLOq1SrQghzJ7_J0vtbDNTIdX-BUJmAxc",
-      "note": ""
+      "note": "",
+      "chain": "g5yygu2"
+     },
+     {
+      "id": "qubo10y",
+      "title": "Jingle Bells Drum Arrangement",
+      "url": "https://eagleviewmusic.com/Music%20Stand/index.html#pair=~eJztW0tv2zgQ_ivZueyFbfzMQ7dkgwW6SNJiU-weDKOgJdpiTJEOScV1A__3BUlJltSIkW20SRe-CHrMfOQ8OPxkjZ9AacwjCLoINNWMQAB_UT5j5OiSMKaOrmSaHF1IifmMJIRrQLAQJIGAp4whEEpD8AQ0ggCU4LMv3dPzk5PO6en5cHh28oWeJhg2yHcaS03k0eB4cHRJsAGbLBIIzntGJiF3dMaxTiW5TRMisRYSgkHt0RXhIqG8eJgQrFJJFAQGROJwriAYPQHlSsvUTjmACVYKECSpJhEEU8wUQTAhWDtZxYR2AKExGoKRlilBVm68Rs8JOAwj5hV4GeIg8aYlxggY5SannqADgQn42qhV0iumsU3mF_JrUMuv6uHt2HyQeOVM-z7DFMeSbFXBGkav52BJbIcsfB7tkNJvXsKbbBonE5FKyrfLuJZ75kHify_x7KZpbuKVSC1h3Jw9Wu5JsFqZK0WThaGKI3gABMQkoFKWu8WAYAljBKFIFiI1nHUEkZMyYg_2YItkFMN4bZihJlJVUQfHA0DQt8eePZ7Y4_B4UMc-OT4DBOf22O0dn1nMiD7SiDjMr5oQrmPlDESg0wUjurhU6eRz-c66cNZmQk_r8phmKcK9oLwic1YWOVuj0lpVjoavjZ5h35k_e89zeePLUEiykZqTFQTwR07Du70OgjDGUjsGbUj9vAvmnpDm4oNh_wyHBnkKCGS80nECATy8PyJHD0cmGpix3N4coleG-KeEodpj9EsYZYgIEDwKas5Ho3d99G44RqMu6o3RqI_M-QCdjtHoBHW743Hr0Qae0fwQ4-wlxHpwKkXiXq0EBP1ehunqZ5NP57nTs1I7eH5EseR_Z7fzqe-F-MYA6lkyz_Pop02hHvZ5nhd7AfS3S9dfKGKvD_BGc-YQ8rcc8r0Rflyd-IXi8PoAh0xo4cZeDWCr0SvKZuCc5xNHaBieEAYBXBieuWIMT1j2RJOv2nFRw-NXOUEOBXPPudCZJIcAEgoG-NEMYwZBBcCMGXa_tdrEkF_USjOuat6_5ox3mfCPdbESTWqG_zaqRSW191U9HXuGk6TQI1W1JV618s6yqvYx9mTBFDcZt3Q_7m6tN015O7WaU2i70Wo-oZ6EaZ6jFrvkpzTvwDvoffA4pKRVswzvoiTsj1d7rIRYSNUuOWuKos24zeoL0s5JNTXFCJ358rs0Yq1oiLjVkv-ppeZQzQ_V_FDND9V8u2renNIvVPNmxVbVvDki3mrevAm4at5qEcY236xyzsCbCPgVVnE7N75jYtk0N8pnu2SLjqVIfTY1e8NbV6LG0Ckulr6QV4yM37dP7ppq-wT3K7ZOcl90Xkj05vj8SNriidELic5wxdj6FvA7ka11t0kqzzZACYva7eb1jWcnNjnzlHRNfc65xm657VE1vUt9R_7g2b1a0oe6X3ejD5d-VuZfZWInjj4Rk_0Wmca0JTOr7_D-QPrS6AbPX23PUAsq9_MY1Z4YNztsIuks9hC3Wmmpbx7_ejmmvy55eaZftSXVrGvtVM18VLM5HH6q6akoPNpFTbUuYLUAXrTSIg172Yv5ypqDsVvFtR__d31h2GN5cbNMPK9hUePPBx_j39r_6mD57Xc9I5mOa0TGYUgjwjVmRQOGJGrTjRFjmQhespRzEtrOpuxG9mXeoT1ilm6w52RVnKsQM3Ij5CKuaF4SXkCpWCxtAwcJNRX8s2nFKOYxJ6sQL4rLCZa3aTKxfSpZkwgT4bzouLKdHURryme2KaTUpyFSrj_wHIgRHJmrrgEQi_z20lh153pHQDuG6e5pSfhMx_Z3fdPjZdBdZ3fW6uUaSrIL2-ftZpR9zbyp6DzZrwSFDVkzyrpoEO_kE-rmJ72imRYeBdsgdTudXN-eWoBup2MFKVmq8qCKfiM3IrLfO2z1-yZE8inUmW7eG_6JyGvTzWY7Y8hXnUkMEbCVpOGfwra9SeMmYgqNieCV2CSP6U5yw-S-icXyxoFXwodgKhgTy08Mrya2CySLjlknl-47SgZhb926FK56DRZ4ZiziQmOTQGZC9BvZmFUyodNkglkctzgx6CCmU_dtZ3VttzULTTI7r7FxTLH-RVq35S6UYtMhkwc0X4yg3OOKsz85A3Bq60sRk-GwhWvLrio5r-QpB3K3ecMtBeWytp6yuwTr6jIzbVRmSSwwldl_Fs765_3zfvdLtLy_N6VJEqxJdGHcXH6OIF1EtSfD4WnnZLj-D7sqkyA",
+      "note": "",
+      "chain": "g5yygu2"
      }
     ],
     "sendBack": true
@@ -38,29 +40,41 @@
     "title": "Compound Rhythms (6/8)",
     "note": "",
     "date": "2026-11-24",
-    "items": [
-     {
-      "id": "xx8b1g5",
-      "title": "6/8 Ostinato Beat",
-      "url": "https://eagleviewmusic.com/Ostinato%20Builder%202.0/index.html#lesson=~eJzllMlu3DAMhl8l-M8CsnYw0a0LempzSHIbzEG22ViNFkeUMhkM_O6F5FmNoEuKFi1yISzxpyh-pLyCIWbvIE8FHouNOhqCxOR4evSOVIRA542ul5CrjYRs5_PSagc5ORGw6gny9OxEwPj6nhrIL8ow9QIcQ6pjClT06ukzKU6BGNIlY0rkbVD1_XajVu5tszmgLK_J-kfaHRkV3-fTQruMrf20n1BAu5zRkos88tQ61CYnRqC7ZFSAgPMx14p80ZaMKTVqWkDGkEigC8Tk4nap16UMy9qnnY-XHMluyzC6CiosIeG8I_S9gFFLn2JOsfsagJLigpe17TL8GR4gQAQBZmYItBBYYJ5z2s4n12RRM6iy7KGYkG3TYt4LWIoU-ODUUfjkeAqBy2JPz46nJazRj7qhIewpErnY8hZhTJ2huFtzqm4PtnqBmow5SLvq99OuMomvXrsDzXRfMu0P2jgQLR3yixzU-Lw5UB_Ira9TqXCVbFXKHtwVqTja4qUxqiqDcLhxUxoIiY8h6Xh0XaYrs1_40KzV-fLs3R1DzlbPPRXN7xNHb7cX6Czk5Vl-VpZu9J1TeYCukqWgog-Qk5HrAzlvtRuc09zGzXu5EIjrlzJbQTeQl-fn-6QgUakyLTbFvcHPEIYgNgXd-bZLs3LLQVfsvBd_Xran-F908_yiXWafB3iD_2KEv9VtmYJf5L8138P6I9E_BOvvwH8zgs9Olf_fz8PfT_U6yf5eByajDtRGdS9uwOv8r7yoAfN-3n8DsA5XDQ",
-      "note": ""
-     },
-     {
-      "id": "stand58",
-      "title": "Over the River + Starter 6/8 Beat",
-      "url": "https://eagleviewmusic.com/Music%20Stand/#pair=~eNrtWs1y2zYQfhUV11JuJLuuo1vcTDqeiZ1M5GkPHh0gEhJRkYACgGIYj2b6Gn29Pkl3Af6JDWmJsaf22BcKBPf32wV2CeqWaENFQCYjjxhuIkYm5MOGqYEJ2eATx9GPg6mhysDo9KezwTmjhngkYlpLQSa3hAMzkUA4BJahQpahdgzD0-EZOUwuC7ghE6MStvXIWrKYTEQSRR4BbUtUtyGTcatI8GRwHSqZLEM7-4eUgQap2peKVdwrlgHvr_AgZqAfxmAB3Pkh2EMmN7lTq5GdkwpvLmC8jqiPWhdk6xU04zrN7zUiXSM6rhHVaQIYbyTH8c3N8Ngb_jzzbkbeGK7HHo5PvF_geuqNRrNZJe6kJm7Da_Io2c4AHEX9lXVjoWTsQivh5zTn0vbZtx0DcArP5xARIB2h3sdGvAt0Tj1uoW4ivipCsjf0_Uwe9zf5QOoHA_qhoHuR-7L4Hu3iexTBbuzrOfXJE4_JDOtTxAVzNSiicxYB0Rus0VkEt1H-xLAvBus7PAgz1xBA9ZKReyqkyekE-itt2YPaThiM0KKcHXoC0oMNWoc-bND7fJ-5XdbGvI0L27dWtgVtd9L2SXs5-vle8Enzbuxgfdeyj7rflEPmzoAEchhyQKJFTixNeA9imPrnr7873L-DPZSJ7kDd8Dbw0g6uqDU7lvJov0gd2QafFT37AUHtl0Sw1XTh0J7vKyFT3W-h9NKX0mwvtubakn2U-VTtk6Ltm4jK-mw9ndC0s-mI8a6dJ-btSXPHplVj1f1sbbClPOjgU6zN0s5ducbWgCZQfGH2CWW7Zhb0igksj6P9HD0i3ev8CCVb2UV9fynvz6W8e30Ufgj7VYJ0_2p6iIt3VOKUd0WkvRAHkuk-pXgeyfSHBy7GF6ZPBLThYqn_lyCYTjDbg9C5mjpiwA3T976W2he9kJp5XeC06Xuj-1Qd-X3Nw6bfztazsVrCxiaCPt1DyvqA09kK1yIR5nUPeCGTMpmY_MR55BVM7iib-j40FcJQlOggV0yb8iakKpaiFg4hmG-grBcT-SGuk7ahUVLJXrGsHGufRuxSqnW4w3nORClK4yYKVmpQwKW4xmP10g6Q5dN1eTun6iqJ50zp8oA-kv4K7VqAK2wLE1Jbp4vj-W8c8M_XMZm8tkf4MZvypaAmUQwEM0WNVGRy2nj0lgkZc-EenuGRPdUwDUac5EfdLhpcaLAqBlxxvVKNCyFOTGleeQoBtDqSODoGRFhk42pddHT2ahPgoclqFE-Fzh3fIOS3W_tBoo56yEMb4wNhLy9daN5F9ASxvBfMtaCKHYR5XcPzBPRegPcjuu6N-_PcPHrhPqtX02ZdhVqQ2frF4zVWnBso-TCLC0JrWwLw1SIlMyyj8do2DkAUOCok-2wvdgkFIcHabb8J6x2pDXb3tfi1vY7G8INsAd_gUYFl-2IYJEmoy7wwCQgy1b1O5tc7U9sSkErt7bauFlOQ_CkhB-s0Z3WSM6CocjTvA7ZVlQ9k1WQ45Iq0bZR2l8iNqdob_O7ENNMGP9STdyrhZvApzEwYI_ap61Nss4DWa2bcGwPYYvuA0atXaH8izIUojYkYDfB2hP2FXBfarLCpcxTaf8EKBVOjmFia0HLgckTx7q8DBdr2vwP5jW1RCsztB4_LHZ5b63vZ4uT_Oyh7m63liip664OjskNLBiNLyFnqwpX_e2FNl8y294Ziv4Vpyr-yj77JmbHlrO6iTHH_nbTbjW167dEO9pJXNMY4ELlYuG8u2Xt4WXJvDsZmP4T8PRWs1tPLpIrlQkbwVjn1FfyWrubNW7HGIL4YV9tH5T3XR6Y-Og9oYg8qv0oZV_ai0reNHLuUuCiK0KKR526PdCR25sp1x1VLOq1SrQghzJ7_J0vtbDNTIdX-BUJmAxc",
-      "note": "6/8 Ostinato Creator"
-     },
-     {
-      "id": "l9ashsf",
-      "title": "Don't Worry, Be Happy",
-      "url": "https://eagleviewmusic.com/virtual-chordophone/index.html#lesson=~eJyNkk2P0zAQhv_K6r1wcUVTQqv6iBACiTuHqkJOMku9cezgcbobVf7vyG6SArtouVgzo3e-Hs8FhpidhSwEzvnVDSQM2-_Fbr8t1-tNuS93WwgEHQxB4qOzb8LdN-f9KO4-0N1n1fcjBHpndD1CXqZCQXGbvPrkfMNfXd1SA3mvDJOAP43h1P0dtS6kDogCLeVSZhIEP1AU4FqlGZ7FA3W9S_FOW8h3a4FOPSVjLRZp7hEFKlIBEopXTAECfCJjUi67wU4lU5ZrZ7tzDc9274nJhkWmK6_8mJBdQcYoYNTohnAj0dLIkHYwZtrg5lFYbGp0zqmc8ssYGd7sJDy87Hyd6gKvtPlN7pgWyUQ5q7T9MauqhGR2lO-X-KDNjemV0-Q8Ot9yr-rU_3B59RYe-Y_tIYti-Tx06sF5CHQUyEOifFtCoOo7yP0mM4FEpVjXKXylcTgm84ly3fv8Wz3VeTHnkr6AwM9rccxsUpJRFRlIfElHdXa6JsjDqtiI1XuxFuVxCn5y_tVi6Wv5hdabWa3tTQ1tz9sSOal5Ian8Zwv139vFGG_9eOA0iGqafTrqgTPUXZKrhx2OYr5v9FpZh_mD0_HFeIy_ACnwR3k",
-      "note": ""
-     }
-    ],
+    "items": [],
     "sendBack": true
    },
-   "cabinet": []
+   "cabinet": [
+    {
+     "id": "ocu9msd",
+     "title": "",
+     "note": "",
+     "date": "2026-11-24",
+     "items": [
+      {
+       "id": "xx8b1g5",
+       "title": "6/8 Ostinato Beat",
+       "url": "https://eagleviewmusic.com/Ostinato%20Builder%202.0/index.html#lesson=~eJzllMlu3DAMhl8l-M8CsnYw0a0LempzSHIbzEG22ViNFkeUMhkM_O6F5FmNoEuKFi1yISzxpyh-pLyCIWbvIE8FHouNOhqCxOR4evSOVIRA542ul5CrjYRs5_PSagc5ORGw6gny9OxEwPj6nhrIL8ow9QIcQ6pjClT06ukzKU6BGNIlY0rkbVD1_XajVu5tszmgLK_J-kfaHRkV3-fTQruMrf20n1BAu5zRkos88tQ61CYnRqC7ZFSAgPMx14p80ZaMKTVqWkDGkEigC8Tk4nap16UMy9qnnY-XHMluyzC6CiosIeG8I_S9gFFLn2JOsfsagJLigpe17TL8GR4gQAQBZmYItBBYYJ5z2s4n12RRM6iy7KGYkG3TYt4LWIoU-ODUUfjkeAqBy2JPz46nJazRj7qhIewpErnY8hZhTJ2huFtzqm4PtnqBmow5SLvq99OuMomvXrsDzXRfMu0P2jgQLR3yixzU-Lw5UB_Ira9TqXCVbFXKHtwVqTja4qUxqiqDcLhxUxoIiY8h6Xh0XaYrs1_40KzV-fLs3R1DzlbPPRXN7xNHb7cX6Czk5Vl-VpZu9J1TeYCukqWgog-Qk5HrAzlvtRuc09zGzXu5EIjrlzJbQTeQl-fn-6QgUakyLTbFvcHPEIYgNgXd-bZLs3LLQVfsvBd_Xran-F908_yiXWafB3iD_2KEv9VtmYJf5L8138P6I9E_BOvvwH8zgs9Olf_fz8PfT_U6yf5eByajDtRGdS9uwOv8r7yoAfN-3n8DsA5XDQ",
+       "note": ""
+      }
+     ],
+     "from": "Compound Rhythms (6/8)"
+    },
+    {
+     "id": "2s1fj51",
+     "title": "",
+     "note": "",
+     "date": "2026-11-24",
+     "items": [
+      {
+       "id": "stand58",
+       "title": "Over the River + Starter 6/8 Beat",
+       "url": "https://eagleviewmusic.com/Music%20Stand/#pair=~eNrtWs1y2zYQfhUV11JuJLuuo1vcTDqeiZ1M5GkPHh0gEhJRkYACgGIYj2b6Gn29Pkl3Af6JDWmJsaf22BcKBPf32wV2CeqWaENFQCYjjxhuIkYm5MOGqYEJ2eATx9GPg6mhysDo9KezwTmjhngkYlpLQSa3hAMzkUA4BJahQpahdgzD0-EZOUwuC7ghE6MStvXIWrKYTEQSRR4BbUtUtyGTcatI8GRwHSqZLEM7-4eUgQap2peKVdwrlgHvr_AgZqAfxmAB3Pkh2EMmN7lTq5GdkwpvLmC8jqiPWhdk6xU04zrN7zUiXSM6rhHVaQIYbyTH8c3N8Ngb_jzzbkbeGK7HHo5PvF_geuqNRrNZJe6kJm7Da_Io2c4AHEX9lXVjoWTsQivh5zTn0vbZtx0DcArP5xARIB2h3sdGvAt0Tj1uoW4ivipCsjf0_Uwe9zf5QOoHA_qhoHuR-7L4Hu3iexTBbuzrOfXJE4_JDOtTxAVzNSiicxYB0Rus0VkEt1H-xLAvBus7PAgz1xBA9ZKReyqkyekE-itt2YPaThiM0KKcHXoC0oMNWoc-bND7fJ-5XdbGvI0L27dWtgVtd9L2SXs5-vle8Enzbuxgfdeyj7rflEPmzoAEchhyQKJFTixNeA9imPrnr7873L-DPZSJ7kDd8Dbw0g6uqDU7lvJov0gd2QafFT37AUHtl0Sw1XTh0J7vKyFT3W-h9NKX0mwvtubakn2U-VTtk6Ltm4jK-mw9ndC0s-mI8a6dJ-btSXPHplVj1f1sbbClPOjgU6zN0s5ducbWgCZQfGH2CWW7Zhb0igksj6P9HD0i3ev8CCVb2UV9fynvz6W8e30Ufgj7VYJ0_2p6iIt3VOKUd0WkvRAHkuk-pXgeyfSHBy7GF6ZPBLThYqn_lyCYTjDbg9C5mjpiwA3T976W2he9kJp5XeC06Xuj-1Qd-X3Nw6bfztazsVrCxiaCPt1DyvqA09kK1yIR5nUPeCGTMpmY_MR55BVM7iib-j40FcJQlOggV0yb8iakKpaiFg4hmG-grBcT-SGuk7ahUVLJXrGsHGufRuxSqnW4w3nORClK4yYKVmpQwKW4xmP10g6Q5dN1eTun6iqJ50zp8oA-kv4K7VqAK2wLE1Jbp4vj-W8c8M_XMZm8tkf4MZvypaAmUQwEM0WNVGRy2nj0lgkZc-EenuGRPdUwDUac5EfdLhpcaLAqBlxxvVKNCyFOTGleeQoBtDqSODoGRFhk42pddHT2ahPgoclqFE-Fzh3fIOS3W_tBoo56yEMb4wNhLy9daN5F9ASxvBfMtaCKHYR5XcPzBPRegPcjuu6N-_PcPHrhPqtX02ZdhVqQ2frF4zVWnBso-TCLC0JrWwLw1SIlMyyj8do2DkAUOCok-2wvdgkFIcHabb8J6x2pDXb3tfi1vY7G8INsAd_gUYFl-2IYJEmoy7wwCQgy1b1O5tc7U9sSkErt7bauFlOQ_CkhB-s0Z3WSM6CocjTvA7ZVlQ9k1WQ45Iq0bZR2l8iNqdob_O7ENNMGP9STdyrhZvApzEwYI_ap61Nss4DWa2bcGwPYYvuA0atXaH8izIUojYkYDfB2hP2FXBfarLCpcxTaf8EKBVOjmFia0HLgckTx7q8DBdr2vwP5jW1RCsztB4_LHZ5b63vZ4uT_Oyh7m63liip664OjskNLBiNLyFnqwpX_e2FNl8y294Ziv4Vpyr-yj77JmbHlrO6iTHH_nbTbjW167dEO9pJXNMY4ELlYuG8u2Xt4WXJvDsZmP4T8PRWs1tPLpIrlQkbwVjn1FfyWrubNW7HGIL4YV9tH5T3XR6Y-Og9oYg8qv0oZV_ai0reNHLuUuCiK0KKR526PdCR25sp1x1VLOq1SrQghzJ7_J0vtbDNTIdX-BUJmAxc",
+       "note": "6/8 Ostinato Creator"
+      }
+     ],
+     "from": "Compound Rhythms (6/8)"
+    }
+   ]
   }
  ]
 }
