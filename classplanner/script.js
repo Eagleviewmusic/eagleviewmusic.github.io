@@ -1,6 +1,34 @@
 // The Garden layout's plants: garden/<plant>-<stage>.webp, stage 1 (empty pot) to 6 (full bloom)
 const GARDEN_PLANTS = ['flytrap', 'violet', 'daisy', 'rose', 'bellflower', 'dahlia', 'sunflower', 'tulip', 'lily', 'cactus'];
+// What each plant is called (the user's names, 2026-12-06): `name` on its pot's label and in
+// hover text, `inText` inside a sentence. The keys above are what the class data stores, so a
+// name can change here without touching anyone's backup. `label` = how the name may be split
+// on the pot's label: a space or a | (where the parts of a long word join, written with a
+// hyphen if the line breaks there) may start a new line.
+const GARDEN_PLANT_NAMES = {
+  flytrap: { name: 'Venus flytrap', inText: 'Venus flytrap', label: 'Venus fly|trap' },
+  violet: { name: 'Violet', inText: 'violet' },
+  daisy: { name: 'Daisy', inText: 'daisy' },
+  rose: { name: 'Rose', inText: 'rose' },
+  bellflower: { name: 'Harebell', inText: 'harebell', label: 'Hare|bell' },
+  dahlia: { name: 'Orange Dahlia', inText: 'orange dahlia' },
+  sunflower: { name: 'Sunflower', inText: 'sunflower', label: 'Sun|flower' },
+  tulip: { name: 'Tulip', inText: 'tulip' },
+  lily: { name: 'Stargazer Lily', inText: 'Stargazer lily', label: 'Star|gazer Lily' },
+  cactus: { name: 'Ball Cactus', inText: 'ball cactus' }
+};
 const GARDEN_STAGES = 6;
+// The paper label on the front of every pot. It goes on blank with a new pot and the plant's
+// name is written on it at this stage, when the first buds show, so a new plant stays a
+// mystery until then (user, 2026-12-06).
+const GARDEN_LABEL_STAGE = 4;
+// The label's size as a share of the picture's width, kept in step with .garden-pot-label in
+// styles.css. It covers the front of the pot's body, from just under the rim to just above
+// where the pot curves in at the bottom (user, 2026-12-06: as many lines as make the name
+// biggest). max = the biggest writing, so short names match the others instead of filling it.
+// squeeze = how much narrower than normal a line may be written (a long word squeezed in, as
+// a person writing a label would), so "Stargazer" needn't be written much smaller than the rest.
+const GARDEN_LABEL = { w: 0.40, h: 0.285, padX: 0.03, padY: 0.02, lineH: 0.88, max: 0.135, squeeze: 0.85 };
 // How many classes attended each of stages 1-5 lasts (stage 6 lasts until the flower is
 // replanted), for classes that meet once a week and classes that meet several times a week.
 // The user can change these in Settings > Garden Growth.
@@ -9423,7 +9451,7 @@ class SeatingChartApp {
         this.pendingGardenRegrow = student;
         const name = this.getStudentProfile(currentClass, student).firstName || student;
         const plant = this.getGardenPlant(currentClass, student);
-        const label = this.getGardenPlantLabel(plant).toLowerCase();
+        const label = this.getGardenPlantInText(plant);
         document.getElementById('gardenRegrowImg').src = this.getGardenBloomImage(plant);
         document.getElementById('gardenRegrowTitle').textContent = `${name}'s ${label} is in full bloom`;
         document.getElementById('gardenRegrowSame').textContent = `Regrow the ${label}`;
@@ -9554,7 +9582,7 @@ class SeatingChartApp {
         const name = profile.firstName || student;
         document.getElementById('gardenReplantImg').src = this.getGardenBloomImage(this.getGardenPlant(currentClass, student));
         document.getElementById('gardenReplantTitle').textContent = `Replant ${name}'s flower?`;
-        document.getElementById('gardenReplantText').textContent = `The ${this.getGardenPlantLabel(this.getGardenPlant(currentClass, student)).toLowerCase()} goes into the flower bed outside the window, where it stays. Then ${name} starts a new pot with a different mystery plant.`;
+        document.getElementById('gardenReplantText').textContent = `The ${this.getGardenPlantInText(this.getGardenPlant(currentClass, student))} goes into the flower bed outside the window, where it stays. Then ${name} starts a new pot with a different mystery plant.`;
         document.getElementById('gardenReplantModal').classList.add('active');
       }
 
@@ -9589,7 +9617,7 @@ class SeatingChartApp {
         const flower = currentClass.gardenBorder.find(f => f && f.id === flowerId);
         if (!flower) return;
         const name = this.getStudentProfile(currentClass, flower.student).firstName || flower.student;
-        const label = this.getGardenPlantLabel(flower.plant).toLowerCase();
+        const label = this.getGardenPlantInText(flower.plant);
         // Their latest flower goes back into their pot, undoing that replant
         const theirs = currentClass.gardenBorder.filter(f => f && f.student === flower.student);
         const isLatest = theirs[theirs.length - 1] === flower && (currentClass.classList || []).includes(flower.student);
@@ -9607,7 +9635,78 @@ class SeatingChartApp {
       }
 
       getGardenPlantLabel(plant) {
-        return plant === 'flytrap' ? 'Venus flytrap' : plant.charAt(0).toUpperCase() + plant.slice(1);
+        const names = GARDEN_PLANT_NAMES[plant];
+        return names ? names.name : String(plant || '');
+      }
+
+      // The plant's name inside a sentence ("the orange dahlia")
+      getGardenPlantInText(plant) {
+        const names = GARDEN_PLANT_NAMES[plant];
+        return names ? names.inText : String(plant || '');
+      }
+
+      // The paper label on the front of a pot: blank until the plant flowers, then its name,
+      // as big as the label has room for (up to GARDEN_LABEL.max), on as many lines as that takes.
+      // Each student's label is stuck on a little crooked, the same way every time.
+      gardenPotLabelHTML(plant, stage, student) {
+        const tilt = ((this.nameHash(student) % 7) - 3) * 0.6;
+        if (stage < GARDEN_LABEL_STAGE) {
+          return `<div class="garden-pot-label" style="--label-tilt: ${tilt}deg" aria-hidden="true"></div>`;
+        }
+        const names = GARDEN_PLANT_NAMES[plant];
+        const fit = this.fitGardenPotLabel((names && names.label) || this.getGardenPlantLabel(plant));
+        const lines = fit.lines.map((line, i) => {
+          const squeeze = fit.squeeze[i] < 0.999 ? ` style="--squeeze: ${fit.squeeze[i].toFixed(3)}"` : '';
+          return `<span${squeeze}>${this.escapeHtml(line)}</span>`;
+        }).join(' ');
+        // read aloud as the whole name, not "Sun- flower"
+        const name = this.escapeHtml(this.getGardenPlantLabel(plant));
+        return `<div class="garden-pot-label" role="img" aria-label="${name}" style="--label-tilt: ${tilt}deg; --label-font: ${fit.size.toFixed(4)}">${lines}</div>`;
+      }
+
+      // Tries every way of breaking the name into lines (at its spaces and its | joins) and
+      // keeps the one with the biggest writing; on a tie, the fewer lines. A line too long for the
+      // label may be written narrower (down to GARDEN_LABEL.squeeze) rather than smaller. Breaking
+      // a word in two is harder to read, so a hyphenated layout must write at least 10% bigger to
+      // be chosen ("Sun- / flower" yes, "Star- / gazer Lily" no), and squeezed writing counts a
+      // little smaller than it is. The size is a share of the picture's width (CSS multiplies it
+      // by --garden-w), so one fit serves every pot size and the camera snapshot.
+      fitGardenPotLabel(text) {
+        if (!this.seatNameCtx) this.seatNameCtx = document.createElement('canvas').getContext('2d');
+        const ctx = this.seatNameCtx;
+        ctx.font = `100px ${SEAT_NAME.font}`;
+        const L = GARDEN_LABEL;
+        const room = L.w - 2 * L.padX;
+        const widthOf = line => Math.max(1, ctx.measureText(line).width) / 100;
+        const sizeFor = lines => Math.min(
+          L.max,
+          room / (L.squeeze * Math.max(...lines.map(widthOf))),
+          (L.h - 2 * L.padY) / (lines.length * L.lineH)
+        );
+        // pieces of the name and what joins each to the next: ' ' between words, '|' inside one
+        const parts = String(text).trim().split(/(\s+|\|)/).filter(Boolean);
+        const pieces = parts.filter((_, i) => i % 2 === 0);
+        const joins = parts.filter((_, i) => i % 2 === 1).map(j => (j === '|' ? '|' : ' '));
+        let best = null;
+        for (let mask = 0; mask < (1 << joins.length); mask++) {
+          const lines = [pieces[0]];
+          joins.forEach((join, i) => {
+            if (mask & (1 << i)) {
+              if (join === '|') lines[lines.length - 1] += '-';
+              lines.push(pieces[i + 1]);
+            } else {
+              lines[lines.length - 1] += (join === '|' ? '' : ' ') + pieces[i + 1];
+            }
+          });
+          const size = sizeFor(lines);
+          const squeeze = lines.map(line => Math.min(1, room / (size * widthOf(line))));
+          const hyphens = joins.some((join, i) => join === '|' && (mask & (1 << i)));
+          const score = (hyphens ? size / 1.1 : size) * (1 - (1 - Math.min(...squeeze)) / 2);
+          if (!best || score > best.score + 1e-6 || (Math.abs(score - best.score) <= 1e-6 && lines.length < best.lines.length)) {
+            best = { lines, size, squeeze, score };
+          }
+        }
+        return best;
       }
 
       // The grass border along the top: every replanted flower, oldest first. As it fills,
@@ -12299,13 +12398,18 @@ class SeatingChartApp {
         if (isGarden && safeName) {
           const { sessions, stage, starts } = this.getGardenGrowth(currentClass, safeName);
           const plant = this.getGardenKind(currentClass, safeName, starts[starts.length - 1]) || GARDEN_PLANTS[0];
-          plantHTML = `<img class="garden-plant" src="${this.getGardenImage(plant, stage)}" data-plant="${plant}" alt="" draggable="false">`;
+          plantHTML = `<img class="garden-plant" src="${this.getGardenImage(plant, stage)}" data-plant="${plant}" alt="" draggable="false">`
+            + this.gardenPotLabelHTML(plant, stage, safeName);
           if (this.canReplantGarden(stage, isCardAbsent)) seat.classList.add('garden-ripe');
+          // Once the label has the plant's name, so does the hover text
+          const growth = `stage ${stage} of ${GARDEN_STAGES} (${sessions} ${sessions === 1 ? 'class' : 'classes'})`;
           seat.title = stage === GARDEN_STAGES
-            ? 'Full bloom. Click the flower to replant it.'
+            ? `${this.getGardenPlantLabel(plant)} in full bloom. Click the flower to replant it.`
             : sessions === 0
               ? 'New pot: it grows when attendance is taken'
-              : `Stage ${stage} of ${GARDEN_STAGES} (${sessions} ${sessions === 1 ? 'class' : 'classes'})`;
+              : stage >= GARDEN_LABEL_STAGE
+                ? `${this.getGardenPlantLabel(plant)}, ${growth}`
+                : growth.charAt(0).toUpperCase() + growth.slice(1);
         }
 
         seat.innerHTML = `
