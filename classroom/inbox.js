@@ -69,9 +69,15 @@
       const name = cleanName(b.name);
       if (!name) return;
       const devs = (Array.isArray(b.devs) ? b.devs : []).filter(d => typeof d === 'string' && /^[0-9a-f]{16}$/.test(d) && !seen.has(d) && seen.add(d));
-      out.bins.push({ id: b.id, name, named: !!b.named, first: cleanName(b.first) || name, from: typeof b.from === 'string' ? b.from.slice(0, 30) : '',
+      const bin = { id: b.id, name, named: !!b.named, first: cleanName(b.first) || name, from: typeof b.from === 'string' ? b.from.slice(0, 30) : '',
         cls: out.classes.some(k => k.id === b.cls) ? b.cls : '', grade: typeof b.grade === 'string' ? b.grade.slice(0, 20) : '',
-        devs: devs.slice(0, 20), at: Number(b.at) || 0 });
+        devs: devs.slice(0, 100), at: Number(b.at) || 0 };
+      // MERGE (below): work dragged in from another bin keeps its name there: a computer or a message id → that name
+      if (b.by && typeof b.by === 'object') Object.keys(b.by).slice(0, 500).forEach(k => {
+        const n = cleanName(b.by[k]);
+        if (n && (/^[0-9a-f]{16}$/.test(k) || MESSAGE_ID.test(k))) (bin.by = bin.by || {})[k] = n;
+      });
+      out.bins.push(bin);
     });
     if (p.pins && typeof p.pins === 'object') Object.keys(p.pins).forEach(id => {
       if (MESSAGE_ID.test(id) && out.bins.some(b => b.id === p.pins[id])) out.pins[id] = p.pins[id];
@@ -238,11 +244,16 @@
        deletes an empty bin. Kept with the Classes in the mailbox (PUT /prefs), so they are on any computer.
      • A YEAR (2026-12-07, below): a bin keeps its work for a year; the Messages list shows the last 30 days. */
   let mode = 'messages', openBin = null, place = '#/';     // #/ · #/bins · #/b/<bin id>
+  // MERGE: the id of the bin that wiggles (Bins page); the drag going on ({ id, card, pid, … }); a drawing put off by it
+  let wiggle = null, drag = null, drawLater = false;
   const binById = id => (id && prefs.bins.find(b => b.id === id)) || null;
   function indexBins() { devIndex = new Map(); prefs.bins.forEach(b => b.devs.forEach(d => devIndex.set(d, b))); }
   indexBins();
   const binOf = m => (m.dev && devIndex.get(m.dev)) || binById(prefs.pins[m.id]);
-  const who = m => { const b = binOf(m); return b ? b.name : m.name; };       // the name the teacher sees
+  // MERGE: the name work dragged in from another bin had there ('' = the bin's own student)
+  const authorOf = (b, m) => (b && b.by && ((m.dev && b.by[m.dev]) || b.by[m.id])) || '';
+  const ownDevs = b => b.devs.filter(d => !(b.by && b.by[d]));        // the computers of the bin's own student
+  const who = m => { const b = binOf(m); return b ? authorOf(b, m) || b.name : m.name; };       // the name the teacher sees
   /* A YEAR (2026-12-07, the user: "Can we get the bins to hold the contents longer than 30 days?"): the mailbox keeps
      a message a year now, but the Messages list (POST /inbox) still gets only the last 30 days. Work older than that
      comes to the bins in two steps: GET /kept, a summary of each (who, class, when, what, score, computer: read from
@@ -353,13 +364,15 @@
       delete prefs.pins[m.id];
       changed = true;
       if (devIndex.has(m.dev)) return;
-      if (b && !b.devs.length) { b.devs.push(m.dev); devIndex.set(m.dev, b); }
+      // MERGE: work dragged in from another bin stays in this one, its computer with it, under its name
+      const by = b && b.by && b.by[m.id];
+      if (b && (by || !ownDevs(b).length)) { b.devs.push(m.dev); devIndex.set(m.dev, b); if (by) b.by[m.dev] = by; }
       else newBin(m, b ? b.cls : undefined);
     });
     // 2. a computer no bin has: a bin made from names (same grade and first name, no computer yet) takes it, or a new bin
     oldest.forEach(m => {
       if (!m.dev || devIndex.has(m.dev)) return;
-      const twin = prefs.bins.find(b => !b.devs.length && b.grade === (m.classId || '') && normName(b.first) === normName(m.name));
+      const twin = prefs.bins.find(b => !ownDevs(b).length && b.grade === (m.classId || '') && normName(b.first) === normName(m.name));
       if (twin) { twin.devs.push(m.dev); devIndex.set(m.dev, twin); } else newBin(m);
       changed = true;
     });
@@ -367,13 +380,13 @@
     oldest.forEach(m => {
       if (m.dev || binById(prefs.pins[m.id])) return;
       const same = prefs.bins.filter(b => b.grade === (m.classId || '') && normName(b.first) === normName(m.name));
-      prefs.pins[m.id] = (same.find(b => !b.devs.length) || same[0] || newBin(m)).id;
+      prefs.pins[m.id] = (same.find(b => !ownDevs(b).length) || same[0] || newBin(m)).id;
       changed = true;
     });
-    // 4. a bin is named from the first work in it, until the teacher names it
+    // 4. a bin is named from the first work in it, until the teacher names it (not from work dragged in from another bin)
     oldest.forEach(m => {
       const b = binOf(m);
-      if (!b || b.named || (b.from && String(m.at) >= b.from) || !cleanName(m.name)) return;
+      if (!b || b.named || authorOf(b, m) || (b.from && String(m.at) >= b.from) || !cleanName(m.name)) return;
       b.name = b.first = cleanName(m.name); b.from = m.at; changed = true;
     });
     // 5. A YEAR: forget pins of work past the mailbox's year (a pin stays while its work is kept, shown or not: older
@@ -386,6 +399,12 @@
     const before = prefs.bins.length;
     prefs.bins = prefs.bins.filter(b => b.named || b.cls || b.devs.length || used.has(b.id));
     if (prefs.bins.length !== before) changed = true;
+    // MERGE: a name kept for a computer or a piece of work that isn't in the bin any more goes
+    prefs.bins.forEach(b => {
+      if (!b.by) return;
+      Object.keys(b.by).forEach(k => { if (!b.devs.includes(k) && prefs.pins[k] !== b.id) { delete b.by[k]; changed = true; } });
+      if (!Object.keys(b.by).length) delete b.by;
+    });
     if (changed) savePrefs(); else indexBins();
     return changed;
   }
@@ -405,13 +424,36 @@
     if (!keep.cls) keep.cls = gone.cls;
     if (!keep.named && gone.named) { keep.name = gone.name; keep.named = true; }
     if (gone.from && (!keep.from || gone.from < keep.from)) { keep.first = gone.first; keep.from = gone.from; if (!keep.named) keep.name = gone.first; }
+    if (gone.by) keep.by = Object.assign(keep.by || {}, gone.by);     // work gone had from other bins keeps its names
+    prefs.bins = prefs.bins.filter(b => b !== gone);
+    savePrefs();
+  }
+  /* MERGE (2026-12-07, the user: "a button on the top right of each bin that when pressed, the bin wiggles, and I can
+     drag it and drop it into another bin. When it goes into another, the wiggle bin is deleted and the other bin will
+     aquire its contents. the name of the author will remain the same as it was in the previous bin.")
+     gone's computers and work go into keep, and each piece keeps the name it had in gone (keep.by: a computer or a
+     message id → that name), so the Messages list, the viewer and the bin show whose it is. keep keeps its own name,
+     class and first work; gone goes away. Unlike Join (a bin's page: the same student on another computer), which puts
+     the work under keep's name. Work from a computer gone had goes on coming to keep, under that name; ✎ Move to
+     → "A new bin of its own" on one of its pieces takes it out again. */
+  function mergeBins(keep, gone) {
+    const by = keep.by || {}, had = gone.by || {};
+    const tag = k => { const n = had[k] || gone.name; if (normName(n) !== normName(keep.name)) by[k] = n; else delete by[k]; };
+    gone.devs.forEach(d => { if (!keep.devs.includes(d)) keep.devs.push(d); tag(d); });
+    Object.keys(prefs.pins).forEach(id => { if (prefs.pins[id] === gone.id) { prefs.pins[id] = keep.id; tag(id); } });
+    if (Object.keys(by).length) keep.by = by; else delete keep.by;
     prefs.bins = prefs.bins.filter(b => b !== gone);
     savePrefs();
   }
   // one piece of work to another bin, or a new one. Work with a computer takes the computer: all it sent goes too
   function moveMessage(m, toId) {
-    const from = binOf(m);
+    const from = binOf(m), was = authorOf(from, m);
+    if (was) {                                         // MERGE: it takes the name of the bin it goes to
+      delete from.by[m.id]; if (m.dev) delete from.by[m.dev];
+      if (!Object.keys(from.by).length) delete from.by;
+    }
     let to = toId === 'new' ? null : binById(toId);
+    const made = !to;
     if (m.dev) {
       if (from) from.devs = from.devs.filter(d => d !== m.dev);
       // a new bin is named from the first work that computer sent
@@ -422,6 +464,8 @@
       if (!to) to = newBin(m, from ? from.cls : undefined);
       prefs.pins[m.id] = to.id;
     }
+    // MERGE: work dragged in from another bin, taken out again into a bin of its own, gets back the name it had there
+    if (made && was && normName(was) !== normName(to.name)) { to.name = was; to.named = true; }
     savePrefs();
     return to;
   }
@@ -451,29 +495,44 @@
     if (!groups.length) return `<div class="empty-card"><b>No bins here.</b></div>`;
     const hint = prefs.classes.length ? 'Tick bins, then <b>Move to</b> one of your classes.'
       : 'Make your classes with <b>✎ Edit</b> (at the end of the tabs), then tick bins and <b>Move to</b> a class.';
+    const w = binById(wiggle);
     return groups.map(g => `<section class="bin-group${g.loose ? ' loose' : ''}" style="${paint(g.color || 'slate')}">
         <h2 class="bin-group-head"><i class="tab-dot" aria-hidden="true"></i>${esc(g.title)}<span class="tab-n">${g.bins.length}</span></h2>
         ${g.loose ? `<p class="fine bin-hint">${hint}</p>` : ''}
         ${g.bins.length ? `<div class="bin-grid">${g.bins.map(binCard).join('')}</div>`
           : `<p class="fine bin-hint">No one in ${esc(g.title)} yet. In <b>All</b> or a grade, tick bins and press <b>Move to ${esc(g.title)}</b>.</p>`}
-      </section>`).join('');
+      </section>`).join('')
+      // MERGE: while a bin wiggles, what to do with it (over the bottom of the page; the space keeps the last bins clear of it)
+      + (w ? `<div class="wiggle-space" aria-hidden="true"></div><div class="wiggle-bar" role="status">
+          <span>Drag <b>${esc(w.name)}</b>’s bin onto another bin, or press <b>⤵ Here</b> on one. Everything in it moves there, still under ${esc(w.name)}’s name.</span>
+          <button class="btn small" type="button" data-grab-stop>Done</button></div>` : '');
   }
+  const MOVE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2l3.2 3.2h-2.2V11h5.8V8.8L22 12l-3.2 3.2V13H13v5.8h2.2L12 22l-3.2-3.2H11V13H5.2v2.2L2 12l3.2-3.2V11H11V5.2H8.8z"/></svg>';
   function binCard(b) {
     const ms = binItems(b), isPicked = picked.has(b.id), twins = twinsOf(b).length;
     const pills = ms.filter(m => m.score).slice(0, 5).map(m => `<span class="msg-score" title="${esc(m.item || '')}">${esc(m.score.label)}</span>`).join('');
-    return `<article class="bin-card${isPicked ? ' is-picked' : ''}" data-bin="${b.id}" style="${paint(binColor(b))}">
+    const also = [...new Set(Object.values(b.by || {}))];      // MERGE: the names of work dragged in from other bins
+    // MERGE: top right, the move arrows make the bin wiggle (then it can be dragged); while one wiggles, the others say ⤵ Here
+    const w = binById(wiggle), shaking = w === b;
+    const corner = shaking ? `<button class="bin-grab on" type="button" data-grab="${b.id}" aria-pressed="true" title="Stop: ${esc(b.name)}’s bin stays where it is">Done</button>`
+      : w ? `<button class="bin-grab here" type="button" data-drop-into="${b.id}" title="Put everything in ${esc(w.name)}’s bin into ${esc(b.name)}’s">⤵ Here</button>`
+      : `<button class="bin-grab" type="button" data-grab="${b.id}" aria-pressed="false" title="Put ${esc(b.name)}’s bin into another bin: press, then drag it onto one"
+          aria-label="Put ${esc(b.name)}’s bin into another bin">${MOVE_ICON}</button>`;
+    return `<article class="bin-card${isPicked ? ' is-picked' : ''}${shaking ? ' wiggling' : ''}" data-bin="${b.id}" style="${paint(binColor(b))}">
       <label class="msg-pick" title="Tick to put ${esc(b.name)} in a class"><input type="checkbox" data-pick="${b.id}"${isPicked ? ' checked' : ''}
         aria-label="Tick ${esc(b.name)}’s bin"></label>
-      <a class="bin-main" href="#/b/${b.id}" title="Open ${esc(b.name)}’s bin">
+      <a class="bin-main" href="#/b/${b.id}" title="${shaking ? 'Drag me onto another bin' : `Open ${esc(b.name)}’s bin`}"${shaking ? ' draggable="false"' : ''}>
         <span class="bin-top"><b class="bin-name">${esc(b.name)}</b>${twins ? `<span class="bin-twin" title="Another bin from ${esc(gradeName(b.grade))} has this name">👥</span>` : ''}</span>
+        ${also.length ? `<span class="bin-also" title="Work from other bins, under the names it had there">＋ ${also.map(esc).join(', ')}</span>` : ''}
         <span class="bin-sub">Bin ${b.id} · ${computers(b)}</span>
         <span class="bin-stats">${ms.length ? (ms.length === 1 ? '1 thing sent' : ms.length + ' things sent') : 'Nothing yet'}${pills ? ' ' + pills : ''}</span>
-      </a></article>`;
+      </a>${corner}</article>`;
   }
   // one bin's page: its name (type to rename), ID, class, computers, the names typed; Join, Delete; then its work
   function binPageHtml(b) {
     const ms = binItems(b), twins = twinsOf(b), others = prefs.bins.filter(x => x !== b).sort(byName);
     const typed = [...new Set(ms.map(m => cleanName(m.name)).filter(Boolean))];
+    const also = [...new Set(ms.map(m => authorOf(b, m)).filter(Boolean))];        // MERGE
     const where = x => x.cls ? ownName(x.cls) : gradeName(x.grade);
     return `<section class="bin-page" style="${paint(binColor(b))}">
       <div class="bin-head">
@@ -488,6 +547,7 @@
         <span>Sends from <b>${esc(gradeName(b.grade))}</b></span>
         <span>${computers(b)}</span>
         ${typed.length ? `<span>${typed.length > 1 ? 'Names' : 'Name'} typed: ${typed.map(n => `<b>${esc(n)}</b>`).join(', ')}</span>` : ''}
+        ${also.length ? `<span title="Bins dragged into this one: their work keeps its name">From other bins: ${also.map(n => `<b>${esc(n)}</b>`).join(', ')}</span>` : ''}
       </div>
       <p class="fine bin-explain">${b.devs.length
         ? `Whatever name is typed, work sent from ${b.devs.length > 1 ? 'these computers' : 'this computer'} comes to this bin.`
@@ -573,13 +633,21 @@
   }
 
   let toastTimer = 0;
-  function toast(text) {
+  // act: { label, run } → a button in the notice (MERGE: ↶ Undo), which then stays a while longer
+  function toast(text, act) {
     let t = document.querySelector('.cl-toast');
     if (!t) { t = document.createElement('div'); t.className = 'cl-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.textContent = text;
+    t.classList.toggle('has-act', !!act);
+    if (act) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'toast-act'; b.textContent = act.label;
+      b.addEventListener('click', () => { clearTimeout(toastTimer); t.classList.remove('on', 'has-act'); act.run(); }, { once: true });
+      t.append(' ', b);
+    }
     t.classList.add('on');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('on'), 2800);
+    toastTimer = setTimeout(() => t.classList.remove('on', 'has-act'), act ? 9000 : 2800);
   }
 
   function showLogin(message) {
@@ -600,9 +668,12 @@
 
   // keepPanel: the 30 s refresh leaves the Edit panel alone (a class name half typed in it stays)
   function render(o) {
+    if (drag) { drawLater = true; return; }                 // MERGE: not under a bin being dragged (drawn when it lands)
     if (!tabIds().includes(filter)) filter = 'all';
     // BINS: a bin that is gone (joined, deleted, here or on another computer) → the Bins page
     if (mode === 'bin' && !binById(openBin)) { mode = 'bins'; openBin = null; place = '#/bins'; history.replaceState(null, '', '#/bins'); }
+    // MERGE: the wiggle stops when its bin isn't showing (another page or tab, or gone)
+    if (wiggle && (mode !== 'bins' || !binsIn(filter).some(b => b.id === wiggle))) wiggle = null;
     const pool = pickPool();
     [...picked].forEach(id => { if (!pool.some(x => x.id === id)) picked.delete(id); });
     drawViews();
@@ -653,7 +724,7 @@
       : link && link.ok ? `🔗 A link to their ${esc(link.app.name)}` : '';
     const peek = kindish && m.message ? `<span class="msg-peek"> · 💬 ${esc(m.message)}</span>` : '';
     const name = who(m), bin = binOf(m);                    // BINS: the bin's name; the name typed, if it differs
-    const typed = bin && normName(m.name) !== normName(bin.name) ? `<span class="msg-typed">typed “${esc(m.name)}”</span>` : '';
+    const typed = bin && normName(m.name) !== normName(name) ? `<span class="msg-typed">typed “${esc(m.name)}”</span>` : '';
     const whose = esc(name) + '’s ' + (m.kind === 'work' || isChain ? 'work' : link && link.ok ? link.app.name : 'link');
     const open = !link || !link.ok ? ''
       : opensHere(m) ? `<a class="btn small primary msg-open" href="#/m/${encodeURIComponent(m.id)}" title="Open ${whose}">${workIcon} Open</a>`
@@ -971,7 +1042,7 @@
     const next = bh ? 'bin' : h === '#/bins' ? 'bins' : 'messages', nextBin = bh ? bh[1] : null;
     if (!hit) place = next === 'messages' ? '#/' : h;
     if (next !== mode || nextBin !== openBin) {
-      mode = next; openBin = nextBin; picked.clear();
+      mode = next; openBin = nextBin; picked.clear(); wiggle = null;
       if (loaded) { render({ keepPanel: true }); window.scrollTo(0, 0); }
     }
     hideViewer();
@@ -1178,6 +1249,139 @@
     deleteBin(b);
     location.hash = '#/bins';
     toast(`${b.name}’s bin is deleted`);
+  });
+
+  /* ---------- MERGE: the wiggle and the drag (Bins page) ----------
+     The move arrows at a bin card's top right make it wiggle; pressing them again (Done), Done in the bar, Esc or a
+     click anywhere else stops it. A wiggling card is dragged with pointer events (mouse, touch screen, pen alike): a
+     copy follows the pointer, the card under it lights up, the page scrolls near the top and bottom, and letting go
+     over another card puts the wiggling bin into that one (mergeBins). Every other card says ⤵ Here meanwhile: a
+     press does the same (for the keyboard, or a drag that's awkward on a long page). The notice offers ↶ Undo. */
+  const binCardOf = id => document.querySelector(`#list .bin-card[data-bin="${id}"]`);
+  function setWiggle(id) {
+    wiggle = id;
+    render({ keepPanel: true });
+    const card = id && binCardOf(id);
+    const again = card ? card.querySelector('[data-grab]') : null;
+    if (again) again.focus({ preventScroll: true });
+  }
+  function stopWiggle(focusId) {
+    if (drag) endDrag(false);
+    if (!wiggle) return;
+    const was = wiggle;
+    wiggle = null;
+    render({ keepPanel: true });
+    const card = binCardOf(focusId || was), again = card && card.querySelector('[data-grab]');
+    if (again && focusId !== false) again.focus({ preventScroll: true });
+  }
+  function dropInto(keep, gone) {
+    const before = JSON.stringify(prefs), name = gone.name;
+    wiggle = null;
+    mergeBins(keep, gone);
+    render({ keepPanel: true });
+    const card = binCardOf(keep.id);
+    if (card) { card.classList.add('just-merged'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    toast(`${name}’s work is in ${keep.name}’s bin now`, { label: '↶ Undo', run: () => {
+      prefs = tidyPrefs(JSON.parse(before));
+      fileMessages();                       // anything that came in meanwhile
+      savePrefs();
+      render({ keepPanel: true });
+      toast(`${name}’s bin is back`);
+    } });
+  }
+  $('#list').addEventListener('click', e => {
+    const g = e.target.closest('[data-grab]');
+    if (g) { if (wiggle === g.dataset.grab) stopWiggle(g.dataset.grab); else setWiggle(g.dataset.grab); return; }
+    if (e.target.closest('[data-grab-stop]')) { stopWiggle(); return; }
+    const h = e.target.closest('[data-drop-into]');
+    const keep = h && binById(h.dataset.dropInto), gone = binById(wiggle);
+    if (keep && gone && keep !== gone) dropInto(keep, gone);
+  });
+
+  let dragEnded = 0;            // when a drag let go: the click that comes with it opens nothing
+  // the pointer down on the wiggling card: a drag once it moves a little (a tap does nothing)
+  $('#list').addEventListener('pointerdown', e => {
+    if (!wiggle || drag || mode !== 'bins' || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const card = e.target.closest('.bin-card.wiggling');
+    if (!card || e.target.closest('button, input, label')) return;
+    e.preventDefault();         // no text picked up on the way
+    drag = { id: card.dataset.bin, card, pid: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY,
+      live: false, ghost: null, over: null, dx: 0, dy: 0, raf: 0 };
+    try { card.setPointerCapture(e.pointerId); } catch (err) { /* fine: the document still hears it */ }
+  });
+  // the browser's own link drag never starts from a wiggling card
+  $('#list').addEventListener('dragstart', e => { if (wiggle && e.target.closest && e.target.closest('.bin-card.wiggling')) e.preventDefault(); });
+  function liftCard() {
+    const r = drag.card.getBoundingClientRect(), g = drag.card.cloneNode(true);
+    g.classList.remove('wiggling', 'is-picked'); g.classList.add('bin-ghost');
+    g.removeAttribute('data-bin'); g.setAttribute('aria-hidden', 'true');
+    g.querySelectorAll('input, button, a').forEach(n => n.setAttribute('tabindex', '-1'));
+    g.style.width = r.width + 'px'; g.style.height = r.height + 'px';
+    drag.dx = drag.x0 - r.left; drag.dy = drag.y0 - r.top;
+    document.body.appendChild(g);
+    drag.ghost = g; drag.live = true;
+    drag.card.classList.add('lifted');
+    document.body.classList.add('bin-dragging');
+    drag.raf = requestAnimationFrame(edgeScroll);
+  }
+  function moveGhost() {
+    drag.ghost.style.transform = `translate(${drag.x - drag.dx}px, ${drag.y - drag.dy}px) rotate(2deg)`;
+    const under = document.elementFromPoint(drag.x, drag.y);
+    const card = under && under.closest ? under.closest('#list .bin-card') : null;
+    const over = card && card !== drag.card ? card : null;
+    if (over === drag.over) return;
+    if (drag.over) drag.over.classList.remove('drop-over');
+    if (over) over.classList.add('drop-over');
+    drag.over = over;
+  }
+  // near the top (under the header, which stays put on a wide screen) or the bottom: the page scrolls
+  function edgeScroll() {
+    if (!drag || !drag.live) return;
+    const head = document.querySelector('.t-top'), hb = head ? Math.max(0, head.getBoundingClientRect().bottom) : 0;
+    const top = hb + 50, bottom = window.innerHeight - 60;
+    const v = drag.y < top ? -Math.ceil((top - drag.y) / 4) : drag.y > bottom ? Math.ceil((drag.y - bottom) / 4) : 0;
+    if (v) { window.scrollBy(0, Math.max(-24, Math.min(24, v))); moveGhost(); }
+    drag.raf = requestAnimationFrame(edgeScroll);
+  }
+  document.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.live) { if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 6) return; liftCard(); }
+    moveGhost();
+  });
+  // drop: true = let go (over another card: into it); false = called off (Esc, the browser took the pointer)
+  function endDrag(drop) {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    if (d.ghost) d.ghost.remove();
+    d.card.classList.remove('lifted');
+    if (d.over) d.over.classList.remove('drop-over');
+    document.body.classList.remove('bin-dragging');
+    if (d.live) dragEnded = Date.now();
+    const keep = drop && d.over && binById(d.over.dataset.bin), gone = binById(d.id);
+    const later = drawLater;
+    drawLater = false;
+    if (keep && gone && keep !== gone) dropInto(keep, gone);
+    else if (later) render({ keepPanel: true });
+  }
+  document.addEventListener('pointerup', e => { if (drag && e.pointerId === drag.pid) endDrag(true); });
+  document.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.pid) endDrag(false); });
+  // a click: the one that ends a drag does nothing; while a bin wiggles, a click on it does nothing, and one anywhere
+  // else (but ⤵ Here, Done and the bar) stops the wiggle; a click on another bin's card doesn't open it then
+  document.addEventListener('click', e => {
+    if (Date.now() - dragEnded < 400) { e.preventDefault(); e.stopPropagation(); return; }
+    if (!wiggle || !e.target.closest) return;
+    if (e.target.closest('[data-grab], [data-drop-into], .wiggle-bar')) return;
+    if (e.target.closest('#list .bin-card.wiggling')) { e.preventDefault(); return; }
+    if (e.target.closest('#list .bin-main')) e.preventDefault();
+    stopWiggle(false);
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || (!wiggle && !drag) || viewing) return;
+    e.preventDefault();
+    stopWiggle();
   });
   $('#expand').addEventListener('click', () => {
     const shown = shownItems();

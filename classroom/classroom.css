@@ -353,10 +353,39 @@ textarea.field { resize: vertical; min-height: 2.6rem; }
 .msg-bin { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; font-weight: 600; max-width: 100%; }
 .msg-bin label { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; max-width: 100%; }
 .msg-typed { color: #b45309; font-weight: 700; font-size: 0.88rem; }
+/* MERGE (inbox.js, 2026-12-07): the move arrows at a bin card's top right make it wiggle; drag it onto another card
+   (or press ⤵ Here on one) and its work goes there, under the names it had */
+.bin-also { min-width: 0; color: var(--ink); font-size: 0.85rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-grab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.2rem; min-width: 34px; height: 34px; margin: 0.3rem 0.3rem 0 0;
+  padding: 0 0.4rem; border-radius: 9px; border: 1.5px solid transparent; background: transparent; color: var(--muted); font: inherit; font-weight: 800;
+  font-size: 0.85rem; white-space: nowrap; cursor: pointer; }
+.bin-grab:hover, .bin-grab:focus-visible { background: #fff; border-color: var(--main); color: var(--ink); outline: none; }
+.bin-grab.on { background: var(--main); border-color: var(--main); color: #fff; padding: 0 0.7rem; }
+.bin-grab.here { background: #fff; border: 1.5px dashed var(--main); color: var(--ink); padding: 0 0.6rem; }
+.bin-grab.here:hover, .bin-grab.here:focus-visible { background: var(--main); border-style: solid; color: #fff; }
+@keyframes bin-wiggle { 0%, 100% { transform: rotate(-1.3deg); } 50% { transform: rotate(1.3deg); } }
+.bin-card.wiggling { position: relative; z-index: 2; background: #fff; border-color: var(--main); box-shadow: 0 0 0 2px var(--main), var(--shadow-up);
+  animation: bin-wiggle 0.28s ease-in-out infinite; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.bin-card.wiggling .bin-main { cursor: grab; -webkit-user-drag: none; }
+.bin-card.lifted { animation: none; opacity: 0.35; box-shadow: none; border-style: dashed; }
+.bin-card { transition: transform 0.12s, box-shadow 0.12s; }
+.bin-card.drop-over { background: #fff; border-color: var(--main); box-shadow: 0 0 0 3px var(--main), var(--shadow-up); transform: scale(1.04); }
+.bin-ghost { position: fixed; left: 0; top: 0; z-index: 60; margin: 0; pointer-events: none; opacity: 0.95; background: #fff; border-color: var(--main);
+  box-shadow: 0 0 0 2px var(--main), 0 18px 36px rgba(15, 23, 42, 0.25); transition: none; }
+body.bin-dragging, body.bin-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+@keyframes bin-merged { from { box-shadow: 0 0 0 7px var(--main); } to { box-shadow: 0 0 0 0 transparent; } }
+.bin-card.just-merged { animation: bin-merged 1.3s ease-out; }
+.wiggle-space { height: 4.5rem; }
+.wiggle-bar { position: fixed; left: 50%; bottom: 1rem; z-index: 45; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 2rem);
+  display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 0.6rem 0.55rem 1.1rem; border-radius: 14px; background: #0f172a; color: #fff;
+  font-weight: 600; line-height: 1.35; box-shadow: var(--shadow-up); }
+.wiggle-bar .btn { flex: none; background: #fff; border-color: #fff; color: #0f172a; }
+.wiggle-bar .btn:hover, .wiggle-bar .btn:focus-visible { background: #e0f2fe; }
 @media (max-width: 560px) {
   .bin-grid { grid-template-columns: minmax(0, 1fr); }
   .bin-head .bin-rename { font-size: 1.25rem; }
   .view-tab { padding: 0.3rem 0.7rem; }
+  .wiggle-bar { font-size: 0.86rem; padding-left: 0.85rem; gap: 0.6rem; }
 }
 
 /* the classroom view of a student's work (inbox.js THE CLASSROOM VIEW): the student player's bar + frame,
@@ -439,6 +468,9 @@ dialog.clear-dialog { width: min(420px, calc(100vw - 2rem)); }
 .cl-toast { position: fixed; left: 50%; bottom: 1.5rem; z-index: 50; transform: translate(-50%, 1rem); opacity: 0; pointer-events: none;
   padding: 0.6rem 1.2rem; border-radius: 999px; background: #0f172a; color: #fff; font-weight: 700; box-shadow: var(--shadow-up); transition: opacity 0.2s, transform 0.2s; }
 .cl-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.cl-toast.on.has-act { pointer-events: auto; }        /* a notice with a button (the Inbox's ↶ Undo) */
+.cl-toast .toast-act { margin-left: 0.6rem; padding: 0.15rem 0.75rem; border: 0; border-radius: 999px; background: #fff; color: #0f172a; font-weight: 800; cursor: pointer; }
+.cl-toast .toast-act:hover, .cl-toast .toast-act:focus-visible { background: #e0f2fe; outline: none; }
 
 @media (max-width: 700px) {   /* phones: the header scrolls away instead of covering half the screen */
   .t-top { position: static; padding: 0.7rem 1rem; }
