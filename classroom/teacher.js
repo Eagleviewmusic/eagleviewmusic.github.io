@@ -31,6 +31,7 @@
     if (!link.ok) warn = '<span class="warn">⚠ This is not a working link</span>';
     else if (link.local) warn = '<span class="warn">⚠ Link to a copy on this computer: students can\'t open it</span>';
     else if (!link.onSite) warn = '<span class="warn">Opens in a new tab, outside the Classroom</span>';
+    else if (link.rehomed) warn = `<span class="note-ok">Made on ${esc(link.from)}: opens the eagleviewmusic.com copy, inside the Classroom</span>`;
     const [up, down] = pos.inChain ? ['itemUp', 'itemDown'] : ['blockUp', 'blockDown'];
     const where = pos.inChain ? ' in the chain' : '';
     return `<li class="t-item" data-item-id="${esc(it.id)}">

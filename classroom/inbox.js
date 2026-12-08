@@ -717,8 +717,8 @@
     const link = m.link ? C.parseLink(m.link) : null;
     const isOpen = opened.has(m.id);
     // work: the app the link opens says which (🎼 Song Writer, 📝 Rhythm Poetry)
-    const isChain = C.isChainLink(m.link);
-    const workIcon = isChain ? '🔗' : link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
+    const isChain = C.isChainLink(m.link), isStats = C.isStatsLink(m.link);
+    const workIcon = isChain ? '🔗' : isStats ? C.statsApp(m.link).emoji : link && link.ok && link.app.emoji !== '🔗' && link.app.emoji !== '🦅' ? link.app.emoji : '🎼';
     // their work, in the line: what they did or sent; a message on its own is the work
     const kindish = m.kind === 'done' || m.kind === 'work';
     const work = isChain ? `🔗 <b>${esc(m.item || 'A chain')}</b>`
@@ -839,7 +839,8 @@
   // #pair=: a Music Stand arrangement (2026-12-03), opened in the stand's own ?embed=preview view (chain.js: shared with My Work)
   const VIEW_APPS = C.VIEW_APPS, viewable = C.viewableWork;
   // CHAINS (2026-12-06): a chain a student sent (classroom-core.js) opens here too, every part, one score
-  const opensHere = m => !!m && (C.isChainLink(m.link) || viewable(C.parseLink(m.link)));
+  // STATS (2026-12-07): a Melody Reader assignment's table, drawn here (stats.js)
+  const opensHere = m => !!m && (C.isChainLink(m.link) || C.isStatsLink(m.link) || viewable(C.parseLink(m.link)));
   const SIDE_WORD = { rhythm: 'Rhythm', poetry: 'Poem' };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   let viewing = null;
@@ -902,14 +903,15 @@
     if (!opensHere(m)) { back(); return; }
     stopFrame();
     viewing = m.id;
-    const isChain = C.isChainLink(m.link);
-    const apiName = isChain ? '' : VIEW_APPS[link.app.name];
-    const src = isChain ? '' : new URL(link.url).pathname + '?embed=preview';
-    const item = m.item || (isChain ? 'A chain' : link.app.name), own = ownOf(m), name = who(m);
+    const isChain = C.isChainLink(m.link), isStats = C.isStatsLink(m.link);
+    const apiName = isChain || isStats ? '' : VIEW_APPS[link.app.name];
+    const src = isChain || isStats ? '' : new URL(link.url).pathname + '?embed=preview';
+    const item = m.item || (isChain ? 'A chain' : isStats ? 'Stats' : link.app.name), own = ownOf(m), name = who(m);
+    const icon = isChain ? '<span>🔗</span>' : C.iconHtml(isStats ? C.statsApp(m.link) : link.app);
     // the bar in the message's colour (CLASSES): the teacher's class its student is in, else the class it came from
     viewer.innerHTML = `<div class="player viewer" style="${paint(colorOf(m) || 'blue')}">
       <div class="player-bar"><a class="back" href="${esc(place)}">◀ ${mode === 'bin' && binById(openBin) ? esc(binById(openBin).name) : mode === 'bins' ? 'Bins' : 'Inbox'}</a>
-        <span class="player-title viewer-title"><span class="player-icon">${isChain ? '<span>🔗</span>' : C.iconHtml(link.app)}</span>
+        <span class="player-title viewer-title"><span class="player-icon">${icon}</span>
           <span class="viewer-names"><b class="viewer-name"${name !== m.name ? ` title="They typed “${esc(m.name)}”"` : ''}>${esc(name)}</b>
             <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
         ${isChain ? '<span class="chain-dots" role="group" aria-label="The parts of this work" hidden></span>' : ''}
@@ -921,6 +923,7 @@
           <button type="button" class="viewer-go" data-go="up">${ARROW.up}</button></span></div>
       ${m.message ? `<div class="player-note">💬 ${esc(m.message)}</div>` : ''}
       ${isChain ? `<div class="viewer-body chain-stage"><div class="viewer-wait" role="status">Opening ${esc(name)}'s work…</div></div></div>`
+      : isStats ? `<div class="viewer-body st-view"><div class="viewer-wait" role="status">Opening ${esc(name)}'s table…</div></div></div>`
       : `<div class="viewer-body">
         <iframe class="player-frame" title="${esc(name)}'s work" src="${esc(src)}" allow="autoplay"></iframe>
         <div class="viewer-wait" role="status">Opening ${esc(name)}'s work…</div></div></div>`}`;
@@ -935,6 +938,14 @@
       if (box) { box.focus(); box.select(); } else if (b) b.focus();
     }
     if (isChain) { openChain(m, own); return; }
+    if (isStats) {
+      C.readStats(m.link).then(card => {
+        const box = viewer.querySelector('.st-view');
+        if (viewing !== m.id || !box) return;
+        box.innerHTML = card ? C.statsHtml(card, { music: true }) : '<div class="viewer-wait"><b>This table couldn\'t be opened here.</b></div>';
+      });
+      return;
+    }
     const frame = viewer.querySelector('iframe'), wait = viewer.querySelector('.viewer-wait');
     frame.addEventListener('load', async () => {
       let A = null;

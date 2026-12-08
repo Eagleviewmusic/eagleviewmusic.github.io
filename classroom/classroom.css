@@ -612,3 +612,53 @@ dialog.t-dialog { max-height: 90vh; overflow: auto; }
   .cab-thing .item-go { display: none; }
   .cab-thing .folder-title { white-space: normal; }
 }
+
+/* ==========================================================================
+   📊 STATS (2026-12-07): a Melody Reader assignment's table (stats.js, student.js, inbox.js)
+   ========================================================================== */
+.send-btn[hidden], .stats-btn[hidden], .stats-cnt[hidden] { display: none; }
+.stats-btn { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0.4rem 0.6rem 0.4rem 0.95rem; border-radius: 999px;
+  border: 2px solid #fff; background: #fff; color: var(--ink); font-weight: 800; cursor: pointer; white-space: nowrap; box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
+.stats-btn:hover, .stats-btn:focus-visible { background: var(--soft); outline: none; }
+.stats-cnt { background: #dc2626; color: #fff; border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.85rem; }
+.stats-btn.done .stats-cnt { background: #16a34a; }
+.stats-btn .stats-short { display: none; }
+@media (max-width: 560px) { .stats-btn .stats-word { display: none; } .stats-btn .stats-short { display: inline; } }
+dialog.stats-dialog { width: min(980px, calc(100vw - 2rem)); max-width: none; max-height: calc(100vh - 2rem); }
+.stats-head { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.stats-head h2 { margin: 0; }
+.stats-of { font-family: var(--heading); font-weight: 600; color: var(--muted); font-size: 1.1rem; }
+.stats-how { color: var(--muted); font-size: 0.9rem; margin: 0.6rem 0 0.8rem; }
+.send-red { display: block; margin-top: 0.5rem; color: #b91c1c; font-weight: 700; }
+
+/* the card: counts, what to do, the table (goal row first, newest play-through on top) */
+.st-card { display: grid; gap: 0.5rem; }
+.st-note { font-weight: 700; color: var(--ink); }
+.st-counts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.st-count { padding: 0.3rem 0.8rem; border-radius: 999px; font-weight: 800; font-size: 0.95rem; }
+.st-count.ok { background: #dcfce7; color: #15803d; } .st-count.bad { background: #fee2e2; color: #b91c1c; }
+.st-todo { color: #b91c1c; font-weight: 700; }
+.st-done { color: #15803d; font-weight: 700; }
+.st-foot { color: var(--muted); font-size: 0.9rem; }
+.st-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.st-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.93rem; }
+.st-table th { text-align: left; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
+  padding: 0.55rem 0.55rem 0.4rem; border-bottom: 1px solid var(--line); background: #f8fafc; white-space: nowrap; }
+.st-table td { padding: 0.45rem 0.55rem; border-bottom: 1px solid #eef2f7; white-space: nowrap; }
+.st-table tr:last-child td { border-bottom: 0; }
+.st-table td:first-child { font-family: var(--heading); font-weight: 700; width: 3.6rem; }
+.st-table tr.st-goal td { background: #ede9fe; color: #4c1d95; font-weight: 700; border-bottom: 2px solid #c4b5fd; }
+.st-table tr.st-goal td:first-child { font-family: var(--body); font-size: 0.78rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.st-table tr.st-next td { color: var(--muted); font-style: italic; background: repeating-linear-gradient(135deg, #fff 0 8px, #f8fafc 8px 16px); border-bottom: 2px dashed var(--line); }
+.st-table tr.st-star td:first-child { background: #fef3c7; }
+.st-table tr.st-star td:first-child b { color: #d97706; }
+.st-table td.st-ok { background: #dcfce7; color: #15803d; font-weight: 700; }
+.st-table td.st-bad { background: #fee2e2; color: #b91c1c; font-weight: 700; }
+.st-strip { display: inline-flex; gap: 3px; vertical-align: middle; }
+.st-strip i { width: 11px; height: 14px; border-radius: 3px; background: #bbf7d0; display: block; }
+.st-strip i.r { background: #dc2626; }
+/* in the Inbox, My Work and a sent chain: the table on the page, scrolling if long */
+.viewer-body.st-view, main.st-view, .chain-panel.st-view { overflow-y: auto; padding: 1rem 1.2rem 1.5rem; background: #f8fafc; }
+.viewer-body.st-view, .chain-panel.st-view { display: block; }
+.chain-panel.st-view { padding: 1rem 3.6rem 1.5rem; }      /* clear of the flip arrows */
+.note-ok { color: #0f766e; font-weight: 700; }

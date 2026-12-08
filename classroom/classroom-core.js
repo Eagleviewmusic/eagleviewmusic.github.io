@@ -74,8 +74,12 @@
     return { name, emoji: a.emoji, icon: a.folder ? '../' + encodeURI(a.folder) + '/icon.svg' : null };
   };
 
-  /* Reads a pasted link. Returns { ok, url, onSite, local, framePath, app } or { ok: false, problem }.
-     framePath = the address to open inside the Classroom (same site), or null = open in a new tab. */
+  /* Reads a pasted link. Returns { ok, url, onSite, local, framePath, app, rehomed } or { ok: false, problem }.
+     framePath = the address to open inside the Classroom (same site), or null = open in a new tab.
+     REHOMED (2026-12-07, the user: Melody Reader's link "opens it in a new tab. We'll want it to stay within the
+     classroom"): a link to one of OUR apps made somewhere else — a preview on this computer (localhost), the
+     musicapps4all.com twin, a github.io copy — opens the same app here, at the same path on this site, inside the
+     Classroom (rehomed: true; the teacher page says so). Any other site still opens in a new tab. */
   C.parseLink = function (text) {
     let s = String(text || '').trim();
     if (!s) return { ok: false, problem: 'empty' };
@@ -87,7 +91,17 @@
     const sameOrigin = u.origin === location.origin;
     const onSite = /(^|\.)eagleviewmusic\.com$/.test(host) || sameOrigin;
     const local = !onSite && (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) || host.endsWith('.localhost'));
-    const segs = u.pathname.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    let segs = u.pathname.split('/').filter(Boolean).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    if (!onSite && (local || /(^|\.)musicapps4all\.com$/.test(host) || host.endsWith('.github.io'))) {
+      // a github.io copy sits under its repository's folder: our app's folder is the next one
+      const skip = host.endsWith('.github.io') && segs[1] && APPS.some(x => x.test.test(segs[1])) ? 1 : 0;
+      if (segs[skip] && APPS.some(x => x.test.test(segs[skip]))) {
+        const path = '/' + u.pathname.split('/').filter(Boolean).slice(skip).join('/') + (u.pathname.endsWith('/') ? '/' : '');
+        segs = segs.slice(skip);
+        const here = new URL(path + u.search + u.hash, location.origin);
+        return { ok: true, url: here.href, onSite: true, local: false, rehomed: true, from: host, framePath: path + u.search + u.hash, app: C.appFor(segs, true) };
+      }
+    }
     return {
       ok: true, url: u.href, onSite, local,
       framePath: onSite ? u.pathname + u.search + u.hash : null,
@@ -159,6 +173,9 @@
         if (t) return t;
       }
       for (const bag of bags) { const t = bag.get('title') || bag.get('name'); if (t && t.length <= 80) return t; }
+      // Melody Reader's lesson links name the lesson in plain words: ?lesson=Hot+Cross+Buns&z=~…
+      const named = u.searchParams.get('lesson');
+      if (named && named.length <= 80 && named.charAt(0) !== '~') return named;
     } catch (e) { /* no title in this link */ }
     return null;
   };
@@ -233,6 +250,52 @@
     const p = C.parseLink(url);
     return !!(p.ok && p.onSite && /(^|&)chain=/.test(new URL(p.url).hash.replace(/^#/, '')));
   };
+  /* STATS (2026-12-07, Melody Reader's assignments: Melody Reader Design/CLASSROOM-STATS.md): what a student sends
+     from an app that keeps a TABLE of their practice — one message whose link is the Classroom's own
+     <classroom>/#app=<the app's name>&stats=~… = the app's card, already worked out:
+       { v: 1, kind: 'table', app, id, title, note, counts: [{ label, got, want, ok }], todo, done,
+         cols: [{ label, goal }], next: { n, text } | null, rows: [{ n, star, cells: [{ t, ok } | { strip: [0|1] }] }],
+         foot, link (the assignment, to open the music), made }
+     The Classroom only draws it (stats.js), so any app can send one; the mailbox keeps it as any link. */
+  C.statsLink = async function (card) {
+    return new URL('./', location.href).href + '#app=' + encodeURIComponent(card.app || '') + '&stats=' + await encodeValue(card);
+  };
+  const hashOf = url => { try { return new URLSearchParams(new URL(url).hash.replace(/^#/, '')); } catch (e) { return new URLSearchParams(); } };
+  C.isStatsLink = function (url) {
+    if (typeof url !== 'string' || !/[#&]stats=/.test(url)) return false;
+    const p = C.parseLink(url);
+    return !!(p.ok && p.onSite && hashOf(p.url).get('stats'));
+  };
+  // the app a stats link came from, without reading the card (the Inbox's lines are drawn at once)
+  C.statsApp = function (url) {
+    const name = hashOf(url).get('app') || '';
+    const a = APPS.find(x => x.name === name);
+    return a ? { name: a.name, emoji: a.emoji, icon: a.folder ? '../' + encodeURI(a.folder) + '/icon.svg' : null } : { name: name || 'Stats', emoji: '📊', icon: null };
+  };
+  C.readStats = async function (url) {
+    try { return C.cleanStats(await decodeValue(hashOf(url).get('stats'))); } catch (e) { return null; }
+  };
+  // a card made safe to draw (from a link, or straight from the app in the frame)
+  C.cleanStats = function (d) {
+    try {
+      if (!d || d.kind !== 'table' || !Array.isArray(d.cols) || !Array.isArray(d.rows)) return null;
+      const s = (v, max) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
+      const ok = v => (v === true ? true : v === false ? false : undefined);
+      const cols = d.cols.slice(0, 20).map(c => ({ label: s(c && c.label, 40), goal: s(c && c.goal, 60) }));
+      return {
+        app: s(d.app, 60), title: s(d.title, 120) || 'Stats', note: s(d.note, 400), todo: s(d.todo, 400), done: d.done === true, foot: s(d.foot, 300),
+        counts: (Array.isArray(d.counts) ? d.counts : []).slice(0, 6).map(c => ({ label: s(c && c.label, 40), got: +(c && c.got) || 0, want: +(c && c.want) || 0, ok: !!(c && c.ok) })),
+        cols,
+        next: d.next && typeof d.next === 'object' ? { n: +d.next.n || 0, text: s(d.next.text, 120) } : null,
+        rows: d.rows.slice(0, 200).map(r => ({ n: +(r && r.n) || 0, star: !!(r && r.star),
+          cells: (Array.isArray(r && r.cells) ? r.cells : []).slice(0, cols.length).map(c => c && Array.isArray(c.strip)
+            ? { strip: c.strip.slice(0, 60).map(x => (x ? 1 : 0)) } : { t: s(c && c.t, 40), ok: ok(c && c.ok) }) })),
+        link: /^https?:\/\//i.test(d.link || '') ? s(d.link, 20000) : '',
+        made: s(d.made, 40)
+      };
+    } catch (e) { return null; }
+  };
+
   C.readChain = async function (url) {
     try {
       const raw = new URLSearchParams(new URL(url).hash.replace(/^#/, '')).get('chain');

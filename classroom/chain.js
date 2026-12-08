@@ -155,7 +155,17 @@
     }
     function build(i) {
       const p = o.parts[i], link = p.link ? C.parseLink(p.link) : null, panel = { api: null, info: null };
-      if (p.kind === 'work' && C.viewableWork(link)) {
+      if (p.kind === 'work' && C.isStatsLink(p.link)) {
+        // STATS (2026-12-07): the table, drawn here (stats.js) — no app to open
+        const el = document.createElement('div');
+        el.className = 'chain-panel st-view';
+        el.innerHTML = '<div class="viewer-wait" role="status">Opening the table…</div>';
+        panel.el = el;
+        C.readStats(p.link).then(card => {
+          if (!el.isConnected && !panels.includes(panel)) return;
+          el.innerHTML = card ? C.statsHtml(card, { music: o.who !== 'You' }) : '<div class="empty-card"><b>This table couldn\'t be opened here.</b></div>';
+        });
+      } else if (p.kind === 'work' && C.viewableWork(link)) {
         const apiName = C.VIEW_APPS[link.app.name];
         const el = document.createElement('div');
         el.className = 'chain-panel';

@@ -66,6 +66,39 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 
 ## What's built (all six phases)
 
+- **Set up for students: assignments with a play-through table** (2026-12-07, the user's design:
+  `../Melody Reader Design/CLASSROOM-STATS.md`, every choice decided). Library → **Set up for students** (`setup.js`;
+  it was a "soon" button) builds an assignment in four parts: **the music** (a Songbook song, a melody set, a Practice
+  lesson's exercises; whole or a section — always played the Songs way), **how it looks** (each Tools setting with a
+  🔒 lock: the control is taken away; Listen · Practice · Computer keyboard On/Off; the tempo free, a range or
+  locked; the bars' text, the hint, greyed bars), **the table** (its columns and the GOAL ROW, built as students see
+  it; counts above: Play-throughs, ★ Every goal, ★ In a row, Days; recipes Learn it · Polish it · Perform it), and
+  **for the students** (name, directions). 🔗 Make the link saves it in **My assignments** (a Library folder: ✎
+  keeps its id, so students' rows carry over, judged by the new goals; Copy link; ×) and shows the link.
+  - **The link:** the usual short lesson link + `a` (lesson.js `assignmentData`, `trim`/`untrim`/`parse` carry it;
+    the long form too). `parse` returns `assignment`; app.js opens it (`RR.Assign.open`) before the music starts.
+  - **A play-through = a row** (`assign.js`): teach.js `songAdvance` calls `RR.Assign.slideDone(running)` for every
+    slide; a run from the section's first slide to its last, in order, Practice off, keyboard picture off, is a row.
+    Skipping or going back breaks it (counted as "a start that stopped"). Wrong bars come from game.js `judgeFind`
+    (`RR.Assign.wrong()`, kept through ↻); Listen from `hearIt`.
+  - **The columns** (`RR.Assign.measure`, pure): Wrong notes · Where (per slide) · Stops (a gap > 2 beats past the
+    written spacing, at the player's own tempo = the median spacing) · Steady beat (points.js `rhythm()` between the
+    stops, weighted: ≤ .06 Rock steady · ≤ .10 Steady · ≤ .21 Mostly steady · else Not yet) · Even tempo (first
+    half's tempo vs second's, 8 %) · Tempo · Metronome (on every slide and within 15 % + at least Mostly steady =
+    With it, its tempo shown; else Drifted; off = Off) · Helps (Tools' letter names / note colours / staff colours
+    on during it) · Listened · Score (each slide's points.js score, averaged → stars).
+  - **The table** is judged when drawn (`judgeRow`, `counts`, `card`): change a goal and old rows re-colour. The
+    end card of a whole song shows the newest row under the goal row (a section: a toast); Library (in the lesson)
+    shows the assignment and **📊 My table** (`sub 'mystats'`). In a frame, Leave the lesson is gone.
+  - **Locks:** tools.js hides locked sections / the beat choice / Computer Keyboard / Auto-Next, shows a locked
+    tempo as text and a range as a note; `G.setTempo` clamps; `setLook` refuses a locked key; CSS
+    `html.as-no-listen #btn-play:not(.metro-stop)` / `html.as-no-practice #btn-mode`; practiceOf takes
+    `RR.Assign.practiceExtras()` (letters/nums, glow, grey, playHidden).
+  - **For the Classroom:** `window.MelodyReaderWork` { version 1, assignment(), summary(), card(), onChange(),
+    startOver() (the teacher's look and tempo, the first slide, metronome off — rows stay), stop() }.
+  - Tests 177 (11 new: clean, measure — steady, a stop, sped up/slowed down, the metronome — judging, counts,
+    ★ in a row, the card, the link round trip). Tried in the app on 8816 and inside the Classroom on 8911.
+
 - **A link to whatever is playing** (2026-10-13, the user's: "give the
   user the ability to create a link to whatever it is they are doing —
   even practice sessions, and songs and whatever"). The lesson link now
@@ -1099,6 +1132,8 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 | `js/home.js` | the home page, and the three views (`RR.View`: home · play · stats) with the browser's Back |
 | `js/drop.js` | the level box's drop-down: what can be changed about what is playing (2026-10-08) |
 | `js/teach-data.js` | Teach Me to Read's six levels and their exercises, the staff's lit lines, the gold-star rule, each player's marks; your units (`RR.TeachUnits`, a unit built from its set); the look (`RR.teachLook`, `RR.teachStaff`) (pure, tested) |
+| `js/assign.js` | assignments (2026-12-07): the assignment made safe, a play-through measured, rows judged against the goal row, the counts, the CARD the Classroom draws; the tracker (slideDone, wrong, listen); the record; `window.MelodyReaderWork` |
+| `js/setup.js` | Library → Set up for students (2026-12-07): the four-part page, the table builder, My assignments |
 | `js/tools.js` | Tools, in every mode: the panel (metronome, Computer Keyboard, Auto-Next Slide, Note Colors, Staff Color, Text Below the Notes), where its changes are kept, the staff's lines (`RR.Tools.staff`), the computer keyboard picture (2026-10-12) |
 | `js/teach.js` | Teach Me to Read on the music card: checks and gold stars, Next, Auto-Next, the end card, the home card's window (levels, your units, Make a unit) and the drop-down |
 | `lib/` | vendored copies — see `lib/README.md` |
@@ -1123,7 +1158,9 @@ units: [{ set, at }] }`, this browser's, 2026-10-12; the device keeps `teachLook
 song: { id, part, from, to, practice, auto }, kind?: 'battle', battle? }]` — format, points, teach and song since
 2026-10-12, filled in on read for older records; `battle` is kept when the format moves off Battle;
 `rainbow_reader_mine_v1`, the old Mine band, is read once into it and left alone), `rainbow_reader_sets_v1` (My
-melodies, an id map of EVM items). The device also keeps the set being
+melodies, an id map of EVM items). `rainbow_reader_assignments_v1` (2026-12-07: a student's rows per assignment id —
+`{ v: 1, a: { <id>: { rows (≤ 100), stopped, listens, first, last } } }`, dropped after 400 days unused) and
+`rainbow_reader_my_assignments_v1` (the teacher's My assignments: `[{ d, updated }]`). The device also keeps the set being
 played and the player names, and (2026-10-12) `libOpen` — which Library folders are open — and `lastSet`,
 the set New melody last wrote into; `practice` may carry `session` (a session played the Practice or Songs
 way). Every read is checked and

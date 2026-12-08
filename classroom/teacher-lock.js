@@ -36,7 +36,7 @@
     form.hidden = true;
     document.documentElement.classList.remove('t-locked');
     const s = document.createElement('script');       // the teacher page itself, only now
-    s.src = 'teacher.js';
+    s.src = 'teacher.js?v=stats1';
     document.body.appendChild(s);
   }
 

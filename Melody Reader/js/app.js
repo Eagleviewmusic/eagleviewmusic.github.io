@@ -168,11 +168,16 @@
     if (lesson) {
       const t = lesson.teach;
       if (t) {
+        // an assignment (2026-12-07, assign.js): its table, its locks — before the music starts, which plays with them
+        if (lesson.assignment) {
+          RR.Assign.open({ a: lesson.assignment, teach: t, tempo: lesson.tempo, link: location.href });
+          if (t.song && RR.Assign.isOff('practice')) t.song.practice = false;
+        }
         // Practice or Songs: its look for as long as the lesson is open, where it opens, its section and ways
         RR.lessonLook = t.look;
         RR.Teach.start(t.id, t.at, t.song || undefined, { lesson: { name: lesson.name } });
       } else G.usePractice(lesson.practice, { kind: 'lesson', name: lesson.name }, lesson.battle);
-      if (lesson.tempo) G.tempo = lesson.tempo;      // the tempo dial where the link's maker had it
+      if (lesson.tempo) G.tempo = RR.Assign.clampTempo(lesson.tempo);      // the tempo dial where the link's maker had it
       document.title = lesson.name + ' · Melody Reader';
     } else {
       got = RR.Sets.receiveFromUrl();

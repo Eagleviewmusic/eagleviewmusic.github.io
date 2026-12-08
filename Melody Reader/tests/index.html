@@ -31,6 +31,7 @@
   <script src="../js/levels.js"></script>
   <script src="../js/teach-data.js"></script>
   <script src="../js/points.js"></script>
+  <script src="../js/assign.js"></script>
   <script src="../lib/instruments/js/virtual-instruments.js"></script>
   <script src="../js/drums.js"></script>
   <script src="../lib/evm-library.js"></script>
@@ -938,6 +939,68 @@
           RR.lessonLook = null; RR.device.teachLook = was || undefined;
           if (dkeep == null) localStorage.removeItem(DK); else localStorage.setItem(DK, dkeep);
         }
+      })();
+
+      /* ---- assignments: the play-through table (2026-12-07, assign.js) ---- */
+      await (async function () {
+        const A = RR.Assign;
+        // quarters at a tempo: one slide of n notes, t0 seconds in
+        const slide = (n, bpm, t0, o) => { o = o || {}; const spq = 60 / bpm; return { len: n * 4, beat: 4, wrong: o.wrong || 0, metro: o.metro || null, pts: o.pts || null,
+          notes: Array.from({ length: n }, (_, k) => ({ s: k * 4, t: t0 + k * spq * (o.drift ? 1 + o.drift * k / n : 1) + (o.late && k >= o.late[0] ? o.late[1] : 0) })) }; };
+        const a = A.clean({ id: 'abc123def', name: 'Hot Cross Buns', cols: { wrong: 1, where: null, stops: 1, steady: 2, tempo: 72, metro: true, nonsense: 4 },
+          counts: { plays: 3, stars: 2 }, lock: ['colour', 'bogus'], off: ['listen'], tempo: { min: 100, max: 60 }, x: { bars: 'letters', glow: 'never', grey: false } });
+        check('An assignment is made safe: a bad id opens nothing; unknown columns, locks and offs dropped; a range kept in order on the dial’s marks',
+          !A.clean({ id: 'x' }) && a && a.id === 'abc123def' && !('nonsense' in a.cols) && a.cols.where === null && a.cols.steady === 2 &&
+          a.lock.join() === 'colour' && a.off.join() === 'listen' && a.tempo.min === 60 && a.tempo.max === 100 && a.counts.plays === 3 && a.counts.inrow === 0 &&
+          a.x.bars === 'letters' && a.x.grey === false && A.clean({ id: 'zzzzzz', counts: {} }).counts.plays === 1);
+        // steady quarters at 90, two slides, no slips
+        const even = A.measure([slide(8, 90, 0), slide(8, 90, 8 * 60 / 90)]);
+        check('A steady play-through at 90: no stops, Rock steady, 90 BPM, Even, metronome Off',
+          even.w === 0 && even.st === 0 && A.steadyOf(even.sb) === 3 && even.tp === 90 && even.ev === 'even' && even.mt === 'off' && even.ws.join() === '0,0', JSON.stringify(even));
+        // a stop of three beats in the second slide: one stop, still steady either side
+        const stop = A.measure([slide(8, 90, 0), slide(8, 90, 8 * 60 / 90, { late: [4, 3 * 60 / 90], wrong: 2 })]);
+        check('A stop (three beats late, hunting for a note): counted once; the beat either side still steady; wrong notes on slide 2 only',
+          stop.st === 1 && A.steadyOf(stop.sb) >= 2 && stop.tp === 90 && stop.w === 2 && stop.ws.join() === '0,2', JSON.stringify(stop));
+        const rush = A.measure([slide(8, 80, 0), slide(8, 92, 8 * 60 / 80)]), drag = A.measure([slide(8, 92, 0), slide(8, 80, 8 * 60 / 92)]);
+        const near = A.measure([slide(8, 80, 0), slide(8, 84, 8 * 60 / 80)]);
+        check('The second half 15 % faster: Sped up; 15 % slower: Slowed down; 5 % is still Even', rush.ev === 'up' && drag.ev === 'down' && near.ev === 'even',
+          [rush.ev, drag.ev, near.ev].join(' '));
+        const withIt = A.measure([slide(8, 76, 0, { metro: 72 }), slide(8, 76, 8 * 60 / 76, { metro: 72 })]);
+        const away = A.measure([slide(8, 100, 0, { metro: 72 }), slide(8, 100, 8 * 60 / 100, { metro: 72 })]);
+        const half = A.measure([slide(8, 72, 0, { metro: 72 }), slide(8, 72, 8 * 60 / 72)]);
+        check('The metronome: on all the way and near it = With it (its tempo shown); far from it = Drifted; off for a slide = Off',
+          withIt.mt === 'with' && withIt.tp === 72 && away.mt === 'drift' && away.tp === 100 && half.mt === 'off');
+        // judging and the counts
+        const row = (o) => Object.assign({ at: Date.now(), w: 0, ws: [0, 0], st: 0, sb: 0.05, tp: 80, ev: 'even', mt: 'with', mtT: 80, pt: 15, h: [], li: 0 }, o);
+        const good = row(), slow = row({ tp: 66 }), sloppy = row({ w: 4, ws: [2, 2], st: 3, sb: 0.3, mt: 'off' });
+        const jg = A.judgeRow(good, a), js = A.judgeRow(slow, a), jx = A.judgeRow(sloppy, a);
+        check('A row against the goals: every goal met = ★; one tempo short = not ★, only Tempo red; Where has no goal',
+          jg.star && !js.star && js.ok.tempo === false && js.ok.wrong === true && !('where' in jg.ok) && !jx.star && jx.ok.wrong === false && jx.ok.steady === false && jx.ok.metro === false);
+        const c1 = A.counts([sloppy, good], a), c2 = A.counts([sloppy, good, good], a);
+        check('The counts: 2 of 3 play-throughs and 1 of 2 ★ are red, with what to do; 3 and 2 are green',
+          !c1.done && c1.list[0].got === 2 && !c1.list[0].ok && c1.list[1].got === 1 && /one more time/.test(c1.todo) && /One more needs/.test(c1.todo) && c2.done && c2.todo === '');
+        const ir = A.clean({ id: 'inrow123', cols: { wrong: 0 }, counts: { plays: 0, inrow: 2 } });
+        check('★ In a row counts the newest ★ rows, one after another', A.counts([good, good, sloppy], ir).list[0].got === 0 && A.counts([sloppy, good, good], ir).list[0].got === 2);
+        // the card: newest first, the goal row's words, the next row, the strip
+        const card = A.card(a, { rows: [sloppy, good], stopped: 3, listens: 4 }, { now: Date.now() });
+        check('The card: When first, the goals in words, the newest row on top (#2 ★), the dashed next row, Where as a strip, the grey line',
+          card.cols[0].label === 'When' && card.cols.map(c => c.goal).join('|') === '|≤ 1||≤ 1|Steady or better|≥ 72|With it' &&
+          card.rows[0].n === 2 && card.rows[0].star && card.rows[1].n === 1 && !card.rows[1].star && card.next.n === 3 && /1 more to go/.test(card.next.text) &&
+          card.rows[1].cells[2].strip.join() === '1,1' && card.rows[1].cells[1].ok === false && card.rows[0].cells[2].ok === undefined &&
+          card.foot === 'Also: 3 starts that stopped before the end · Listen pressed 4 times' && card.counts.length === 2);
+        // the link carries it whole, the Songs way, and a link without one has none
+        const L = RR.Lesson;
+        const d = L.assignmentData({ id: 'S:hot-cross-buns', from: 0, to: 1, look: { colour: 'black', staff: 'plain', labels: 'none', beat: 'click', auto: true }, tempo: 80, a });
+        const href = await L.shortLink('Hot Cross Buns', d);
+        await L.unpack(href);
+        const back = L.parse(href);
+        check('An assignment’s link opens as the Songs way, its section and look, the tempo, and the assignment whole',
+          back && !back.lost && back.teach.id === 'S:hot-cross-buns' && back.teach.song && back.teach.song.to === 1 && back.teach.song.practice === false &&
+          back.teach.look.colour === 'black' && back.tempo === 80 && back.assignment && back.assignment.id === 'abc123def' && JSON.stringify(back.assignment.cols) === JSON.stringify(a.cols),
+          href.length + ' characters');
+        const plain = await L.shortLink('Plain', { t: { id: 'S:hot-cross-buns', song: { from: 0, to: 2 } } });
+        await L.unpack(plain);
+        check('A Songs link without an assignment has none', !L.parse(plain).assignment);
       })();
 
       document.getElementById('sum').innerHTML = '<span class="' + (fail ? 'fail' : 'pass') + '">' + pass + ' passed, ' + fail + ' failed</span>';

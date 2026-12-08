@@ -1808,3 +1808,77 @@ html.view-home .app-home { display: none; }
 .sf-songs { --mc: #7c3aed; max-width: 520px; max-height: 260px; overflow-y: auto; padding: 2px; margin-bottom: 6px; }
 .sf-points { margin-top: 14px; }
 .ses-format .note { max-width: 680px; }
+
+/* ==========================================================================
+   Assignments with a play-through table (2026-12-07, assign.js + setup.js)
+   ========================================================================== */
+/* the table: the goal row first, then the newest play-through */
+.as-wrap { overflow-x: auto; border: 1px solid #e6dac4; border-radius: 12px; background: #fff; }
+.as-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14.5px; }
+.as-table th { text-align: left; font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft);
+  padding: 8px 8px 6px; border-bottom: 1px solid #e6dac4; background: #faf6ee; white-space: nowrap; }
+.as-table td { padding: 7px 8px; border-bottom: 1px solid #f1e9da; white-space: nowrap; }
+.as-table tr:last-child td { border-bottom: 0; }
+.as-table td:first-child { font-weight: 800; width: 52px; }
+.as-table tr.as-goal td { background: #ede9fe; color: #4c1d95; font-weight: 700; border-bottom: 2px solid #c4b5fd; }
+.as-table tr.as-goal td:first-child { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.as-table tr.as-next td { color: var(--ink-soft); font-style: italic; background: repeating-linear-gradient(135deg, #fff 0 8px, #faf6ee 8px 16px); border-bottom: 2px dashed #e6dac4; }
+.as-table tr.as-star td:first-child { background: #fef3c7; }
+.as-table tr.as-star td:first-child b { color: #d97706; }
+.as-table td.as-ok { background: #dcfce7; color: #15803d; font-weight: 700; }
+.as-table td.as-bad { background: #fee2e2; color: #b91c1c; font-weight: 700; }
+.as-strip { display: inline-flex; gap: 3px; vertical-align: middle; }
+.as-strip i { width: 11px; height: 14px; border-radius: 3px; background: #bbf7d0; display: block; }
+.as-strip i.r { background: #dc2626; }
+.as-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.as-count { padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 14px; }
+.as-count.ok { background: #dcfce7; color: #15803d; } .as-count.bad { background: #fee2e2; color: #b91c1c; }
+.as-todo { color: #b91c1c; font-weight: 700; margin: 2px 2px 10px; font-size: 14.5px; }
+.as-foot { color: var(--ink-soft); font-size: 14px; margin: 8px 2px 0; }
+.as-note { font-weight: 600; margin: 0 0 8px; }
+/* the end card of a play-through: its row, under the goal row */
+.song-card.as-card { max-width: min(760px, 94vw); }
+.as-end { margin: 2px 0 14px; text-align: left; }
+.as-end .as-table { font-size: 13.5px; }
+/* the Library: a wider window for these pages; an assignment's box in a lesson */
+#melodies .mel-sheet.wide { width: min(1080px, 100%); }
+.lb-assign { border: 2px solid #99f6e4; background: #f0fdfa; border-radius: 16px; padding: 12px 16px; margin: 0 0 16px; }
+.lb-assign > b { display: block; font-size: 19px; margin: 2px 0 4px; }
+.lb-assign p { margin: 0 0 8px; }
+.lb-assign .pill-btn { margin-top: 6px; }
+/* Set up for students */
+.as-setup .as-part { margin: 0 0 22px; }
+.as-setup h3 { display: flex; align-items: center; gap: 10px; font-size: 19px; margin: 0 0 10px; }
+.as-n { width: 28px; height: 28px; border-radius: 50%; background: var(--frame); color: #fff; display: grid; place-items: center; font-size: 15px; flex: none; }
+.as-setup select, .as-setup textarea, .as-setup input[type="text"] { font: inherit; font-weight: 600; color: var(--ink); padding: 6px 9px; border-radius: 10px; border: 2px solid #e6dac4; background: #fff; }
+.as-setup #as-music { min-width: min(420px, 100%); }
+.as-setup #as-name { width: min(420px, 100%); }
+.as-setup textarea { width: min(560px, 100%); resize: vertical; }
+.as-setup #as-link { width: 100%; font-weight: 500; font-size: 13px; }
+.as-look td:last-child { width: 1%; white-space: nowrap; text-align: right; }
+.as-look td small { display: block; font-weight: 500; color: var(--ink-soft); font-size: 12.5px; }
+.as-inline { font-weight: 600; color: var(--ink-soft); margin-right: 10px; display: inline-flex; align-items: center; gap: 6px; }
+.as-look .sw-range { display: inline-flex; margin-left: 10px; }
+.as-lock { border: 2px solid #e6dac4; background: #fff; border-radius: 999px; padding: 5px 12px; font-weight: 700; font-size: 13.5px; color: var(--ink-soft); white-space: nowrap; }
+.as-lock.on { border-color: #7c3aed; background: #ede9fe; color: #4c1d95; }
+.as-recipes, .as-add, .as-counts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.as-recipes .lbl, .as-add .lbl { color: var(--ink-soft); font-weight: 600; font-size: 14px; }
+.as-recipe.on { border-color: #7c3aed; background: #ede9fe; color: #4c1d95; }
+.as-cfield { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 2px solid #e6dac4; border-radius: 999px; padding: 3px 4px 3px 12px; font-weight: 700; font-size: 14px; }
+.as-cfield.unused { border-style: dashed; color: var(--ink-soft); }
+.as-cfield select { border: 0; padding: 3px 6px; border-radius: 999px; background: #f3ede1; }
+.as-build th .as-rm { border: 0; background: none; color: #a8a29e; font-weight: 800; margin-left: 4px; padding: 0 3px; border-radius: 6px; }
+.as-build th .as-rm:hover { background: #fee2e2; color: #b91c1c; }
+.as-build tr.as-goal select { font-size: 13px; font-weight: 700; color: #4c1d95; border: 2px dashed #a78bfa; padding: 3px 5px; border-radius: 8px; background: #fff; }
+.as-build .as-just { opacity: .6; font-weight: 600; }
+.as-build tr.as-sample td { color: #a8a29e; }
+.as-addcol { border: 2px dashed #e6dac4; background: #faf6ee; font-size: 13.5px; padding: 4px 11px; }
+.as-readback { background: #ede9fe; color: #4c1d95; border-radius: 12px; padding: 10px 14px; font-weight: 700; margin: 10px 0 6px; }
+.as-editing { background: #fef3c7; color: #78350f; border-radius: 12px; padding: 8px 12px; font-weight: 600; }
+.as-linkbox { border: 2px solid #86efac; background: #f0fdf4; border-radius: 16px; padding: 12px 16px; }
+.as-linkbox .row { margin: 6px 0; }
+.as-setup .lb-foot { max-width: none; }
+.tl-fixed { margin: 6px 0; font-size: 14px; color: var(--ink-soft); }
+/* what an assignment turns off goes away (the controls, not greyed) */
+html.as-no-listen #btn-play:not(.metro-stop) { visibility: hidden; }
+html.as-no-practice #btn-mode { display: none; }

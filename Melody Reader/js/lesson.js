@@ -153,6 +153,7 @@
       if (Object.keys(look).length) o.t.look = look; else delete o.t.look;
     }
     if (d.tempo != null && d.tempo !== LINK.tempo) o.tempo = d.tempo;
+    if (d.a) o.a = d.a;                           // an assignment (assign.js, 2026-12-07): as it is
     return o;
   }
   /* … and whole again: null when it's a kind of link this app doesn't know (a newer one) */
@@ -167,6 +168,7 @@
     if (Array.isArray(d.ss)) o.ss = d.ss.map(setOut);
     if (d.b) o.b = Object.assign(RR.clone(LINK.b), obj(d.b));
     if (d.t) o.t = Object.assign({}, obj(d.t), { look: Object.assign({}, LINK.look, obj(obj(d.t).look)) });
+    if (d.a) o.a = d.a;
     return o;
   }
   /* where a short link opens: the folder, not index.html, on the web (10 characters); a space in the name is + */
@@ -221,7 +223,7 @@
      can't deflate) */
   function longLink(name, d) {
     let href = RR.pageBase() + '?lesson=' + encodeURIComponent(clip(name, 40));
-    ['p', 'm', 'ss', 'b', 't'].forEach(k => { if (d[k]) href += '&' + k + '=' + RR.b64enc(d[k]); });
+    ['p', 'm', 'ss', 'b', 't', 'a'].forEach(k => { if (d[k]) href += '&' + k + '=' + RR.b64enc(d[k]); });
     if (d.tempo) href += '&tempo=' + d.tempo;
     return href;
   }
@@ -263,6 +265,22 @@
       const d = m.kind === 'teach' ? teachData(m, RR.Teach.at, from) : practiceData(G.setup, G.playingSet(), G.battle);
       if (d) d.tempo = G.tempo;
       if (d && m.kind === 'level') d.lv = m.n;           // a short link names the level (2026-10-19)
+      return d;
+    },
+    /* an assignment's link parts (setup.js): o = { id (a Practice or Songs level), from, to, look, auto, tempo, a } —
+       the Songs way, from the section's first slide; your own melodies go inside, as any link of them */
+    assignmentData(o) {
+      const L = RR.teachLevel(o.id);
+      if (!L || !L.ex.length) return null;
+      let id = L.id, set = null;
+      if (/^[UM]:/.test(id)) {
+        set = RR.Sets.get(L.set);
+        if (!set || !set.melodies.length) return null;
+        id = id[0];
+      }
+      const t = { id, at: o.from | 0, look: RR.cleanTeachLook(o.look), song: { from: o.from | 0, to: o.to | 0, practice: false, auto: o.auto !== false } };
+      const d = { t, tempo: RR.snapTempo(o.tempo || RR.TEMPO.DEFAULT), a: o.a };
+      if (set) d.m = melodiesOf(set);
       return d;
     },
     longLink, shortLink,
@@ -310,7 +328,7 @@
         if (!d) return { name, lost: true };
       } else {
         d = {};
-        ['p', 'm', 'ss', 'b', 't'].forEach(k => { if (q.get(k)) { try { d[k] = RR.b64dec(q.get(k)); } catch (_) { bad = true; } } });
+        ['p', 'm', 'ss', 'b', 't', 'a'].forEach(k => { if (q.get(k)) { try { d[k] = RR.b64dec(q.get(k)); } catch (_) { bad = true; } } });
         if (q.get('tempo')) d.tempo = q.get('tempo');
       }
       if (d.p) raw = d.p;
@@ -321,7 +339,10 @@
       // Practice or Songs: nothing else to read — and if it can't be played, nothing is
       if (d.t) {
         const teach = readTeach(d.t, set);
-        return teach ? { name, teach, set, sets: [], battle: null, practice: RR.sanitize({}), tempo, bad } : { name, lost: true };
+        // an assignment (2026-12-07): played the Songs way, with its table (assign.js)
+        const assignment = teach && d.a && RR.Assign ? RR.Assign.clean(d.a) : null;
+        if (assignment && !teach.song) teach.song = { from: 0, to: undefined, practice: false, auto: true };
+        return teach ? { name, teach, set, sets: [], battle: null, practice: RR.sanitize({}), tempo, bad, assignment } : { name, lost: true };
       }
       const practice = RR.sanitize(raw && typeof raw === 'object' ? raw : {});
       // a Song set that didn't come through is left out

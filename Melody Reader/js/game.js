@@ -714,7 +714,7 @@
   /* the dial turned (dial.js): the tempo for what is playing, until something else is picked. A metronome
      going starts again at it — a Test or Teach Me to Read counts in again, Practice's click changes step */
   G.setTempo = function (v) {
-    const t = RR.snapTempo(+v);
+    const t = RR.Assign.clampTempo(RR.snapTempo(+v));    // an assignment may hold the tempo to a range (assign.js)
     if (t === G.tempo) return;
     G.tempo = t;
     if (metroOn() && !G.overlay && !G.clock) setMetro('on', true);
@@ -864,6 +864,7 @@
       }
     } else {
       G.clean = false; G.slips++; G.slipsHere++;
+      RR.Assign.wrong();                      // an assignment counts it for the slide (assign.js)
       if (game) mixup(ev.p, id);
       addGhost(id, i);                        // ghost notes are always on (2026-10-06)
       if (s.glow === 'after2' && G.slipsHere >= 2) RR.Xylo.setGlow(ev.p);
@@ -1052,6 +1053,7 @@
     const lead = metroOn() && join == null ? M.barTicks - pick : 0;   // ticks of clicks before the music (a pick-up shortens it)
     const t0 = join != null ? join - pick * spt : RR.Sound.now() + 0.12 + lead * spt;
     G.hearing = true; $('#btn-play').classList.add('playing');
+    RR.Assign.listen();                          // an assignment's table: Listened (assign.js)
     $('#btn-play').setAttribute('aria-label', 'Stop');
     G.hearTimers = [];
     // Teach Me to Read (2026-10-11, the user's: "do not stop it after 1 round, let it repeat" — a class can

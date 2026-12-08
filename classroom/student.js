@@ -150,7 +150,8 @@
     const bar = `<div class="player-bar" style="${C.colorVars(c.color)}"><a class="back" href="${backHref}">◀ ${esc(backLabel)}</a>
       <span class="player-title"><span class="player-icon">${C.iconHtml(app)}</span>${title}</span>
       ${framed ? '<button class="clear-btn" type="button" title="Put it back the way your teacher sent it">↺ <span class="clear-word">Clear All</span><span class="clear-short">Clear</span></button>' : ''}
-      ${sendable && framed ? '<button class="send-btn" type="button">📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>' : ''}</div>`;
+      ${framed ? STATS_BTN : ''}
+      ${framed ? `<button class="send-btn" type="button" data-sendable="${sendable ? 1 : 0}"${sendable ? '' : ' hidden'}>📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>` : ''}</div>`;
     if (framed) {
       root.innerHTML = `<div class="player">${bar}
         ${it.note ? `<div class="player-note">${esc(it.note)}</div>` : ''}
@@ -161,6 +162,8 @@
       const sendBtn = root.querySelector('.send-btn');
       if (sendBtn) sendBtn.addEventListener('click', () => openSendDialog(c, it, root.querySelector('.player-frame')));
       root.querySelector('.clear-btn').addEventListener('click', () => openClearDialog(c, it, link));
+      root.querySelector('.stats-btn').addEventListener('click', () => openStatsDialog(c, root.querySelector('.player-frame')));
+      watchStats(false);
     } else {
       root.innerHTML = `<div class="player">${bar}<main class="lesson"><div class="empty-card">
         ${link.ok ? `<b>This one opens in its own tab.</b><br><a class="big-btn" href="${esc(link.url)}" target="_blank" rel="noopener">Open ${title}</a>`
@@ -193,7 +196,8 @@
         <span class="player-title"><span class="player-icon"></span><span class="chain-now"></span></span>
         <span class="chain-dots" role="group" aria-label="The activities in this chain" hidden></span>
         <button class="clear-btn" type="button" aria-label="Clear All" title="Put the one showing back the way your teacher sent it">↺ <span class="clear-word">Clear All</span><span class="clear-short">Clear</span></button>
-        ${sendable ? `<button class="send-btn" type="button" title="Sends all ${run.length} together">📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>` : ''}</div>
+        ${STATS_BTN}
+        <button class="send-btn" type="button" title="Sends all ${run.length} together" data-sendable="${sendable ? 1 : 0}"${sendable ? '' : ' hidden'}>📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button></div>
       <div class="player-note" hidden></div>
       <div class="chain-stage"></div></div>`;
     chain = { key, c, run, itemBase, frames: new Map(), opened: new Set(), at: null };
@@ -205,7 +209,9 @@
     });
     const sendBtn = root.querySelector('.send-btn');
     if (sendBtn) sendBtn.addEventListener('click', () => openChainSendDialog(c));
+    root.querySelector('.stats-btn').addEventListener('click', () => openStatsDialog(c, chainFrame()));
     flipTo(it.id);
+    watchStats(true);
   }
   // an arrow or a dot
   function goTo(id) {
@@ -272,6 +278,71 @@
     });
   }
 
+  /* ---------- 📊 STATS (2026-12-07, Melody Reader's assignments: Melody Reader Design/CLASSROOM-STATS.md) ----------
+     A Melody Reader link set up for students carries a TABLE: one row per play-through, the teacher's goal row on top.
+     While one is open here, the bar has 📊 Check my stats with the first count as it grows ("3 of 5"; green when every
+     count is met), and Send becomes Send my stats — on by itself, whether or not the lesson lets students send work
+     back. Check my stats shows the table the teacher will see (stats.js); Send packs it into a #stats= link. The bar
+     looks at the app in the frame once a second (same site, so it can): a reload, Clear All, a chain's flip, all
+     just show up. */
+  const STATS_BTN = '<button class="stats-btn" type="button" hidden title="Your table: every play-through against your teacher\'s goals">📊 <span class="stats-word">Check my stats</span><span class="stats-short">Stats</span><span class="stats-cnt" hidden></span></button>';
+  function melodyReaderIn(frame) {
+    try {
+      const w = frame && frame.contentWindow, R = w && w.MelodyReaderWork;
+      return R && R.version >= 1 && typeof R.card === 'function' && R.assignment && R.assignment() ? R : null;
+    } catch (e) { return null; }
+  }
+  let statsTimer = 0;
+  function watchStats(inChain) {
+    clearInterval(statsTimer);
+    const tick = () => {
+      const btn = root.querySelector('.player-bar .stats-btn');
+      if (!btn) { clearInterval(statsTimer); return; }
+      const api = melodyReaderIn(currentFrame()), send = root.querySelector('.player-bar .send-btn');
+      btn.hidden = !api;
+      if (send && api && C.mailboxReady()) send.hidden = false;          // an assignment: Send turns on by itself
+      if (send && !inChain) {
+        if (!api && send.dataset.sendable !== '1') send.hidden = true;
+        send.querySelector('.send-word').textContent = api ? 'Send my stats' : 'Send to the Teacher';
+      }
+      if (!api) return;
+      let sum = null;
+      try { sum = api.summary(); } catch (e) { /* not ready */ }
+      const cnt = btn.querySelector('.stats-cnt'), words = sum && sum.want ? `${sum.got} of ${sum.want}` : '';
+      if (cnt.textContent !== words) cnt.textContent = words;
+      cnt.hidden = !words;
+      btn.classList.toggle('done', !!(sum && sum.done));
+    };
+    tick();
+    statsTimer = setInterval(tick, 1000);
+  }
+  function openStatsDialog(c, frame) {
+    const api = melodyReaderIn(frame);
+    let card = null;
+    try { card = api && C.cleanStats(api.card()); } catch (e) { /* below */ }
+    if (!card) { flash('Your table isn’t ready yet: try again in a moment'); return; }
+    const send = root.querySelector('.player-bar .send-btn');
+    const old = document.querySelector('dialog.stats-dialog');
+    if (old) old.remove();
+    const dlg = document.createElement('dialog');
+    dlg.className = 't-dialog stats-dialog';
+    dlg.style.cssText = C.colorVars(c.color);
+    dlg.innerHTML = `<div class="stats-head"><h2>📊 My stats</h2><span class="stats-of">${esc(card.title)}</span></div>
+      ${C.statsHtml(card)}
+      <p class="stats-how">Each time you play it all the way through (first slide to last, without skipping) a row comes in at the top, under the goal row.
+        Green: a goal met. Red: not yet. ★: every goal in that row.</p>
+      <div class="row"><button class="btn" type="button" data-cancel>Keep practising</button>
+        ${send && !send.hidden ? '<button class="btn primary" type="button" data-send>📬 Send my stats</button>' : ''}</div>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.close(); dlg.remove(); try { frame.contentWindow.focus(); } catch (e) { /* fine */ } };
+    dlg.querySelector('[data-cancel]').addEventListener('click', close);
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    const go = dlg.querySelector('[data-send]');
+    if (go) go.addEventListener('click', () => { close(); send.click(); });
+    dlg.showModal();
+    dlg.querySelector('[data-cancel]').focus();
+  }
+
   /* ---------- Clear All (2026-12-01, the user: "a Clear All button that reverts the work to what the teacher
      sent out … when I show the kids how to do something and I change it … I need to change it back. If a kid goes
      crazy and messes it all up, they need a way to return to the original version of what was assigned") ----------
@@ -285,7 +356,8 @@
     try { w = frame && frame.contentWindow; } catch (e) { return false; }
     if (!w) return false;
     try {
-      const A = w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork || w.VirtualChordophoneWork;
+      const MR = w.MelodyReaderWork && w.MelodyReaderWork.assignment && w.MelodyReaderWork.assignment() ? w.MelodyReaderWork : null;
+      const A = MR || w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork || w.VirtualChordophoneWork;
       if (A && typeof A.startOver === 'function') { const r = A.startOver(); return !!(r && r.ok); }
       const L = w.SW && w.SW.lessons;
       const meta = L && typeof L.meta === 'function' && L.meta();
@@ -315,7 +387,7 @@
     dlg.style.cssText = C.colorVars(c.color);
     dlg.innerHTML = `<form method="dialog">
       <h2>↺ Clear All?</h2>
-      <p><b>“${esc(thing)}”</b> goes back to the way your teacher sent it. Everything you changed in it will be gone.</p>
+      <p><b>“${esc(thing)}”</b> goes back to the way your teacher sent it. ${melodyReaderIn(currentFrame()) ? 'Your table keeps every play-through.' : 'Everything you changed in it will be gone.'}</p>
       <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn warn" type="submit">↺ Clear All</button></div>
     </form>`;
     document.body.appendChild(dlg);
@@ -396,9 +468,11 @@
   /* CHAINS: Send to the Teacher sends every thing in the chain, as ONE message (one score): each thing's work as it
      would go on its own, packed into the Classroom's chain link (classroom-core.js). A thing never flipped to that
      keeps work (one of WORK_APPS) is opened out of sight when the dialog opens, so its saved work goes too. */
-  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone'];
+  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone', 'Melody Reader'];
   // the frame's work, packed: (name) → { link, item }; null for an app that keeps no work (a check-in)
   function workPacker(frame) {
+    const mr = melodyReaderIn(frame);      // STATS: a Melody Reader assignment's table
+    if (mr) return async () => { const card = mr.card(); return { link: await C.statsLink(card), item: card.title || '' }; };
     const sw = songWriterIn(frame);
     if (sw) return async name => { const w = await songWriterWorkLink(sw, name); return { link: w.link, item: w.title || '' }; };
     const api = musicStandIn(frame) || ostinatoIn(frame) || chordophoneIn(frame) || rhythmPoetryIn(frame);
@@ -500,7 +574,9 @@
   }
 
   function openSendDialog(c, it, frame) {
-    const sw = songWriterIn(frame);
+    const mr = melodyReaderIn(frame);
+    const mrCard = mr ? C.cleanStats(mr.card()) : null;
+    const sw = mr ? null : songWriterIn(frame);
     const ms = sw ? null : musicStandIn(frame);
     const ob = sw || ms ? null : ostinatoIn(frame);
     const vc = sw || ms || ob ? null : chordophoneIn(frame);
@@ -511,7 +587,10 @@
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
     const rpWord = ms ? 'music stand' : ob ? 'ostinato' : vc ? 'chord workspace' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
     const icon = ms ? '🎵' : ob ? '🥁' : vc ? '🎸' : '📝';
-    const what = sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
+    const reds = mrCard ? mrCard.counts.filter(x => !x.ok) : [];
+    const what = mrCard ? `📊 Your table for <b>“${esc(mrCard.title)}”</b> goes with it: ${esc(C.statsWords(mrCard))}.` +
+        (reds.length ? `<span class="send-red">Still red: ${reds.map(x => `${esc(x.label)} (${x.got} of ${x.want})`).join(', ')}. You can send it anyway, or keep practising.</span>` : '')
+      : sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
       : rp || ms || ob || vc ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
                                          : `${icon} Your ${rpWord} goes with it, so your teacher can see what you made.`)
       : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`;
@@ -521,12 +600,12 @@
     dlg.className = 't-dialog send-dialog';
     dlg.style.cssText = C.colorVars(c.color);
     dlg.innerHTML = `<form novalidate>
-      <h2>📬 Send to the Teacher</h2>
+      <h2>📬 ${mr ? 'Send my stats' : 'Send to the Teacher'}</h2>
       <p class="send-what">${what}</p>
       <label>Your first name<input class="field" name="name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></label>
       <label>Anything to add? <span class="optional">(you don't have to)</span><textarea class="field" name="message" rows="2" maxlength="2000"></textarea></label>
       <p class="send-msg" role="status"></p>
-      <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" type="submit">📬 Send</button></div>
+      <div class="row"><button class="btn" type="button" data-cancel>${mr && reds.length ? 'Keep practising' : 'Cancel'}</button><button class="btn primary" type="submit">📬 ${reds.length ? 'Send anyway' : 'Send'}</button></div>
     </form>`;
     document.body.appendChild(dlg);
     const form = dlg.querySelector('form'), msg = dlg.querySelector('.send-msg'), btn = form.querySelector('[type=submit]');
@@ -543,7 +622,18 @@
       try { localStorage.setItem(C.NAME_KEY, name); } catch (err) { /* fine */ }
       btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
       const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), item: thing, name, message, kind: 'done', link: '' };
-      if (sw) {
+      if (mr) {
+        // STATS: the table as it is now (a play-through since the box opened goes too); its counts in the line
+        try {
+          const card = mr.card(), clean = C.cleanStats(card);
+          body.kind = 'work'; body.link = await C.statsLink(card);
+          body.item = ((clean.title || thing) + ' · 📊 ' + C.statsWords(clean)).slice(0, 120);
+        } catch (err) {
+          btn.disabled = false; btn.textContent = '📬 Try again';
+          msg.className = 'send-msg bad'; msg.textContent = 'Your table couldn\'t be packed up. Try again, or tell your teacher.';
+          return;
+        }
+      } else if (sw) {
         try {
           const work = await songWriterWorkLink(sw, name);
           body.kind = 'work'; body.link = work.link; body.item = work.title || thing;
@@ -568,7 +658,7 @@
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
         keepCopy(body, r);
-        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${sw || rp || ms || ob || vc ? ' You can keep working: send again any time.' : ''}</p>
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${mr ? ' Keep practising: you can send your table again any time.' : sw || rp || ms || ob || vc ? ' You can keep working: send again any time.' : ''}</p>
           <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
         form.querySelector('[data-cancel]').addEventListener('click', close);
         form.querySelector('[data-cancel]').focus();
@@ -691,6 +781,7 @@
   const classColor = id => { const c = data && findClass(id); return c ? c.color : 'blue'; };
   function workApp(w) {
     if (C.isChainLink(w.link)) return { name: 'Chain', emoji: '🔗', icon: null };
+    if (C.isStatsLink(w.link)) return C.statsApp(w.link);
     const link = w.link ? C.parseLink(w.link) : null;
     if (link && link.ok) return link.app;
     return w.kind === 'done' ? { name: 'Did it', emoji: '✅', icon: null } : { name: 'Message', emoji: '💬', icon: null };
@@ -759,6 +850,15 @@
         C.chainView({ stage, dots: root.querySelector('.chain-dots'), sides: root.querySelector('.viewer-sides'), parts: ch.parts, who: 'You',
           onPart: (i, p) => { sub.textContent = `${i + 1} of ${ch.parts.length}: ${p.title} · Sent ${sentWhen(w.at)}${w.className ? ' · ' + w.className : ''}`; },
           onReady: (i, frame) => { try { frame.contentWindow.focus(); } catch (e) { /* fine */ } } }).show(0);
+      });
+    } else if (C.isStatsLink(w.link)) {
+      // STATS: the table as it was sent (stats.js), the score in the bar
+      root.innerHTML = `<div class="player viewer" style="${C.colorVars(classColor(w.classId))}">${bar}${note}
+        <main class="lesson st-view"><div class="viewer-wait" role="status">Opening your table…</div></main></div>`;
+      C.readStats(w.link).then(card => {
+        const box = root.querySelector('.st-view');
+        if (openFrameKey !== key || !box) return;
+        box.innerHTML = card ? C.statsHtml(card) : '<div class="empty-card"><b>Your table couldn’t be opened here.</b></div>';
       });
     } else if (viewable(link)) {
       const apiName = VIEW_APPS[link.app.name];

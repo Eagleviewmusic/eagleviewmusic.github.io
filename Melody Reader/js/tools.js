@@ -41,6 +41,7 @@
   };
   /* beat: the metronome's sound, Click or Drum beat (2026-10-13) — kept with the look */
   function setLook(k, v) {
+    if (RR.Assign.locked(k)) return false;                // an assignment's lock: it stays as the teacher set it
     if (teach() && G.mode.song && k === 'auto') { G.mode.auto = !!v; G.remember(); }
     else if (teach()) {
       if (!RR.setTeachLook(k, v)) return false;
@@ -102,10 +103,14 @@
   const metroHere = () => !G.battle && !G.clock;
   function html() {
     const look = T.look(), kb = T.kbdOn(), card = G.card || { time: [4, 4] };
-    const changed = teach() && ['colour', 'staff', 'labels'].some(k => look[k] !== RR.TEACH_LOOK[k]);
+    const changed = teach() && !RR.Assign.on() && ['colour', 'staff', 'labels'].some(k => look[k] !== RR.TEACH_LOOK[k]);
     const on = G.metroOn();
+    // an assignment (assign.js, 2026-12-07): a locked setting's control is taken away; a locked tempo is plain text
+    const lk = k => RR.Assign.locked(k), rule = RR.Assign.tempoRule();
+    const dial = RR.Assign.tempoLocked() ? '<p class="tl-fixed">Tempo: <b>' + G.tempo + ' BPM</b> — set by your teacher</p>'
+      : RR.Dial.html({ tempo: G.tempo, time: card.time, points: !!RR.device.points && !teach() }) + (rule ? '<p class="tl-fixed">Your teacher set ' + rule.min + '–' + rule.max + ' BPM.</p>' : '');
     // the dial (dial.js) and Start / Stop; the points a tempo is worth where there are points
-    const metro = RR.Dial.soundHtml(look.beat, card.time) + RR.Dial.html({ tempo: G.tempo, time: card.time, points: !!RR.device.points && !teach() }) +
+    const metro = (lk('beat') ? '' : RR.Dial.soundHtml(look.beat, card.time)) + dial +
       '<button type="button" class="tl-go' + (on ? ' on' : '') + '" data-tl="metro" data-v="' + (on ? 'off' : 'on') + '">' + (on ? '■ Stop the metronome' : '▶ Start the metronome') + '</button>';
     const say = teach() && G.mode.song ? (on ? 'The click goes on from slide to slide, all through the song.' : 'Start it: it counts in, then keeps the beat from slide to slide.')
       : teach() ? (on ? 'Round and round until you stop it — each time through with every note: a gold star.' : 'Start it: it counts in, then plays along round and round — every note for a gold star.')
@@ -117,15 +122,15 @@
           '<p class="tl-say">' + say + ' Listen plays at this tempo too.</p></section>' : '') +
         // the user's: "Computer Keyboard — with computer on top and keyboard below it, and a little keyboard next to
         // it — that's all. Right next to it, write Auto-Next Slide on/off"
-        '<section class="tl-sec tl-pair">' +
-          '<button type="button" class="tl-big tl-kbd' + (kb ? ' on' : '') + '" data-tl="kbd" aria-pressed="' + kb + '" aria-label="Computer keyboard">' + KBD_SVG +
-            '<span class="tl-two"><b>Computer</b><b>Keyboard</b></span></button>' +
-          '<button type="button" class="tl-big tl-auto' + (look.auto ? ' on' : '') + '" data-tl="auto" data-v="' + !look.auto + '" aria-pressed="' + !!look.auto + '" aria-label="Auto-Next Slide: ' + (look.auto ? 'on' : 'off') + '">' +
-            '<span class="tl-two"><b>Auto-Next</b><b>Slide</b></span><i class="tl-sw" aria-hidden="true">' + (look.auto ? 'On' : 'Off') + '</i></button>' +
-        '</section>' +
-        '<section class="tl-sec"><h4>Note Colors</h4>' + choice('colour', NOTE_COLOURS, look.colour, noteSwatch) + '</section>' +
-        '<section class="tl-sec"><h4>Staff Color</h4>' + choice('staff', STAFFS, look.staff, staffSwatch) + '</section>' +
-        '<section class="tl-sec"><h4>Text Below the Notes</h4>' + choice('labels', LABELS, look.labels, labelSwatch) + '</section>' +
+        (RR.Assign.isOff('kbd') && lk('auto') ? '' : '<section class="tl-sec tl-pair">' +
+          (RR.Assign.isOff('kbd') ? '' : '<button type="button" class="tl-big tl-kbd' + (kb ? ' on' : '') + '" data-tl="kbd" aria-pressed="' + kb + '" aria-label="Computer keyboard">' + KBD_SVG +
+            '<span class="tl-two"><b>Computer</b><b>Keyboard</b></span></button>') +
+          (lk('auto') ? '' : '<button type="button" class="tl-big tl-auto' + (look.auto ? ' on' : '') + '" data-tl="auto" data-v="' + !look.auto + '" aria-pressed="' + !!look.auto + '" aria-label="Auto-Next Slide: ' + (look.auto ? 'on' : 'off') + '">' +
+            '<span class="tl-two"><b>Auto-Next</b><b>Slide</b></span><i class="tl-sw" aria-hidden="true">' + (look.auto ? 'On' : 'Off') + '</i></button>') +
+        '</section>') +
+        (lk('colour') ? '' : '<section class="tl-sec"><h4>Note Colors</h4>' + choice('colour', NOTE_COLOURS, look.colour, noteSwatch) + '</section>') +
+        (lk('staff') ? '' : '<section class="tl-sec"><h4>Staff Color</h4>' + choice('staff', STAFFS, look.staff, staffSwatch) + '</section>') +
+        (lk('labels') ? '' : '<section class="tl-sec"><h4>Text Below the Notes</h4>' + choice('labels', LABELS, look.labels, labelSwatch) + '</section>') +
         (changed ? '<button type="button" class="h-link tl-reset" data-tl="reset">↺ All the colors and letters back</button>' : '') +
       '</div>';
   }
@@ -245,6 +250,7 @@
   function kbd(want) {
     const app = $('#app');
     if (!!want === T.kbdOn()) return;
+    if (want && RR.Assign.isOff('kbd')) return;          // an assignment without the computer keyboard
     if (want) {
       // nothing goes on underneath: the sound stops, the metronome goes off, the melody starts afresh (in Teach Me
       // to Read, back to playing on your own)

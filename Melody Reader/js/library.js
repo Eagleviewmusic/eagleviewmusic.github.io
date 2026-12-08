@@ -89,7 +89,7 @@
   const starsOf = key => { const n = RR.Scores.levelStars(key); return n > 0 ? '<span class="lb-stars" aria-label="best ' + n + ' stars">' + RR.starsHtml(n, 3) + '</span>' : ''; };
 
   /* ---- the folders: open or folded, kept on this browser ---- */
-  const OPEN0 = { ses: true, mel: true, songs: false, practice: false, levels: false, prefs: false };
+  const OPEN0 = { assign: true, ses: true, mel: true, songs: false, practice: false, levels: false, prefs: false };
   const isOpen = f => { const o = RR.device.libOpen; return o && typeof o[f] === 'boolean' ? o[f] : OPEN0[f]; };
   function setOpen(f, on) {
     RR.device.libOpen = Object.assign({}, OPEN0, RR.device.libOpen && typeof RR.device.libOpen === 'object' ? RR.device.libOpen : {}, { [f]: !!on });
@@ -123,7 +123,7 @@
       '<button type="button" class="pill-btn primary lb-btn" data-lb="newmel">' + svg(IC.plus) + 'New melody</button>' +
       (shelf ? '<button type="button" class="pill-btn lb-btn" data-lb="shelf" title="Books your teacher has put on the shelf">' + svg(IC.shelf) + 'Teacher Library</button>' : '') +
       '<button type="button" class="pill-btn lb-btn" data-lb="share">' + svg(IC.share) + 'Share &amp; backup</button>' +
-      '<button type="button" class="pill-btn lb-btn" data-lb="students" title="Coming soon">' + svg(IC.students) + 'Set up for students' + soon + '</button>' +
+      '<button type="button" class="pill-btn lb-btn" data-lb="students" title="An assignment with a table of play-throughs, for the Classroom">' + svg(IC.students) + 'Set up for students</button>' +
       '<button type="button" class="pill-btn lb-btn" data-lb="picture" title="Coming soon">' + svg(IC.camera) + 'Save picture' + soon + '</button></div>';
   }
 
@@ -231,14 +231,35 @@
         })).join('')).join('');
   }
 
+  /* ---- My assignments (setup.js, 2026-12-07): the ones set up for students ---- */
+  function assignmentsHtml() {
+    const list = RR.Setup.list();
+    if (!list.length) return '<div class="lb-empty">None yet — Set up for students makes one.</div>';
+    return list.map(x => row({
+      badge: textBadge('📊', '#0d9488'), title: esc(x.name), sub: esc(x.sub),
+      acts: act('as-copy', svg(IC.link) + 'Copy link', dataId(x.id), 'soft lb-act-i', 'Copy the link of ' + x.name) + act('as-edit', '✎', dataId(x.id), 'ic', 'Change ' + x.name) + act('as-del', '×', dataId(x.id), 'ic x', 'Delete ' + x.name)
+    })).join('') + RR.note('lb-as', 'Your assignments for the Classroom. ✎ changes one and keeps its table: students’ play-throughs carry over and are judged by the new goals. Copy link again after a change.');
+  }
+
+  /* ---- an assignment open (a student): what it is, their table a tap away ---- */
+  function assignHtml() {
+    const a = RR.Assign.get(), card = RR.Assign.cardNow();
+    return '<div class="lb-assign"><span class="lb-now-k">From your teacher</span><b>' + esc(a.name) + '</b>' + (a.note ? '<p>' + esc(a.note) + '</p>' : '') +
+      RR.Assign.countsHtml(card) + '<button type="button" class="pill-btn primary" data-lb="mystats">📊 My table</button></div>';
+  }
+
   /* ---- the Library ---- */
   function homeHtml() {
     if (G.inLesson()) {
-      return nowHtml() + '<div class="lb-lesson">' + RR.note('lb-lsn', 'This practice came from a lesson link. Leave the lesson to choose your own sessions, melodies and levels again.') +
-        '<button type="button" class="pill-btn primary" data-lb="leave">Leave the lesson</button></div>' +
+      const framed = window.self !== window.top;
+      return nowHtml() + (RR.Assign.on() ? assignHtml() : '') +
+        (RR.Assign.on() && framed ? '' : '<div class="lb-lesson">' + RR.note('lb-lsn', 'This practice came from a lesson link. Leave the lesson to choose your own sessions, melodies and levels again.') +
+        '<button type="button" class="pill-btn primary" data-lb="leave">Leave the lesson</button></div>') +
         '<div class="lb-prefs lb-prefs-open">' + RR.Settings.prefsHtml() + '</div>';
     }
+    const mine = RR.Setup.list().length;
     return nowHtml() + btnsHtml() + newSesHtml() +
+      (mine ? folder('assign', IC.students, 'My assignments', mine, assignmentsHtml) : '') +
       folder('ses', IC.ses, 'My sessions', RR.Sessions.list().length, sessionsHtml) +
       folder('mel', IC.mel, 'My melodies', mySets().length, melodiesHtml) +
       folder('songs', IC.song, 'Songs', RR.teachSongs().length, songsHtml) +
@@ -317,8 +338,20 @@
   }
 
   /* ================= for melodies.js: the window's list, its title, its ‹ ================= */
-  Lib.html = () => sub === 'share' ? shareHtml() : sub === 'newmel' ? newMelHtml() : homeHtml();
-  Lib.title = () => sub === 'share' ? 'Share & backup' : sub === 'newmel' ? 'New melody' : 'Library';
+  /* 📊 My table: the assignment's whole table (a student, outside the Classroom too) */
+  function myStatsHtml() {
+    const card = RR.Assign.cardNow();
+    if (!card) return '<p class="note">No assignment is open.</p>';
+    return '<div class="as-mine">' + (card.note ? '<p class="as-note">' + esc(card.note) + '</p>' : '') + RR.Assign.countsHtml(card) + RR.Assign.tableHtml(card) +
+      (card.foot ? '<p class="as-foot">' + esc(card.foot) + '</p>' : '') +
+      RR.note('as-my', 'Each time you play it all the way through — first slide to last, without skipping — a row comes in at the top, under the goal row. Green: a goal met. Red: not yet. ★: every goal in that row.') + '</div>';
+  }
+  Lib.html = function () {
+    const sheet = document.querySelector('#melodies .mel-sheet');
+    if (sheet) sheet.classList.toggle('wide', sub === 'students' || sub === 'mystats');
+    return sub === 'share' ? shareHtml() : sub === 'newmel' ? newMelHtml() : sub === 'students' ? RR.Setup.html() : sub === 'mystats' ? myStatsHtml() : homeHtml();
+  };
+  Lib.title = () => sub === 'share' ? 'Share & backup' : sub === 'newmel' ? 'New melody' : sub === 'students' ? 'Set up for students' : sub === 'mystats' ? '📊 ' + ((RR.Assign.get() || {}).name || 'My table') : 'Library';
   Lib.sub = () => sub;
   Lib.back = () => { if (!sub) return false; sub = null; return true; };
   /* each time the Library opens: its first page, a fresh name for a session left unnamed */
@@ -380,6 +413,7 @@
 
   /* a click in the Library's own pages: true when it was one (the sets' ▶ Play and Open are melodies.js's) */
   Lib.click = function (t) {
+    if (sub === 'students' && RR.Setup.click(t)) return true;
     const b = t.closest('[data-lb]');
     if (!b) {
       if (sub === 'share' && t.closest('[data-act="copy-link"]')) { copyLink(); return true; }
@@ -396,7 +430,13 @@
     else if (a === 'link-from') { linkFrom = b.dataset.v === 'start' ? 'start' : 'here'; draw(); const f = $('#mel-body [data-lb="link-from"].on'); if (f) f.focus(); }
     else if (a === 'back') { sub = null; draw(); }
     else if (a === 'shelf') { if (window.EVMShelf) EVMShelf.openSheet(); }
-    else if (a === 'students') RR.toast('Set up for students is coming soon');
+    else if (a === 'students') { RR.Setup.start(); sub = 'students'; draw(); scrollTop(); }
+    else if (a === 'mystats') { sub = 'mystats'; draw(); scrollTop(); }
+    else if (a === 'as-edit') { RR.Setup.start(id); sub = 'students'; draw(); scrollTop(); }
+    else if (a === 'as-copy') RR.Setup.copySaved(id);
+    else if (a === 'as-del') {
+      RR.ask('Delete this assignment from My assignments? Links you have already handed out keep working.', 'Delete').then(yes => { if (yes) { RR.Setup.remove(id); draw(); } });
+    }
     else if (a === 'picture') RR.toast('Save picture is coming soon');
     else if (a === 'new-session') Lib.newSession(($('#lb-ses-name') || {}).value);
     else if (a === 'ses-play') { close(); if (G.selectSession(id)) toMusic(); }
@@ -438,9 +478,12 @@
   };
   /* typing in it: the lesson's name (its link follows), the volume */
   Lib.input = function (e) {
+    if (sub === 'students' && RR.Setup.input(e)) return true;
     if (e.target.id === 'lesson-name') { refreshLink(); return true; }
     return RR.Settings.prefsInput(e);
   };
+  /* a choice made in a box (Set up for students' selects) */
+  Lib.change = e => sub === 'students' && RR.Setup.change(e);
   /* Enter in a box does its button */
   Lib.keydown = function (e) {
     if (e.key !== 'Enter') return false;

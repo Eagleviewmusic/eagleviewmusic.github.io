@@ -284,6 +284,7 @@
   });
   body.addEventListener('input', e => { if (lib()) RR.Library.input(e); });
   body.addEventListener('change', e => {
+    if (lib() && RR.Library.change && RR.Library.change(e)) return;
     if (e.target.id !== 'mel-rename' || !view) return;
     const name = e.target.value.trim();
     if (!name) { render(); return; }

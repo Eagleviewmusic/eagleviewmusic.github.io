@@ -104,7 +104,7 @@
       notes: L.notes.slice(), rhythms: ['q', 'ee'], time: first ? first.time.slice() : [4, 4], times: [first ? first.time.slice() : [4, 4]], bars: 2, moves: 'skips', endDo: false,
       grey: true, colour: look.colour, letters: true, nums: true, glow: 'after2', labels: look.labels,
       practice: true, practiceStart: 'on', from: 'made', game: 'round5', auto: false, playHidden: false, playLights: true
-    });
+    }, RR.Assign.practiceExtras() || {});      // an assignment: the bars' text, the hint, the greyed bars, Listen (assign.js)
   }
 
   /* a level at an exercise (a reload, the window's Start at) — or at the first not yet played. A unit with
@@ -203,6 +203,8 @@
      to see it (Practice on); with no Auto-Next, Next lights. The section's end goes round to its first slide again;
      the whole song's: its end card (2026-10-12, the user's: "no good job animations until the end of the song") */
   function songAdvance(running) {
+    const row = RR.Assign.slideDone(running);              // an assignment: a play-through done makes a row (assign.js)
+    if (row && !whole()) RR.toast(RR.Assign.rowWords(row), 4500);   // a section goes round again: say how that one went
     const r = range(), st = T.songStats || (T.songStats = { slides: 0, slips: 0, metro: true });
     st.slides++; st.slips += G.slips; if (!running) st.metro = false;
     if (!autoOn()) { $('#btn-next').classList.add('ready'); return; }
@@ -268,7 +270,7 @@
   /* Songs: the Practice button — on, each slide goes round until it moves on (Listen, the hints); off, straight
      through (the user's default: off) */
   T.togglePractice = function () {
-    if (!songMode()) return;
+    if (!songMode() || RR.Assign.isOff('practice')) return;
     G.mode.practice = !G.mode.practice;
     G.remember(); G.drawSides();
     G.announce(G.mode.practice ? 'Practice on: each slide goes round until you move on.' : 'Practice off: straight through, slide to slide.');
@@ -378,9 +380,15 @@
     const say = (st.slips ? st.slips + (st.slips === 1 ? ' slip' : ' slips') + ' on the way' : 'Every note right first time') +
       (st.metro && st.slides ? ' — with the metronome all the way through!' : '.');
     const el = $('#rounddone');
-    el.innerHTML = '<div class="rd-card te-card song-card"><div class="te-kicker">Songs</div>' +
-      '<h3>You played ' + esc(L.title) + '!</h3><p class="te-say">' + say + '</p>' +
-      '<div class="rd-btns"><button type="button" class="pill-btn go" data-songend="hear" data-label="▶ Hear your song">▶ Hear your song</button>' +
+    // an assignment: this play-through's row under the goal row (assign.js), and the whole table a tap away
+    // (a run that skipped slides, or had Practice on, made no row: say so)
+    const asOn = RR.Assign.on(), row = asOn && RR.Assign.lastRow;
+    const as = row ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
+    const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
+    el.innerHTML = '<div class="rd-card te-card song-card' + (as ? ' as-card' : '') + '"><div class="te-kicker">' + (asOn ? esc(RR.Assign.get().name) : 'Songs') + '</div>' +
+      '<h3>You played ' + esc(L.title) + '!</h3>' + (asOn ? '<p class="te-say">' + esc(asSay) + '</p>' + as : '<p class="te-say">' + say + '</p>') +
+      '<div class="rd-btns">' + (asOn ? '<button type="button" class="pill-btn" data-songend="table">📊 My table</button>' : '') +
+        '<button type="button" class="pill-btn go" data-songend="hear" data-label="▶ Hear your song">▶ Hear your song</button>' +
         '<button type="button" class="pill-btn primary" data-songend="again">↻ Play it again</button>' +
         (G.inLesson() ? '' : '<button type="button" class="pill-btn" data-songend="other">Another song</button>') +
         '<button type="button" class="pill-btn" data-songend="home">' + RR.HOME_SVG + 'Home</button></div></div>';
@@ -401,6 +409,7 @@
       G.hearSong(() => { b.textContent = b.dataset.label; }, RR.teachCards(lv()).slice(r[0], r[1] + 1));
     } else if (a === 'again') { RR.Board.hideRound(); T.songStats = { slides: 0, slips: 0, metro: true }; T.go(r[0]); }
     else if (a === 'other') { RR.Board.hideRound(); T.openSongs(); }
+    else if (a === 'table') { RR.Board.hideRound(); T.songStats = { slides: 0, slips: 0, metro: true }; T.go(r[0]); RR.Library.open(null, 'mystats'); }
     else if (a === 'home') { RR.Board.hideRound(); T.songStats = { slides: 0, slips: 0, metro: true }; T.go(r[0]); RR.View.go('home'); }
   });
   /* Try again for gold stars: the first exercise without one, the metronome pointed out in Tools */
