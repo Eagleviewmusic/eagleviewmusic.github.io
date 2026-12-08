@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Piñata</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#3fa4f4">
+<!-- Change the ?v= on style.css and script.js whenever they change: the site keeps them for hours, the page for minutes. -->
+<link rel="stylesheet" href="style.css?v=2026-12-08">
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<canvas id="stage" aria-label="A piñata hanging from a rope. Swing at it to break it open."></canvas>
+
+<div id="hud">
+  <div class="brand"><img src="icon.svg" alt="" width="36" height="36"><span>Piñata</span></div>
+  <div class="tools">
+    <button id="newBtn" class="chip" type="button">New piñata</button>
+    <button id="modeBtn" class="chip" type="button">Bounce: Bouncy</button>
+    <button id="soundBtn" class="chip" type="button" aria-pressed="true">Sound: On</button>
+    <button id="fullBtn" class="chip" type="button">Full screen</button>
+  </div>
+
+  <div id="counter">
+    <div id="stars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="hitsText" role="status">0 of 8 hits</div>
+  </div>
+  <button id="againBtn" class="big" type="button" hidden>New piñata</button>
+  <div id="banner" hidden>Candy time!</div>
+  <div id="pops" aria-hidden="true"></div>
+</div>
+
+<div id="picker" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+    <button id="pickerClose" class="close" type="button" aria-label="Close">×</button>
+    <h1 id="pickerTitle">Pick a piñata</h1>
+    <p>Swing at it or tap it. Eight solid hits break it open.</p>
+    <div id="cards"></div>
+  </div>
+</div>
+
+<div id="nogl" hidden>
+  <p>This browser cannot show 3D pictures, so the piñata cannot be drawn here. Try another browser on this computer.</p>
+</div>
+
+<script type="module" src="script.js?v=2026-12-08"></script>
+</body>
+</html>
