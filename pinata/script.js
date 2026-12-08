@@ -920,7 +920,7 @@ function setSound(on) {
 }
 
 /* ---------- song mode ---------- */
-const song = { on: false, audio: null, words: null, repeat: store.get('repeat', 'on') !== 'off' };
+const song = { on: false, audio: null, words: null };   // the recording plays once: that is how long a turn lasts
 const clockText = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function songNote(text) {
   $('#songNote').textContent = text || '';
@@ -937,7 +937,6 @@ function initSong() {
   if (song.audio) return;
   const a = new Audio();
   a.preload = 'auto';
-  a.loop = song.repeat;
   for (const ev of ['timeupdate', 'loadedmetadata', 'play', 'pause', 'ended', 'seeked']) a.addEventListener(ev, showSong);
   const controls = ['#songPlay', '#songRestart', '#songSeek'];
   const failed = () => { songNote('The recording could not be loaded.'); for (const id of controls) $(id).disabled = true; };
@@ -990,13 +989,6 @@ function setSong(on) {
   resize();
   fitWords();
 }
-function setRepeat(on) {
-  song.repeat = on;
-  store.set('repeat', on ? 'on' : 'off');
-  if (song.audio) song.audio.loop = on;
-  $('#songRepeat').textContent = on ? 'Repeat: On' : 'Repeat: Off';
-  $('#songRepeat').setAttribute('aria-pressed', on ? 'true' : 'false');
-}
 $('#songBtn').addEventListener('click', () => { setSong(!song.on); ac(); sfx.blip(); });
 $('#songPlay').addEventListener('click', () => {
   const a = song.audio;
@@ -1009,7 +1001,6 @@ $('#songRestart').addEventListener('click', () => {
   a.currentTime = 0;
   a.play().catch(() => {});
 });
-$('#songRepeat').addEventListener('click', () => setRepeat(!song.repeat));
 $('#songSeek').addEventListener('input', (e) => {
   const a = song.audio;
   if (a && isFinite(a.duration)) a.currentTime = (e.target.value / 1000) * a.duration;
@@ -1151,7 +1142,6 @@ function work(real) {
 
 setMode(mode);
 setSound(audio.on);
-setRepeat(song.repeat);
 buildPicker();
 setSong(store.get('song', 'off') === 'on');
 newPinata(store.get('shape', 'star'));

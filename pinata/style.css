@@ -167,7 +167,6 @@ body.song .tools { max-width: 48vw; }
 .play .i-pause, .play.on .i-play { display: none; }
 .play.on .i-pause { display: block; }
 .play.on { background: var(--teal); }
-#songRepeat[aria-pressed="true"] { background: #e7dcff; }
 #songPlayText { min-width: 6.6em; text-align: left; }   /* the row does not jump when the words change to Pause */
 #songSeek { flex: 1 1 calc(var(--u) * 4); min-width: calc(var(--u) * 4); height: calc(var(--u) * 2); accent-color: var(--pink); }
 #songTime { min-width: 5.5em; font-weight: 700; font-size: var(--u); font-variant-numeric: tabular-nums; }
