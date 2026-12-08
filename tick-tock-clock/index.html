@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tick Tock Clock</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#FFF6E5">
+<!-- Change the ?v= on style.css and script.js whenever they change: the site keeps them for hours, the page for minutes. -->
+<link rel="stylesheet" href="style.css?v=2026-12-07">
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><span>Tick Tock Clock</span></div>
+  <div class="controls">
+    <button id="run" class="btn btn-run" type="button" aria-pressed="true">
+      <svg class="ico ico-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+      <svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6v14.8a1.1 1.1 0 0 0 1.7.9l11.6-7.4a1.1 1.1 0 0 0 0-1.8L8.7 3.7A1.1 1.1 0 0 0 7 4.6z"/></svg>
+      <span class="label">Stop</span>
+    </button>
+    <button id="now" class="btn btn-now" type="button" title="Set the clock to the real time right now">Now</button>
+  </div>
+  <div class="bar-end"></div>
+</header>
+
+<main>
+  <div class="clock-wrap">
+    <svg id="clock" viewBox="0 0 1000 1000" aria-label="A clock you can set by turning its hands">
+      <defs>
+        <filter id="handShadow" x="-15%" y="-15%" width="130%" height="130%">
+          <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#1F2A4D" flood-opacity="0.28"/>
+        </filter>
+        <radialGradient id="faceGrad" cx="50%" cy="40%" r="62%">
+          <stop offset="0" stop-color="#FFFFFF"/>
+          <stop offset="1" stop-color="#F1F5FC"/>
+        </radialGradient>
+      </defs>
+
+      <circle class="bezel" cx="500" cy="500" r="497"/>
+      <circle class="band" cx="500" cy="500" r="482"/>
+      <circle class="face" cx="500" cy="500" r="420"/>
+      <g id="ticks"></g>
+      <g id="minuteLabels"></g>
+      <g id="hourNumbers"></g>
+
+      <g id="ghosts" aria-hidden="true"></g>
+      <g filter="url(#handShadow)">
+        <g id="hourHand" class="hand" tabindex="0" role="slider" aria-label="Little hand, the hours"
+           aria-valuemin="1" aria-valuemax="12">
+          <path class="hand-shape" d="M483 520 L483 276 L464 276 L500 226 L536 276 L517 276 L517 520 Z"/>
+        </g>
+        <g id="minuteHand" class="hand" tabindex="0" role="slider" aria-label="Big hand, the minutes"
+           aria-valuemin="0" aria-valuemax="59">
+          <path class="hand-shape" d="M489 520 L489 132 L475 132 L500 86 L525 132 L511 132 L511 520 Z"/>
+        </g>
+        <g id="secondHand" aria-hidden="true">
+          <line x1="500" y1="560" x2="500" y2="62"/>
+          <circle cx="500" cy="128" r="15"/>
+        </g>
+      </g>
+
+      <circle id="hubGlow" cx="500" cy="500" r="142"/>
+      <circle class="hub" cx="500" cy="500" r="128"/>
+      <text id="digital" x="500" y="486"><tspan id="dH" class="d-hour">12</tspan><tspan id="dC" class="d-colon">:</tspan><tspan id="dM" class="d-min">00</tspan></text>
+      <text id="ampm" x="502" y="550">AM</text>
+    </svg>
+  </div>
+
+  <div class="caption">
+    <p id="hint" class="hint">Turn the <b class="c-hour">little hand</b> for hours or the <b class="c-min">big hand</b> for minutes</p>
+    <p id="travel" class="travel" aria-hidden="true"></p>
+  </div>
+</main>
+
+<script src="script.js?v=2026-12-07"></script>
+</body>
+</html>
