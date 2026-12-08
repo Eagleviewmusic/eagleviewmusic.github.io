@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#3fa4f4">
 <!-- Change the ?v= on style.css and script.js whenever they change: the site keeps them for hours, the page for minutes. -->
-<link rel="stylesheet" href="style.css?v=2026-12-08">
+<link rel="stylesheet" href="style.css?v=2026-12-08b">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -36,10 +36,27 @@
 <body>
 <canvas id="stage" aria-label="A piñata hanging from a rope. Swing at it to break it open."></canvas>
 
+<aside id="songPanel" aria-label="Sing along" hidden>
+  <div id="songWords"><div id="songLines"></div></div>
+  <p id="songNote" hidden></p>
+  <div id="songBar">
+    <button id="songPlay" class="play" type="button">
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z"/></svg>
+      <span id="songPlayText">Play the song</span>
+    </button>
+    <button id="songRestart" class="chip" type="button">Start over</button>
+    <button id="songRepeat" class="chip" type="button" aria-pressed="true">Repeat: On</button>
+    <input id="songSeek" type="range" min="0" max="1000" value="0" aria-label="Place in the song">
+    <span id="songTime">0:00</span>
+  </div>
+</aside>
+
 <div id="hud">
   <div class="brand"><img src="icon.svg" alt="" width="36" height="36"><span>Piñata</span></div>
   <div class="tools">
     <button id="newBtn" class="chip" type="button">New piñata</button>
+    <button id="songBtn" class="chip" type="button" aria-pressed="false">Song: Off</button>
     <button id="modeBtn" class="chip" type="button">Bounce: Bouncy</button>
     <button id="soundBtn" class="chip" type="button" aria-pressed="true">Sound: On</button>
     <button id="fullBtn" class="chip" type="button">Full screen</button>
@@ -67,6 +84,6 @@
   <p>This browser cannot show 3D pictures, so the piñata cannot be drawn here. Try another browser on this computer.</p>
 </div>
 
-<script type="module" src="script.js?v=2026-12-08"></script>
+<script type="module" src="script.js?v=2026-12-08b"></script>
 </body>
 </html>

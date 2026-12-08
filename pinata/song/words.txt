@@ -1,0 +1,11 @@
+# The words shown in song mode. One line of the song on each line.
+# Lines that start with # are notes: they are not shown.
+Dale, dale, dale
+No pierdas el tino
+Porque si lo pierdes
+Pierdes el camino
+Dale, dale, dale
+# Type the three English lines of the recording under this note, one on each line.
+You know what to do now
+If you want the candy
+Your aim must be true now!

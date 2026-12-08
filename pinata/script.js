@@ -18,6 +18,9 @@ const MODES = {
   bouncy: { label: 'Bouncy', ax: 2.4, af: 0.8, la: 0.5, lf: 1.7 },
   wild: { label: 'Wild', ax: 4.0, af: 1.25, la: 0.85, lf: 2.6 }
 };
+// How much room the piñata has. In song mode it only has half the screen, so it swings in a narrower space.
+const FIELD_FULL = { need: 8.4, wall: 7.6, side: 12.5, ax: 1 }, FIELD_HALF = { need: 5.2, wall: 4.2, side: 5.8, ax: 0.5 };
+let field = FIELD_FULL;
 const store = {
   get(k, d) { try { return localStorage.getItem('pinata.' + k) || d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('pinata.' + k, v); } catch (e) {} }
@@ -276,7 +279,7 @@ function clearAll() {
 const _acc = new V3(), _dir = new V3();
 function stepPinata(dt) {
   const m = MODES[mode];
-  anchor.x = m.ax * Math.sin(clock * m.af) + m.ax * 0.3 * Math.sin(clock * m.af * 2.3 + 1.3);
+  anchor.x = field.ax * (m.ax * Math.sin(clock * m.af) + m.ax * 0.3 * Math.sin(clock * m.af * 2.3 + 1.3));
   pin.rest = ROPE_REST + m.la * Math.sin(clock * m.lf) + m.la * 0.5 * Math.sin(clock * m.lf * 1.6 + 0.7);
   _dir.subVectors(anchor, pin.pos);
   const len = _dir.length() || 1;
@@ -288,7 +291,7 @@ function stepPinata(dt) {
   }
   _acc.addScaledVector(pin.vel, -0.25 - 0.04 * pin.vel.length());   // air: the faster it flies, the more it is slowed
   _acc.z -= 3 * pin.pos.z;                                  // keeps it near the plane the children swing at
-  if (Math.abs(pin.pos.x) > 7.6) _acc.x -= (pin.pos.x - Math.sign(pin.pos.x) * 7.6) * 22;
+  if (Math.abs(pin.pos.x) > field.wall) _acc.x -= (pin.pos.x - Math.sign(pin.pos.x) * field.wall) * 22;
   if (pin.pos.y < 3.7) _acc.y += (3.7 - pin.pos.y) * 45;     // never drags along the grass
   if (pin.pos.y > 7.3) _acc.y -= (pin.pos.y - 7.3) * 40 + Math.max(0, pin.vel.y) * 6;   // and never up into the beam
   pin.vel.addScaledVector(_acc, dt);
@@ -337,7 +340,7 @@ function stepDebris(dt) {
     o.position.addScaledVector(d.v, dt);
     const wl = d.w.length();
     if (wl > 1e-4) { _q.setFromAxisAngle(_ax.copy(d.w).divideScalar(wl), wl * dt); o.quaternion.premultiply(_q).normalize(); }
-    if (Math.abs(o.position.x) > 12.5) { o.position.x = Math.sign(o.position.x) * 12.5; d.v.x *= -0.3; }
+    if (Math.abs(o.position.x) > field.side) { o.position.x = Math.sign(o.position.x) * field.side; d.v.x *= -0.3; }
     if (o.position.z > 8) { o.position.z = 8; d.v.z = -Math.abs(d.v.z) * 0.3; }
     if (o.position.z < -9.5) { o.position.z = -9.5; d.v.z = Math.abs(d.v.z) * 0.3; }
     let contact = false, maxPen = 0;
@@ -425,7 +428,7 @@ function stepCandy(dt) {
       c.p.addScaledVector(c.v, dt);
       const wl = c.w.length();
       if (wl > 1e-4) { _q.setFromAxisAngle(_ax.copy(c.w).divideScalar(wl), wl * dt); c.q.premultiply(_q).normalize(); }
-      if (Math.abs(c.p.x) > 12.6) { c.p.x = Math.sign(c.p.x) * 12.6; c.v.x *= -0.4; }
+      if (Math.abs(c.p.x) > field.side + 0.1) { c.p.x = Math.sign(c.p.x) * (field.side + 0.1); c.v.x *= -0.4; }
       if (c.p.z > 8.6) { c.p.z = 8.6; c.v.z = -Math.abs(c.v.z) * 0.4; }
       if (c.p.z < -9.8) { c.p.z = -9.8; c.v.z = Math.abs(c.v.z) * 0.4; }
       const ci = cellOf(c.p.x, c.p.z), floor = heights[ci] + c.k.r;
@@ -836,7 +839,7 @@ function tryHit(p, x, y) {
   if (state !== 'play' || performance.now() < pin.cool) return false;
   const hit = castAt(x, y);
   if (hit) {
-    const minDim = Math.min(window.innerWidth, window.innerHeight);
+    const minDim = Math.min(canvas.clientWidth, canvas.clientHeight);
     const strength = p.moved > 12 ? clamp(p.speed / (minDim * 3), 0.25, 1) : 0.4;
     const swing = p.moved > 12;
     solidHit(hit, swing ? p.dx : 0, swing ? -p.dy : 0, strength, x, y);
@@ -845,7 +848,7 @@ function tryHit(p, x, y) {
   }
   if (!p.near) {
     // A near miss still nudges it, but only a blow that lands counts.
-    const R = Math.max(14, Math.min(window.innerWidth, window.innerHeight) * 0.024);
+    const R = Math.max(14, Math.min(canvas.clientWidth, canvas.clientHeight) * 0.024);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU, h = castAt(x + Math.cos(a) * R, y + Math.sin(a) * R);
       if (h) { p.near = { x, y }; break; }
@@ -915,6 +918,103 @@ function setSound(on) {
   $('#soundBtn').textContent = on ? 'Sound: On' : 'Sound: Off';
   $('#soundBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
 }
+
+/* ---------- song mode ---------- */
+const song = { on: false, audio: null, words: null, repeat: store.get('repeat', 'on') !== 'off' };
+const clockText = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function songNote(text) {
+  $('#songNote').textContent = text || '';
+  $('#songNote').hidden = !text;
+}
+function showSong() {
+  const a = song.audio, playing = a && !a.paused && !a.ended, d = a && isFinite(a.duration) ? a.duration : 0;
+  $('#songPlay').classList.toggle('on', !!playing);
+  $('#songPlayText').textContent = playing ? 'Pause' : 'Play the song';
+  $('#songSeek').value = d ? Math.round((a.currentTime / d) * 1000) : 0;
+  $('#songTime').textContent = d ? clockText(a.currentTime) + ' / ' + clockText(d) : '0:00';
+}
+function initSong() {
+  if (song.audio) return;
+  const a = new Audio();
+  a.preload = 'auto';
+  a.loop = song.repeat;
+  for (const ev of ['timeupdate', 'loadedmetadata', 'play', 'pause', 'ended', 'seeked']) a.addEventListener(ev, showSong);
+  const controls = ['#songPlay', '#songRestart', '#songSeek'];
+  const failed = () => { songNote('The recording could not be loaded.'); for (const id of controls) $(id).disabled = true; };
+  a.addEventListener('error', failed);
+  song.audio = a;
+  // The whole clip is fetched first: it is short, and then the slider can jump anywhere in it on any server.
+  for (const id of controls) $(id).disabled = true;
+  fetch('song/song.mp3?v=2026-12-08').then((r) => (r.ok ? r.blob() : Promise.reject())).then((blob) => {
+    a.src = URL.createObjectURL(blob);
+    for (const id of controls) $(id).disabled = false;
+  }).catch(failed);
+  // The words: one line of the song on each line of song/words.txt; lines that start with # are notes.
+  fetch('song/words.txt?v=2026-12-08b').then((r) => (r.ok ? r.text() : Promise.reject())).then((text) => {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => !l.startsWith('#'));
+    while (lines.length && !lines[0]) lines.shift();
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    const box = $('#songLines');
+    box.textContent = '';
+    for (const l of lines) {
+      const el = document.createElement('div');
+      if (l) el.textContent = l; else el.className = 'gap';
+      box.appendChild(el);
+    }
+    song.words = lines;
+    fitWords();
+  }).catch(() => songNote('The words could not be loaded.'));
+}
+/* The words are as big as the panel allows. */
+function fitWords() {
+  const box = $('#songWords'), lines = $('#songLines');
+  if (!song.on || !lines.children.length) return;
+  const W = box.clientWidth * 0.97, H = box.clientHeight * 0.97;
+  let size = Math.min(220, H / (lines.children.length * 1.3));
+  lines.style.fontSize = size + 'px';
+  for (let i = 0; i < 60 && (lines.offsetWidth > W || lines.offsetHeight > H); i++) {
+    size *= 0.95;
+    lines.style.fontSize = size + 'px';
+  }
+}
+function setSong(on) {
+  song.on = on;
+  store.set('song', on ? 'on' : 'off');
+  field = on ? FIELD_HALF : FIELD_FULL;
+  document.body.classList.toggle('song', on);
+  $('#songPanel').hidden = !on;
+  $('#songBtn').textContent = on ? 'Song: On' : 'Song: Off';
+  $('#songBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
+  if (on) initSong();
+  else if (song.audio) song.audio.pause();
+  resize();
+  fitWords();
+}
+function setRepeat(on) {
+  song.repeat = on;
+  store.set('repeat', on ? 'on' : 'off');
+  if (song.audio) song.audio.loop = on;
+  $('#songRepeat').textContent = on ? 'Repeat: On' : 'Repeat: Off';
+  $('#songRepeat').setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+$('#songBtn').addEventListener('click', () => { setSong(!song.on); ac(); sfx.blip(); });
+$('#songPlay').addEventListener('click', () => {
+  const a = song.audio;
+  if (!a) return;
+  if (a.paused || a.ended) a.play().catch(() => {}); else a.pause();
+});
+$('#songRestart').addEventListener('click', () => {
+  const a = song.audio;
+  if (!a) return;
+  a.currentTime = 0;
+  a.play().catch(() => {});
+});
+$('#songRepeat').addEventListener('click', () => setRepeat(!song.repeat));
+$('#songSeek').addEventListener('input', (e) => {
+  const a = song.audio;
+  if (a && isFinite(a.duration)) a.currentTime = (e.target.value / 1000) * a.duration;
+});
+
 function openPicker() { $('#picker').hidden = false; $('#banner').hidden = true; }
 function closePicker() { $('#picker').hidden = true; }
 
@@ -987,16 +1087,16 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- size and speed ---------- */
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // Keep the whole frame in view on narrow screens by stepping back.
-  const half = Math.tan((FOV / 2) * Math.PI / 180) * 17.5 * camera.aspect, need = 8.4;
+  const half = Math.tan((FOV / 2) * Math.PI / 180) * 17.5 * camera.aspect, need = field.need;
   camBase.set(0, 4.7, half < need ? (17.5 * need) / half : 17.5);
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { resize(); fitWords(); });
 
 let slowFrames = 0, avgF = 16, quality = 2;
 function watchSpeed(ms) {
@@ -1051,8 +1151,9 @@ function work(real) {
 
 setMode(mode);
 setSound(audio.on);
+setRepeat(song.repeat);
 buildPicker();
-resize();
+setSong(store.get('song', 'off') === 'on');
 newPinata(store.get('shape', 'star'));
 openPicker();
 requestAnimationFrame(frame);
@@ -1069,6 +1170,7 @@ window.pinata = {
   },
   counts() { return { chunks: pin.build ? pin.build.chunks.length : 0, parts: pin.build ? pin.build.parts.length : 0, debris: debris.length, candy: candies.length, confetti: confetti.n }; },
   newPinata,
+  get song() { return song.audio; },
   quality() { return { quality, pixelRatio, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
   bench(n = 30) {
     const gl = renderer.getContext(), px = new Uint8Array(4), t0 = performance.now();
