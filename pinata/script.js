@@ -960,6 +960,10 @@ function songNote(text) {
 function showSong() {
   const a = song.audio, playing = a && !a.paused && !a.ended, d = a && isFinite(a.duration) ? a.duration : 0;
   $('#songPlay').classList.toggle('on', !!playing);
+  const quick = $('#quickSong'), label = playing ? 'Stop the song' : 'Play the song';
+  quick.classList.toggle('on', !!playing);
+  quick.setAttribute('aria-label', label);
+  quick.title = label;
   $('#songPlayText').textContent = playing ? 'Pause' : 'Play the song';
   $('#songSeek').value = d ? Math.round((a.currentTime / d) * 1000) : 0;
   $('#songTime').textContent = d ? clockText(a.currentTime) + ' / ' + clockText(d) : '0:00';
@@ -969,7 +973,7 @@ function initSong() {
   const a = new Audio();
   a.preload = 'auto';
   for (const ev of ['timeupdate', 'loadedmetadata', 'play', 'pause', 'ended', 'seeked']) a.addEventListener(ev, showSong);
-  const controls = ['#songPlay', '#songRestart', '#songSeek'];
+  const controls = ['#songPlay', '#songRestart', '#songSeek', '#quickSong'];
   const failed = () => { songNote('The recording could not be loaded.'); for (const id of controls) $(id).disabled = true; };
   a.addEventListener('error', failed);
   song.audio = a;
@@ -1031,6 +1035,16 @@ $('#songRestart').addEventListener('click', () => {
   if (!a) return;
   a.currentTime = 0;
   a.play().catch(() => {});
+});
+/* Not in song mode: the round button beside the stars. It plays the song once, always from the start;
+   while the song plays it is a stop button (never a pause), so the next press starts over. */
+$('#quickSong').addEventListener('click', () => {
+  const a = song.audio;
+  if (!a) return;
+  const playing = !a.paused && !a.ended;
+  a.pause();
+  a.currentTime = 0;
+  if (!playing) a.play().catch(() => {});
 });
 $('#songSeek').addEventListener('input', (e) => {
   const a = song.audio;
@@ -1185,6 +1199,7 @@ setHits(parseInt(store.get('hits', '8'), 10));
 setSound(audio.on);
 buildPicker();
 setSong(store.get('song', 'off') === 'on');
+initSong();                              // the recording is also needed by the song button beside the stars
 newPinata(store.get('shape', 'star'));
 openPicker();
 requestAnimationFrame(frame);

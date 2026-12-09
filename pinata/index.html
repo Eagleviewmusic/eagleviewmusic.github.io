@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#3fa4f4">
 <!-- Change the ?v= on style.css and script.js whenever they change: the site keeps them for hours, the page for minutes. -->
-<link rel="stylesheet" href="style.css?v=2026-12-08d">
+<link rel="stylesheet" href="style.css?v=2026-12-08e">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -72,11 +72,18 @@
     </div>
   </div>
 
-  <div id="counter">
-    <div id="stars" aria-hidden="true"></div>
-    <div id="hitsText" role="status">0 of 8 hits</div>
+  <div id="dock">
+    <!-- Not in song mode: plays the song once from the start; while it plays it is a stop button. -->
+    <button id="quickSong" class="quick" type="button" aria-label="Play the song" title="Play the song">
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.5v15l13-7.5z"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></svg>
+    </button>
+    <div id="counter">
+      <div id="stars" aria-hidden="true"></div>
+      <div id="hitsText" role="status">0 of 8 hits</div>
+    </div>
+    <button id="againBtn" class="big" type="button" hidden>New piñata</button>
   </div>
-  <button id="againBtn" class="big" type="button" hidden>New piñata</button>
   <div id="banner" hidden>Candy time!</div>
   <div id="pops" aria-hidden="true"></div>
 </div>
@@ -94,6 +101,6 @@
   <p>This browser cannot show 3D pictures, so the piñata cannot be drawn here. Try another browser on this computer.</p>
 </div>
 
-<script type="module" src="script.js?v=2026-12-08d"></script>
+<script type="module" src="script.js?v=2026-12-08e"></script>
 </body>
 </html>
