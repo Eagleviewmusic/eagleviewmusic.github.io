@@ -1,6 +1,6 @@
 {
  "version": 1,
- "published": "2026-12-09T22:25:54.375Z",
+ "published": "2026-12-09T22:47:47.797Z",
  "classes": [
   {
    "id": "grade6",
@@ -30,7 +30,15 @@
       "id": "atamz7v",
       "title": "Jingle Bells",
       "url": "https://eagleviewmusic.com/Melody%20Reader/?lesson=Jingle+Bells&z=~eJxdkctqwzAQRX8l3PUsnFSUoGWbBxT6BSULxZYfRA9bkuuE1P9eRiQhLcxCmjlzR3N1xTfkimAhv_DRucboxZs2JoIgtmLI0T4OP8_IYnmD9mJ4F2Ej9FZMf4kVEzsx5Ag7oXc3pWHLtL4JbHLkQ7sXLQ6EBHlFV0HiEwSVIAuC8f7EeTUmD5nCqAlHzUVUYbQRMyF61zBTB29zE6MvhD6oMnWlhqyViZqeROaZoB7zpnpt13EafQGCU1ZD_nfG-cRZEEpvIndOIY9dEqZWBw3pRmMIMfk-5nRMWlWX7HUs_Z2YWWF0KWv0Rl1ifmtMKsTMdi74Ka9R5WIxswvlib8rL3Ag-Lrm62NBdk_b3rOm7Rzka0Gw6gy5LLj_zIVjnoCjTy0IjeEpUHXSgf-sCfpy92b-BdN9qYM",
-      "note": ""
+      "note": "",
+      "chain": "mnzg5gi"
+     },
+     {
+      "id": "feuc81e",
+      "title": "Rain, Rain, Go Away",
+      "url": "https://eagleviewmusic.com/Melody%20Reader/?lesson=Rain%2C+Rain%2C+Go+Away&z=~eJxNkLFuwzAMRH8luJlDHKAFoq1T93YsMtCynLiRRUOi6xqB_72ggrRdBIl3eqfTDV9wB4LC3TB0cHh3mYcEAivcnhBFribyrAKneQ4boUg627DPMlaXaQ1hyux18AGu51gC_b-1Efg35dgex-fyuTSWlHgMcHjjIdHuvr7K7mXh1URRE0HwEosBllzTG8JyCTnApTlGQlGZSh0XDdyttdcYNP8928uctDKmyGuBezIz51K9Q8qy1DZdFfebtfdXuI8TQfr-vtEwTvII_TZYWwloRS8gnKNRwL2GfLBzDuvjC7YfKJNztw",
+      "note": "",
+      "chain": "mnzg5gi"
      }
     ],
     "sendBack": true
