@@ -9,7 +9,6 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
-const HITS_TO_BREAK = 8;
 const G = 18;                 // gravity: a little stronger than real, so everything feels snappy on a big board
 const ROPE_K = 36;            // how stiff the bouncy rope is
 const ROPE_REST = 3.4;
@@ -18,6 +17,10 @@ const MODES = {
   bouncy: { label: 'Bouncy', ax: 2.4, af: 0.8, la: 0.5, lf: 1.7 },
   wild: { label: 'Wild', ax: 4.0, af: 1.25, la: 0.85, lf: 2.6 }
 };
+// How many solid hits break it open: 8 unless the teacher changes it in the settings (1 to 12).
+const HITS_MIN = 1, HITS_MAX = 12;
+let hitsNeeded = 8;
+
 // How much room the piñata has. In song mode it only has half the screen, so it swings in a narrower space.
 const FIELD_FULL = { need: 8.4, wall: 7.6, side: 12.5, ax: 1 }, FIELD_HALF = { need: 5.2, wall: 4.2, side: 5.8, ax: 0.5 };
 let field = FIELD_FULL;
@@ -248,6 +251,7 @@ function newPinata(key) {
   if (!SHAPES[key]) key = pick(keys.filter((k) => k !== pin.key));
   const b = buildShape(key);
   b.fillHolders.forEach((h) => h.traverse((o) => { o.userData.sharedGeo = true; }));
+  b.chunks0 = b.chunks.filter((h) => !h.userData.keep).length;
   pin.build = b; pin.group = b.group; pin.key = key;
   scene.add(b.group);
   pin.pos.set(anchor.x, anchor.y - 1.4, 0);
@@ -770,20 +774,26 @@ function solidHit(hit, sdx, sdy, strength, sx, sy) {
   sfx.whack(strength);
   popup(pick(WORDS), sx, sy);
 
-  if (pin.hits >= HITS_TO_BREAK) { burst(point, dir, centre); updateCounter(); return; }
+  if (pin.hits >= hitsNeeded) { burst(point, dir, centre); updateCounter(); return; }
 
-  // Shell chunks and decorations come off near the blow.
-  for (const h of nearest(b.chunks, point, pin.hits <= 3 ? 1 : 2, true)) {
+  // Shell chunks and decorations come off near the blow. However many hits are required, about
+  // two thirds of the shell and all the decorations are gone by the last hit before the burst.
+  const left = hitsNeeded - pin.hits, loose = b.chunks.filter((h) => !h.userData.keep).length;
+  const gone = b.chunks0 - loose, want = Math.round(b.chunks0 * 0.68 * pin.hits / (hitsNeeded - 1));
+  let chunksNow = clamp(want - gone, 0, 3);
+  const drop = Math.ceil(b.parts.length / left);
+  if (!chunksNow && !drop && loose) chunksNow = 1;        // something always comes off
+  for (const h of nearest(b.chunks, point, chunksNow, true)) {
     b.chunks.splice(b.chunks.indexOf(h), 1);
     fling(h, centre, dir, 0.8, true);
   }
-  const drop = Math.ceil(b.parts.length / (HITS_TO_BREAK - pin.hits));
   for (const h of nearest(b.parts, point, drop, false)) {
     b.parts.splice(b.parts.indexOf(h), 1);
     fling(h, centre, dir, 1, false);
   }
   sfx.tear();
-  if (pin.hits >= 4) pin.tilt = (pin.hits - 3) * 0.045 * (point.x > centre.x ? 1 : -1);
+  const worn = pin.hits / hitsNeeded;
+  if (worn > 0.4) pin.tilt = (worn - 0.4) * 0.36 * (point.x > centre.x ? 1 : -1);   // it hangs crooked as it wears out
 
   // A few sweets fall out of the hole.
   const count = 3 + Math.round(pin.hits * 0.6 + strength * 2);
@@ -897,14 +907,35 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 /* ---------- the screen around it ---------- */
 function updateCounter() {
-  const stars = $('#stars').children;
+  const box = $('#stars');
+  while (box.children.length > hitsNeeded) box.lastChild.remove();
+  while (box.children.length < hitsNeeded) box.appendChild(document.createElement('i'));
+  const stars = box.children;
   for (let i = 0; i < stars.length; i++) {
     const on = i < pin.hits;
     if (on && !stars[i].classList.contains('on')) stars[i].classList.add('pop-in');
     stars[i].classList.toggle('on', on);
     if (!on) stars[i].classList.remove('pop-in');
   }
-  $('#hitsText').textContent = pin.hits >= HITS_TO_BREAK ? 'The piñata is broken!' : `${pin.hits} of ${HITS_TO_BREAK} hits`;
+  $('#hitsText').textContent = state === 'done' ? 'The piñata is broken!'
+    : pin.hits >= hitsNeeded ? 'One more hit!'            // the number was lowered below the hits it already has
+      : `${pin.hits} of ${hitsNeeded} ${hitsNeeded === 1 ? 'hit' : 'hits'}`;
+}
+/* Required hits. A change counts at once: a piñata that already has that many hits breaks on the next one. */
+function setHits(n) {
+  hitsNeeded = clamp(Math.round(n) || 8, HITS_MIN, HITS_MAX);
+  store.set('hits', String(hitsNeeded));
+  $('#hitsValue').textContent = hitsNeeded;
+  $('#hitsLess').disabled = hitsNeeded <= HITS_MIN;
+  $('#hitsMore').disabled = hitsNeeded >= HITS_MAX;
+  $('#pickerHint').textContent = hitsNeeded === 1
+    ? 'Swing at it or tap it. 1 solid hit breaks it open.'
+    : `Swing at it or tap it. ${hitsNeeded} solid hits break it open.`;
+  updateCounter();
+}
+function setSettings(open) {
+  $('#settings').hidden = !open;
+  $('#gearBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 function setMode(m) {
   mode = m;
@@ -1061,6 +1092,13 @@ function choose(key) {
   newPinata(key);
 }
 
+$('#gearBtn').addEventListener('click', () => setSettings($('#settings').hidden));
+$('#hitsLess').addEventListener('click', () => { setHits(hitsNeeded - 1); ac(); sfx.blip(); });
+$('#hitsMore').addEventListener('click', () => { setHits(hitsNeeded + 1); ac(); sfx.blip(); });
+// A touch anywhere else closes the settings.
+document.addEventListener('pointerdown', (e) => {
+  if (!$('#settings').hidden && !e.target.closest('#settings, #gearBtn')) setSettings(false);
+}, true);
 $('#newBtn').addEventListener('click', openPicker);
 $('#againBtn').addEventListener('click', openPicker);
 $('#pickerClose').addEventListener('click', closePicker);
@@ -1073,7 +1111,9 @@ $('#fullBtn').addEventListener('click', () => {
 });
 document.addEventListener('fullscreenchange', () => { $('#fullBtn').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#picker').hidden && pin.group) closePicker();
+  if (e.key !== 'Escape') return;
+  if (!$('#settings').hidden) setSettings(false);
+  else if (!$('#picker').hidden && pin.group) closePicker();
 });
 
 /* ---------- size and speed ---------- */
@@ -1141,6 +1181,7 @@ function work(real) {
 }
 
 setMode(mode);
+setHits(parseInt(store.get('hits', '8'), 10));
 setSound(audio.on);
 buildPicker();
 setSong(store.get('song', 'off') === 'on');
@@ -1152,6 +1193,7 @@ requestAnimationFrame(frame);
 window.pinata = {
   get state() { return state; },
   get hits() { return pin.hits; },
+  get hitsNeeded() { return hitsNeeded; },
   screenPos() {
     const b = pin.build;
     if (!b) return null;
