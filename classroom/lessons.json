@@ -1,6 +1,6 @@
 {
  "version": 1,
- "published": "2026-12-10T14:35:59.511Z",
+ "published": "2026-12-10T20:38:25.363Z",
  "classes": [
   {
    "id": "grade6",
@@ -46,6 +46,12 @@
       "url": "https://eagleviewmusic.com/Melody%20Reader/?lesson=Yalda&z=~eJydUMtuwjAQ_Jc576FFRpV8ayPg1A-oEAcn2QDC8aa2U6Ao_16tKdBzpbG0u56ZfVzwBTsj9LBrfDjfOhBMNedqzq9GsSyoCt5MXd7KKBYFlflUydI8-NdgVeKFebBXv8V_CDaEDHvBvoXFOwguwz4RvMhB627MApvjyBMhSdhqsYvSF5b-zQhDdE3eNwzbOZ-Y_qomgrs3GL5TrOvhFF5ACK5n2PtxgmRNQWjEJ5UcY-n3TDjuODJsGL0npCxDKuWU2bXn6505x8egjYwhF4_Bu3OCnSvZxVS4-xDlWOZvy-fTpPs2B9j1hiBddw0y94Pcmp7UrC4OqCXvQNh6dYHrMseZ5pHPt6WnHy6PnB8",
       "note": "",
       "chain": "mnzg5gi"
+     },
+     {
+      "id": "7fglv6h",
+      "title": "Dale Dale Dale Pinata",
+      "url": "https://eagleviewmusic.com/pinata/",
+      "note": ""
      }
     ],
     "sendBack": true
