@@ -812,3 +812,11 @@ dialog.book-dialog .stats-head h2 { white-space: nowrap; }
 .bs-cols .s { font-family: var(--heading); }
 .bs-cols li.p1 .pl, .bs-cols li.p1 .s { color: #fbbf24; } .bs-cols li.p2 .pl { color: #cbd5e1; } .bs-cols li.p3 .pl { color: #fdba74; }
 .bs-none { color: #94a3b8; font-weight: 700; font-style: italic; }
+/* CLASS BOARDS (2026-12-10, inbox.js): a board in two class boxes has a switch for each; the tab's students who sent;
+   who isn't in one of the teacher's classes yet. GRADES: a class's grade in ✎ Edit */
+.send-switches { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.board-count { font-weight: 800; color: var(--ink); font-size: 0.92rem; }
+.bd-loose { margin: 0.9rem 0 0; padding: 0.6rem 0.85rem; border-radius: 12px; background: #fff7ed; border: 1.5px dashed #fdba74; color: #7c2d12; font-weight: 600; }
+.bd-loose a { color: inherit; font-weight: 800; }
+.cp-grade { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 800; color: var(--ink); font-size: 0.9rem; }
+.cp-grade .field { width: auto; max-width: 100%; padding: 0.3rem 0.5rem; }

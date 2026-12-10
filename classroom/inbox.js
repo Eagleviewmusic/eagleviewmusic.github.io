@@ -56,7 +56,9 @@
     (Array.isArray(p.classes) ? p.classes : []).slice(0, 60).forEach(k => {
       if (!k || typeof k.id !== 'string' || !/^own_[a-z0-9]{1,24}$/.test(k.id) || out.classes.some(x => x.id === k.id)) return;
       const name = String(k.name || '').trim().slice(0, 40);
-      if (name) out.classes.push({ id: k.id, name, color: isColor(k.color) ? k.color : 'blue' });
+      // GRADES (below): the grade the teacher set for the class ('mixed', or a Classroom class's id); none = guessed
+      const grade = typeof k.grade === 'string' && /^[A-Za-z0-9_-]{1,30}$/.test(k.grade) ? k.grade : '';
+      if (name) out.classes.push(Object.assign({ id: k.id, name, color: isColor(k.color) ? k.color : 'blue' }, grade ? { grade } : {}));
     });
     if (p.colors && typeof p.colors === 'object') Object.keys(p.colors).forEach(id => { if (isColor(p.colors[id])) out.colors[id] = p.colors[id]; });
     if (p.students && typeof p.students === 'object') Object.keys(p.students).forEach(key => {
@@ -150,32 +152,43 @@
   const tabIds = () => ['all'].concat(core.map(k => k.id), prefs.classes.map(k => k.id));
 
   function drawTabs() {
-    const count = id => mode === 'bins' ? binsIn(id).length : items.filter(m => inTab(m, id)).length;
+    // CLASS BOARDS: on the Boards, a tab's number is its students on the board (on #/boards, on any of them)
+    const onBoards = isBoards() ? boardTabCounter() : null;
+    const count = id => mode === 'bins' ? binsIn(id).length : onBoards ? onBoards(id) : items.filter(m => inTab(m, id)).length;
     const tab = (id, name, color, own) => `<button class="drawer-tab class-tab${filter === id ? ' on' : ''}${own ? ' own' : ''}" data-filter="${esc(id)}"
         type="button" style="${paint(color || 'slate')}">${color ? '<i class="tab-dot" aria-hidden="true"></i>' : ''}${esc(name)}<span class="tab-n">${count(id)}</span></button>`;
-    $('#filters').hidden = mode === 'bin' || isBoards();
+    $('#filters').hidden = mode === 'bin';
+    // the boards have their own ✎ Edit (take an entry off), so the classes' one stays on Messages and Bins
     $('#filters').innerHTML = tab('all', 'All', null)
       + core.map(k => tab(k.id, k.name, coreColor(k))).join('')
       + prefs.classes.map(k => tab(k.id, k.name, k.color, true)).join('')
-      + `<button class="btn small classes-edit${editing ? ' on' : ''}" id="classes-edit" type="button" aria-pressed="${editing}" aria-controls="classes"
-          title="${editing ? 'Finished with the classes' : 'Add classes of your own, delete them, pick colours'}">${editing ? '✓ Done' : '✎ Edit'}</button>`;
+      + (onBoards ? '' : `<button class="btn small classes-edit${editing ? ' on' : ''}" id="classes-edit" type="button" aria-pressed="${editing}" aria-controls="classes"
+          title="${editing ? 'Finished with the classes' : 'Add classes of your own, delete them, pick colours and grades'}">${editing ? '✓ Done' : '✎ Edit'}</button>`);
     $('#filters').insertBefore(expandBtn, $('#classes-edit'));
   }
 
   function drawClasses() {
     const box = $('#classes');
+    if (isBoards()) editing = false;                    // CLASS BOARDS: the classes' ✎ Edit isn't on the boards
     box.hidden = !editing;
     if (!editing) { box.innerHTML = ''; return; }
     const dots = (id, now) => `<span class="dots" role="group" aria-label="Colour">${PALETTE.map(c =>
       `<button type="button" class="dot${c.id === now ? ' on' : ''}" data-color="${c.id}" data-for="${esc(id)}" style="background:${c.main}"
         title="${COLOR_WORD[c.id]}" aria-label="${COLOR_WORD[c.id]}" aria-pressed="${c.id === now}"></button>`).join('')}</span>`;
+    // GRADES: the grade each of the teacher's classes counts in (the boards' grade tabs, the Bins'); first, the guess
+    const counts = gradeCounts();
+    const guessWords = k => { const x = guessOf(counts.get(k.id)); return x === 'mixed' ? 'Mixed (from its students)' : x ? gradeName(x) + ' (from its students)' : 'From its students'; };
+    const grade = k => core.length ? `<label class="cp-grade" title="The grade this class counts in, on the boards and in the grade tabs of the Bins">Grade
+        <select class="field" data-grade-for="${esc(k.id)}"><option value="">${esc(guessWords(k))}</option>
+          ${core.map(c => `<option value="${esc(c.id)}"${k.grade === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+          <option value="mixed"${k.grade === 'mixed' ? ' selected' : ''}>Mixed: each student’s own grade</option></select></label>` : '';
     box.innerHTML = `<div class="cp-head"><b>Classes</b><span class="fine">Your own classes can be added and deleted.
         The Classroom's classes come from the teacher page and stay. Colours here are for the Inbox only.</span></div>
       ${core.map(k => `<div class="cp-row" style="${paint(coreColor(k))}"><span class="cp-name">${esc(k.name)}</span>${dots(k.id, coreColor(k))}
         <span class="cp-core" title="Made on the teacher page; it can't be deleted here">🔒 From the Classroom</span></div>`).join('')}
       ${prefs.classes.map(k => `<div class="cp-row own" style="${paint(k.color)}">
         <input class="field cp-rename" data-rename="${esc(k.id)}" value="${esc(k.name)}" maxlength="40" aria-label="Class name" title="Type to rename">
-        ${dots(k.id, k.color)}<button type="button" class="btn small danger" data-remove="${esc(k.id)}">🗑 Delete</button></div>`).join('')}
+        ${dots(k.id, k.color)}${grade(k)}<button type="button" class="btn small danger" data-remove="${esc(k.id)}">🗑 Delete</button></div>`).join('')}
       <form class="cp-add" id="cp-add"><input class="field" name="cls" maxlength="40" placeholder="A new class, e.g. 6th Grade · Monday" aria-label="New class name">
         <button class="btn small primary" type="submit">+ Add class</button></form>
       <p class="fine cp-saved" role="status"></p>`;
@@ -340,8 +353,49 @@
     const k = core.find(x => x.id === b.grade);
     return k ? coreColor(k) : 'slate';
   }
-  // the bins under a tab: All, a grade (the class box they first sent from), one of the teacher's classes
-  const binsIn = id => id === 'all' ? prefs.bins : core.some(k => k.id === id) ? prefs.bins.filter(b => b.grade === id) : prefs.bins.filter(b => b.cls === id);
+  /* GRADES (2026-12-10, for the CLASS BOARDS below): each of the teacher's classes is in a grade: the Classroom's
+     class box (5th Grade, 6th Grade) that two in three or more of its students' bins send from; with no such box its
+     students are of mixed grades. ✎ Edit can set it instead (a grade, or Mixed). A student in a class counts in the
+     class's grade wherever they sent from (2026-12-10 a second 5th-grade group sent from the 6th Grade box to keep
+     its scores apart); a student in no class, or in a mixed one, counts in the grade their bin sends from. The Bins'
+     grade tabs and the boards' go by this. */
+  const GRADE_SHARE = 2 / 3;
+  const isGrade = id => !!id && core.some(k => k.id === id);
+  // each of the teacher's classes → how many of its bins send from each grade
+  function gradeCounts() {
+    const n = new Map();
+    prefs.bins.forEach(b => {
+      if (!b.cls || !isGrade(b.grade)) return;
+      const c = n.get(b.cls) || new Map();
+      c.set(b.grade, (c.get(b.grade) || 0) + 1);
+      n.set(b.cls, c);
+    });
+    return n;
+  }
+  // the grade a class's students make it: '' (no one in it yet), 'mixed', or a class box's id
+  function guessOf(c) {
+    if (!c) return '';
+    let top = '', most = 0, all = 0;
+    c.forEach((v, g) => { all += v; if (v > most) { most = v; top = g; } });
+    return most / all >= GRADE_SHARE ? top : 'mixed';
+  }
+  // each of the teacher's classes → its grade (the one set in ✎ Edit, else the guess)
+  function classGrades() {
+    const n = gradeCounts(), out = new Map();
+    prefs.classes.forEach(k => out.set(k.id, k.grade === 'mixed' || isGrade(k.grade) ? k.grade : guessOf(n.get(k.id))));
+    return out;
+  }
+  // the grade a bin counts in (g: classGrades(), made once by a caller asking about many bins)
+  function gradeOfBin(b, g) {
+    const x = b.cls ? (g || classGrades()).get(b.cls) : '';
+    return x && x !== 'mixed' ? x : b.grade;
+  }
+  // the bins under a tab: All, a grade (GRADES above), one of the teacher's classes
+  function binsIn(id) {
+    if (id === 'all') return prefs.bins;
+    if (isGrade(id)) { const g = classGrades(); return prefs.bins.filter(b => gradeOfBin(b, g) === id); }
+    return prefs.bins.filter(b => b.cls === id);
+  }
   const twinsOf = b => prefs.bins.filter(x => x !== b && x.grade === b.grade && normName(x.name) === normName(b.name));
   const computers = b => b.devs.length ? `💻 ${b.devs.length === 1 ? '1 computer' : b.devs.length + ' computers'}` : '⏳ Computer not known yet';
 
@@ -555,7 +609,8 @@
       <div class="bin-facts">
         <label class="bin-class">Class <select class="field" data-bin-class="${b.id}"><option value="">Not in a class</option>
           ${prefs.classes.map(k => `<option value="${esc(k.id)}"${k.id === b.cls ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
-        <span>Sends from <b>${esc(gradeName(b.grade))}</b></span>
+        <span>Sends from <b>${esc(gradeName(b.grade))}</b>${gradeOfBin(b) !== b.grade
+          ? ` · counts in <b title="The grade of ${esc(ownName(b.cls))} (✎ Edit on the tabs)">${esc(gradeName(gradeOfBin(b)))}</b>` : ''}</span>
         <span>${computers(b)}</span>
         ${typed.length ? `<span>${typed.length > 1 ? 'Names' : 'Name'} typed: ${typed.map(n => `<b>${esc(n)}</b>`).join(', ')}</span>` : ''}
         ${also.length ? `<span title="Bins dragged into this one: their work keeps its name">From other bins: ${also.map(n => `<b>${esc(n)}</b>`).join(', ')}</span>` : ''}
@@ -591,50 +646,67 @@
      their top score for each song, so if it's 5 … each one will have a list of names and their top score for that
      song" … "lets show the name the student submitted, but lets also include a button that says 'Show student's
      name'- and if I press it, it will replace the name they wrote with the name from the bin") ----------
-     📨 Messages | 🗃️ Bins | 🏆 Boards. A board is one Melody Reader assignment — a chain of songs, or one song — in a
-     class's lesson (lessons.json; one in the Filing Cabinet too, while sends to it are in the list), and has THE SEND
-     SWITCH: its students can send only while it is open (the mailbox's GET / PUT /gate; student.js greys their
-     button). A switch nobody opened is closed.
-     • #/boards: a card per board, by class: its songs, its switch, how many students sent.
-     • #/board/<class>/<switch>: the switch at the top, then one column per song, in the chain's order: each student's
-       top score for that song from all their sends (one line per student: their bin, else their computer, else the
-       name typed), highest first, ties sharing a place, with what made it (wrong notes · on time · BPM); under it,
-       who sent without playing it. A name opens that student's newest send (the all-songs page, at that song), to
-       give the 10-point score as usual: the board never grades.
+     📨 Messages | 🗃️ Bins | 🏆 Boards. A board is a set of Melody Reader songs — a chain of them, or one song — in the
+     classes' lessons (lessons.json; one in the Filing Cabinet too, while sends to it are in the list).
+     CLASS BOARDS (2026-12-10, the user: "can their score board be connected to the class, so as soon as the app
+     recognizes who they are, they put them in that class, and then that score goes with that class. But can we also
+     have a letter board for the All tab and the 6th and 5th grade tabs? This way we can enjoy it as a class, or a
+     grade, or to see who the top performers of the school are."):
+     • The same songs in more than one class box (the holiday songs are in 5th Grade AND 6th Grade) are ONE board: its
+       key is the songs' assignment ids. Each class box it is in keeps its own SEND SWITCH (the mailbox's GET / PUT
+       /gate, per class box and chain; student.js greys the button; a switch nobody opened is closed).
+     • The class tabs show over the boards: All (everyone: the whole school), a grade, one of the teacher's classes.
+       A student is known by their bin (their computer, BINS above): they count in their bin's class and in that
+       class's grade (GRADES above), whatever box they sent from. One not in a class yet counts in All and in the grade
+       their bin sends from, and is named under the board so the teacher can put them in a class (Bins).
+     • #/boards: a card per board: its songs, its switch(es), how many of the tab's students sent.
+     • #/board/<key> (an old #/board/<class>/<switch> still finds its board): the switch(es) at the top, then one
+       column per song, in the chain's order: each student's top score for that song from all their sends (one line
+       per student: their bin, else their computer, else the name typed), highest first, ties sharing a place, with
+       what made it (wrong notes · on time · BPM); under it, who sent without playing it. A name opens that student's
+       newest send (the all-songs page, at that song), to give the 10-point score as usual: the board never grades.
      • 👤 Show student's name: the bins' names (Bins) in place of the names typed, and back; kept on this computer.
-     • ⛶ Show on the board: full screen, big type, the top 10 of each song, for the smart board. Esc goes back.
-     Sends counted: the Messages list's (the last 30 days) that name the switch. Each is read once: its tables are
-     inside its link. */
+     • ⛶ Show on the board: full screen, big type, the tab's top 10 of each song, for the smart board. Esc goes back.
+     Sends counted: the Messages list's (the last 30 days) to one of the board's switches. Each is read once: its
+     tables are inside its link. */
   let published = null;            // lessons.json, for the boards (C.loadPublished, above)
-  let boards = null;               // [{ key, classId, className, color, gate, title, lesson, songs: [{ n, title, aid }], filed }]
+  // [{ key, title, lesson, songs: [{ n, title, aid }], filed, boxes: [{ key: '<class>|<switch>', classId, className, color, gate, filed }] }]
+  let boards = null;
   let gates = null, gatesAt = 0, gatesLoading = null, noGates = false;
-  let openBoard = null;            // '<class id>|<switch id>' on a board's page
+  let openBoard = null;            // a board's key on its page (or an old '<class id>|<switch id>')
   const scoresOf = new Map();      // message id → Map(assignment id → { sc, mn, on, tp, plays })
   const NAMES_KEY = 'classroom_board_names_v1';
   let binNames = (() => { try { return localStorage.getItem(NAMES_KEY) === 'bin'; } catch (e) { return false; } })();
-  const boardByKey = key => (boards && boards.find(b => b.key === key)) || null;
+  const boardByKey = key => (boards && (boards.find(b => b.key === key) || boards.find(b => b.boxes.some(x => x.key === key)))) || null;
+  const boxByKey = key => { for (const b of boards || []) { const x = b.boxes.find(y => y.key === key); if (x) return x; } return null; };
   const isBoards = () => mode === 'boards' || mode === 'board';
 
-  // the boards in the lessons: every block (a chain, or one thing) with a Melody Reader assignment in it
+  // the boards in the lessons: every block (a chain, or one thing) with a Melody Reader assignment in it. The same
+  // songs in another class box (or another lesson) join that board as one more box. The current lessons go first:
+  // they name the board and order its songs.
   async function findBoards() {
     const d = published;
     if (!d) return;
     const out = [];
-    for (const c of d.classes) {
-      const lessons = [{ L: c.lesson, filed: false }].concat(c.cabinet.map(L => ({ L, filed: true })));
-      for (const { L, filed } of lessons) {
-        for (const blk of C.chainBlocks(L.items)) {
-          const run = L.items.slice(blk.start, blk.end + 1), gate = blk.chain || run[0].id, key = c.id + '|' + gate;
-          if (out.some(x => x.key === key)) continue;
-          const found = await Promise.all(run.map(it => C.mrAssignment(it.url)));
-          const songs = run.map((it, k) => found[k] ? { n: k + 1, title: it.title || found[k].name || 'Song', aid: found[k].id } : null).filter(Boolean);
-          if (!songs.length) continue;
-          out.push({ key, classId: c.id, className: c.name, color: c.color, gate, filed, songs,
-            title: run.length > 1 ? (L.title || 'Songs') : (run[0].title || songs[0].title), lesson: L.title || C.niceDate(L.date) });
-        }
+    const where = d.classes.map(c => ({ c, L: c.lesson, filed: false }))
+      .concat(...d.classes.map(c => c.cabinet.map(L => ({ c, L, filed: true }))));
+    for (const { c, L, filed } of where) {
+      for (const blk of C.chainBlocks(L.items)) {
+        const run = L.items.slice(blk.start, blk.end + 1), gate = blk.chain || run[0].id, at = c.id + '|' + gate;
+        if (out.some(b => b.boxes.some(x => x.key === at))) continue;
+        const found = await Promise.all(run.map(it => C.mrAssignment(it.url)));
+        const songs = run.map((it, k) => found[k] ? { n: k + 1, title: it.title || found[k].name || 'Song', aid: found[k].id } : null).filter(Boolean);
+        if (!songs.length) continue;
+        const key = [...new Set(songs.map(s => s.aid))].sort().join('.');
+        const box = { key: at, classId: c.id, className: c.name, color: c.color, gate, filed };
+        const same = out.find(b => b.key === key);
+        if (same) { same.boxes.push(box); same.filed = same.filed && filed; continue; }
+        out.push({ key, songs, boxes: [box], filed,
+          title: run.length > 1 ? (L.title || 'Songs') : (run[0].title || songs[0].title), lesson: L.title || C.niceDate(L.date) });
       }
     }
     if (d !== published) return;
+    out.forEach(b => b.boxes.sort((x, y) => x.className.localeCompare(y.className, undefined, { numeric: true })));     // 5th, then 6th
     boards = out;
     if (isBoards()) redraw();
   }
@@ -648,27 +720,28 @@
     }).finally(() => { gatesLoading = null; });
     return gatesLoading;
   }
-  const isOpen = b => !!(gates && gates[b.key] && gates[b.key].open);
+  // a class box's switch (x: one of a board's boxes)
+  const isOpen = x => !!(gates && gates[x.key] && gates[x.key].open);
   let flipping = false;
-  async function flip(b, open) {
+  async function flip(x, open) {
     if (flipping) return;
     flipping = true;
     let r;
-    try { r = await C.mailbox('/gate', { method: 'PUT', password: pw, body: { classId: b.classId, gate: b.gate, open } }); } finally { flipping = false; }
+    try { r = await C.mailbox('/gate', { method: 'PUT', password: pw, body: { classId: x.classId, gate: x.gate, open } }); } finally { flipping = false; }
     if (r.ok && r.body.gates) {
       gates = r.body.gates; gatesAt = Date.now();
       render({ keepPanel: true });
-      const again = document.querySelector(`#list [data-switch="${CSS.escape(b.key)}"]`);
+      const again = document.querySelector(`#list [data-switch="${CSS.escape(x.key)}"]`);
       if (again) again.focus();
-      toast(open ? `Sending is open for ${b.className}: their buttons light up within half a minute.` : `Sending is closed for ${b.className}. What was sent stays.`);
+      toast(open ? `Sending is open in ${x.className}: their buttons light up within half a minute.` : `Sending is closed in ${x.className}. What was sent stays.`);
       return;
     }
     if (r.status === 404 || r.status === 405) { noGates = true; render({ keepPanel: true }); toast('The mailbox needs its update before the switch can work.'); return; }
     toast(r.blocked ? 'Couldn’t reach the mailbox. Try again.' : r.body.error || 'Couldn’t reach the mailbox. Try again.');
   }
 
-  // the sends to a board (newest first), and each one's scores, read out of its link once
-  const sendsOf = b => items.filter(m => m.classId === b.classId && m.gate === b.gate);
+  // the sends to a board (newest first): to any of its boxes' switches; each one's scores, read out of its link once
+  const sendsOf = b => items.filter(m => m.gate && b.boxes.some(x => x.classId === m.classId && x.gate === m.gate));
   let readingSends = false;
   async function readSends(list) {
     const todo = list.filter(m => !scoresOf.has(m.id));
@@ -694,19 +767,60 @@
   // one line per student: their bin, else their computer, else the name typed
   const personOf = m => { const bin = binOf(m); return bin ? 'b:' + bin.id : m.dev ? 'd:' + m.dev : 'n:' + normName(m.name); };
   const shownName = m => (binNames ? who(m) : m.name) || 'Someone';
+  // a board's students: { key, newest (their newest send), sends }
+  function peopleOf(b) {
+    const people = new Map();
+    sendsOf(b).forEach(m => { const k = personOf(m); let p = people.get(k); if (!p) people.set(k, p = { key: k, newest: m, sends: [] }); p.sends.push(m); });
+    return people;
+  }
+  // CLASS BOARDS: is the student who sent m in a tab? All: yes. One of the teacher's classes: their bin is in it. A
+  // grade: their bin counts in it (GRADES), or (no bin) they sent from that class box. g: classGrades()
+  function inBoardTab(m, id, g) {
+    if (id === 'all') return true;
+    const bin = binOf(m);
+    if (isGrade(id)) return (bin ? gradeOfBin(bin, g) : m.classId) === id;
+    return !!bin && bin.cls === id;
+  }
+  const shownBoards = () => (boards || []).filter(b => !b.filed || sendsOf(b).length);
+  // the open board's sends from the tab's students (← → in the viewer walk these)
+  function boardSendsInTab() {
+    const b = boardByKey(openBoard);
+    if (!b) return [];
+    const g = classGrades();
+    return sendsOf(b).filter(m => inBoardTab(m, filter, g));
+  }
+  // the tabs' numbers on the boards: the board's students in each tab (on #/boards: every board's)
+  function boardTabCounter() {
+    const g = classGrades(), b = mode === 'board' ? boardByKey(openBoard) : null, seen = new Map();
+    (b ? [b] : shownBoards()).forEach(x => sendsOf(x).forEach(m => { const k = personOf(m); if (!seen.has(k)) seen.set(k, m); }));
+    const ms = [...seen.values()];
+    return id => ms.filter(m => inBoardTab(m, id, g)).length;
+  }
+  // a tab's words and colour on the boards: All is the whole school, in gold
+  const tabTitle = id => id === 'all' ? 'The whole school' : (core.find(k => k.id === id) || prefs.classes.find(k => k.id === id) || {}).name || '';
+  function tabColor(id) {
+    const k = core.find(x => x.id === id), own = prefs.classes.find(x => x.id === id);
+    return k ? coreColor(k) : own ? own.color : 'amber';
+  }
+  const tabPaint = id => paint(tabColor(id));
+  const andList = ws => ws.length > 1 ? ws.slice(0, -1).join(', ') + ' and ' + ws[ws.length - 1] : ws[0] || '';
+  // where a board is: "5th Grade and 6th Grade"
+  const boxNames = b => andList([...new Set(b.boxes.map(x => x.className))]);
   /* ✎ EDIT (2026-12-09, the user: "give me an edit toggle, when on, allow me to delete an entry off the board. This
      is especially useful if I make a high score and need to delete it"): with ✎ Edit on, each entry has a ✕. It takes
      that student's line off that song's board: the sends they have made so far no longer count for that song (kept in
      the Inbox's prefs, `hide`, so every computer of the teacher's sees the same board). Nothing is deleted from the
      Inbox, the other songs keep their scores, and a send they make after it counts again. Undo in the toast; ↺ Bring
-     them back puts every one taken off this board back. */
+     them back puts every one taken off this board back (in every tab). */
   let boardEdit = false;
   const hideKey = (m, aid) => m.id + '|' + aid;
   const isHidden = (m, aid) => !!prefs.hide[hideKey(m, aid)];
   const hiddenOn = b => sendsOf(b).reduce((n, m) => n + b.songs.filter(s => isHidden(m, s.aid)).length, 0);
-  function boardModel(b) {
-    const people = new Map(), sends = sendsOf(b);
-    sends.forEach(m => { const k = personOf(m); let p = people.get(k); if (!p) people.set(k, p = { key: k, newest: m, sends: [] }); p.sends.push(m); });
+  // a board as one tab sees it: its students in the tab, a column per song; `loose`: those in no class of the
+  // teacher's yet (All and the grades, once the teacher has classes)
+  function boardModel(b, tab) {
+    const g = classGrades(), people = new Map();
+    peopleOf(b).forEach((p, k) => { if (inBoardTab(p.newest, tab, g)) people.set(k, p); });
     const cols = b.songs.map(song => {
       const rows = [], none = [];
       people.forEach(p => {
@@ -721,46 +835,60 @@
       rows.forEach((r, k) => { if (r.best.sc !== last) place = k + 1; r.place = place; last = r.best.sc; });
       return { song, rows, none };
     });
-    return { people: people.size, cols, reading: sends.some(m => !scoresOf.has(m.id)) };
+    const loose = prefs.classes.length && !prefs.classes.some(k => k.id === tab)
+      ? [...people.values()].filter(p => { const bin = binOf(p.newest); return !bin || !bin.cls; }) : [];
+    return { people: people.size, cols, loose, reading: [...people.values()].some(p => p.sends.some(m => !scoresOf.has(m.id))) };
   }
-  const boardColor = b => paint(prefs.colors[b.classId] || b.color || 'blue');
-  const boardHref = b => `#/board/${encodeURIComponent(b.classId)}/${encodeURIComponent(b.gate)}`;
-  function switchHtml(b) {
+  const boardHref = b => `#/board/${encodeURIComponent(b.key)}`;
+  // the switches a tab shows: the class boxes the board is in now (else the filed ones); on a grade's tab, or the tab
+  // of a class in a grade, only that grade's box when the board is in it
+  function boxesFor(b, tab) {
+    const now = b.boxes.filter(x => !x.filed), pool = now.length ? now : b.boxes;
+    const own = prefs.classes.find(k => k.id === tab);
+    const grade = isGrade(tab) ? tab : own ? classGrades().get(own.id) : '';
+    const mine = isGrade(grade) ? pool.filter(x => x.classId === grade) : [];
+    return mine.length ? mine : pool;
+  }
+  // one box's switch; `named` when the board is in more than one class box (each says whose it is)
+  function switchHtml(x, named) {
     if (noGates) return '<span class="send-switch is-off" title="Deploy the mailbox (classroom-mailbox) for the switch">📬 The switch needs the mailbox’s update</span>';
     if (!gates) return '<span class="send-switch is-waiting">📬 …</span>';
-    const open = isOpen(b);
-    return `<button type="button" class="send-switch ${open ? 'is-open' : 'is-closed'}" data-switch="${esc(b.key)}" aria-pressed="${open}"
-        title="${open ? 'Students can send now. Press to close sending.' : 'Students can’t send yet. Press to open sending.'}">
-      <span class="sw-words"><b>📬 Sending is ${open ? 'OPEN' : 'CLOSED'}</b><small>${open ? 'tap to close' : 'Students see a greyed button · tap to open'}</small></span>
+    const open = isOpen(x), where = named ? esc(x.className) + ': ' : '';
+    return `<button type="button" class="send-switch ${open ? 'is-open' : 'is-closed'}" data-switch="${esc(x.key)}" aria-pressed="${open}"
+        title="${open ? `Students in ${esc(x.className)} can send now. Press to close sending.` : `Students in ${esc(x.className)} can’t send yet. Press to open sending.`}">
+      <span class="sw-words"><b>📬 ${where}Sending is ${open ? 'OPEN' : 'CLOSED'}</b><small>${open ? 'tap to close' : 'Students see a greyed button · tap to open'}</small></span>
       <span class="sw-knob" aria-hidden="true"></span></button>`;
+  }
+  function switchesHtml(b, tab) {
+    const xs = boxesFor(b, tab), named = new Set(b.boxes.map(x => x.classId)).size > 1;
+    return xs.length > 1 && gates && !noGates ? `<div class="send-switches">${xs.map(x => switchHtml(x, named)).join('')}</div>` : switchHtml(xs[0], named);
   }
   function boardsHtml() {
     if (!published) return '<p class="loading">Reading the lessons…</p>';
     if (!boards) return '<p class="loading">Finding the Melody Reader songs in the lessons…</p>';
-    const shown = boards.filter(b => !b.filed || sendsOf(b).length);
+    const shown = shownBoards();
     if (!shown.length) return `<div class="empty-card"><b>No song boards yet.</b><br>Each Melody Reader assignment in a class’s lesson gets a board
       (Melody Reader → Library → Set up for students): one song, or a chain of them.</div>`;
+    const g = classGrades(), whose = filter === 'all' ? '' : ' in ' + esc(tabTitle(filter));
     const card = b => {
-      const n = new Set(sendsOf(b).map(personOf)).size;
-      return `<article class="board-card" style="${boardColor(b)}">
+      const n = [...peopleOf(b).values()].filter(p => inBoardTab(p.newest, filter, g)).length;
+      return `<article class="board-card" style="${tabPaint(filter)}">
         <a class="board-main" href="${boardHref(b)}">
           <span class="board-title">🏆 ${esc(b.title)}</span>
           <span class="board-songs">${b.songs.map(s => esc(s.title)).join(' · ')}</span>
-          <span class="board-sub">${b.songs.length === 1 ? '1 song' : b.songs.length + ' songs'} · ${n === 1 ? '1 student sent' : n + ' students sent'}${b.filed ? ' · in the Filing Cabinet' : ''}</span></a>
-        ${switchHtml(b)}</article>`;
+          <span class="board-sub">${b.songs.length === 1 ? '1 song' : b.songs.length + ' songs'} · ${b.filed ? 'filed' : 'in'} the ${esc(boxNames(b))} lesson${new Set(b.boxes.map(x => x.classId)).size > 1 ? 's' : ''}</span>
+          <span class="board-count">${n === 1 ? '1 student' : n + ' students'}${whose} sent</span></a>
+        ${switchesHtml(b, filter)}</article>`;
     };
-    const order = core.map(k => k.id).concat(shown.map(b => b.classId));
-    return [...new Set(order)].map(id => {
-      const bs = shown.filter(b => b.classId === id);
-      if (!bs.length) return '';
-      return `<section class="board-group" style="${boardColor(bs[0])}"><h2 class="bin-group-head"><i class="tab-dot" aria-hidden="true"></i>${esc(bs[0].className)}</h2>
-        <div class="board-grid">${bs.map(card).join('')}</div></section>`;
-    }).join('');
+    const group = (bs, title) => bs.length ? `<section class="board-group" style="${tabPaint(filter)}"><h2 class="bin-group-head"><i class="tab-dot" aria-hidden="true"></i>${title}</h2>
+        <div class="board-grid">${bs.map(card).join('')}</div></section>` : '';
+    return group(shown.filter(b => !b.filed), esc(tabTitle(filter)))
+      + group(shown.filter(b => b.filed), esc(tabTitle(filter)) + ' · in the Filing Cabinet');
   }
   const madeOf = x => [x.mn != null ? `${x.mn} wrong` : '', x.on != null ? `${x.on}% on time` : '', x.tp != null ? `${x.tp} BPM` : ''].filter(Boolean).join(' · ');
   function boardHtml(b) {
     if (!b) return `<div class="empty-card"><b>${boards ? 'This board isn’t in the lessons any more.' : 'Finding the board…'}</b><br><a href="#/boards">◀ All the boards</a></div>`;
-    const M = boardModel(b);
+    const M = boardModel(b, filter), tabStyle = tabPaint(filter), own = prefs.classes.find(k => k.id === filter);
     const del = (c, r) => boardEdit ? `<button type="button" class="bd-del" data-del="${esc(r.p.key)}" data-del-song="${esc(c.song.aid)}"
           aria-label="Take ${esc(shownName(r.p.newest))} off ${esc(c.song.title)}" title="Take this off the board">✕</button>` : '';
     const cols = M.cols.map(c => `<section class="bd-col"><h3><i>${c.song.n}</i><span>${esc(c.song.title)}</span></h3>
@@ -768,36 +896,51 @@
           <a class="nm" href="#/m/${encodeURIComponent(r.p.newest.id)}" data-open-at="${esc(c.song.aid)}" title="Open ${esc(shownName(r.p.newest))}’s send at this song">${esc(shownName(r.p.newest))}<small>${esc(madeOf(r.best))}</small></a>
           <span class="s">${r.best.sc}</span>${del(c, r)}</li>`).join('')}</ol>` : `<p class="bd-empty">${M.reading ? 'Reading the sends…' : 'No scores yet.'}</p>`}
         <div class="bd-foot">${c.rows.length} played${c.none.length ? ` · Sent, not played: ${c.none.map(p => esc(shownName(p.newest))).join(', ')}` : ''}</div></section>`).join('');
-    return `<div class="board-head" style="${boardColor(b)}">
+    // under the board: who is in no class yet; in a class's tab, who in it hasn't sent; in a grade's, what it counts
+    const notes = [];
+    if (M.loose.length) notes.push(`<p class="bd-loose">🗃️ Not in one of your classes yet: ${M.loose.map(p => `<b>${esc(who(p.newest))}</b>`).join(', ')}.
+        Put them in a class in <a href="#/bins">Bins</a>, and their scores count on that class’s board too.</p>`);
+    if (own) {
+      const sent = new Set(peopleOf(b).keys()), yet = binsIn(own.id).filter(x => !sent.has('b:' + x.id)).sort(byName);
+      if (yet.length) notes.push(`<p class="fine bd-how">Not sent yet from ${esc(own.name)}: ${yet.map(x => esc(x.name)).join(', ')}.</p>`);
+    }
+    if (isGrade(filter) && prefs.classes.length) {
+      const g = classGrades(), ks = prefs.classes.filter(k => g.get(k.id) === filter).map(k => esc(k.name));
+      notes.push(`<p class="fine bd-how">${esc(tabTitle(filter))} counts ${ks.length ? `your ${ks.length === 1 ? 'class' : 'classes'} ${andList(ks)}, and ` : ''}the students
+        in no class (or a mixed one) who send from ${esc(tabTitle(filter))}. ✎ Edit, on Messages or Bins, sets a class’s grade.</p>`);
+    }
+    return `<div class="board-head" style="${tabStyle}">
         <a class="btn small" href="#/boards">◀ Boards</a>
         <div class="bh-title"><h2>🏆 ${esc(b.title)}</h2>
-          <small><span class="bh-class">${esc(b.className)}</span>${b.songs.length === 1 ? '1 song' : b.songs.length + ' songs'} · ${M.people === 1 ? '1 student sent' : M.people + ' students sent'}${b.filed ? ' · in the Filing Cabinet' : ''}</small></div>
+          <small><span class="bh-class">${esc(tabTitle(filter))}</span>${b.songs.length === 1 ? '1 song' : b.songs.length + ' songs'} · ${M.people === 1 ? '1 student sent' : M.people + ' students sent'}${b.filed ? ' · in the Filing Cabinet' : ''}</small></div>
         <button type="button" class="btn small names-btn${binNames ? ' on' : ''}" data-names aria-pressed="${binNames}"
           title="${binNames ? 'The names the students typed' : 'The names of their bins (Bins), in place of the names they typed'}">${binNames ? '👤 Show names as typed' : '👤 Show student’s name'}</button>
-        ${switchHtml(b)}
+        ${switchesHtml(b, filter)}
         <button type="button" class="btn small" data-show-board title="Full screen, big type: the top 10 of each song">⛶ Show on the board</button>
         <button type="button" class="btn small edit-board${boardEdit ? ' on' : ''}" data-board-edit aria-pressed="${boardEdit}"
           title="${boardEdit ? 'Done taking entries off' : 'Take entries off the board (a test score of yours, say)'}">${boardEdit ? '✓ Done' : '✎ Edit'}</button></div>
       ${boardEdit ? `<div class="bd-editing" role="status">✎ <b>Editing:</b> ✕ takes a student off that song’s board. Their sends stay in the Inbox, and a new send counts again.
         ${hiddenOn(b) ? `<span>${hiddenOn(b) === 1 ? '1 entry' : hiddenOn(b) + ' entries'} taken off.</span>
           <button type="button" class="btn small" data-unhide-board>↺ Bring them back</button>` : ''}</div>` : ''}
-      <div class="bd-cols${boardEdit ? ' editing' : ''}" style="${boardColor(b)}">${cols}</div>
+      <div class="bd-cols${boardEdit ? ' editing' : ''}" style="${tabStyle}">${cols}</div>
+      ${notes.join('')}
       ${M.people ? '<p class="fine bd-how">Each student’s top score for each song from all their sends. A name opens their newest send at that song, to give it a score.</p>'
-        : '<p class="fine bd-how">No sends yet. Open sending when the class has had time to play every song.</p>'}`;
+        : `<p class="fine bd-how">${own ? `No one in ${esc(own.name)} has sent these songs yet.` : isGrade(filter) ? `No one in ${esc(tabTitle(filter))} has sent these songs yet.` : 'No sends yet.'}
+          Open sending when the class has had time to play every song.</p>`}`;
   }
-  /* ⛶ Show on the board: full screen (where the browser allows it), the top 10 of each song; kept up to date while
-     it shows. Esc, ✕ or leaving full screen closes it. */
+  /* ⛶ Show on the board: full screen (where the browser allows it), the tab's top 10 of each song; kept up to date
+     while it shows. Esc, ✕ or leaving full screen closes it. */
   let bigBoard = null;
-  function showOnBoard(b) {
+  function showOnBoard(b, tab) {
     if (bigBoard) bigBoard.close();
     const el = document.createElement('div');
     el.className = 'board-show';
     el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-label', 'Top scores, ' + b.title);
-    el.style.cssText = boardColor(b);
+    el.setAttribute('aria-label', 'Top scores, ' + b.title + ', ' + tabTitle(tab));
+    el.style.cssText = tabPaint(tab);
     const draw = () => {
-      const M = boardModel(b);
-      el.innerHTML = `<button class="bs-x" type="button" aria-label="Close">✕</button><h2>🏆 ${esc(b.title)}</h2><p class="bs-sub">${esc(b.className)} · top scores</p>
+      const M = boardModel(b, tab);
+      el.innerHTML = `<button class="bs-x" type="button" aria-label="Close">✕</button><h2>🏆 ${esc(b.title)}</h2><p class="bs-sub">${esc(tabTitle(tab))} · top scores</p>
         <div class="bs-cols">${M.cols.map(c => `<section><h3>${esc(c.song.title)}</h3>${c.rows.length ? `<ol>${c.rows.slice(0, 10).map(r =>
           `<li class="p${r.place}"><span class="pl">${r.place}</span><span class="nm">${esc(shownName(r.p.newest))}</span><span class="s">${r.best.sc}</span></li>`).join('')}</ol>`
           : '<p class="bs-none">No scores yet</p>'}</section>`).join('')}</div>`;
@@ -818,13 +961,13 @@
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('fullscreenchange', onFull);
     document.body.appendChild(el);
-    bigBoard = { b, draw, close };
+    bigBoard = { b, tab, draw, close };
     if (el.requestFullscreen) el.requestFullscreen().then(() => { el.dataset.full = '1'; }).catch(() => { /* a page-size overlay then */ });
   }
   $('#list').addEventListener('click', e => {
     if (!isBoards()) return;
     const sw = e.target.closest('[data-switch]');
-    if (sw) { const b = boardByKey(sw.dataset.switch); if (b) flip(b, !isOpen(b)); return; }
+    if (sw) { const x = boxByKey(sw.dataset.switch); if (x) flip(x, !isOpen(x)); return; }
     if (e.target.closest('[data-names]')) {
       binNames = !binNames;
       try { localStorage.setItem(NAMES_KEY, binNames ? 'bin' : 'typed'); } catch (err) { /* fine */ }
@@ -833,14 +976,14 @@
       if (again) again.focus();
       return;
     }
-    if (e.target.closest('[data-show-board]')) { const b = boardByKey(openBoard); if (b) showOnBoard(b); return; }
+    if (e.target.closest('[data-show-board]')) { const b = boardByKey(openBoard); if (b) showOnBoard(b, filter); return; }
     // ✎ EDIT (above): the toggle, a ✕, ↺ Bring them back
     const again = sel => { render({ keepPanel: true }); const el = sel && document.querySelector('#list ' + sel); if (el) el.focus(); };
     if (e.target.closest('[data-board-edit]')) { boardEdit = !boardEdit; again('[data-board-edit]'); return; }
     const x = e.target.closest('[data-del]'), b = boardByKey(openBoard);
     if (x && b) {
       const song = b.songs.find(s => s.aid === x.dataset.delSong);
-      const p = song && boardModel(b).cols.find(c => c.song === song).rows.map(r => r.p).find(q => q.key === x.dataset.del);
+      const p = song && boardModel(b, filter).cols.find(c => c.song === song).rows.map(r => r.p).find(q => q.key === x.dataset.del);
       if (!p) return;
       const keys = p.sends.map(m => hideKey(m, song.aid)).filter(k => !prefs.hide[k]), now = Date.now();
       keys.forEach(k => { prefs.hide[k] = now; });
@@ -968,7 +1111,7 @@
     [...picked].forEach(id => { if (!pool.some(x => x.id === id)) picked.delete(id); });
     drawViews();
     drawTabs();
-    if (!(o && o.keepPanel)) drawClasses();
+    if (!(o && o.keepPanel) || (isBoards() && editing)) drawClasses();     // CLASS BOARDS: no classes' panel on the boards
     drawPicker(pool);
     $('#note').textContent = mode === 'messages' ? 'New messages can take a minute or two to show. Messages leave this list after 30 days; each student’s bin keeps their work for a year.'
       : 'Each bin keeps its student’s work for a year.';
@@ -977,6 +1120,8 @@
       $('#note').textContent = 'A board counts the sends in the Messages list (the last 30 days).';
       loadGates();
       const b = mode === 'board' ? boardByKey(openBoard) : null;
+      // CLASS BOARDS: an old address (#/board/<class>/<switch>) becomes its board's
+      if (b && openBoard !== b.key && location.hash.startsWith('#/board/')) { openBoard = b.key; place = boardHref(b); history.replaceState(null, '', place); }
       if (b) readSends(sendsOf(b));
       $('#list').innerHTML = mode === 'boards' ? boardsHtml() : boardHtml(b);
       return;
@@ -1004,7 +1149,7 @@
   }
   // the messages showing: the tab's, or (BINS) one bin's
   const shownItems = () => mode === 'bin' ? allWork().filter(m => { const b = binOf(m); return !!b && b.id === openBin; })
-    : mode === 'board' ? (boardByKey(openBoard) ? sendsOf(boardByKey(openBoard)) : [])      // BOARDS: ← → walk the board's sends
+    : mode === 'board' ? boardSendsInTab()                    // BOARDS: ← → walk the board's sends (the tab's students)
     : mode === 'bins' || mode === 'boards' ? [] : items.filter(m => inTab(m, filter));
   // what the tick boxes are on: messages, or (BINS) bins
   const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' || isBoards() ? [] : shownItems();
@@ -1370,9 +1515,10 @@
       return;
     }
     // BINS: the page under the work: the messages, the Bins, one bin
-    const bh = /^#\/b\/([A-Z0-9]{5})$/.exec(h), bd = /^#\/board\/([^/]+)\/([^/]+)$/.exec(h);     // BOARDS: #/boards, #/board/<class>/<switch>
+    // BOARDS: #/boards, #/board/<key> (CLASS BOARDS; an old #/board/<class>/<switch> finds its board)
+    const bh = /^#\/b\/([A-Z0-9]{5})$/.exec(h), bd = /^#\/board\/([^/]+)(?:\/([^/]+))?$/.exec(h);
     const next = bh ? 'bin' : h === '#/bins' ? 'bins' : h === '#/boards' ? 'boards' : bd ? 'board' : 'messages', nextBin = bh ? bh[1] : null;
-    const nextBoard = bd ? decodeURIComponent(bd[1]) + '|' + decodeURIComponent(bd[2]) : null;
+    const nextBoard = bd ? (bd[2] ? decodeURIComponent(bd[1]) + '|' + decodeURIComponent(bd[2]) : decodeURIComponent(bd[1])) : null;
     if (!hit) place = next === 'messages' ? '#/' : h;
     if (next !== mode || nextBin !== openBin || nextBoard !== openBoard) {
       if (nextBoard !== openBoard) boardEdit = false;        // BOARDS' ✎ Edit: off on another board, or away from them
@@ -1474,6 +1620,17 @@
   // rename: when the name box is left or Enter is pressed. Only the tabs and list are drawn again, so a click on
   // something else in the panel (which is what left the box) still lands
   $('#classes').addEventListener('change', e => {
+    // GRADES: a class's grade picked (the first choice = the guess from its students)
+    const sel = e.target.closest('[data-grade-for]');
+    if (sel) {
+      const k = prefs.classes.find(x => x.id === sel.dataset.gradeFor);
+      if (!k) return;
+      if (sel.value) k.grade = sel.value; else delete k.grade;
+      savePrefs();
+      render({ keepPanel: true });
+      toast(`${k.name} counts in ${k.grade === 'mixed' ? 'each student’s own grade' : sel.value ? gradeName(k.grade) : 'the grade its students send from'} now`);
+      return;
+    }
     const inp = e.target.closest('[data-rename]');
     const k = inp && prefs.classes.find(x => x.id === inp.dataset.rename);
     if (!k) return;
