@@ -40,6 +40,14 @@
    battle, Generated, a set — and Practice's lessons and exercises and
    Songs, which links couldn't carry before. Now playing has 🔗 Get a link
    for it; the link is short (lesson.js), made as the name is typed.
+
+   EXERCISES OR A SONG (2026-12-09, the user's: "create a distinction when
+   making a new melody whether these are exercises or a song. And if it a
+   song — put it in the song category with the others"): New melody asks
+   first. Exercises go in a set in My melodies, as before. A song is a set
+   marked `song` (sets.js) — a new one, named, or one of yours to add
+   slides to — and it is listed in Songs, under the Songbook's ("Your
+   songs"), played slide after slide like them; My melodies leaves it out.
    ========================================================================== */
 (function () {
   'use strict';
@@ -49,6 +57,8 @@
   let sub = null;           // null: the Library · 'share': Share & backup · 'newmel': New melody
   let hint = '';            // the name a session left unnamed gets (shown in its box)
   let into = null;          // New melody: the set it goes in ('' = a new one)
+  let what = null;          // New melody: 'ex' (exercises, a set in My melodies) or 'song' (in Songs) — asked first
+  let intoSong = '';        // New melody → A song: the song it goes in ('' = a new one)
 
   const svg = (d, cls) => '<svg class="' + (cls || 'lb-i') + '" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
   const IC = {
@@ -171,9 +181,9 @@
         '<button type="button" class="lb-act" data-open="' + esc(set.id) + '" aria-label="Open ' + esc(set.title) + '">Open</button>'
     });
   }
-  /* the sets My melodies lists: not a lesson's, and not your copies of the app's songs and lessons (they're in Songs
-     and Practice, after their originals) */
-  const mySets = () => RR.Sets.list().filter(s => !/^lesson/.test(s.id) && !RR.Sets.copyOf(s));
+  /* the sets My melodies lists: not a lesson's, not your copies of the app's songs and lessons (they're in Songs
+     and Practice, after their originals), and not your songs (in Songs, 2026-12-09) */
+  const mySets = () => RR.Sets.list().filter(s => !/^lesson/.test(s.id) && !RR.Sets.copyOf(s) && s.song !== true);
   function melodiesHtml() {
     const books = new Map(), shared = [], own = [];
     mySets().forEach(s => {
@@ -185,7 +195,7 @@
     [...books.keys()].sort().forEach(b => { h += '<h4 class="lb-sub">' + svg(IC.book) + esc(b) + '</h4>' + books.get(b).map(setRow).join(''); });
     if (shared.length) h += '<h4 class="lb-sub">Shared with you</h4>' + shared.map(setRow).join('');
     if (books.size || shared.length) h += '<h4 class="lb-sub">Your sets</h4>';
-    h += own.length ? own.map(setRow).join('') : '<div class="lb-empty">No sets of your own yet — + New melody writes the first one.</div>';
+    h += own.length ? own.map(setRow).join('') : '<div class="lb-empty">No sets of your own yet — + New melody → Exercises writes the first one.</div>';
     return h + '<div class="lb-inline"><input type="text" id="lb-set-name" maxlength="60" placeholder="A name for a new, empty set — Week 3, say" aria-label="A name for a new set">' +
       '<button type="button" class="pill-btn" data-lb="new-set">+ New set</button></div>';
   }
@@ -195,12 +205,22 @@
   const setIdOf = L => L.set || (L.kind === 'song' ? 'songbook:' + L.songId : 'practice:' + L.id);
   const editAct = (L, name) => '<button type="button" class="lb-act ic" data-open="' + esc(setIdOf(L)) + '" aria-label="' + esc('Change ' + name) + '" title="' + esc('Change ' + name) + '">✎</button>';
   const copyTag = L => L.copyOf ? ' <span class="mel-tag mine">My copy</span>' : '';
+  /* the Songbook's songs (each with your copies of it), then your own songs — every one, empty ones too (✎ writes them) */
+  const songbookSongs = () => RR.teachSongs().filter(L => !L.mySong);
+  function songRow(L, cur) {
+    const n = L.ex.length;
+    const tags = L.mySong ? (L.book ? '<span class="mel-tag book">Teacher Library</span>' : L.shared ? '<span class="mel-tag">Shared</span>' : '') : copyTag(L);
+    return row({
+      on: cur === L.id, badge: badge('songs', L.copyOf ? 'copy' : ''), title: esc(L.title), tags, sub: esc(L.sub),
+      acts: (n ? act('song-play', '▶ Play', dataId(L.id), 'go', 'Play ' + L.title) + act('song-more', 'A section…', dataId(L.id), '', 'A section of ' + L.title + ', Practice, Auto-Next') : '') +
+        editAct(L, L.title)
+    });
+  }
   function songsHtml() {
-    const cur = G.mode.kind === 'teach' && G.mode.song && !G.mode.session ? G.mode.id : null;
-    return RR.teachSongs().map(L => row({
-      on: cur === L.id, badge: badge('songs', L.copyOf ? 'copy' : ''), title: esc(L.title), tags: copyTag(L), sub: esc(L.sub),
-      acts: act('song-play', '▶ Play', dataId(L.id), 'go', 'Play ' + L.title) + act('song-more', 'A section…', dataId(L.id), '', 'A section of ' + L.title + ', Practice, Auto-Next') + editAct(L, L.title)
-    })).join('') + RR.note('lb-songs', 'A song, slide after slide, keeping a steady beat — your own melody sets can be played as songs too (Songs on the home page). ✎ changes a song: the Songbook’s stay as they are, and your change becomes your own copy, right under it.');
+    const cur = G.mode.kind === 'teach' && G.mode.song && !G.mode.session ? G.mode.id : null, mine = RR.teachMySongs();
+    return '<h4 class="lb-sub">Songbook</h4>' + songbookSongs().map(L => songRow(L, cur)).join('') +
+      RR.note('lb-songs', 'A song, slide after slide, keeping a steady beat. ✎ changes a song: the Songbook’s stay as they are, and your change becomes your own copy, right under it.') +
+      '<h4 class="lb-sub">Your songs</h4>' + (mine.length ? mine.map(L => songRow(L, cur)).join('') : '<div class="lb-empty">None yet — + New melody → A song writes one, a slide at a time.</div>');
   }
   function teachRow(L) {
     const m = RR.TeachMarks.get(L.id), done = m.filter(Boolean).length, gold = m.filter(x => x === 2).length;
@@ -262,7 +282,7 @@
       (mine ? folder('assign', IC.students, 'My assignments', mine, assignmentsHtml) : '') +
       folder('ses', IC.ses, 'My sessions', RR.Sessions.list().length, sessionsHtml) +
       folder('mel', IC.mel, 'My melodies', mySets().length, melodiesHtml) +
-      folder('songs', IC.song, 'Songs', RR.teachSongs().length, songsHtml) +
+      folder('songs', IC.song, 'Songs', songbookSongs().length + RR.teachMySongs().length, songsHtml) +
       folder('practice', IC.practice, 'Practice', RR.teachLessons().length + RR.teachExercises().length, practiceHtml) +
       folder('levels', IC.levels, 'Levels', RR.LEVELS.length, levelsHtml) +
       folder('prefs', IC.prefs, 'Settings', '', () => '<div class="lb-prefs">' + RR.Settings.prefsHtml() + '</div>');
@@ -318,23 +338,48 @@
       '<button type="button" class="pill-btn lb-btn" data-lb="restore">Restore from a backup</button></div></div>';
   }
 
-  /* ---- New melody: which set it goes in, then Make a melody ---- */
-  const ownSets = () => RR.Sets.list().filter(x => !x.received && !/^lesson/.test(x.id));
-  function freeSetName() {
-    const names = RR.Sets.list().map(x => x.title.toLowerCase());
-    if (!names.includes('my melodies')) return 'My melodies';
-    for (let i = 2; ; i++) if (!names.includes('my melodies ' + i)) return 'My melodies ' + i;
+  /* ---- New melody: exercises or a song (2026-12-09), which set or song it goes in, then Make a melody ---- */
+  // exercises go in a set of yours that isn't a song (a lesson's copy is exercises too); a song in a song of yours
+  const ownSets = () => RR.Sets.list().filter(x => !x.received && !/^lesson/.test(x.id) && !RR.Sets.isSong(x));
+  const ownSongs = () => RR.Sets.list().filter(x => !x.received && x.song === true && !RR.Sets.copyOf(x)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  function freeName(base) {
+    const names = RR.Sets.list().map(x => x.title.toLowerCase()), b = base.toLowerCase();
+    if (!names.includes(b)) return base;
+    for (let i = 2; ; i++) if (!names.includes(b + ' ' + i)) return base + ' ' + i;
+  }
+  const freeSetName = () => freeName('My melodies');
+  const freeSongName = () => freeName('My song');
+  const SONG_COL = '#7c3aed', EX_COL = '#15803d';
+  function kindsHtml() {
+    const k = (v, col, name, about) => '<button type="button" role="radio" class="mc-row lb-kind' + (what === v ? ' on' : '') + '" data-lb="what" data-v="' + v + '" aria-checked="' + (what === v) + '" style="--mc:' + col + '">' +
+      '<b>' + name + '</b><small>' + about + '</small></button>';
+    return '<h3 class="w-q">What are you writing?</h3><div class="mc-list lb-kinds" role="radiogroup" aria-label="Exercises or a song">' +
+      k('ex', EX_COL, '♫ Exercises', 'Short melodies to read, a slide each — shuffled in rounds, or played the Practice way. They go in a set in My melodies.') +
+      k('song', SONG_COL, '♪ A song', 'Slides played in order, one after another, keeping a steady beat — the whole song or a section. It goes in Songs, with the others.') + '</div>';
   }
   function newMelHtml() {
-    const own = ownSets();
-    if (into === null || (into && !own.some(x => x.id === into))) into = own.some(x => x.id === RR.device.lastSet) ? RR.device.lastSet : own.length ? own[0].id : '';
-    const pick = (id, inner) => '<button type="button" role="radio" class="mc-row' + (into === id ? ' on' : '') + '" data-lb="into"' + dataId(id) + ' aria-checked="' + (into === id) + '">' + inner + '</button>';
-    return '<p class="note">Which set does it go in? A set is a group of melodies — Week 3, say. You write the melody on the xylophone; each one is a slide of the set.</p>' +
-      '<div class="mc-list lb-into" role="radiogroup" aria-label="The set it goes in">' +
-        own.map(x => pick(x.id, '<b>♫ ' + esc(x.title) + '</b><span class="mc-n">' + plural(x.melodies.length, 'melody', 'melodies') + '</span>')).join('') +
-        pick('', '<b>+ A new set</b><span class="mc-n"></span>') + '</div>' +
-      (into === '' ? '<div class="lb-inline lb-narrow"><input type="text" id="lb-newmel-set" maxlength="60" placeholder="Its name — or leave it empty for “' + esc(freeSetName()) + '”" aria-label="The new set’s name"></div>' : '') +
-      '<div class="lb-foot"><button type="button" class="pill-btn" data-lb="back">Cancel</button><button type="button" class="pill-btn go" data-lb="write">✎ Write the melody</button></div>';
+    let h = kindsHtml(), btn = '✎ Write the melody';
+    if (what === 'ex') {
+      const own = ownSets();
+      if (into === null || (into && !own.some(x => x.id === into))) into = own.some(x => x.id === RR.device.lastSet) ? RR.device.lastSet : own.length ? own[0].id : '';
+      const pick = (id, inner) => '<button type="button" role="radio" class="mc-row' + (into === id ? ' on' : '') + '" data-lb="into"' + dataId(id) + ' aria-checked="' + (into === id) + '">' + inner + '</button>';
+      h += '<h3 class="w-q">Which set does it go in?</h3><p class="note">A set is a group of melodies — Week 3, say. You write each melody on the xylophone; each one is a slide of the set.</p>' +
+        '<div class="mc-list lb-into" role="radiogroup" aria-label="The set it goes in">' +
+          own.map(x => pick(x.id, '<b>♫ ' + esc(x.title) + '</b><span class="mc-n">' + plural(x.melodies.length, 'melody', 'melodies') + '</span>')).join('') +
+          pick('', '<b>+ A new set</b><span class="mc-n"></span>') + '</div>' +
+        (into === '' ? '<div class="lb-inline lb-narrow"><input type="text" id="lb-newmel-set" maxlength="60" placeholder="Its name — or leave it empty for “' + esc(freeSetName()) + '”" aria-label="The new set’s name"></div>' : '');
+    } else if (what === 'song') {
+      const songs = ownSongs();
+      if (intoSong && !songs.some(x => x.id === intoSong)) intoSong = '';
+      const pick = (id, inner) => '<button type="button" role="radio" class="mc-row' + (intoSong === id ? ' on' : '') + '" data-lb="into"' + dataId(id) + ' aria-checked="' + (intoSong === id) + '">' + inner + '</button>';
+      h += '<h3 class="w-q">Which song?</h3><p class="note">You write it on the xylophone a slide at a time — a bar or two each. + New slide (or Enter) saves the slide and starts the next, in the same time.</p>' +
+        '<div class="mc-list lb-into" role="radiogroup" aria-label="The song it goes in" style="--mc:' + SONG_COL + '">' +
+          songs.map(x => pick(x.id, '<b>♪ ' + esc(x.title) + '</b><span class="mc-n">' + plural(x.melodies.length, 'slide') + ' · add more</span>')).join('') +
+          pick('', '<b>+ A new song</b><span class="mc-n"></span>') + '</div>' +
+        (intoSong === '' ? '<div class="lb-inline lb-narrow"><input type="text" id="lb-newmel-song" maxlength="60" placeholder="Its name — or “' + esc(freeSongName()) + '”" aria-label="The new song’s name — or leave it empty for “' + esc(freeSongName()) + '”"></div>' : '');
+      btn = intoSong ? '✎ Add slides' : '✎ Write the song';
+    }
+    return h + '<div class="lb-foot"><button type="button" class="pill-btn" data-lb="back">Cancel</button><button type="button" class="pill-btn go" data-lb="write"' + (what ? '' : ' disabled') + '>' + btn + '</button></div>';
   }
 
   /* ================= for melodies.js: the window's list, its title, its ‹ ================= */
@@ -356,9 +401,11 @@
   Lib.back = () => { if (!sub) return false; sub = null; return true; };
   /* each time the Library opens: its first page, a fresh name for a session left unnamed */
   Lib.reset = function () {
-    sub = null; into = null; linkFrom = 'here';
+    sub = null; into = null; linkFrom = 'here'; newMelStart();
     hint = RR.sessionName(RR.Sessions.list().map(x => x.name));
   };
+  /* New melody begins on the kind written last (none the first time: it is asked), a new song */
+  function newMelStart() { what = ['ex', 'song'].includes(RR.device.newMelWhat) ? RR.device.newMelWhat : null; intoSong = ''; }
   const draw = () => RR.Melodies.render();
   const scrollTop = () => { const b = $('#mel-body'); if (b) b.scrollTop = 0; };
   /* open the Library — at a folder (opened, and shown), or at one of its pages ('share', 'newmel') */
@@ -426,7 +473,8 @@
       const f = b.dataset.f; setOpen(f, !isOpen(f)); draw();
       const again = document.querySelector('#mel-body .lb-fold[data-f="' + f + '"]'); if (again) again.focus();
     }
-    else if (a === 'newmel') { sub = 'newmel'; into = null; draw(); scrollTop(); }
+    else if (a === 'newmel') { sub = 'newmel'; into = null; newMelStart(); draw(); scrollTop(); }
+    else if (a === 'what') { what = b.dataset.v === 'song' ? 'song' : 'ex'; draw(); const f = $('#mel-body [data-lb="what"].on'); if (f) f.focus(); }
     else if (a === 'share' || a === 'link') { sub = 'share'; draw(); scrollTop(); if (a === 'link') { const f = $('#lesson-name'); if (f) f.focus(); } }
     else if (a === 'link-from') { linkFrom = b.dataset.v === 'start' ? 'start' : 'here'; draw(); const f = $('#mel-body [data-lb="link-from"].on'); if (f) f.focus(); }
     else if (a === 'back') { sub = null; draw(); }
@@ -444,7 +492,7 @@
     else if (a === 'ses-edit') { close(); if (G.selectSession(id)) RR.Settings.open('session'); }
     else if (a === 'ses-del') RR.Settings.deleteSession(id).then(gone => { if (gone) { RR.Settings.settle(); draw(); } });   // playing it: what it was carries on, a new round
     else if (a === 'song-play') { close(); if (RR.Teach.startSong(id)) { toMusic(); G.announce('Songs · ' + RR.teachLevel(id).title); } }
-    else if (a === 'song-more') { RR.device.songPick = id; RR.saveDevice(); close(); RR.Teach.openSongs(); }
+    else if (a === 'song-more') { RR.device.songPick = id; RR.saveDevice(); close(); RR.Teach.openSongs(id); }
     else if (a === 'teach-play') {
       if (RR.Teach.start(id)) { close(); toMusic(); G.announce('Practice · ' + RR.teachLevel(id).long); }
       else RR.toast('No melodies in it yet — write them in My melodies');
@@ -461,8 +509,26 @@
       const rec = RR.Sets.create(name.slice(0, 60));
       RR.Melodies.open(rec.id);
     }
-    else if (a === 'into') { into = id || ''; draw(); const f = document.querySelector(into === '' ? '#lb-newmel-set' : '#mel-body [data-lb="into"].on'); if (f) f.focus(); }
+    else if (a === 'into') {
+      if (what === 'song') intoSong = id || ''; else into = id || '';
+      draw();
+      const f = document.querySelector((what === 'song' ? intoSong : into) === '' ? (what === 'song' ? '#lb-newmel-song' : '#lb-newmel-set') : '#mel-body [data-lb="into"].on'); if (f) f.focus();
+    }
+    else if (a === 'write' && what === 'song') {
+      // a song: a new one (named, or "My song"), or one of yours — slides added at its end; it is in Songs
+      let songId = intoSong;
+      if (!songId) {
+        const box = $('#lb-newmel-song');
+        songId = RR.Sets.create(((box && box.value || '').trim() || freeSongName()).slice(0, 60), [], { song: true }).id;
+      }
+      if (!RR.Sets.get(songId)) return true;
+      RR.device.newMelWhat = 'song'; RR.saveDevice();
+      sub = null;
+      RR.Maker.enter(songId, null);
+    }
     else if (a === 'write') {
+      if (what !== 'ex') { RR.toast('Exercises or a song? Pick one first'); return true; }
+      RR.device.newMelWhat = 'ex';
       let setId = into;
       if (!setId) {
         const box = $('#lb-newmel-set');
@@ -488,7 +554,7 @@
   /* Enter in a box does its button */
   Lib.keydown = function (e) {
     if (e.key !== 'Enter') return false;
-    const go = { 'lb-ses-name': '[data-lb="new-session"]', 'lb-set-name': '[data-lb="new-set"]', 'lb-newmel-set': '[data-lb="write"]', 'player-name': '[data-act="add-player"]', 'lesson-name': '[data-act="copy-link"]' }[e.target.id];
+    const go = { 'lb-ses-name': '[data-lb="new-session"]', 'lb-set-name': '[data-lb="new-set"]', 'lb-newmel-set': '[data-lb="write"]', 'lb-newmel-song': '[data-lb="write"]', 'player-name': '[data-act="add-player"]', 'lesson-name': '[data-act="copy-link"]' }[e.target.id];
     if (!go) return false;
     e.preventDefault();
     const b = $('#mel-body').querySelector(go); if (b) b.click();

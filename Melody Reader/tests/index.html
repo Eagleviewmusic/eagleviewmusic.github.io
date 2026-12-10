@@ -783,6 +783,49 @@
       }
     })();
 
+    /* ---- exercises or a song (2026-12-09): a set marked `song` is in Songs, after the Songbook's ---- */
+    (function () {
+      const KEYS = [RR.Sets.KEY, 'rainbow_reader_teach_units_v1'];
+      const was = KEYS.map(k => localStorage.getItem(k));
+      try {
+        KEYS.forEach(k => localStorage.removeItem(k)); RR.TeachUnits.load();
+        const mel = n => ({ title: '', time: [4, 4], notes: [{ p: n, t: 16 }] });
+        const ex = RR.Sets.create('Week 3', [mel('E4'), mel('G4')]);
+        const song = RR.Sets.create('Snow Day', [mel('C4'), mel('D4'), mel('E4')], { song: true });
+        const empty = RR.Sets.create('My song', [], { song: true });
+        check('A set made as a song keeps the mark (stored, read back, normalized); exercises have none',
+          RR.Sets.get(song.id).song === true && RR.Sets.isSong(RR.Sets.get(song.id)) && !('song' in RR.Sets.get(ex.id)) && !RR.Sets.isSong(ex) &&
+          RR.Sets.normalize({ title: 'x', melodies: [], song: 'yes' }, 'a').song === undefined && RR.Sets.isSong(RR.Sets.get('songbook:hot-cross-buns')));
+        const songs = RR.teachSongs().map(L => L.id), mine = RR.teachMySongs().map(L => L.id);
+        check('Your song is in Songs, after the Songbook’s; one with no slides yet only in the Library’s list (teachMySongs); exercises aren’t songs',
+          songs[songs.length - 1] === 'M:' + song.id && !songs.includes('M:' + empty.id) && !songs.includes('M:' + ex.id) &&
+          songs.filter(id => /^S:/.test(id)).length === Object.keys(RR.SONGS).length && mine.join() === ['M:' + song.id, 'M:' + empty.id].join() &&
+          RR.teachLevel('M:' + song.id).mySong && /3 slides/.test(RR.teachLevel('M:' + song.id).sub) && RR.teachLevel('M:' + empty.id).sub === 'No slides yet' &&
+          RR.teachIsSong(RR.teachLevel('M:' + song.id)) && !RR.teachIsSong(RR.teachLevel('M:' + ex.id)) && RR.teachTabOf('M:' + song.id) === 'songs');
+        const t0 = RR.Sets.get(ex.id).updatedAt, s1 = RR.Sets.setSong(ex.id, true);
+        const now = RR.teachSongs().map(L => L.id);
+        check('A set changed to a song moves to Songs, and its updatedAt moves (a link sent again carries the change)',
+          s1 && s1.song === true && RR.Sets.get(ex.id).song === true && RR.Sets.get(ex.id).updatedAt > t0 && now.includes('M:' + ex.id) &&
+          RR.Sets.get(ex.id).melodies.length === 2);
+        const s2 = RR.Sets.setSong(ex.id, false);
+        check('…and back to exercises: the mark gone, out of Songs', s2 && !('song' in RR.Sets.get(ex.id)) && !RR.teachSongs().some(L => L.id === 'M:' + ex.id));
+        const copy = RR.Sets.update('songbook:hot-cross-buns', x => { x.melodies.pop(); });
+        check('Only your own sets can change: not your copy of the Songbook’s, nor the app’s own',
+          RR.Sets.setSong(copy.id, false) === null && !RR.Sets.canSetSong(RR.Sets.get('songbook:hot-cross-buns')) && RR.Sets.isSong(copy) && RR.Sets.canSetSong(RR.Sets.get(song.id)));
+        const link = RR.Sets.shareLink(song.id), data = RR.b64dec(new URL(link).searchParams.get('set'));
+        const back = RR.Sets.restore({ app: 'Eagle View Music Melody Reader', version: 1, items: [{ id: 'set_1_back', title: 'Rain Song', createdAt: 1, updatedAt: 1, song: true, melodies: [mel('A4'), mel('B4')] }] });
+        const got = RR.Sets.get('set_1_back');
+        check('The mark rides in a share link and comes back from a backup',
+          data.song === true && RR.b64dec(new URL(RR.Sets.shareLink(ex.id)).searchParams.get('set')).song === undefined &&
+          !!got && got.song === true && RR.teachSongs().some(L => L.id === 'M:set_1_back'), back);
+        const mySaved = RR.Sets.saveMyCopy(song.id);
+        check('Save my copy of a song is a song too', mySaved && mySaved.song === true);
+      } finally {
+        KEYS.forEach((k, i) => { if (was[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, was[i]); });
+        RR.TeachUnits.load();
+      }
+    })();
+
     /* ---- the drum beat (2026-10-13): the user's Ostinato Builder beats, one for each meter ---- */
     (async function () {
       const D = RR.Drums, b = D.bars([4, 4]);

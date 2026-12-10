@@ -1789,6 +1789,17 @@ html.view-home .app-home { display: none; }
 .lb-into .mc-row { padding: 10px 14px; }
 .lb-narrow { max-width: 560px; }
 .lb-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; max-width: 560px; }
+/* New melody: exercises or a song (2026-12-09) — asked first, two cards side by side */
+.lb-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 560px; margin-bottom: 6px; }
+.lb-kind { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; padding: 12px 14px; }
+.lb-kind b { font-size: 16.5px; white-space: normal; }
+.lb-kind small { line-height: 1.35; }
+.lb-kind.on { background: color-mix(in srgb, var(--mc) 7%, #fff); }
+@media (max-width: 520px) { .lb-kinds { grid-template-columns: 1fr; } }
+/* a set's page: This is ♫ Exercises · ♪ A song (2026-12-09) */
+.mel-kind { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 12px; }
+.mel-kind-l { font-weight: 600; color: var(--ink-soft); }
+.mel-kind small { flex-basis: 100%; font-size: 13px; color: var(--ink-soft); }
 @media (max-width: 700px) {
   .lb-btn { padding: 8px 12px; font-size: 14px; gap: 6px; }
   .lb-row { gap: 9px; padding: 7px 8px; flex-wrap: wrap; }

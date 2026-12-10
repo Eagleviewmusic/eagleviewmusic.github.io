@@ -8,7 +8,7 @@
    A RECORD
      { id: 'set_<ms>_<4>', title, isCustom: true, createdAt, updatedAt,
        melodies: [{ title, time: [4,4], notes: [{ p: 'E4'|null, t }] }],
-       received?, receivedAt?, derivedFrom?, book? }
+       received?, receivedAt?, derivedFrom?, book?, song? }
    A melody is one or two whole bars (ticks: four to a quarter); nothing
    crosses a bar line; it has at least one note. normalize() drops anything
    else, and carries the library header through (EVM.carry) so a save
@@ -42,6 +42,15 @@
    lesson's copy is a unit of Practice from the start. The Library, the
    Songs and Practice lists put each copy right after its original
    (teach-data.js), and My melodies leaves them out.
+
+   EXERCISES OR A SONG (2026-12-09, the user's: "create a distinction when
+   making a new melody whether these are exercises or a song. And if it a
+   song — put it in the song category with the others"): `song: true` makes
+   a set a song of your own — its slides played in order, as the Songbook's
+   are, and listed in Songs (teach-data.js, library.js), not My melodies. New
+   melody asks which it is; a set's page can change it (setSong). The mark
+   rides in share links, backups and the shelf; a change to it moves
+   updatedAt, so a link sent again carries it to a copy already there.
    ========================================================================== */
 (function () {
   'use strict';
@@ -80,6 +89,7 @@
       melodies: (Array.isArray(r.melodies) ? r.melodies : []).map(normalizeMelody).filter(Boolean).slice(0, MAX_MELODIES)
     };
     if (Number(r.updatedAt)) rec.updatedAt = Number(r.updatedAt);
+    if (r.song === true) rec.song = true;             // a song of your own (2026-12-09), not exercises
     EVM.carry(r, rec);
     return rec;
   }
@@ -158,9 +168,9 @@
     lib[id] = next; save(lib);
     return next;
   }
-  function create(title, melodies) {
+  function create(title, melodies, opts) {
     const lib = load(), id = EVM.newId('set');
-    const rec = normalize({ title, melodies: melodies || [] }, id);
+    const rec = normalize({ title, melodies: melodies || [], song: !!(opts && opts.song) }, id);
     EVM.stamp(rec, null, key);
     lib[id] = rec; save(lib);
     return rec;
@@ -170,10 +180,26 @@
   function saveMyCopy(id) {
     const src = get(id); if (!src) return null;
     const lib = load(), nid = EVM.newId('set');
-    const rec = normalize({ title: src.title + ' (my copy)', melodies: RR.clone(src.melodies) }, nid);
+    const rec = normalize({ title: src.title + ' (my copy)', melodies: RR.clone(src.melodies), song: src.song === true }, nid);
     rec.derivedFrom = src.id;
     EVM.stamp(rec, null, key);
     lib[nid] = rec; save(lib);
+    return rec;
+  }
+
+  /* ---------------- exercises or a song (2026-12-09) ---------------- */
+  /* a song: your own (song: true), the Songbook's, or your copy of one of the Songbook's */
+  const isSong = rec => !!rec && (rec.song === true || rec.builtIn === 'song' || /^songbook:/.test(copyOf(rec) || ''));
+  /* which it can be changed to here: your own sets only (not shared, not the app's own, not a copy of them) */
+  const canSetSong = rec => !!rec && !rec.received && !rec.builtIn && !copyOf(rec) && !/^lesson/.test(rec.id || '');
+  /* a set of yours made a song, or exercises again — updatedAt moves, so the change travels in a link */
+  function setSong(id, on) {
+    const lib = load(), rec = lib[id];
+    if (!canSetSong(rec)) return null;
+    if (!!rec.song === !!on) return rec;
+    if (on) rec.song = true; else delete rec.song;
+    rec.updatedAt = Math.max(Date.now(), (Number(rec.updatedAt) || 0) + 1);
+    save(lib);
     return rec;
   }
 
@@ -186,7 +212,7 @@
   /* ---------------- links ---------------- */
   function shareLink(id) {
     const rec = get(id); if (!rec || /^lesson(_\d+)?$/.test(id)) return '';
-    const data = Object.assign({ title: rec.title, melodies: rec.melodies }, EVM.shareHeader(rec, key));
+    const data = Object.assign({ title: rec.title, melodies: rec.melodies }, rec.song ? { song: true } : {}, EVM.shareHeader(rec, key));
     return RR.pageBase() + '?set=' + RR.b64enc(data);
   }
   /* A set from a link or a file, ready for EVM.file: the sender's id and
@@ -274,7 +300,7 @@
     get rev() { return rev; },
     KEY, APP, normalize, normalizeMelody, key, load, save, get, update, create, remove, saveMyCopy, list,
     shareLink, receiveFromUrl, download, restore, startShelf, notesOf,
-    isBuiltIn, copyOf, onCopied: f => listeners.push(f),
+    isBuiltIn, copyOf, onCopied: f => listeners.push(f), isSong, canSetSong, setSong,
     isShelf: rec => !!(rec && rec.received && rec.book)
   };
 })();

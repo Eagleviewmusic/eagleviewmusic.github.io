@@ -66,6 +66,19 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 
 ## What's built (all six phases)
 
+- **Exercises or a song** (2026-12-09, the user's: "create a distinction when making a new melody whether these are
+  exercises or a song. And if it a song — put it in the song category with the others"). Library → **+ New melody** asks
+  first: **♫ Exercises** (a set in My melodies, as before — shuffled in rounds, or the Practice way) or **♪ A song**
+  (slides played in order with a steady beat). A song is a set with `song: true` (`sets.js`: normalize keeps it, share
+  links, backups and the shelf carry it, `setSong` moves `updatedAt` so a re-sent link updates it). It is listed in
+  **Songs** — the Library's folder now has *Songbook* and *Your songs* (empty songs too, to write them), the home page's
+  Songs window, a session's Songs pick and Set up for students all list it with the Songbook's (`RR.teachSongs` /
+  `RR.teachMySongs` / `RR.teachIsSong`, teach-data.js) — and not in My melodies. A set's page says **This is: ♫ Exercises ·
+  ♪ A song** (your own sets; switching moves it); a song's page has ▶ Play the song + A section… (no Practice box unless
+  it is one already), "Add a slide", "Delete song…". The music card's chip reads "Slide n of N" on a song's untitled
+  slides. A section… (Library, a song's page) now opens the Songs window on that song even while another plays.
+  Tests 193 (7 new).
+
 - **Set up for students: assignments with a play-through table** (2026-12-07, the user's design:
   `../Melody Reader Design/CLASSROOM-STATS.md`, every choice decided). Library → **Set up for students** (`setup.js`;
   it was a "soon" button) builds an assignment in four parts: **the music** (a Songbook song, a melody set, a Practice

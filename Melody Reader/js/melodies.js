@@ -35,6 +35,12 @@
    or session, ends it; it is never saved into the level or session. (To
    make a session always play a set: its ✎ page → Melody Source → My
    Melodies.)
+
+   EXERCISES OR A SONG (2026-12-09): a set of yours says which it is —
+   "This is: ♫ Exercises · ♪ A song" (sets.js setSong). A song lives in
+   Songs, not My melodies; its page plays it as a song (▶ Play the song,
+   A section…), its melodies are slides, and the Practice box is left out
+   (a song has Practice of its own, in Songs) unless it is one already.
    ========================================================================== */
 (function () {
   'use strict';
@@ -65,20 +71,32 @@
     return '<p class="note mel-copy-of">Your copy of <b>' + RR.esc(origName(c)) + '</b> — it’s in ' + (song ? 'Songs' : 'Practice') + ', right under the original.' +
       (song && set.melodies.length ? ' <button type="button" class="h-link" data-act="play-song">▶ Play it as a song</button>' : '') + '</p>';
   }
+  /* exercises or a song (2026-12-09): your own sets say which, and can change it */
+  function kindHtml(set) {
+    if (!RR.Sets.canSetSong(set)) return '';
+    const song = set.song === true;
+    const b = (v, w, on) => '<button type="button" data-act="kind" data-v="' + v + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + w + '</button>';
+    return '<div class="mel-kind"><span class="mel-kind-l">This is</span><div class="seg" role="group" aria-label="Exercises or a song">' +
+      b('ex', '♫ Exercises', !song) + b('song', '♪ A song', song) + '</div><small>' +
+      (song ? 'Its slides play in order, keeping a steady beat. It’s in Songs, under the Songbook’s.' : 'Melodies to read, one at a time. They’re in My melodies.') + '</small></div>';
+  }
   function setHtml(set) {
-    const own = isOwn(set), shelf = RR.Sets.isShelf(set), app = !!set.builtIn;
+    const own = isOwn(set), shelf = RR.Sets.isShelf(set), app = !!set.builtIn, song = set.song === true;
+    const n = set.melodies.length, del = song ? 'Delete song…' : 'Delete set…';
     let h = '<div class="mel-set-head">' +
       (own ? '<input type="text" class="mel-rename" id="mel-rename" maxlength="60" value="' + RR.esc(set.title) + '" aria-label="The set’s name">'
         : '<h3 class="mel-set-title">' + RR.esc(set.title) + '</h3>' + (shelf ? '<span class="mel-tag book">Teacher Library · ' + RR.esc(set.book) + '</span>' : '<span class="mel-tag">Shared</span>')) +
-      (app ? '<span class="mel-tag song">' + (set.builtIn === 'song' ? 'Songbook' : 'Practice') + '</span>' : RR.Sets.copyOf(set) ? '<span class="mel-tag mine">My copy</span>' : '') +
-      '</div>' + (app ? originHtml(set) : '<div class="mel-actions">' +
-      (set.melodies.length ? (playing(set.id) ? '<button type="button" class="pill-btn" data-act="stop">■ Stop playing it</button>' : '<button type="button" class="pill-btn go" data-act="play">▶ Play this set</button>') : '') +
+      (app ? '<span class="mel-tag song">' + (set.builtIn === 'song' ? 'Songbook' : 'Practice') + '</span>' : RR.Sets.copyOf(set) ? '<span class="mel-tag mine">My copy</span>' : song && !own ? '<span class="mel-tag song">Song</span>' : '') +
+      '</div>' + (app ? originHtml(set) : kindHtml(set) + '<div class="mel-actions">' +
+      // a song plays as a song (in Songs, 2026-12-09); exercises over the level or session chosen, just this time
+      (n ? song ? '<button type="button" class="pill-btn go" data-act="play-song">▶ Play the song</button><button type="button" class="pill-btn" data-act="song-more">A section…</button>'
+        : playing(set.id) ? '<button type="button" class="pill-btn" data-act="stop">■ Stop playing it</button>' : '<button type="button" class="pill-btn go" data-act="play">▶ Play this set</button>' : '') +
       (own ? '' : '<button type="button" class="pill-btn primary" data-act="copy">Save my copy</button>') +
-      (set.melodies.length ? '<button type="button" class="pill-btn" data-act="link">Copy a link</button>' : '') +
-      (shelf ? '' : '<button type="button" class="pill-btn" data-act="delete">Delete set…</button>') + '</div>' +
+      (n ? '<button type="button" class="pill-btn" data-act="link">Copy a link</button>' : '') +
+      (shelf ? '' : '<button type="button" class="pill-btn" data-act="delete">' + del + '</button>') + '</div>' +
       originHtml(set) +
-      (own ? '' : RR.note('mlro', shelf ? 'This set is from the Teacher Library. It stays as your teacher made it; Save my copy to change it. Put the book back on the Teacher Library shelf when you’re done.' : 'This set came from a link. It stays as it was sent; Save my copy to make one you can change.')) +
-      teachHtml(set));
+      (own ? '' : RR.note('mlro', (shelf ? 'This ' + (song ? 'song' : 'set') + ' is from the Teacher Library. It stays as your teacher made it; Save my copy to change it. Put the book back on the Teacher Library shelf when you’re done.' : 'This ' + (song ? 'song' : 'set') + ' came from a link. It stays as it was sent; Save my copy to make one you can change.'))) +
+      (song && !(RR.TeachUnits && RR.TeachUnits.has(set.id)) ? '' : teachHtml(set)));
     h += '<div class="mel-grid">' + set.melodies.map((m, i) => '<div class="mel-card">' +
       '<div class="mel-pic">' + pic(m) + '</div><div class="mel-cap"><b>' + (i + 1) + '</b> ' + RR.esc(m.title || '') + '</div>' +
       '<div class="mel-tools"><button type="button" data-hear="' + i + '" aria-label="Hear melody ' + (i + 1) + '">▶</button>' +
@@ -87,9 +105,9 @@
         '<button type="button" data-down="' + i + '" aria-label="Move down"' + (i < set.melodies.length - 1 ? '' : ' disabled') + '>↓</button>' +
         '<button type="button" data-del="' + i + '" aria-label="Delete melody ' + (i + 1) + '">×</button>' : '') +
       '</div></div>').join('') +
-      (own ? '<button type="button" class="mel-card mel-add" data-act="add"><span>+</span>Add a melody</button>' +
+      (own ? '<button type="button" class="mel-card mel-add" data-act="add"><span>+</span>' + (song ? 'Add a slide' : 'Add a melody') + '</button>' +
         '<button type="button" class="mel-card mel-add" data-act="copyin"><span>⧉</span>Copy melodies in<small>from your other sets or the Songbook</small></button>' : '') + '</div>' +
-      (own && !set.melodies.length ? RR.note('mlhow', 'Add a melody, pick a note value, then strike the bars to write it — the music draws as you go.') : '');
+      (own && !set.melodies.length ? RR.note('mlhow', (song ? 'Add a slide' : 'Add a melody') + ', pick a note value, then strike the bars to write it — the music draws as you go.' + (song ? ' + New slide (or Enter) starts the next slide.' : '')) : '');
     return h;
   }
 
@@ -101,7 +119,7 @@
     if (copy && (!set || copy.into !== view)) copy = null;
     $('#mel-back').hidden = lib() && !RR.Library.sub();
     $('#mel-back').setAttribute('aria-label', copy ? 'Back to the set' : 'Back to the Library');
-    $('#mel-title').textContent = copy ? 'Copy melodies in' : view ? 'Melody set' : RR.Library.title();
+    $('#mel-title').textContent = copy ? 'Copy melodies in' : view ? (RR.Sets.isSong(set) ? 'Song' : 'Melody set') : RR.Library.title();
     $('#mel-tag').textContent = !lib() && G.playingSet() && !G.inLesson() ? 'Playing: ' + G.playingSet().title : '';
     const body = $('#mel-body'), y = body.scrollTop;
     body.innerHTML = copy ? copyHtml(set) : view ? setHtml(set) : RR.Library.html();
@@ -257,6 +275,15 @@
       const id = set.builtIn ? 'S:' + set.id.slice(9) : 'M:' + set.id;
       close(); if (RR.Teach.startSong(id)) { RR.View.go('play'); G.announce('Songs · ' + set.title); }
     }
+    else if (act === 'song-more' && set) { RR.device.songPick = 'M:' + set.id; RR.saveDevice(); close(); RR.Teach.openSongs('M:' + set.id); }
+    // exercises or a song (2026-12-09): where it is listed changes with it
+    else if (act === 'kind' && set) {
+      const on = a.dataset.v === 'song', rec = RR.Sets.setSong(set.id, on);
+      if (!rec) return;
+      render();
+      const f = body.querySelector('[data-act="kind"].on'); if (f) f.focus();
+      RR.toast(on ? '“' + rec.title + '” is a song now — it’s in Songs' : '“' + rec.title + '” is exercises now — it’s in My melodies');
+    }
     else if (act === 'play-lesson' && set) { close(); if (RR.Teach.start(set.id.slice(9))) { RR.View.go('play'); G.announce('Practice · ' + set.title); } }
     else if (act === 'stop') stop();
     else if (act === 'copy' && set) { const rec = RR.Sets.saveMyCopy(set.id); if (rec) { view = rec.id; render(); RR.toast('Saved as your own: ' + rec.title); } }
@@ -271,7 +298,8 @@
         RR.toast('Copy the link from the box');
       }
     } else if (act === 'delete' && set) {
-      if (!(await RR.ask('Delete “' + set.title + '” and its ' + set.melodies.length + (set.melodies.length === 1 ? ' melody?' : ' melodies?'), 'Delete'))) return;
+      const word = set.song === true ? ['slide?', 'slides?'] : ['melody?', 'melodies?'];
+      if (!(await RR.ask('Delete “' + set.title + '” and its ' + set.melodies.length + ' ' + (set.melodies.length === 1 ? word[0] : word[1]), 'Delete'))) return;
       const was = G.setup.set === set.id;                 // playing now (just this time, or a session's own source)
       RR.Sets.remove(set.id);
       RR.TeachUnits.remove(set.id);                       // a unit of Teach Me to Read no more

@@ -1194,7 +1194,7 @@
     const c = G.card;
     const bn = G.battleNow();
     $('#tune-name').textContent = bn ? 'Round ' + (bn.round + 1) + ' of ' + G.battle.rounds :
-      c.teach ? (c.title ? c.title + ' · ' + c.part + ' of ' + c.of : 'Exercise ' + c.part + ' of ' + c.of) :
+      c.teach ? (c.title ? c.title + ' · ' + c.part + ' of ' + c.of : (RR.teachIsSong(RR.teachLevel(c.teach)) ? 'Slide ' : 'Exercise ') + c.part + ' of ' + c.of) :   // a song's untitled slides (2026-12-09)
       c.title ? c.title + ' · ' + (c.sub ? c.sub + ' · ' : '') + c.part + ' of ' + c.of : 'A made-up melody';
     // the round's dots, top centre: the card being played rings (a counted one being tried again too)
     const dots = [], here = G.cardEntry >= 0 ? G.cardEntry : G.round.length;

@@ -244,7 +244,7 @@
     const word = extra.kind === 'unit' ? ['melody', 'melodies'] : ['slide', 'slides'];
     return Object.assign({
       id, unit: true, n: 0, adv: false, name: title, title, long: title,
-      sub: mels.length ? mels.length + ' ' + (mels.length === 1 ? word[0] : word[1]) + ' · ' + RR.teachNotesWords(notes) : 'No melodies yet',
+      sub: mels.length ? mels.length + ' ' + (mels.length === 1 ? word[0] : word[1]) + ' · ' + RR.teachNotesWords(notes) : extra.mySong ? 'No slides yet' : 'No melodies yet',
       notes, ex: mels, keys: mels.map(melKey), lines: RR.teachLines(notes), ledgers: RR.teachLedgers(notes)
     }, extra);
   }
@@ -270,15 +270,22 @@
     // a lesson link's set (2026-10-13): 'U:lesson' / 'M:lesson', in memory while the lesson is open
     const set = id[0] === 'M' || U.has(key) || key === 'lesson' ? RR.Sets.get(key) : null;
     const L = set ? melodyLevel(id, set.title, set.melodies, { kind: id[0] === 'U' ? 'unit' : 'mset', set: key, shared: !!set.received, book: set.book || '',
-      copyOf: RR.Sets.copyOf(set) }) : null;      // copyOf: your copy of the Songbook's song or a lesson ('songbook:…', 'practice:…')
+      copyOf: RR.Sets.copyOf(set), mySong: set.song === true }) : null;      // copyOf: your copy of the Songbook's song or a lesson ('songbook:…', 'practice:…'); mySong: a song of yours (2026-12-09)
     cache.set(id, { stamp, L });
     return L;
   }
   /* Practice → Songs: the Songbook's songs, as levels */
   /* …each followed by your copies of it (2026-10-13: "put it with the rest of them"), played as your sets ('M:') */
   const copiesOf = orig => RR.Sets ? RR.Sets.list().filter(x => x.derivedFrom === orig).sort((a, b) => a.createdAt - b.createdAt) : [];
+  /* …then your own songs (2026-12-09: New melody → A song; "put it in the song category with the others") — the
+     ones with slides to play; RR.teachMySongs has every one, empty too (the Library lists them, to write them) */
+  RR.teachMySongs = () => !RR.Sets ? [] : RR.Sets.list().filter(x => x.song === true && !RR.Sets.copyOf(x) && !/^lesson/.test(x.id))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(x => unitLevel('M:' + x.id)).filter(Boolean);
   RR.teachSongs = () => [].concat.apply([], Object.keys(RR.SONGS || {}).map(k =>
-    [unitLevel('S:' + k)].concat(copiesOf('songbook:' + k).map(x => unitLevel('M:' + x.id))))).filter(Boolean);
+    [unitLevel('S:' + k)].concat(copiesOf('songbook:' + k).map(x => unitLevel('M:' + x.id))))).filter(Boolean)
+    .concat(RR.teachMySongs().filter(L => L.ex.length));
+  /* a level that is a song: the Songbook's, your copy of one, or a song of yours */
+  RR.teachIsSong = L => !!L && (L.kind === 'song' || !!L.mySong || /^songbook:/.test(L.copyOf || ''));
   /* Practice's six lessons, each followed by your copies of it — units of their own (a copy that came back from a
      backup is made one again here) */
   RR.teachLessons = () => [].concat.apply([], RR.TEACH.map(L => [L].concat(copiesOf('practice:' + L.id).map(x => {
@@ -292,6 +299,7 @@
     if (/^S:/.test(id)) return 'songs';
     if (/^[UM]:/.test(id)) {
       const L = RR.teachLevel(id), c = L && L.copyOf;
+      if (L && L.mySong && id[0] === 'M') return 'songs';
       return c ? (/^songbook:/.test(c) ? 'songs' : 'lessons') : 'exercises';
     }
     return 'lessons';

@@ -90,7 +90,7 @@
     M.active = true; M.setId = setId; M.changed = false; M.copied = null;
     M.value = 4;
     $('#app').classList.add('making');
-    $('#mk-set').textContent = set.title;
+    $('#mk-set').textContent = (set.song === true ? '♪ ' : '') + set.title;     // a song of yours (2026-12-09)
     if (RR.Xylo.count() !== 13) RR.Xylo.build(13);
     RR.Xylo.setGreyed(null); RR.Xylo.setLabels(true, true); RR.Xylo.setGlow(null);
     // a new slide starts in the time and length of the set's last one
@@ -192,7 +192,8 @@
     if (!hasNotes() && !(M.index === null && !M.melody.notes.length && set && set.melodies.length)) { RR.toast('Write at least one note first — strike a bar'); return; }
     if (!(await commit())) return;
     const into = RR.Sets.get(M.setId);
-    RR.toast(M.copied ? 'Saved in your copy, “' + into.title + '” — it’s in ' + (/^songbook:/.test(M.copied) ? 'Songs' : 'Practice') + ', under the original' : 'Saved in ' + into.title);
+    RR.toast(M.copied ? 'Saved in your copy, “' + into.title + '” — it’s in ' + (/^songbook:/.test(M.copied) ? 'Songs' : 'Practice') + ', under the original'
+      : into.song === true ? 'Saved — “' + into.title + '” is in Songs' : 'Saved in ' + into.title);
     leave(true);
   }
   /* the app's own song or lesson written into: from then on, your copy of it (sets.js copyOnWrite) */

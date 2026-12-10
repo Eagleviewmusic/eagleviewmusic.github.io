@@ -44,7 +44,8 @@
 
   /* ---- the music it can play ---- */
   function choices() {
-    const sets = RR.Sets.list().filter(x => x.melodies.length && !/^lesson/.test(x.id) && !RR.Sets.copyOf(x)).map(x => RR.teachLevel('M:' + x.id)).filter(Boolean);
+    // your own songs are in Songs (2026-12-09), not with your other sets
+    const sets = RR.Sets.list().filter(x => x.melodies.length && !/^lesson/.test(x.id) && !RR.Sets.copyOf(x) && x.song !== true).map(x => RR.teachLevel('M:' + x.id)).filter(Boolean);
     return [['Songs', RR.teachSongs()], ['My melodies', sets], ['Practice lessons', RR.teachLessons()], ['Your exercises', RR.teachExercises()]].filter(g => g[1].length);
   }
   const levelName = L => L ? (L.unit || L.adv || L.kind === 'song' || /^M:/.test(L.id) ? L.title : L.title + ' · ' + L.name) : 'Nothing to play';

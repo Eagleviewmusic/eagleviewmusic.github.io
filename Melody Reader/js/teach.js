@@ -461,8 +461,8 @@
     // a long unit's marks in words; up to twelve, a dot each
     const mk = !m.length ? '' : m.length > 12 ? '<span class="tt-count">' + done + ' of ' + m.length + ' played' + (gold ? ' · ★ ' + gold : '') + '</span>'
       : '<span class="tt-marks" aria-hidden="true">' + m.map(x => '<i class="' + (x === 2 ? 'g' : x ? 'c' : '') + '"></i>').join('') + '</span>';
-    return '<button type="button" class="tt' + (L.adv ? ' adv' : '') + (L.unit ? ' unit' : '') + (L.kind === 'song' ? ' song' : '') + (cur ? ' on' : '') + '" data-' + a + '="teach" data-id="' + esc(L.id) + '" aria-pressed="' + cur + '" ' +
-      'aria-label="' + esc((L.kind === 'song' ? 'The song ' + L.title : L.unit ? 'Your unit ' + L.title : L.long + (L.adv ? '' : ', ' + L.name)) + ': ' + L.sub + '. ' + done + ' of ' + m.length + ' played, ' + gold + (gold === 1 ? ' gold star' : ' gold stars')) + '">' +
+    return '<button type="button" class="tt' + (L.adv ? ' adv' : '') + (L.unit ? ' unit' : '') + (RR.teachIsSong(L) ? ' song' : '') + (cur ? ' on' : '') + '" data-' + a + '="teach" data-id="' + esc(L.id) + '" aria-pressed="' + cur + '" ' +
+      'aria-label="' + esc((RR.teachIsSong(L) ? 'The song ' + L.title : L.unit ? 'Your unit ' + L.title : L.long + (L.adv ? '' : ', ' + L.name)) + ': ' + L.sub + '. ' + done + ' of ' + m.length + ' played, ' + gold + (gold === 1 ? ' gold star' : ' gold stars')) + '">' +
       '<span class="tt-staff">' + staffSvg(L) + '</span>' +
       '<span class="tt-txt"><b>' + esc(title) + '</b><small>' + esc(L.sub) + '</small>' + mk + '</span></button>';
   }
@@ -471,7 +471,7 @@
     if (songMode()) {
       const all = songChoices();
       return '<h3 class="dd-h">Choose a different song</h3><div class="mc-list dd-songs">' + all.map(x => '<button type="button" class="mc-row' + (x.id === T.id ? ' on' : '') + '" data-d="tsong" data-id="' + esc(x.id) + '">' +
-        '<b>' + (x.kind === 'song' ? '♪ ' : '♫ ') + esc(x.title) + '</b><span class="mc-n">' + plural(x.ex.length, 'slide') + '</span></button>').join('') + '</div>' +
+        '<b>' + (RR.teachIsSong(x) ? '♪ ' : '♫ ') + esc(x.title) + '</b><span class="mc-n">' + plural(x.ex.length, 'slide') + '</span></button>').join('') + '</div>' +
         '<p class="dd-teach-make"><button type="button" class="h-link" data-d="tsongs">A section, Practice, Auto-Next…</button></p>';
     }
     const us = RR.teachExercises();
@@ -504,7 +504,7 @@
     const lit = ['E4', 'G4', 'B4', 'D5', 'F5'].filter((id, i) => L.lines[i] !== 'dim').map(id => LINE_NAME[id])
       .concat(L.ledgers && L.ledgers[40] ? ['blue (high A)'] : []).concat(L.ledgers && L.ledgers[28] ? ['red (low C)'] : []);
     const keys = RR.BARS.filter(b => L.notes.includes(b.id)).map(b => b.key);
-    const word = L.kind === 'song' ? 'Slide ' : 'Exercise ';
+    const word = RR.teachIsSong(L) ? 'Slide ' : 'Exercise ';
     const ex = m.map((x, i) => '<button type="button" class="tw-ex' + (i === W.at ? ' on' : '') + '" data-tw="at" data-i="' + i + '"' +
       ' aria-pressed="' + (i === W.at) + '" aria-label="' + word + (i + 1) + (x === 2 ? ', a gold star' : x ? ', played' : ', not played yet') + '">' +
       (x === 2 ? RR.STAR_SVG : x ? RR.CHECK_SVG : '<i class="tw-none"></i>') + '<small>' + (i + 1) + '</small></button>').join('');
@@ -671,8 +671,8 @@
   let songWin = null;
   T.songsOpen = () => !!(songWin && !songWin.hidden);
   function songChoices() {
-    // your copies of the Songbook's songs are with them already (teachSongs)
-    const sets = RR.Sets.list().filter(x => x.melodies.length && !/^lesson/.test(x.id) && !RR.Sets.copyOf(x)).map(x => RR.teachLevel('M:' + x.id)).filter(Boolean);
+    // your copies of the Songbook's songs are with them already (teachSongs), and your own songs after them
+    const sets = RR.Sets.list().filter(x => x.melodies.length && !/^lesson/.test(x.id) && !RR.Sets.copyOf(x) && x.song !== true).map(x => RR.teachLevel('M:' + x.id)).filter(Boolean);
     return RR.teachSongs().concat(sets);
   }
   function songsHtml() {
@@ -681,9 +681,9 @@
     const n = L ? L.ex.length : 0;
     SW.from = Math.max(0, Math.min(n - 1, SW.from)); SW.to = Math.max(SW.from, Math.min(n - 1, SW.to));
     const row = x => '<button type="button" class="mc-row' + (x.id === SW.id ? ' on' : '') + '" data-sw="song" data-id="' + esc(x.id) + '" aria-pressed="' + (x.id === SW.id) + '">' +
-      '<b>' + (x.kind === 'song' ? '♪ ' : '♫ ') + esc(x.title) + '</b><span class="mc-n">' + plural(x.ex.length, 'slide') + '</span></button>';
-    // the Songbook's songs, each with your copies of it (2026-10-13); then your other sets
-    const songLike = x => x.kind === 'song' || /^songbook:/.test(x.copyOf || '');
+      '<b>' + (RR.teachIsSong(x) ? '♪ ' : '♫ ') + esc(x.title) + '</b><span class="mc-n">' + plural(x.ex.length, 'slide') + '</span></button>';
+    // the Songbook's songs, each with your copies of it (2026-10-13), and your own songs (2026-12-09); then your other sets
+    const songLike = RR.teachIsSong;
     const songs = all.filter(songLike), sets = all.filter(x => !songLike(x));
     const opts = v => Array.from({ length: n }, (_, i) => '<option value="' + i + '"' + (i === v ? ' selected' : '') + '>' + (i + 1) + '</option>').join('');
     const seg = (k, list, cur) => '<div class="seg" role="group">' + list.map(([v, w]) => '<button type="button" data-sw="' + k + '" data-v="' + v + '" class="' + (cur === v ? 'on' : '') + '" aria-pressed="' + (cur === v) + '">' + w + '</button>').join('') + '</div>';
@@ -718,7 +718,9 @@
     songWin.querySelector('.pick-body').scrollTop = y;
     const f = focusSel && songWin.querySelector(focusSel); if (f) f.focus();
   }
-  T.openSongs = function () {
+  /* `want`: a song asked for by its own A section… (the Library, a song's page) — opened on it even while
+     another song plays (2026-12-09; it used to open on the one playing) */
+  T.openSongs = function (want) {
     if (!songWin) {
       songWin = document.createElement('div');
       songWin.className = 'modal pick-modal songs-play-modal'; songWin.hidden = true;
@@ -732,7 +734,9 @@
     }
     RR.Tools.close();
     // where it opens: the song playing, as it plays; else the last song picked here — Practice off, Auto-Next on
-    if (songMode()) Object.assign(SW, { id: T.id, part: !whole(), from: range()[0], to: range()[1], practice: !!G.mode.practice, auto: G.mode.auto !== false });
+    if (want && !RR.teachLevel(want)) want = null;
+    if (songMode() && (!want || want === T.id)) Object.assign(SW, { id: T.id, part: !whole(), from: range()[0], to: range()[1], practice: !!G.mode.practice, auto: G.mode.auto !== false });
+    else if (want) Object.assign(SW, { id: want, part: false, from: 0, to: 0, practice: false, auto: true });
     else {
       const last = RR.device.songPick && typeof RR.device.songPick === 'string' && RR.teachLevel(RR.device.songPick) ? RR.device.songPick : 'S:hot-cross-buns';
       Object.assign(SW, { id: last, part: false, from: 0, to: 0, practice: false, auto: true });

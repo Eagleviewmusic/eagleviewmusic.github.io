@@ -129,10 +129,11 @@
       (tab === 'exercises' && !us.length ? '<p class="note">No exercises yet — a melody set of yours becomes one: Library → My melodies → a set → ▶ Practice.</p>' : '');
   }
   function songPick(x) {
-    const s = x.song, all = RR.teachSongs().concat(RR.Sets.list().filter(y => y.melodies.length && !/^lesson/.test(y.id) && !RR.Sets.copyOf(y)).map(y => RR.teachLevel('M:' + y.id)).filter(Boolean));
+    // the songs (the Songbook's, your copies, your own songs), then your other sets as songs
+    const s = x.song, all = RR.teachSongs().concat(RR.Sets.list().filter(y => y.melodies.length && !/^lesson/.test(y.id) && !RR.Sets.copyOf(y) && y.song !== true).map(y => RR.teachLevel('M:' + y.id)).filter(Boolean));
     const L = RR.teachLevel(s.id), n = L ? L.ex.length : 0;
     const row = y => '<button type="button" class="mc-row' + (y.id === s.id ? ' on' : '') + '" data-ss="song" data-id="' + RR.esc(y.id) + '" aria-pressed="' + (y.id === s.id) + '">' +
-      '<b>' + (y.kind === 'song' ? '♪ ' : '♫ ') + RR.esc(y.title) + '</b><span class="mc-n">' + y.ex.length + (y.ex.length === 1 ? ' slide' : ' slides') + '</span></button>';
+      '<b>' + (RR.teachIsSong(y) ? '♪ ' : '♫ ') + RR.esc(y.title) + '</b><span class="mc-n">' + y.ex.length + (y.ex.length === 1 ? ' slide' : ' slides') + '</span></button>';
     const opts = v => Array.from({ length: n }, (_, i) => '<option value="' + i + '"' + (i === v ? ' selected' : '') + '>' + (i + 1) + '</option>').join('');
     const ssg = (k, list, cur) => '<div class="seg" role="group">' + list.map(([v, w]) => '<button type="button" data-ss="' + k + '" data-v="' + v + '" class="' + (cur === v ? 'on' : '') + '" aria-pressed="' + (cur === v) + '">' + w + '</button>').join('') + '</div>';
     const what = !L ? '' : '<div class="row"><span class="lbl">What to play</span>' + ssg('part', [['whole', 'The whole song'], ['part', 'A section']], s.part ? 'part' : 'whole') +
