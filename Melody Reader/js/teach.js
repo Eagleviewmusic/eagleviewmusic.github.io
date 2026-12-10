@@ -383,11 +383,12 @@
     // an assignment: this play-through's row under the goal row (assign.js), and the whole table a tap away
     // (a run that skipped slides, or had Practice on, made no row: say so)
     const asOn = RR.Assign.on(), row = asOn && RR.Assign.lastRow;
-    const as = row ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
-    const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
     // inside the Classroom (assign.js CLASSROOM MODE): the best score under it, and no way out — no 📊 My table (the
-    // Library; the Classroom's own 📊 Check my stats shows every song), no Another song, no Home
+    // Library; the Classroom's own 📊 Check my stats shows every song), no Another song, no Home; this play-through's
+    // numbers in their colours instead of the goal table (2026-12-09: no green and red there)
     const inClass = RR.Assign.inClass(), best = inClass && row ? RR.Assign.bestWords(row) : null;
+    const as = row ? '<div class="as-end">' + (inClass ? RR.Assign.runHtml(row) : RR.Assign.newestHtml()) + '</div>' : '';
+    const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
     el.innerHTML = '<div class="rd-card te-card song-card' + (as ? ' as-card' : '') + '"><div class="te-kicker">' + (asOn ? esc(RR.Assign.get().name) : 'Songs') + '</div>' +
       '<h3>You played ' + esc(L.title) + '!</h3>' + (asOn ? '<p class="te-say">' + esc(asSay) + '</p>' +
         (best ? '<p class="as-best' + (best.isNew ? ' new' : '') + '">' + esc(best.text) + '</p>' : '') + as : '<p class="te-say">' + say + '</p>') +

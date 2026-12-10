@@ -620,8 +620,8 @@ dialog.t-dialog { max-height: 90vh; overflow: auto; }
 .stats-btn { flex: none; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0.4rem 0.6rem 0.4rem 0.95rem; border-radius: 999px;
   border: 2px solid #fff; background: #fff; color: var(--ink); font-weight: 800; cursor: pointer; white-space: nowrap; box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
 .stats-btn:hover, .stats-btn:focus-visible { background: var(--soft); outline: none; }
-.stats-cnt { background: #dc2626; color: #fff; border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.85rem; }
-.stats-btn.done .stats-cnt { background: #16a34a; }
+/* how far along (2026-12-09: the class's own colour, never red or green) */
+.stats-cnt { background: var(--main); color: #fff; border-radius: 999px; padding: 0.05rem 0.55rem; font-size: 0.85rem; }
 .stats-btn .stats-short { display: none; }
 @media (max-width: 560px) { .stats-btn .stats-word { display: none; } .stats-btn .stats-short { display: inline; } }
 dialog.stats-dialog { width: min(980px, calc(100vw - 2rem)); max-width: none; max-height: calc(100vh - 2rem); }
@@ -629,17 +629,12 @@ dialog.stats-dialog { width: min(980px, calc(100vw - 2rem)); max-width: none; ma
 .stats-head h2 { margin: 0; }
 .stats-of { font-family: var(--heading); font-weight: 600; color: var(--muted); font-size: 1.1rem; }
 .stats-how { color: var(--muted); font-size: 0.9rem; margin: 0.6rem 0 0.8rem; }
-.send-red { display: block; margin-top: 0.5rem; color: #b91c1c; font-weight: 700; }
+.send-red { display: block; margin-top: 0.5rem; color: var(--muted); font-weight: 700; }
 
-/* the card: counts, what to do, the table (goal row first, newest play-through on top) */
+/* the card's tables (stats.js THE STATS SHEET, 2026-12-09): plain rows, each number in its own colour */
 .st-card { display: grid; gap: 0.5rem; }
-.st-note { font-weight: 700; color: var(--ink); }
-.st-counts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.st-count { padding: 0.3rem 0.8rem; border-radius: 999px; font-weight: 800; font-size: 0.95rem; }
-.st-count.ok { background: #dcfce7; color: #15803d; } .st-count.bad { background: #fee2e2; color: #b91c1c; }
-.st-todo { color: #b91c1c; font-weight: 700; }
-.st-done { color: #15803d; font-weight: 700; }
-.st-foot { color: var(--muted); font-size: 0.9rem; }
+.st-note { font-weight: 700; color: var(--ink); margin: 0; }
+.st-foot { color: var(--muted); font-size: 0.9rem; margin: 0; }
 .st-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .st-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.93rem; }
 .st-table th { text-align: left; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);
@@ -647,16 +642,6 @@ dialog.stats-dialog { width: min(980px, calc(100vw - 2rem)); max-width: none; ma
 .st-table td { padding: 0.45rem 0.55rem; border-bottom: 1px solid #eef2f7; white-space: nowrap; }
 .st-table tr:last-child td { border-bottom: 0; }
 .st-table td:first-child { font-family: var(--heading); font-weight: 700; width: 3.6rem; }
-.st-table tr.st-goal td { background: #ede9fe; color: #4c1d95; font-weight: 700; border-bottom: 2px solid #c4b5fd; }
-.st-table tr.st-goal td:first-child { font-family: var(--body); font-size: 0.78rem; letter-spacing: 0.05em; text-transform: uppercase; }
-.st-table tr.st-next td { color: var(--muted); font-style: italic; background: repeating-linear-gradient(135deg, #fff 0 8px, #f8fafc 8px 16px); border-bottom: 2px dashed var(--line); }
-.st-table tr.st-star td:first-child { background: #fef3c7; }
-.st-table tr.st-star td:first-child b { color: #d97706; }
-.st-table td.st-ok { background: #dcfce7; color: #15803d; font-weight: 700; }
-.st-table td.st-bad { background: #fee2e2; color: #b91c1c; font-weight: 700; }
-.st-strip { display: inline-flex; gap: 3px; vertical-align: middle; }
-.st-strip i { width: 11px; height: 14px; border-radius: 3px; background: #bbf7d0; display: block; }
-.st-strip i.r { background: #dc2626; }
 /* in the Inbox, My Work and a sent chain: the table on the page, scrolling if long */
 .viewer-body.st-view, main.st-view, .chain-panel.st-view { overflow-y: auto; padding: 1rem 1.2rem 1.5rem; background: #f8fafc; }
 .viewer-body.st-view, .chain-panel.st-view { display: block; }
@@ -683,30 +668,74 @@ dialog.book-dialog .stats-head h2 { white-space: nowrap; }
 .dlg-x { margin-left: auto; flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 0; background: #f1f5f9; color: var(--ink); font-size: 1.15rem; font-weight: 800; cursor: pointer; }
 .dlg-x:hover, .dlg-x:focus-visible { background: var(--soft); outline: 3px solid var(--main); outline-offset: 1px; }
 .sb-wait { color: var(--muted); font-weight: 700; padding: 1rem 0; }
-.sb-book { display: grid; gap: 1.1rem; }
-.sb-sum tbody tr { cursor: pointer; }
-.sb-sum tbody tr:hover td, .sb-sum tbody tr:focus-visible td { background: #f1f5f9; }
-.sb-sum tbody tr:focus-visible { outline: 3px solid var(--main); outline-offset: -3px; }
-.sb-sum tr.now td { background: #fffbeb; }
-.sb-sum td:nth-child(2) { white-space: normal; font-weight: 700; min-width: 9rem; }
-.sb-sum .sb-best { font-family: var(--heading); font-weight: 700; font-size: 1.15rem; color: #92400e; }
-.sb-sum .sb-none, .sb-sum .sb-dash { color: #94a3b8; font-style: italic; }
-.sb-part { display: grid; gap: 0.5rem; scroll-margin-top: 4.5rem; }
-.sb-part h3 { display: flex; align-items: center; gap: 0.55rem; font-family: var(--heading); font-weight: 600; font-size: 1.2rem; margin: 0; }
-.sb-part h3 i, .sb-songs i { flex: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--main); color: #fff;
+/* THE STATS SHEET (2026-12-09, stats.js; the user: "You can use colors to enhance things … but not judgmental colors
+   like green or red"): each number has its own colour, the same everywhere (Melody Reader's end card in the
+   Classroom too: its style.css .as-tile) — a colour says WHICH number, never good or bad */
+.k-score { --k: #6d28d9; --kb: #ede9fe; }
+.k-plays { --k: #0e7490; --kb: #cffafe; }
+.k-wrong { --k: #334155; --kb: #e2e8f0; }
+.k-ontime { --k: #1d4ed8; --kb: #dbeafe; }
+.k-tempo { --k: #c2410c; --kb: #ffedd5; }
+.k-steady { --k: #a21caf; --kb: #fae8ff; }
+.st-table td[class^="k-"], .st-table td[class*=" k-"] { color: var(--k); font-weight: 700; }
+.st-table th[class^="k-"] span::before { content: ''; display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--k);
+  margin-right: 0.35rem; vertical-align: 0.02rem; }
+.sb-book { display: grid; gap: 0.5rem; }
+.sb-hint { color: var(--muted); font-size: 0.88rem; margin: 0 0.2rem; }
+/* the songs: one line each, its runs opening right under it */
+.sb-table td { vertical-align: middle; }
+.sb-table tbody + tbody tr.sb-line td { border-top: 1px solid var(--line); }
+.sb-table tr.sb-line { cursor: pointer; }
+.sb-table tbody.none tr.sb-line { cursor: default; }
+.sb-table tr.sb-line:hover td { background: #f8fafc; }
+.sb-table tbody.open tr.sb-line td { background: var(--soft); border-bottom-color: transparent; }
+.sb-table .sb-n { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--main); color: #fff;
   font-style: normal; font-weight: 800; font-size: 0.85rem; font-family: var(--body); }
-.sb-part.now h3 i { box-shadow: 0 0 0 3px #fde68a; }
+.sb-table tbody.now .sb-n { box-shadow: 0 0 0 3px #fde68a; }
+.sb-table td.sb-title { white-space: normal; min-width: 9rem; width: 30%; }
+.sb-toggle { border: 0; background: none; padding: 0.15rem 0; font: inherit; font-weight: 800; color: var(--ink); text-align: left; cursor: pointer; }
+.sb-toggle:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; border-radius: 4px; }
+.sb-table td.sb-score b { display: inline-block; min-width: 2.6rem; text-align: center; padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--kb);
+  font-family: var(--heading); font-size: 1.15rem; }
+.sb-table td.sb-chev { width: 1.8rem; color: var(--muted); font-size: 1.1rem; text-align: center; transition: transform .15s; }
+.sb-table tbody.open td.sb-chev { transform: rotate(90deg); color: var(--main); }
+.sb-table td.sb-none, .sb-table tbody.none .sb-title { color: #94a3b8; font-style: italic; }
+.sb-table tbody.none .sb-n { background: #cbd5e1; }
+.sb-table tr.sb-open > td { padding: 0.15rem 0.7rem 0.9rem 2.6rem; background: var(--soft); white-space: normal; font-family: var(--body); font-weight: 400; width: auto; }
+/* one song's runs: 🏆 the best run, then every run (under a song's line it keeps to the width in sight, so on a
+   narrow screen the songs' table scrolls sideways under it while the runs stay whole; their own table scrolls) */
+.sb-runs { display: grid; gap: 0.6rem; }
+.sb-table .sb-runs { position: sticky; left: 0; max-width: calc(100vw - 6.5rem); }
+.sb-bestrun { display: grid; gap: 0.45rem; padding: 0.65rem 0.8rem 0.75rem; border-radius: 14px; background: #fff; border: 2px solid #fcd34d; }
+.sb-bestrun-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; }
+.sb-bestrun-head b { font-family: var(--heading); font-size: 1.1rem; color: #92400e; }
+.sb-bestrun-head span { color: var(--muted); font-weight: 700; font-size: 0.9rem; }
+.sb-tiles { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.sb-tile { display: grid; gap: 0.05rem; min-width: 6.2rem; padding: 0.4rem 0.75rem 0.5rem; border-radius: 12px; background: var(--kb); color: var(--k); text-align: center; }
+.sb-tile small { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; opacity: 0.85; }
+.sb-tile b { font-family: var(--heading); font-size: 1.45rem; line-height: 1.15; }
+.sb-tile i { display: block; height: 5px; margin-top: 0.15rem; border-radius: 3px;
+  background: linear-gradient(var(--k), var(--k)) 0 0 / var(--v) 100% no-repeat, rgba(255, 255, 255, 0.9); }
+.sb-allhead { font-family: var(--heading); font-weight: 600; font-size: 1rem; color: var(--ink); margin-top: 0.1rem; }
+.sb-allhead span { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem; border-radius: 999px; background: #e2e8f0;
+  color: #334155; font-family: var(--body); font-weight: 800; font-size: 0.8rem; margin-left: 0.3rem; vertical-align: 0.1rem; }
+.sb-runs-table td.sb-when { color: var(--muted); font-weight: 600; }
+.sb-runs-table tr.is-best td { background: #fffbeb; }
+.sb-runs-table tr.is-best td:first-child b { font-size: 0.85rem; }
 .sb-empty { color: #94a3b8; font-weight: 700; font-style: italic; margin: 0; }
-.sb-top { display: flex; align-items: center; gap: 0.6rem; background: #fef3c7; border-radius: 12px; padding: 0.5rem 0.9rem; width: fit-content; }
-.sb-top b { font-family: var(--heading); font-size: 1.8rem; color: #92400e; line-height: 1; }
-.sb-top span { color: #78350f; font-weight: 700; }
+/* a card alone (📁 My Work, a chain's part): the runs on the page */
+.st-card > .sb-runs { max-width: 900px; }
+@media (max-width: 640px) {
+  .sb-table tr.sb-open > td { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .sb-tile { min-width: 5.2rem; padding: 0.35rem 0.5rem 0.45rem; }
+}
 /* the send box's list */
 .sb-list .sb-wait { padding: 0.4rem 0; }
 .sb-songs { list-style: none; margin: 0.5rem 0 0; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .sb-songs li { display: flex; align-items: center; gap: 0.55rem; padding: 0.45rem 0.7rem; border-bottom: 1px solid #eef2f7; font-weight: 600; }
 .sb-songs li:last-child { border-bottom: 0; }
 .sb-songs .t { flex: 1; min-width: 0; }
-.sb-songs .b { font-family: var(--heading); font-weight: 700; color: #92400e; white-space: nowrap; }
+.sb-songs .b { font-family: var(--heading); font-weight: 700; color: #6d28d9; white-space: nowrap; }
 .sb-songs .p { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
 .sb-songs li.none .t, .sb-songs li.none .b { color: #94a3b8; }
 .sb-songs li.other i { background: #94a3b8; }

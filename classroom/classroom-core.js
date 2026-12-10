@@ -255,7 +255,8 @@
      <classroom>/#app=<the app's name>&stats=~… = the app's card, already worked out:
        { v: 1, kind: 'table', app, id, title, note, counts: [{ label, got, want, ok }], todo, done,
          cols: [{ label, goal }], next: { n, text } | null, rows: [{ n, star, cells: [{ t, ok } | { strip: [0|1] }] }],
-         foot, link (the assignment, to open the music), made }
+         foot, link (the assignment, to open the music), made,
+         plays, best: { sc, n, mn, on, tp, sp } (2026-12-09), runs: [{ n, at, sc, mn, on, tp, sp }] newest first (2026-12-09) }
      The Classroom only draws it (stats.js), so any app can send one; the mailbox keeps it as any link. */
   C.statsLink = async function (card) {
     return new URL('./', location.href).href + '#app=' + encodeURIComponent(card.app || '') + '&stats=' + await encodeValue(card);
@@ -276,6 +277,7 @@
     try { return C.cleanStats(await decodeValue(hashOf(url).get('stats'))); } catch (e) { return null; }
   };
   // a card made safe to draw (from a link, or straight from the app in the frame)
+  const nums = (o, keys) => keys.reduce((out, k) => { const v = o[k]; out[k] = v == null || v === '' || !isFinite(+v) ? null : +v; return out; }, {});
   C.cleanStats = function (d) {
     try {
       if (!d || d.kind !== 'table' || !Array.isArray(d.cols) || !Array.isArray(d.rows)) return null;
@@ -292,10 +294,12 @@
             ? { strip: c.strip.slice(0, 60).map(x => (x ? 1 : 0)) } : { t: s(c && c.t, 40), ok: ok(c && c.ok) }) })),
         link: /^https?:\/\//i.test(d.link || '') ? s(d.link, 20000) : '',
         made: s(d.made, 40),
-        // (2026-12-09, the boards) how many play-throughs, and the best one { sc, n, mn, on, tp } (numbers or null)
+        // (2026-12-09, the boards) how many play-throughs, and the best one { sc, n, mn, on, tp, sp } (numbers or null)
         plays: Math.max(0, +d.plays || 0) || d.rows.length,
-        best: d.best && typeof d.best === 'object' && isFinite(+d.best.sc) && d.best.sc !== null
-          ? ['sc', 'n', 'mn', 'on', 'tp'].reduce((o, k) => { const v = d.best[k]; o[k] = v == null || !isFinite(+v) ? null : +v; return o; }, {}) : null
+        best: d.best && typeof d.best === 'object' && isFinite(+d.best.sc) && d.best.sc !== null ? nums(d.best, ['sc', 'n', 'mn', 'on', 'tp', 'sp']) : null,
+        // (2026-12-09, the stats sheet) every play-through as numbers, newest first: [{ n, at, sc, mn, on, tp, sp }]
+        // (a card from before has none: stats.js reads its table instead)
+        runs: Array.isArray(d.runs) ? d.runs.slice(0, 200).filter(r => r && typeof r === 'object').map(r => nums(r, ['n', 'at', 'sc', 'mn', 'on', 'tp', 'sp'])) : null
       };
     } catch (e) { return null; }
   };

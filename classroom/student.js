@@ -296,7 +296,7 @@
      back. Check my stats shows the table the teacher will see (stats.js); Send packs it into a #stats= link. The bar
      looks at the app in the frame once a second (same site, so it can): a reload, Clear All, a chain's flip, all
      just show up. */
-  const STATS_BTN = '<button class="stats-btn" type="button" hidden title="Your table: every play-through against your teacher\'s goals">📊 <span class="stats-word">Check my stats</span><span class="stats-short">Stats</span><span class="stats-cnt" hidden></span></button>';
+  const STATS_BTN = '<button class="stats-btn" type="button" hidden title="Your stats: every play-through">📊 <span class="stats-word">Check my stats</span><span class="stats-short">Stats</span><span class="stats-cnt" hidden></span></button>';
   function melodyReaderIn(frame) {
     try {
       const w = frame && frame.contentWindow, R = w && w.MelodyReaderWork;
@@ -449,6 +449,9 @@
     }));
   }
 
+  // what the numbers are (under 📊 Check my stats; THE STATS SHEET, stats.js)
+  const STATS_HOW = `<p class="stats-how">Each time you play a song all the way through (first slide to last, without skipping), that is a new run.
+    🏆 is your best run. <b>On time</b>: how many notes landed right in the rhythm. <b>Steady beat</b>: how many notes kept your own beat steady.</p>`;
   /* 📊 Check my stats, for a switch's lesson: every song on one page, the page the teacher gets. No buttons:
      ✕, Esc or a click outside closes it. */
   async function openBookDialog(c) {
@@ -475,9 +478,7 @@
     const n = C.statsPlayed(songs);
     dlg.querySelector('.stats-of').textContent = songs.length > 1 ? `${n} of ${plural(songs.length, 'song', 'songs')} played`
       : (songs[0].card ? songs[0].card.title : songs[0].title);
-    body.innerHTML = C.statsBookHtml(songs, { now: songs.length > 1 ? g.mr.indexOf(chain ? chainItem() : solo) : -1 }) +
-      `<p class="stats-how">Each time you play a song all the way through (first slide to last, without skipping) a row comes in at the top of its table, under the goal row.
-        Green: a goal met. Red: not yet. ★: every goal in that row. 🏆: your best score.</p>`;
+    body.innerHTML = C.statsBookHtml(songs, { now: songs.length > 1 ? g.mr.indexOf(chain ? chainItem() : solo) : -1 }) + STATS_HOW;
     C.wireStatsBook(body);
   }
 
@@ -599,9 +600,7 @@
     dlg.className = 't-dialog stats-dialog';
     dlg.style.cssText = C.colorVars(c.color);
     dlg.innerHTML = `<div class="stats-head"><h2>📊 My stats</h2><span class="stats-of">${esc(card.title)}</span></div>
-      ${C.statsHtml(card)}
-      <p class="stats-how">Each time you play it all the way through (first slide to last, without skipping) a row comes in at the top, under the goal row.
-        Green: a goal met. Red: not yet. ★: every goal in that row.</p>
+      ${C.statsHtml(card)}${STATS_HOW}
       <div class="row"><button class="btn" type="button" data-cancel>Keep practising</button>
         ${send && !send.hidden ? '<button class="btn primary" type="button" data-send>📬 Send my stats</button>' : ''}</div>`;
     document.body.appendChild(dlg);
@@ -858,9 +857,8 @@
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
     const rpWord = ms ? 'music stand' : ob ? 'ostinato' : vc ? 'chord workspace' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
     const icon = ms ? '🎵' : ob ? '🥁' : vc ? '🎸' : '📝';
-    const reds = mrCard ? mrCard.counts.filter(x => !x.ok) : [];
-    const what = mrCard ? `📊 Your table for <b>“${esc(mrCard.title)}”</b> goes with it: ${esc(C.statsWords(mrCard))}.` +
-        (reds.length ? `<span class="send-red">Still red: ${reds.map(x => `${esc(x.label)} (${x.got} of ${x.want})`).join(', ')}. You can send it anyway, or keep practising.</span>` : '')
+    // (2026-12-09, the stats sheet: what was played, never "still red")
+    const what = mrCard ? `📊 Your stats for <b>“${esc(mrCard.title)}”</b> go with it: ${esc(C.statsWords(mrCard))}.`
       : sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
       : rp || ms || ob || vc ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
                                          : `${icon} Your ${rpWord} goes with it, so your teacher can see what you made.`)
@@ -876,7 +874,7 @@
       <label>Your first name<input class="field" name="name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></label>
       <label>Anything to add? <span class="optional">(you don't have to)</span><textarea class="field" name="message" rows="2" maxlength="2000"></textarea></label>
       <p class="send-msg" role="status"></p>
-      <div class="row"><button class="btn" type="button" data-cancel>${mr && reds.length ? 'Keep practising' : 'Cancel'}</button><button class="btn primary" type="submit">📬 ${reds.length ? 'Send anyway' : 'Send'}</button></div>
+      <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" type="submit">📬 Send</button></div>
     </form>`;
     document.body.appendChild(dlg);
     const form = dlg.querySelector('form'), msg = dlg.querySelector('.send-msg'), btn = form.querySelector('[type=submit]');

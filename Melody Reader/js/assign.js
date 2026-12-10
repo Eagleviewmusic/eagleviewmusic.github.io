@@ -109,7 +109,8 @@
      slides: [{ len (ticks), beat (a beat's ticks), notes: [{ s (start tick in the slide), t (seconds) }], wrong (bars),
                 miss (notes with a wrong bar, through ↻), metro (the metronome's tempo while it was going through the
                 whole slide, else null), pts (1–20) }]
-     → { w, ws, st, sb, tp, ev, mt, mtT, pt, d, mn (wrong notes), on (On time %, or null), sc (the score) } */
+     → { w, ws, st, sb, tp, ev, mt, mtT, pt, d, mn (wrong notes), on (On time %, or null), sc (the score),
+         sp (Steady beat %, or null; a row from before 2026-12-09 has none) } */
   const median = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; };
   // a stretch of notes between stops: its steadiness (the error, in beats) and its tempo (points.js rhythm)
   function fit(seg) {
@@ -183,6 +184,27 @@
     });
     return n ? ok / n : null;
   };
+  /* STEADY BEAT as a share (2026-12-09, the user: "steady beat (and can we get that as a percentage?)"): each note
+     against the note about two beats before it — the tempo between the two within a tenth of the player's own (the
+     middle of all of them) is steady. On time asks whether a note sits right among its neighbours; this asks whether
+     the beat itself held: a hesitation, a stop, a rush or a drag through a passage marks the notes it reaches, while
+     natural breathing of a few percent, and small slips either side of the beat, don't.
+     notes: [{ s (ticks), t (seconds) }] in order, the whole play-through; beat: a beat's ticks → 0–1, or null (fewer
+     than four notes two beats on from another) */
+  const STEADY_SPAN = 2, STEADY_TOL = 0.10;
+  A.steadyShare = function (notes, beat) {
+    const span = STEADY_SPAN * (beat || 4), r = [];
+    for (let k = 1; k < notes.length; k++) {
+      let j = k - 1;
+      while (j >= 0 && notes[k].s - notes[j].s < span) j--;
+      if (j < 0) continue;
+      const dt = notes[k].t - notes[j].t;
+      r.push(dt > 0 ? (notes[k].s - notes[j].s) / dt : 0);
+    }
+    if (r.length < 4) return null;
+    const mid = median(r);
+    return mid > 0 ? r.filter(x => Math.abs(x / mid - 1) <= STEADY_TOL).length / r.length : null;
+  };
   // r: { on (0–100, or null: too few notes to judge, counted as on time), tp (BPM), mn (wrong notes), st (stops) }
   A.scoreOf = function (r) {
     const S = SCORE, on = r.on == null ? 1 : r.on / 100, m = r.mn | 0;
@@ -245,7 +267,9 @@
     const mn = slides.reduce((a, sl) => a + (sl.miss != null ? sl.miss | 0 : sl.wrong | 0), 0);
     const share = A.onTime(stretches), on = share == null ? null : Math.round(share * 100);
     const sc = A.scoreOf({ on, tp, mn, st });
-    return { w, ws, st, sb: all.err == null ? null : Math.round(all.err * 1000) / 1000, tp, ev, mt, mtT, pt, d, mn, on, sc };
+    // steady beat as a share (2026-12-09): not in the score, shown beside it
+    const steady = A.steadyShare(notes, beat), sp = steady == null ? null : Math.round(steady * 100);
+    return { w, ws, st, sb: all.err == null ? null : Math.round(all.err * 1000) / 1000, tp, ev, mt, mtT, pt, d, mn, on, sc, sp };
   };
 
   /* ---------------- judging (pure) ---------------- */
@@ -332,12 +356,17 @@
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time;
   };
   // the best score (the newest of equals): the Classroom's boards and summaries (CLASSROOM-BOARDS.md §4, §6)
-  // → { sc, n (its play-through), mn, on, tp } or null (no row has a score)
+  // → { sc, n (its play-through), mn, on, tp, sp } or null (no row has a score)
   A.bestOf = function (rows) {
     let best = null;
-    (rows || []).forEach((r, i) => { if (r.sc != null && (!best || r.sc >= best.sc)) best = { sc: r.sc, n: i + 1, mn: r.mn != null ? r.mn : r.w, on: r.on, tp: r.tp }; });
+    (rows || []).forEach((r, i) => { if (r.sc != null && (!best || r.sc >= best.sc)) best = { sc: r.sc, n: i + 1, mn: r.mn != null ? r.mn : r.w, on: r.on, tp: r.tp, sp: r.sp != null ? r.sp : null }; });
     return best;
   };
+  /* the play-throughs as numbers, newest first (2026-12-09, the Classroom's stats sheet: "score, play throughs, wrong
+     notes, on time, Tempo, steady beat"): [{ n, at (ms), sc, mn, on, tp, sp }] — null where a row has none */
+  const num = v => (v == null || !isFinite(+v) ? null : +v);
+  A.runsOf = rows => (rows || []).map((r, i) => ({ n: i + 1, at: num(r.at), sc: num(r.sc), mn: num(r.mn != null ? r.mn : r.w),
+    on: num(r.on), tp: num(r.tp), sp: num(r.sp) })).reverse();
   /* rec: { rows, stopped, listens }; opt: { now, link, newest (only the newest row, for the end card) } */
   A.card = function (a, rec, opt) {
     opt = opt || {};
@@ -360,6 +389,8 @@
       cols: cols.map(x => ({ label: x.label, goal: x.goal })),
       next: more > 0 ? { n: rows.length + 1, text: 'Play it through to fill this row · ' + (more === 1 ? '1 more to go' : more + ' more to go') } : null,
       rows: opt.newest ? out.slice(0, 1) : out, best, plays: rows.length,
+      // (2026-12-09) every play-through as numbers, for the Classroom's stats sheet (classroom/stats.js)
+      runs: opt.newest ? [] : A.runsOf(rows),
       foot: foot.length ? 'Also: ' + foot.join(' · ') : '',
       link: opt.link || '', made: new Date(opt.now || Date.now()).toISOString()
     };
@@ -552,6 +583,9 @@
     if (!open || !row) return '';
     const n = A.record(open.a.id).rows.length, j = A.judgeRow(row, open.a), miss = Object.keys(j.ok).filter(k => !j.ok[k]);
     const head = 'Play-through #' + n + (row.sc != null ? ' scored ' + row.sc : '');
+    // inside the Classroom: what happened, never "not yet" (2026-12-09, the user: no judgmental colors, "the red is all
+    // negative feed back")
+    if (A.inClass()) return head + (row.sc != null ? '.' : ' is in your stats.');
     if (j.star) return head + (row.sc != null ? ' · ' : ': ') + '★ every goal!';
     if (!Object.keys(j.ok).length) return row.sc != null ? head + '. It’s in your table.' : head + ' is in your table.';
     return head + ' · not yet: ' + miss.map(k => A.HEAD[k] + ' ' + cellOf(k, row).t + ' (goal: ' + A.goalText(k, open.a.cols[k]) + ')').join(' · ');
@@ -565,6 +599,15 @@
     const before = A.bestOf(rows.slice(0, -1));
     if (!before || row.sc > before.sc) return { text: '🏆 Your best score yet!' + (before ? ' (It was ' + before.sc + '.)' : ''), isNew: true };
     return { text: 'Your best: ' + best.sc + ' (play-through #' + best.n + ').', isNew: false };
+  };
+  /* the end card inside the Classroom (2026-12-09): this play-through's numbers, each in its own colour — the same five
+     the Classroom's stats sheet shows (classroom/stats.js), no goals, no green or red */
+  A.runHtml = function (row) {
+    if (!row) return '';
+    const tile = (k, label, v, unit) => '<span class="as-tile k-' + k + '"><small>' + label + '</small><b>' + (v == null ? '—' : esc(String(v)) + (unit || '')) + '</b>' +
+      (unit === '%' && v != null ? '<i style="--v:' + Math.max(0, Math.min(100, v)) + '%"></i>' : '') + '</span>';
+    return '<div class="as-run">' + tile('score', 'Score', row.sc) + tile('wrong', 'Wrong notes', row.mn != null ? row.mn : row.w) +
+      tile('ontime', 'On time', row.on, '%') + tile('tempo', 'Tempo', row.tp, ' BPM') + tile('steady', 'Steady beat', row.sp, '%') + '</div>';
   };
   /* the end card's table: the goal row and the newest row only */
   A.newestHtml = function () {

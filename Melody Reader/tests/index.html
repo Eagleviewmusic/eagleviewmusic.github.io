@@ -1115,6 +1115,24 @@
           scored.plays === 3 && tie.n === 3 && tie.tp === 120 && A.bestOf([row({ pt: 12 })]) === null && A.bestOf([]) === null,
           JSON.stringify(tie));
         check('Outside the Classroom (this page is not framed by it) there is no classroom mode', A.inClass() === false);
+        // STEADY BEAT as a share (2026-12-09): each note against the note two beats before it, within a tenth of their own tempo
+        const sp = sl => A.measure(sl).sp;
+        const hes = twoSlides(90), hn = hes[0].notes.concat(hes[1].notes); [3, 11].forEach(k => hn.slice(k).forEach(x => { x.t += 0.4 * 60 / 90; }));
+        const fast = [slide(8, 80, 0), slide(8, 104, 8 * 60 / 80)];
+        check('Steady beat %: steady quarters are 100 (and a stop of three beats costs a few notes); two hesitations or a jump in tempo cost more; too few notes, none',
+          sp(twoSlides(90)) === 100 && stop.sp >= 80 && stop.sp < 100 && sp(hes) < 90 && sp(fast) < 90 && sp([slide(3, 90, 0)]) === null &&
+          A.steadyShare([{ s: 0, t: 0 }, { s: 8, t: 1 }], 4) === null,
+          JSON.stringify([sp(twoSlides(90)), stop.sp, sp(hes), sp(fast)]));
+        const small = twoSlides(90); small[0].notes.concat(small[1].notes).forEach((x, k) => { x.t += [0.03, -0.03, 0][k % 3] * 60 / 90; });
+        check('Steady beat %: small slips either side of the beat (3 hundredths) are still steady', sp(small) === 100, String(sp(small)));
+        // the runs: every play-through as numbers, newest first, for the Classroom's stats sheet; the best has its Steady beat
+        const rc = A.card(plainA, { rows: [row({ sc: 88, on: 90, mn: 0, sp: 95 }), row({ sc: 91, on: 93, mn: 2, sp: 81 }), row({ pt: 12 })] }, { now: Date.now() });
+        check('The card’s runs: newest first, numbers or null (a row from before has none), the best’s Steady beat too; the end card has none',
+          rc.runs.length === 3 && rc.runs[0].n === 3 && rc.runs[0].sc === null && rc.runs[0].sp === null && rc.runs[1].sc === 91 && rc.runs[1].mn === 2 &&
+          rc.runs[1].sp === 81 && rc.runs[2].on === 90 && rc.best.sp === 81 && A.card(plainA, { rows: [row({ sc: 80 })] }, { newest: true }).runs.length === 0,
+          JSON.stringify(rc.runs));
+        const rh = A.runHtml(row({ sc: 91, mn: 0, on: 93, tp: 96, sp: 88 }));
+        check('The Classroom end card: five numbers in their colours, no ✓ or ✗', /k-score/.test(rh) && /88%/.test(rh) && /96 BPM/.test(rh) && !/[✓✗]/.test(rh), rh);
         const goals =A.clean({ id: 'goals1234', cols: { score: 2, ontime: 85 } }), goals2 = A.clean({ id: 'goals5678', cols: { score: 90 } });
         check('Score goals are numbers (a goal saved as ★★ becomes 75); On time goals are a share; judged on the number',
           goals.cols.score === 75 && goals.cols.ontime === 85 && goals2.cols.score === 90 && A.judgeRow(row({ sc: 90 }), goals2).ok.score === true &&

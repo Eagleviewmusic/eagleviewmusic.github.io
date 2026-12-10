@@ -146,6 +146,19 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
     `MelodyReaderWork.cardForLink(url)` makes ANY assignment link's card from this device's record (the Classroom
     reads every song of a chain through one Melody Reader); `inClass()`.
   - Tests 186. Everything changed is stamped `?v=boards1` in index.html.
+- **Steady beat as a percentage + the Classroom's stats sheet** (2026-12-09, the user: "report: score, play throughs,
+  wrong notes, on time, Tempo, steady beat (and can we get that as a percentage?) … not judgmental colors like green
+  or red").
+  - **Steady beat %** (`A.steadyShare`, `row.sp`): each note against the note about two beats before it; the tempo
+    between them within 10 % of the player's own (the median of all of them) = steady. Hesitations, stops and a rush
+    or drag through a passage mark the notes they reach; natural breathing and small slips either side of the beat
+    don't (simulated: steady playing 98–100 %, loose 56–68 %, each stop about −5 %). Not in the score. Rows from
+    before have none (shown —). The old Steady beat column in Melody Reader's own table is unchanged (words, `sb`).
+  - `card()` carries `runs` [{ n, at, sc, mn, on, tp, sp }] newest first (`A.runsOf`), `best` gains `sp`.
+  - **The end card inside the Classroom** shows this play-through's five numbers in their colours (`A.runHtml`,
+    style.css `.as-tile`), never the goal table; `rowWords` there says only "Play-through #n scored N." (no "not yet").
+    Outside the Classroom nothing changed.
+  - Tests 204 (5 new). Stamped `?v=sheet1` (style.css, assign.js, teach.js).
 
 - **A link to whatever is playing** (2026-10-13, the user's: "give the
   user the ability to create a link to whatever it is they are doing —
