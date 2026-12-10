@@ -99,6 +99,28 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
   - Tests 177 (11 new: clean, measure — steady, a stop, sped up/slowed down, the metronome — judging, counts,
     ★ in a row, the card, the link round trip). Tried in the app on 8816 and inside the Classroom on 8911.
 
+- **The score out of 100, classroom mode and the song boards** (2026-12-09, the user's design:
+  `../Melody Reader Design/CLASSROOM-BOARDS.md`; the Classroom and mailbox sides are in their own READMEs).
+  - **The score** (assign.js `SCORE`, `A.onTime`, `A.scoreOf`; the user's curve): no wrong notes = 83 + rhythm points
+    (by **On time**: the share of notes within a tenth of a beat of a steady line through the 8 notes nearest each, in
+    its stretch between stops) + tempo points ((BPM − 72) / 12, at most 5); wrong notes = 83 − 3 each for the first
+    three, − 2 each after, ±2 for rhythm and tempo; − 2 a stop; 50 to 100, rounded down. **On time** and **Score**
+    are in every table (`A.ALWAYS`); Score goals are numbers (75–95; an old ★★ goal reads 75, ★★★ 85). The Wrong
+    notes column counts NOTES (a note with any wrong bar, through ↻; `slide.miss`), not bars.
+  - **Tuned on the user** (2026-12-09, cold, one play each): Ode to Joy 96 (100 BPM, metronome, 97% on time) and
+    Lightly Row 89 (96 BPM, 83%): "reflective of 90 for me" and "a 95-96 sort of playthrough for the kids". No change.
+    The score lab (`rainbow_reader_score_lab_v1`, the last 30 play-throughs' note timings, `RR.Assign.labRead()`)
+    stays for later tuning; it never leaves the device.
+  - **Classroom mode** (`A.inClass()`: an assignment in a frame whose page is the Classroom, html `as-class`): no
+    ‹ Home, no Library button, ✎ Edit the set and the round card's Library/Home gone, the logo a plain label, the
+    Lesson tab without Leave the lesson; the doors themselves refuse too (home.js View, melodies.js open, library.js
+    Lib.open, lesson.js leave), and the frame keeps no history. The end card: the score line, "🏆 Your best score
+    yet!" / "Your best: N" (`A.bestWords`), the newest row, ▶ Hear your song and ↻ Play it again only.
+  - **For the Classroom:** `card()` and `summary()` carry `best` { sc, n, mn, on, tp } and `plays`;
+    `MelodyReaderWork.cardForLink(url)` makes ANY assignment link's card from this device's record (the Classroom
+    reads every song of a chain through one Melody Reader); `inClass()`.
+  - Tests 186. Everything changed is stamped `?v=boards1` in index.html.
+
 - **A link to whatever is playing** (2026-10-13, the user's: "give the
   user the ability to create a link to whatever it is they are doing —
   even practice sessions, and songs and whatever"). The lesson link now

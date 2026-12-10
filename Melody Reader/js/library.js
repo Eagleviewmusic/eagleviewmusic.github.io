@@ -363,6 +363,7 @@
   const scrollTop = () => { const b = $('#mel-body'); if (b) b.scrollTop = 0; };
   /* open the Library — at a folder (opened, and shown), or at one of its pages ('share', 'newmel') */
   Lib.open = function (folderId, page) {
+    if (RR.Assign && RR.Assign.inClass()) return;       // no Library inside the Classroom (assign.js CLASSROOM MODE)
     if (folderId) setOpen(folderId, true);
     RR.Melodies.open();
     if (page) { sub = page; draw(); }

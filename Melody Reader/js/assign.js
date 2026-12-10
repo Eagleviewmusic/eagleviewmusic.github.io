@@ -41,6 +41,8 @@
   'use strict';
   const RR = window.RR;
   const A = RR.Assign = {};
+  // { v: 1, a: { <assignment id>: { rows: [...], stopped, listens, first, last } } }. The Classroom reads `rows.length`
+  // here directly for its "3 of 5 songs" (classroom-core.js C.mrPlays): keep that shape, or change both.
   const KEY = 'rainbow_reader_assignments_v1';
   const MAX_ROWS = 100, KEEP_DAYS = 400, DAY = 86400000;
 
@@ -53,7 +55,10 @@
        off    ['listen', 'practice', 'kbd'] — not there at all
        tempo  null (free) | { min, max } (min === max: locked)
        x      { bars: 'letters'|'numbers'|'both'|'neither', glow: 'never'|'after2'|'always', grey: bool } } */
-  const COLS = ['wrong', 'where', 'stops', 'steady', 'even', 'tempo', 'metro', 'helps', 'listen', 'score'];
+  const COLS = ['wrong', 'where', 'stops', 'steady', 'even', 'tempo', 'metro', 'helps', 'listen', 'ontime', 'score'];
+  // in every table, whatever the teacher chose (2026-12-09, Melody Reader Design/CLASSROOM-BOARDS.md §3)
+  const ALWAYS = ['ontime', 'score'];
+  A.ALWAYS = ALWAYS;
   const COUNTS = ['plays', 'stars', 'inrow', 'days'];
   const LOCKS = ['colour', 'staff', 'labels', 'beat', 'auto'];
   const OFFS = ['listen', 'practice', 'kbd'];
@@ -66,7 +71,9 @@
   /* the goal a column may have: null = just shown; undefined = not a goal it can have */
   const GOALS = {
     wrong: v => int(v, 0, 99), stops: v => int(v, 0, 99), steady: v => int(v, 1, 3), even: v => (v === true ? true : null),
-    tempo: v => int(v, 30, 200), metro: v => (v === true ? true : null), score: v => int(v, 1, 3),
+    tempo: v => int(v, 30, 200), metro: v => (v === true ? true : null), ontime: v => int(v, 1, 100),
+    // the score out of 100 (a goal of 1–3 is from when the column showed stars: ★ 50 · ★★ 75 · ★★★ 85)
+    score: v => { const n = int(v, 1, 100); return n == null ? null : n <= 3 ? [50, 75, 85][n - 1] : Math.max(50, n); },
     helps: v => { const a = Array.isArray(v) ? HELPS.filter(h => v.includes(h)) : []; return a.length ? a : null; },
     where: () => null, listen: () => null
   };
@@ -99,9 +106,10 @@
   A.newId = () => { let s = ''; while (s.length < 10) s += Math.random().toString(36).slice(2); return s.slice(0, 10); };
 
   /* ---------------- one play-through, measured (pure) ----------------
-     slides: [{ len (ticks), beat (a beat's ticks), notes: [{ s (start tick in the slide), t (seconds) }], wrong,
-                metro (the metronome's tempo while it was going through the whole slide, else null), pts (1–20) }]
-     → { w, ws, st, sb, tp, ev, mt, mtT, pt, d } */
+     slides: [{ len (ticks), beat (a beat's ticks), notes: [{ s (start tick in the slide), t (seconds) }], wrong (bars),
+                miss (notes with a wrong bar, through ↻), metro (the metronome's tempo while it was going through the
+                whole slide, else null), pts (1–20) }]
+     → { w, ws, st, sb, tp, ev, mt, mtT, pt, d, mn (wrong notes), on (On time %, or null), sc (the score) } */
   const median = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; };
   // a stretch of notes between stops: its steadiness (the error, in beats) and its tempo (points.js rhythm)
   function fit(seg) {
@@ -119,6 +127,73 @@
     return { err: fits.reduce((a, f) => a + f.err * f.n, 0) / n, bpm: nb ? withBpm.reduce((a, f) => a + f.bpm * f.n, 0) / nb : null };
   }
   A.steadyOf = err => err == null ? -1 : err <= 0.06 ? 3 : err <= 0.10 ? 2 : err <= 0.21 ? 1 : 0;
+
+  /* ---------------- the score out of 100 (2026-12-09, pure) ----------------
+     Melody Reader Design/CLASSROOM-BOARDS.md §3, the user's curve: "100 should be at 132 bpm, and the rhythm has to be
+     almost perfect all the way through … around 95, the notes are perfect, the rhythmic accuracy can accept a spot
+     or two … 90 … if I just played it without drilling it, 90 would be my natural score … 85, the notes are all
+     correct, the rhythms are mostly there … 80, it's ok to miss a note … 75 two or three wrong notes, and below
+     that, it drops till 50 just because you reached the end".
+       no wrong notes    83 + rhythm points (by On time) + tempo points (by the player's tempo)
+       wrong notes       83 − 3 for each of the first three, − 2 for each after; rhythm and tempo move it 2 either way
+       everyone          − 2 for each stop; never under 50 or over 100; rounded DOWN (only everything reaches 100)
+     On time: the share of notes within a tenth of a quarter of where a steady beat puts them, that beat drawn
+     through the eight notes nearest it (the note itself left out), inside its stretch between stops — so a player
+     who slowly speeds up isn't marked off on every note (Even tempo shows that).
+     SCORE holds every number, to be tuned on the teacher's own cold play-throughs (the score lab, below). */
+  const SCORE = A.SCORE = {
+    base: 83, onTime: 0.10, around: 4,
+    rhythm: [[0.40, 0], [0.60, 2], [0.85, 5], [0.95, 10], [0.98, 12]],
+    tempoFrom: 72, tempoPer: 12, tempoMax: 5,
+    wrongFirst: 3, wrongFirstN: 3, wrongAfter: 2, wrongSwing: 2,
+    stop: 2, floor: 50
+  };
+  const lerp = (x, pts) => {
+    if (x <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [a, fa] = pts[i - 1], [b, fb] = pts[i]; return fa + (fb - fa) * (x - a) / (b - a); }
+    return pts[pts.length - 1][1];
+  };
+  // stretches: [[{ s (ticks), t (seconds) }]] → the share of the notes on time (0–1), or null (too few notes to judge).
+  // Each note against a steady line through the 8 notes nearest it in its stretch (4 either side, more on one side
+  // at a stretch's ends), itself left out; a neighbour that is off itself is left out too and the line drawn again,
+  // so one late note marks only itself (a line through 4 points bends to a bad one and marks a good note off).
+  const lineThrough = pts => {
+    const ms = pts.reduce((a, x) => a + x.s, 0) / pts.length, mt = pts.reduce((a, x) => a + x.t, 0) / pts.length;
+    let cov = 0, vs = 0;
+    pts.forEach(x => { cov += (x.s - ms) * (x.t - mt); vs += (x.s - ms) ** 2; });
+    const b = vs ? cov / vs : 0;                            // seconds a tick (a sixteenth)
+    return { b, at: s => mt + b * (s - ms) };
+  };
+  A.onTime = function (stretches) {
+    let ok = 0, n = 0;
+    const W = SCORE.around;
+    stretches.forEach(seg => {
+      for (let k = 0; k < seg.length; k++) {
+        const lo = Math.max(0, Math.min(k - W, seg.length - 1 - 2 * W)), hi = Math.min(seg.length - 1, lo + 2 * W), nb = [];
+        for (let j = lo; j <= hi; j++) if (j !== k) nb.push(seg[j]);
+        if (nb.length < 4) continue;
+        let f = lineThrough(nb);
+        if (!(f.b > 0)) { n++; continue; }
+        const tol = b => SCORE.onTime * 4 * b;             // a tenth of a quarter
+        const keep = nb.filter(x => Math.abs(x.t - f.at(x.s)) <= tol(f.b));
+        if (keep.length >= 3 && keep.length < nb.length) { const g = lineThrough(keep); if (g.b > 0) f = g; }
+        n++;
+        if (Math.abs(seg[k].t - f.at(seg[k].s)) <= tol(f.b)) ok++;
+      }
+    });
+    return n ? ok / n : null;
+  };
+  // r: { on (0–100, or null: too few notes to judge, counted as on time), tp (BPM), mn (wrong notes), st (stops) }
+  A.scoreOf = function (r) {
+    const S = SCORE, on = r.on == null ? 1 : r.on / 100, m = r.mn | 0;
+    const R = lerp(on, S.rhythm), P = r.tp ? Math.max(0, Math.min(S.tempoMax, (r.tp - S.tempoFrom) / S.tempoPer)) : 0;
+    const top = S.rhythm[S.rhythm.length - 1][1] + S.tempoMax;
+    let s = !m ? S.base + R + P
+      : S.base - S.wrongFirst * Math.min(m, S.wrongFirstN) - S.wrongAfter * Math.max(0, m - S.wrongFirstN) + ((R + P) / top * 2 - 1) * S.wrongSwing;
+    s -= S.stop * (r.st | 0);
+    return Math.max(S.floor, Math.min(100, Math.floor(s + 1e-9)));
+  };
+
   A.measure = function (slides) {
     const notes = [];
     let at = 0;
@@ -165,20 +240,25 @@
     const pts = slides.map(sl => sl.pts).filter(p => p > 0);
     const pt = pts.length ? Math.round(pts.reduce((a, b) => a + b, 0) / pts.length) : null;
     const d = notes.length > 1 ? Math.round(notes[notes.length - 1].t - notes[0].t) : 0;
-    return { w, ws, st, sb: all.err == null ? null : Math.round(all.err * 1000) / 1000, tp, ev, mt, mtT, pt, d };
+    // the score (2026-12-09): wrong notes = the notes a wrong bar was struck for (a slide's miss; before that, its
+    // wrong bars), On time, the score
+    const mn = slides.reduce((a, sl) => a + (sl.miss != null ? sl.miss | 0 : sl.wrong | 0), 0);
+    const share = A.onTime(stretches), on = share == null ? null : Math.round(share * 100);
+    const sc = A.scoreOf({ on, tp, mn, st });
+    return { w, ws, st, sb: all.err == null ? null : Math.round(all.err * 1000) / 1000, tp, ev, mt, mtT, pt, d, mn, on, sc };
   };
 
   /* ---------------- judging (pure) ---------------- */
-  const starsFor = pt => (pt > 0 ? RR.Points.starsFor(pt) : 0);
   const JUDGE = {
-    wrong: (r, g) => r.w <= g,
+    wrong: (r, g) => (r.mn != null ? r.mn : r.w) <= g,
     stops: (r, g) => r.st <= g,
     steady: (r, g) => A.steadyOf(r.sb) >= g,
     even: r => r.ev === 'even',
     tempo: (r, g) => r.tp != null && r.tp >= g,
     metro: r => r.mt === 'with',
     helps: (r, g) => !g.some(h => (r.h || []).includes(h)),
-    score: (r, g) => starsFor(r.pt) >= g
+    ontime: (r, g) => r.on != null && r.on >= g,
+    score: (r, g) => r.sc != null && r.sc >= g
   };
   const hasGoal = (a, k) => k in a.cols && a.cols[k] != null && !!JUDGE[k];
   /* a row against the goals: { ok: { col: true|false } (only the columns with a goal), star } */
@@ -214,9 +294,8 @@
   const HELP_WORD = { names: 'letter names', colours: 'note colours', staff: 'staff colours' };
   const EVEN_WORD = { even: 'Even', up: 'Sped up', down: 'Slowed down' };
   const METRO_WORD = { with: 'With it', drift: 'Drifted', off: 'Off' };
-  const stars = n => '★'.repeat(n);
   const HEAD = { wrong: 'Wrong notes', where: 'Where', stops: 'Stops', steady: 'Steady beat', even: 'Even tempo', tempo: 'Tempo',
-    metro: 'Metronome', helps: 'Helps', listen: 'Listened', score: 'Score' };
+    metro: 'Metronome', helps: 'Helps', listen: 'Listened', ontime: 'On time', score: 'Score' };
   A.HEAD = HEAD;
   A.goalText = function (k, g) {
     if (g == null) return '';
@@ -227,11 +306,12 @@
     if (k === 'tempo') return '≥ ' + g;
     if (k === 'metro') return 'With it';
     if (k === 'helps') { const w = g.map(h => HELP_WORD[h]); return w.join(', ').replace(/^./, c => c.toUpperCase()) + ' off'; }
-    if (k === 'score') return stars(g) + (g < 3 ? ' or better' : '');
+    if (k === 'ontime') return g + '% or more';
+    if (k === 'score') return g + ' or more';
     return '';
   };
   function cellOf(k, r) {
-    if (k === 'wrong') return { t: String(r.w) };
+    if (k === 'wrong') return { t: String(r.mn != null ? r.mn : r.w) };
     if (k === 'where') return { strip: (r.ws || []).map(n => (n > 0 ? 1 : 0)) };
     if (k === 'stops') return { t: String(r.st) };
     if (k === 'steady') return { t: A.steadyOf(r.sb) < 0 ? '—' : STEADY[A.steadyOf(r.sb)] };
@@ -240,7 +320,8 @@
     if (k === 'metro') return { t: METRO_WORD[r.mt] || 'Off' };
     if (k === 'helps') return { t: (r.h || []).map(h => HELP_ICON[h]).join(' ') || 'None' };
     if (k === 'listen') return { t: r.li ? '🎧' : '' };
-    if (k === 'score') return { t: starsFor(r.pt) ? stars(starsFor(r.pt)) : '—' };
+    if (k === 'ontime') return { t: r.on != null ? r.on + '%' : '—' };
+    if (k === 'score') return { t: r.sc != null ? String(r.sc) : '—' };
     return { t: '' };
   }
   A.when = function (ts, now) {
@@ -250,12 +331,20 @@
     if (n - d < 6 * DAY) return d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + time;
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time;
   };
+  // the best score (the newest of equals): the Classroom's boards and summaries (CLASSROOM-BOARDS.md §4, §6)
+  // → { sc, n (its play-through), mn, on, tp } or null (no row has a score)
+  A.bestOf = function (rows) {
+    let best = null;
+    (rows || []).forEach((r, i) => { if (r.sc != null && (!best || r.sc >= best.sc)) best = { sc: r.sc, n: i + 1, mn: r.mn != null ? r.mn : r.w, on: r.on, tp: r.tp }; });
+    return best;
+  };
   /* rec: { rows, stopped, listens }; opt: { now, link, newest (only the newest row, for the end card) } */
   A.card = function (a, rec, opt) {
     opt = opt || {};
     const rows = (rec && rec.rows) || [];
-    const shown = COLS.filter(k => k in a.cols);
+    const shown = COLS.filter(k => k in a.cols || ALWAYS.includes(k));
     const c = A.counts(rows, a);
+    const best = A.bestOf(rows);
     const cols = [{ key: 'when', label: 'When', goal: '' }].concat(shown.map(k => ({ key: k, label: HEAD[k], goal: A.goalText(k, a.cols[k]) })));
     const out = rows.map((r, i) => {
       const j = A.judgeRow(r, a);
@@ -270,7 +359,7 @@
       counts: c.list.map(x => ({ label: x.label, got: x.got, want: x.want, ok: x.ok })), todo: c.todo, done: c.done,
       cols: cols.map(x => ({ label: x.label, goal: x.goal })),
       next: more > 0 ? { n: rows.length + 1, text: 'Play it through to fill this row · ' + (more === 1 ? '1 more to go' : more + ' more to go') } : null,
-      rows: opt.newest ? out.slice(0, 1) : out,
+      rows: opt.newest ? out.slice(0, 1) : out, best, plays: rows.length,
       foot: foot.length ? 'Also: ' + foot.join(' · ') : '',
       link: opt.link || '', made: new Date(opt.now || Date.now()).toISOString()
     };
@@ -324,8 +413,17 @@
   let open = null;        // { a, from, to, look, tempo, link }
   let cur = null;         // the play-through under way: { next, slides: [], helps: Set }
   let wrongHere = 0, wrongAt = -1;     // wrong bars on the slide being played (kept through ↻)
+  let missHere = new Set();            // and the notes they were struck for (the score's wrong notes, through ↻ too)
   let listened = false;
   const subs = new Set();
+  /* CLASSROOM MODE (2026-12-09, Melody Reader Design/CLASSROOM-BOARDS.md §2; the user: "if the student presses the
+     melody reader logo or the arrow next to it, it leads them to the landing page … Lets remove those links … the
+     library is also not necessary here"): an assignment opened inside the Classroom (its page frames this one, same
+     site) has no way out of the songs. No Home, the logo a plain label, no Library, and every back door shut at the
+     door itself (home.js View, melodies.js open, library.js Lib.open, lesson.js leave), so one missed button still
+     leads nowhere. Outside the Classroom nothing changes. */
+  const framedByClassroom = (() => { try { return window.parent !== window && !!window.parent.Classroom; } catch (e) { return false; } })();
+  A.inClass = () => !!open && framedByClassroom;
   A.on = () => !!open;
   A.get = () => (open ? open.a : null);
   A.range = () => (open ? [open.from, open.to] : null);
@@ -336,11 +434,16 @@
     const t = o.teach || {}, L = RR.teachLevel(t.id);
     const n = L ? L.ex.length : 1, s = t.song || {};
     const from = Math.max(0, Math.min(n - 1, s.from | 0)), to = Math.max(from, Math.min(n - 1, s.to == null ? n - 1 : s.to | 0));
-    open = { a, from, to, look: RR.clone(t.look || RR.TEACH_LOOK), tempo: o.tempo || RR.TEMPO.DEFAULT, link: o.link || '', auto: s.auto !== false };
-    cur = null; wrongHere = 0; wrongAt = -1; listened = false;
+    open = { a, from, to, look: RR.clone(t.look || RR.TEACH_LOOK), tempo: o.tempo || RR.TEMPO.DEFAULT, link: o.link || '', auto: s.auto !== false,
+      song: L ? L.title || '' : '' };
+    cur = null; wrongHere = 0; wrongAt = -1; missHere = new Set(); listened = false;
     if (a.tempo) open.tempo = Math.max(a.tempo.min, Math.min(a.tempo.max, open.tempo));
     document.documentElement.classList.add('as-on');
     OFFS.forEach(k => document.documentElement.classList.toggle('as-no-' + k, a.off.includes(k)));
+    // CLASSROOM MODE: the buttons go (style.css html.as-class); the logo and name stay, doing nothing
+    document.documentElement.classList.toggle('as-class', framedByClassroom);
+    const brand = framedByClassroom && document.getElementById('brand');
+    if (brand) { brand.tabIndex = -1; brand.removeAttribute('title'); brand.setAttribute('aria-disabled', 'true'); brand.setAttribute('aria-label', 'Melody Reader'); }
     return true;
   };
   A.locked = k => !!(open && open.a.lock.includes(k));
@@ -361,8 +464,9 @@
   // a wrong bar (game.js judgeFind): counted for the slide on screen, through ↻ too
   A.wrong = function () {
     if (!open || !RR.Teach.songMode()) return;
-    if (wrongAt !== RR.Teach.at) { wrongAt = RR.Teach.at; wrongHere = 0; }
+    if (wrongAt !== RR.Teach.at) { wrongAt = RR.Teach.at; wrongHere = 0; missHere = new Set(); }
     wrongHere++;
+    if (RR.Game.idx >= 0) missHere.add(RR.Game.idx);
   };
   // Listen pressed (game.js hearIt, as it starts)
   A.listen = function () {
@@ -381,14 +485,43 @@
     if (cur && cur.slides.length) change(open.a.id, r => { r.stopped = (r.stopped | 0) + 1; });
     cur = null;
   }
+  /* THE SCORE LAB (2026-12-09): each play-through's notes as played — every slide's notes (written start in ticks,
+     when it was struck in ms from the first note, a wrong bar first or not), its wrong bars and metronome — the
+     newest LAB_KEEP on this device, so the score can be tuned on real hands (the teacher's cold play-throughs:
+     CLASSROOM-BOARDS.md §3, "Tuning it on you"). Nothing reads it but a person tuning (RR.Assign.labRead()); it
+     never leaves the device. */
+  const LAB_KEY = 'rainbow_reader_score_lab_v1', LAB_KEEP = 30;
+  function lab(slides, row) {
+    try {
+      const t0 = slides[0] && slides[0].notes.length ? slides[0].notes[0].t : 0;
+      const one = { at: row.at, id: open.a.id, name: open.a.name, song: open.song, sc: row.sc, on: row.on, tp: row.tp, mn: row.mn, st: row.st,
+        sl: slides.map(sl => ({ len: sl.len, beat: sl.beat, wrong: sl.wrong, miss: sl.miss, metro: sl.metro,
+          n: sl.notes.map(x => [x.s, x.t == null ? null : Math.round((x.t - t0) * 1000), x.m]) })) };
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(LAB_KEY) || '[]'); } catch (e) { list = []; }
+      if (!Array.isArray(list)) list = [];
+      list.push(one);
+      localStorage.setItem(LAB_KEY, JSON.stringify(list.slice(-LAB_KEEP)));
+    } catch (e) { /* full or blocked: the lab is only a help */ }
+  }
+  // the lab's play-throughs as slides measure() takes again (times back in seconds)
+  A.labRead = function () {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(LAB_KEY) || '[]'); } catch (e) { list = []; }
+    return (Array.isArray(list) ? list : []).map(p => Object.assign({}, p, {
+      slides: (p.sl || []).map(sl => ({ len: sl.len, beat: sl.beat, wrong: sl.wrong, miss: sl.miss, metro: sl.metro,
+        notes: (sl.n || []).map(([s, t, m]) => ({ s, t: t == null ? null : t / 1000, m })) })) }));
+  };
+  A.labClear = () => { try { localStorage.removeItem(LAB_KEY); } catch (e) { /* fine */ } };
+
   /* a slide played through the Songs way (teach.js songAdvance, before it moves on). running: with the metronome.
      → the newest row, when this finished a play-through */
   A.slideDone = function (running) {
     if (!open || !RR.Teach.songMode()) return null;
     A.lastRow = null;                       // set again below only when this slide finished a play-through
     const G = RR.Game, i = RR.Teach.at;
-    const wrong = wrongAt === i ? wrongHere : 0;
-    wrongHere = 0; wrongAt = -1;
+    const wrong = wrongAt === i ? wrongHere : 0, missed = wrongAt === i ? missHere : new Set();
+    wrongHere = 0; wrongAt = -1; missHere = new Set();
     if (G.mode.practice || RR.Tools.kbdOn()) { broke(); return null; }      // Practice on: practising, not a play-through
     if (i === open.from) { if (cur && cur.slides.length) broke(); cur = { next: i, slides: [], helps: new Set(), t0: Date.now() }; }
     if (!cur || i !== cur.next) { broke(); return null; }                     // skipped, or went back: not straight through
@@ -398,7 +531,7 @@
     try { pts = RR.Points.score({ starts: idx.map(k => G.evs[k].start), times: idx.map(time), tries: idx.map(k => G.tries[k]), metro: running && G.run ? G.run.tempo : null }).pts; } catch (e) { /* no points */ }
     cur.slides.push({
       len: G.evs.reduce((a, e) => a + e.t, 0), beat: RR.meter(G.card.time).beatTicks,
-      notes: idx.map(k => ({ s: G.evs[k].start, t: time(k) })), wrong,
+      notes: idx.map(k => ({ s: G.evs[k].start, t: time(k), m: missed.has(k) ? 1 : 0 })), wrong, miss: missed.size,
       metro: running && G.run ? G.run.tempo : null, pts
     });
     helpsNow().forEach(h => cur.helps.add(h));
@@ -406,6 +539,7 @@
     if (i < open.to) return null;
     // the last slide: a play-through — a row
     const row = Object.assign({ at: Date.now() }, A.measure(cur.slides), { h: HELPS.filter(h => cur.helps.has(h)), li: listened ? 1 : 0 });
+    lab(cur.slides, row);
     cur = null; listened = false;
     change(open.a.id, r => { r.rows.push(row); });
     A.lastRow = row;
@@ -417,10 +551,20 @@
   A.rowWords = function (row) {
     if (!open || !row) return '';
     const n = A.record(open.a.id).rows.length, j = A.judgeRow(row, open.a), miss = Object.keys(j.ok).filter(k => !j.ok[k]);
-    const head = 'Play-through #' + n;
-    if (j.star) return head + ': ★ every goal!';
-    if (!Object.keys(j.ok).length) return head + ' is in your table.';
+    const head = 'Play-through #' + n + (row.sc != null ? ' scored ' + row.sc : '');
+    if (j.star) return head + (row.sc != null ? ' · ' : ': ') + '★ every goal!';
+    if (!Object.keys(j.ok).length) return row.sc != null ? head + '. It’s in your table.' : head + ' is in your table.';
     return head + ' · not yet: ' + miss.map(k => A.HEAD[k] + ' ' + cellOf(k, row).t + ' (goal: ' + A.goalText(k, open.a.cols[k]) + ')').join(' · ');
+  };
+  /* the end card's best-score line, inside the Classroom (2026-12-09, the boards: "their top score for each song
+     go to the board") → { text, isNew } or null (no score on the row) */
+  A.bestWords = function (row) {
+    if (!open || !row || row.sc == null) return null;
+    const rows = A.record(open.a.id).rows, scored = rows.filter(r => r.sc != null), best = A.bestOf(rows);
+    if (scored.length < 2) return { text: 'Your first score! Play it again to beat it.', isNew: false };
+    const before = A.bestOf(rows.slice(0, -1));
+    if (!before || row.sc > before.sc) return { text: '🏆 Your best score yet!' + (before ? ' (It was ' + before.sc + '.)' : ''), isNew: true };
+    return { text: 'Your best: ' + best.sc + ' (play-through #' + best.n + ').', isNew: false };
   };
   /* the end card's table: the goal row and the newest row only */
   A.newestHtml = function () {
@@ -440,7 +584,7 @@
       if (G.mode.song) { G.mode.practice = false; G.mode.auto = open.auto; }
       RR.Board.hideRound();
       G.overlay = false;
-      cur = null; wrongHere = 0; wrongAt = -1;
+      cur = null; wrongHere = 0; wrongAt = -1; missHere = new Set();
       RR.Teach.go(open.from);
       G.setMetro('off');
       ['colour', 'labels'].forEach(k => { if (G.setup) G.setup[k] = open.look[k]; if (G.base) G.base[k] = open.look[k]; });
@@ -453,10 +597,23 @@
   window.MelodyReaderWork = {
     version: 1,
     assignment: () => (open ? { id: open.a.id, title: open.a.name } : null),
+    // + (2026-12-09, the boards) plays: how many play-throughs; best: the best one { sc, n, mn, on, tp } or null
     summary() {
       if (!open) return null;
-      const c = A.counts(A.record(open.a.id).rows, open.a), first = c.list[0];
-      return { done: c.done, got: first ? first.got : 0, want: first ? first.want : 0, counts: c.list };
+      const rows = A.record(open.a.id).rows, c = A.counts(rows, open.a), first = c.list[0];
+      return { done: c.done, got: first ? first.got : 0, want: first ? first.want : 0, counts: c.list,
+        plays: rows.length, best: A.bestOf(rows) };
+    },
+    inClass: () => A.inClass(),
+    /* (2026-12-09, the boards) the card of ANY assignment link, from this computer's record: the Classroom's
+       📊 Check my stats and Send read every song of a chain through one Melody Reader, without opening each song.
+       → a promise of the card, or null (not an assignment link, or a link this Melody Reader can't read) */
+    async cardForLink(url) {
+      try {
+        await RR.Lesson.unpack(url);
+        const l = RR.Lesson.parse(url), a = l && l.assignment && A.clean(l.assignment);
+        return a ? A.card(a, A.record(a.id), { link: url }) : null;
+      } catch (e) { return null; }
     },
     card: () => A.cardNow(),
     onChange(fn) { if (typeof fn !== 'function') return () => {}; subs.add(fn); return () => subs.delete(fn); },

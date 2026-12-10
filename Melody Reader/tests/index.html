@@ -984,10 +984,52 @@
         // the card: newest first, the goal row's words, the next row, the strip
         const card = A.card(a, { rows: [sloppy, good], stopped: 3, listens: 4 }, { now: Date.now() });
         check('The card: When first, the goals in words, the newest row on top (#2 ★), the dashed next row, Where as a strip, the grey line',
-          card.cols[0].label === 'When' && card.cols.map(c => c.goal).join('|') === '|≤ 1||≤ 1|Steady or better|≥ 72|With it' &&
+          card.cols[0].label === 'When' && card.cols.map(c => c.goal).join('|') === '|≤ 1||≤ 1|Steady or better|≥ 72|With it||' &&
           card.rows[0].n === 2 && card.rows[0].star && card.rows[1].n === 1 && !card.rows[1].star && card.next.n === 3 && /1 more to go/.test(card.next.text) &&
           card.rows[1].cells[2].strip.join() === '1,1' && card.rows[1].cells[1].ok === false && card.rows[0].cells[2].ok === undefined &&
           card.foot === 'Also: 3 starts that stopped before the end · Listen pressed 4 times' && card.counts.length === 2);
+        // THE SCORE out of 100 (2026-12-09, CLASSROOM-BOARDS.md §3): the user's curve
+        const S = r => A.scoreOf(Object.assign({ on: 100, tp: 100, mn: 0, st: 0 }, r));
+        check('The score: only 132 BPM with the rhythm almost perfect is 100; perfect at 120 is 99; a spot or two at 108 is 95',
+          S({ on: 98, tp: 132 }) === 100 && S({ on: 100, tp: 160 }) === 100 && S({ on: 100, tp: 120 }) === 99 && S({ on: 97, tp: 132 }) === 99 && S({ on: 94, tp: 108 }) === 95,
+          [S({ on: 98, tp: 132 }), S({ on: 100, tp: 120 }), S({ on: 97, tp: 132 }), S({ on: 94, tp: 108 })].join(' '));
+        check('The score: read cold (84% on time, 100 BPM) is 90; rhythms mostly there (64%, 72 BPM) is 85; every note right never under 83 but for stops',
+          S({ on: 84, tp: 100 }) === 90 && S({ on: 64, tp: 72 }) === 85 && S({ on: 10, tp: 50 }) === 83 && S({ on: 10, tp: 50, st: 2 }) === 79,
+          [S({ on: 84, tp: 100 }), S({ on: 64, tp: 72 }), S({ on: 10, tp: 50 })].join(' '));
+        check('The score with wrong notes: one is 78–82 (rhythm moves it 2), two 75–79, three 72–76, then 2 off each, never under 50',
+          S({ mn: 1, on: 100, tp: 132 }) === 82 && S({ mn: 1, on: 0, tp: 50 }) === 78 && S({ mn: 2, on: 88, tp: 84 }) === 76 && S({ mn: 3, on: 87, tp: 84 }) === 73 &&
+          S({ mn: 4, on: 0, tp: 50 }) === 70 && S({ mn: 25, on: 35, tp: 60 }) === 50 && S({ mn: 1, on: 100, tp: 132, st: 1 }) === 80,
+          [S({ mn: 1, on: 100, tp: 132 }), S({ mn: 2, on: 88, tp: 84 }), S({ mn: 3, on: 87, tp: 84 }), S({ mn: 25, on: 35, tp: 60 })].join(' '));
+        // On time: steady quarters are all on time; a note a quarter of a beat late (and only it) is not
+        const twoSlides = (bpm, o) => [slide(8, bpm, 0, o), slide(8, bpm, 8 * 60 / bpm)];
+        const clean132 = A.measure(twoSlides(132)), clean90 = A.measure(twoSlides(90));
+        const nudged = twoSlides(90); nudged[0].notes[4].t += 0.25 * 60 / 90;
+        const nm = A.measure(nudged);
+        check('On time: steady quarters are 100%, a clean play at 132 scores 100 and at 90 scores 96; one note a quarter-beat late is the one off',
+          clean132.on === 100 && clean132.sc === 100 && clean90.on === 100 && clean90.sc === 96 && nm.on === 94 && nm.sc < clean90.sc,
+          JSON.stringify([clean132.on, clean132.sc, clean90.on, clean90.sc, nm.on, nm.sc]));
+        // wrong notes: the notes a wrong bar was struck for (miss), not the bars; a slide from before (no miss) counts its bars
+        const missSl = twoSlides(90); missSl[0].wrong = 3; missSl[0].miss = 1;
+        const mm = A.measure(missSl), oldW = A.measure(twoSlides(90, { wrong: 2 }));
+        check('Wrong notes: three wrong bars on one note is one wrong note (score 80 at best); without miss, the bars count',
+          mm.mn === 1 && mm.w === 3 && mm.sc >= 78 && mm.sc <= 82 && oldW.mn === 2, JSON.stringify([mm.mn, mm.w, mm.sc, oldW.mn]));
+        // the table: On time and Score in every card, the Score a number, a row from before the score shows —, the best
+        const plainA = A.clean({ id: 'plain1234', cols: { wrong: null }, counts: { plays: 2 } });
+        const scored = A.card(plainA, { rows: [row({ sc: 88, on: 90, mn: 0 }), row({ sc: 91, on: 93, mn: 0 }), row({ pt: 12 })] }, { now: Date.now() });
+        check('Every table has On time and Score (a number); a play-through from before the score shows —; the best is the highest',
+          scored.cols.map(c => c.label).join() === 'When,Wrong notes,On time,Score' && scored.rows[0].cells[3].t === '—' && scored.rows[1].cells[3].t === '91' &&
+          scored.rows[1].cells[2].t === '93%' && scored.best && scored.best.sc === 91 && scored.best.n === 2, JSON.stringify(scored.best));
+        // the boards (2026-12-09): the card says how many play-throughs; the best is the newest of equals; none scored = null
+        const tie = A.bestOf([row({ sc: 91, mn: 0 }), row({ sc: 85, mn: 1 }), row({ sc: 91, mn: 0, tp: 120 })]);
+        check('The card counts its play-throughs; the best score is the newest of equals; no score, no best',
+          scored.plays === 3 && tie.n === 3 && tie.tp === 120 && A.bestOf([row({ pt: 12 })]) === null && A.bestOf([]) === null,
+          JSON.stringify(tie));
+        check('Outside the Classroom (this page is not framed by it) there is no classroom mode', A.inClass() === false);
+        const goals =A.clean({ id: 'goals1234', cols: { score: 2, ontime: 85 } }), goals2 = A.clean({ id: 'goals5678', cols: { score: 90 } });
+        check('Score goals are numbers (a goal saved as ★★ becomes 75); On time goals are a share; judged on the number',
+          goals.cols.score === 75 && goals.cols.ontime === 85 && goals2.cols.score === 90 && A.judgeRow(row({ sc: 90 }), goals2).ok.score === true &&
+          A.judgeRow(row({ sc: 89 }), goals2).ok.score === false && A.judgeRow(row({}), goals2).ok.score === false && A.goalText('score', 90) === '90 or more');
+
         // the link carries it whole, the Songs way, and a link without one has none
         const L = RR.Lesson;
         const d = L.assignmentData({ id: 'S:hot-cross-buns', from: 0, to: 1, look: { colour: 'black', staff: 'plain', labels: 'none', beat: 'click', auto: true }, tempo: 80, a });

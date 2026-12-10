@@ -283,7 +283,7 @@
       const ok = v => (v === true ? true : v === false ? false : undefined);
       const cols = d.cols.slice(0, 20).map(c => ({ label: s(c && c.label, 40), goal: s(c && c.goal, 60) }));
       return {
-        app: s(d.app, 60), title: s(d.title, 120) || 'Stats', note: s(d.note, 400), todo: s(d.todo, 400), done: d.done === true, foot: s(d.foot, 300),
+        app: s(d.app, 60), id: s(d.id, 40), title: s(d.title, 120) || 'Stats', note: s(d.note, 400), todo: s(d.todo, 400), done: d.done === true, foot: s(d.foot, 300),
         counts: (Array.isArray(d.counts) ? d.counts : []).slice(0, 6).map(c => ({ label: s(c && c.label, 40), got: +(c && c.got) || 0, want: +(c && c.want) || 0, ok: !!(c && c.ok) })),
         cols,
         next: d.next && typeof d.next === 'object' ? { n: +d.next.n || 0, text: s(d.next.text, 120) } : null,
@@ -291,9 +291,42 @@
           cells: (Array.isArray(r && r.cells) ? r.cells : []).slice(0, cols.length).map(c => c && Array.isArray(c.strip)
             ? { strip: c.strip.slice(0, 60).map(x => (x ? 1 : 0)) } : { t: s(c && c.t, 40), ok: ok(c && c.ok) }) })),
         link: /^https?:\/\//i.test(d.link || '') ? s(d.link, 20000) : '',
-        made: s(d.made, 40)
+        made: s(d.made, 40),
+        // (2026-12-09, the boards) how many play-throughs, and the best one { sc, n, mn, on, tp } (numbers or null)
+        plays: Math.max(0, +d.plays || 0) || d.rows.length,
+        best: d.best && typeof d.best === 'object' && isFinite(+d.best.sc) && d.best.sc !== null
+          ? ['sc', 'n', 'mn', 'on', 'tp'].reduce((o, k) => { const v = d.best[k]; o[k] = v == null || !isFinite(+v) ? null : +v; return o; }, {}) : null
       };
     } catch (e) { return null; }
+  };
+
+  /* THE SEND SWITCH (2026-12-09, Melody Reader Design/CLASSROOM-BOARDS.md §5): a Melody Reader ASSIGNMENT (a link
+     made with its Set up for students) waits for the teacher's switch, alone or in a chain. Its link says so: the
+     assignment `a` is in Melody Reader's short `z=~…` (deflated, as decodeValue reads) or a long link's `a=`.
+     → a promise of { id, name } or null. Remembered per link. */
+  const mrSeen = new Map();
+  C.mrAssignment = function (url) {
+    if (mrSeen.has(url)) return mrSeen.get(url);
+    const p = (async () => {
+      const link = C.parseLink(url);
+      if (!link.ok || link.app.name !== 'Melody Reader') return null;
+      let q;
+      try { q = new URL(link.url).searchParams; } catch (e) { return null; }
+      let a = null;
+      if (q.get('z')) { const d = await decodeValue(q.get('z')); a = d && d.a; }
+      else if (q.get('a')) a = await decodeValue(q.get('a'));
+      return a && typeof a === 'object' && typeof a.id === 'string' && a.id ? { id: a.id.slice(0, 40), name: String(a.name || '').slice(0, 120) } : null;
+    })().catch(() => null);
+    mrSeen.set(url, p);
+    return p;
+  };
+  // how many play-throughs this computer has of a Melody Reader assignment: its record, read directly (same site;
+  // Melody Reader's js/assign.js KEY has the shape) — the bar's "3 of 5 songs" needs no song open
+  C.mrPlays = function (id) {
+    try {
+      const d = JSON.parse(localStorage.getItem('rainbow_reader_assignments_v1') || 'null'), r = d && d.a && d.a[id];
+      return r && Array.isArray(r.rows) ? r.rows.length : 0;
+    } catch (e) { return 0; }
   };
 
   C.readChain = async function (url) {

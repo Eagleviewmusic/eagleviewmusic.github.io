@@ -109,6 +109,7 @@
   }
   /* the Library — or (id) a set's page in it */
   function open(id) {
+    if (RR.Assign && RR.Assign.inClass()) return;       // no Library inside the Classroom (assign.js CLASSROOM MODE)
     G.pause();
     view = id && RR.Sets.get(id) ? id : null;
     copy = null;

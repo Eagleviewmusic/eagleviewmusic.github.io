@@ -279,6 +279,9 @@
         RR.note('sd', 'Test the sound also wakes up a Bluetooth or projector speaker that has gone to sleep, so the first note is never lost.') + '</div>';
     },
     leave() {
+      // inside the Classroom there is nowhere to leave to (assign.js CLASSROOM MODE): no button
+      if (RR.Assign.inClass()) return '<div class="sec"><h3>' + RR.esc(G.modeLabel()) + '</h3>' +
+        '<p class="lsn-class">Your teacher sent this in the Classroom.</p></div>';
       return '<div class="sec"><h3>' + RR.esc(G.modeLabel()) + '</h3>' + RR.note('lsn', 'This came from a lesson link. Leave the lesson to choose your own levels, lessons and songs again.') +
         '<button type="button" class="pill-btn primary" data-act="leave">Leave the lesson</button></div>';
     }

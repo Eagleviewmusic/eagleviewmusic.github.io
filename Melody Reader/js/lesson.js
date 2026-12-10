@@ -373,6 +373,7 @@
       return l;
     },
     leave() {
+      if (RR.Assign && RR.Assign.inClass()) return;       // the Classroom's assignment stays (assign.js CLASSROOM MODE)
       try { history.replaceState(null, '', RR.pageBase()); } catch (_) { /* a page that can't change its address just restores */ }
       document.title = 'Melody Reader';
       RR.Lesson.set = null; RR.Lesson.sets = []; RR.Lesson.rev++;

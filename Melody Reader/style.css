@@ -1840,6 +1840,15 @@ html.view-home .app-home { display: none; }
 .song-card.as-card { max-width: min(760px, 94vw); }
 .as-end { margin: 2px 0 14px; text-align: left; }
 .as-end .as-table { font-size: 13.5px; }
+.as-best { font-weight: 800; margin: -4px 0 10px; }
+.as-best.new { color: #b45309; }
+/* CLASSROOM MODE (assign.js): an assignment inside the Classroom has no way out of the songs. Home, the Library and
+   their back doors go; the logo and name stay as a plain label; the Lesson tab has no Leave button (settings.js) */
+html.as-class #app-home, html.as-class #lib-btn,
+html.as-class [data-rd="home"], html.as-class [data-rd="settings"], html.as-class [data-d="edit-set"] { display: none !important; }
+html.as-class .brand { cursor: default; pointer-events: none; }
+html.as-class .brand:hover .brand-name { text-shadow: none; }
+.lsn-class { margin: 4px 0 0; font-weight: 600; }
 /* the Library: a wider window for these pages; an assignment's box in a lesson */
 #melodies .mel-sheet.wide { width: min(1080px, 100%); }
 .lb-assign { border: 2px solid #99f6e4; background: #f0fdfa; border-radius: 16px; padding: 12px 16px; margin: 0 0 16px; }

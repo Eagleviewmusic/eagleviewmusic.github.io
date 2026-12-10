@@ -385,13 +385,17 @@
     const asOn = RR.Assign.on(), row = asOn && RR.Assign.lastRow;
     const as = row ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
     const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
+    // inside the Classroom (assign.js CLASSROOM MODE): the best score under it, and no way out — no 📊 My table (the
+    // Library; the Classroom's own 📊 Check my stats shows every song), no Another song, no Home
+    const inClass = RR.Assign.inClass(), best = inClass && row ? RR.Assign.bestWords(row) : null;
     el.innerHTML = '<div class="rd-card te-card song-card' + (as ? ' as-card' : '') + '"><div class="te-kicker">' + (asOn ? esc(RR.Assign.get().name) : 'Songs') + '</div>' +
-      '<h3>You played ' + esc(L.title) + '!</h3>' + (asOn ? '<p class="te-say">' + esc(asSay) + '</p>' + as : '<p class="te-say">' + say + '</p>') +
-      '<div class="rd-btns">' + (asOn ? '<button type="button" class="pill-btn" data-songend="table">📊 My table</button>' : '') +
+      '<h3>You played ' + esc(L.title) + '!</h3>' + (asOn ? '<p class="te-say">' + esc(asSay) + '</p>' +
+        (best ? '<p class="as-best' + (best.isNew ? ' new' : '') + '">' + esc(best.text) + '</p>' : '') + as : '<p class="te-say">' + say + '</p>') +
+      '<div class="rd-btns">' + (asOn && !inClass ? '<button type="button" class="pill-btn" data-songend="table">📊 My table</button>' : '') +
         '<button type="button" class="pill-btn go" data-songend="hear" data-label="▶ Hear your song">▶ Hear your song</button>' +
         '<button type="button" class="pill-btn primary" data-songend="again">↻ Play it again</button>' +
-        (G.inLesson() ? '' : '<button type="button" class="pill-btn" data-songend="other">Another song</button>') +
-        '<button type="button" class="pill-btn" data-songend="home">' + RR.HOME_SVG + 'Home</button></div></div>';
+        (G.inLesson() || inClass ? '' : '<button type="button" class="pill-btn" data-songend="other">Another song</button>') +
+        (inClass ? '' : '<button type="button" class="pill-btn" data-songend="home">' + RR.HOME_SVG + 'Home</button>') + '</div></div>';
     el.hidden = false;
     G.overlay = true;
     float(true);

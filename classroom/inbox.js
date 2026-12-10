@@ -126,6 +126,7 @@
 
   // the Classroom's classes, sorted by name (5th Grade, 6th Grade); the Inbox still works without them
   C.loadPublished().then(d => {
+    published = d; findBoards();                     // BOARDS (below): the Melody Reader assignments in the lessons
     core = (d.classes || []).map(k => ({ id: k.id, name: k.name, color: k.color }))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (loaded) render();
@@ -147,7 +148,7 @@
     const count = id => mode === 'bins' ? binsIn(id).length : items.filter(m => inTab(m, id)).length;
     const tab = (id, name, color, own) => `<button class="drawer-tab class-tab${filter === id ? ' on' : ''}${own ? ' own' : ''}" data-filter="${esc(id)}"
         type="button" style="${paint(color || 'slate')}">${color ? '<i class="tab-dot" aria-hidden="true"></i>' : ''}${esc(name)}<span class="tab-n">${count(id)}</span></button>`;
-    $('#filters').hidden = mode === 'bin';
+    $('#filters').hidden = mode === 'bin' || isBoards();
     $('#filters').innerHTML = tab('all', 'All', null)
       + core.map(k => tab(k.id, k.name, coreColor(k))).join('')
       + prefs.classes.map(k => tab(k.id, k.name, k.color, true)).join('')
@@ -484,7 +485,8 @@
     const v = $('#views');
     v.hidden = !loaded;
     v.innerHTML = `<a class="view-tab${mode === 'messages' ? ' on' : ''}" href="#/"${mode === 'messages' ? ' aria-current="page"' : ''}>📨 Messages</a>`
-      + `<a class="view-tab${mode !== 'messages' ? ' on' : ''}" href="#/bins"${mode === 'bins' ? ' aria-current="page"' : ''}>🗃️ Bins<span class="tab-n">${prefs.bins.length}</span></a>`;
+      + `<a class="view-tab${mode === 'bins' || mode === 'bin' ? ' on' : ''}" href="#/bins"${mode === 'bins' ? ' aria-current="page"' : ''}>🗃️ Bins<span class="tab-n">${prefs.bins.length}</span></a>`
+      + `<a class="view-tab${isBoards() ? ' on' : ''}" href="#/boards"${mode === 'boards' ? ' aria-current="page"' : ''}>🏆 Boards</a>`;    // BOARDS
   }
 
   // the Bins page: by the teacher's classes, then the bins in no class yet (by the grade they send from)
@@ -579,6 +581,238 @@
         ${others.map(x => `<option value="${x.id}">${esc(x.name)} · ${esc(x.cls ? ownName(x.cls) : gradeName(x.grade))} · ${x.id}</option>`).join('')}</select></label>
       ${m.dev ? '<span class="fine">Everything sent from that computer goes with it.</span>' : ''}</div>`;
   }
+
+  /* ---------- BOARDS (2026-12-09, Melody Reader Design/CLASSROOM-BOARDS.md §5–6; the user: "I want the app to list
+     their top score for each song, so if it's 5 … each one will have a list of names and their top score for that
+     song" … "lets show the name the student submitted, but lets also include a button that says 'Show student's
+     name'- and if I press it, it will replace the name they wrote with the name from the bin") ----------
+     📨 Messages | 🗃️ Bins | 🏆 Boards. A board is one Melody Reader assignment — a chain of songs, or one song — in a
+     class's lesson (lessons.json; one in the Filing Cabinet too, while sends to it are in the list), and has THE SEND
+     SWITCH: its students can send only while it is open (the mailbox's GET / PUT /gate; student.js greys their
+     button). A switch nobody opened is closed.
+     • #/boards: a card per board, by class: its songs, its switch, how many students sent.
+     • #/board/<class>/<switch>: the switch at the top, then one column per song, in the chain's order: each student's
+       top score for that song from all their sends (one line per student: their bin, else their computer, else the
+       name typed), highest first, ties sharing a place, with what made it (wrong notes · on time · BPM); under it,
+       who sent without playing it. A name opens that student's newest send (the all-songs page, at that song), to
+       give the 10-point score as usual: the board never grades.
+     • 👤 Show student's name: the bins' names (Bins) in place of the names typed, and back; kept on this computer.
+     • ⛶ Show on the board: full screen, big type, the top 10 of each song, for the smart board. Esc goes back.
+     Sends counted: the Messages list's (the last 30 days) that name the switch. Each is read once: its tables are
+     inside its link. */
+  let published = null;            // lessons.json, for the boards (C.loadPublished, above)
+  let boards = null;               // [{ key, classId, className, color, gate, title, lesson, songs: [{ n, title, aid }], filed }]
+  let gates = null, gatesAt = 0, gatesLoading = null, noGates = false;
+  let openBoard = null;            // '<class id>|<switch id>' on a board's page
+  const scoresOf = new Map();      // message id → Map(assignment id → { sc, mn, on, tp, plays })
+  const NAMES_KEY = 'classroom_board_names_v1';
+  let binNames = (() => { try { return localStorage.getItem(NAMES_KEY) === 'bin'; } catch (e) { return false; } })();
+  const boardByKey = key => (boards && boards.find(b => b.key === key)) || null;
+  const isBoards = () => mode === 'boards' || mode === 'board';
+
+  // the boards in the lessons: every block (a chain, or one thing) with a Melody Reader assignment in it
+  async function findBoards() {
+    const d = published;
+    if (!d) return;
+    const out = [];
+    for (const c of d.classes) {
+      const lessons = [{ L: c.lesson, filed: false }].concat(c.cabinet.map(L => ({ L, filed: true })));
+      for (const { L, filed } of lessons) {
+        for (const blk of C.chainBlocks(L.items)) {
+          const run = L.items.slice(blk.start, blk.end + 1), gate = blk.chain || run[0].id, key = c.id + '|' + gate;
+          if (out.some(x => x.key === key)) continue;
+          const found = await Promise.all(run.map(it => C.mrAssignment(it.url)));
+          const songs = run.map((it, k) => found[k] ? { n: k + 1, title: it.title || found[k].name || 'Song', aid: found[k].id } : null).filter(Boolean);
+          if (!songs.length) continue;
+          out.push({ key, classId: c.id, className: c.name, color: c.color, gate, filed, songs,
+            title: run.length > 1 ? (L.title || 'Songs') : (run[0].title || songs[0].title), lesson: L.title || C.niceDate(L.date) });
+        }
+      }
+    }
+    if (d !== published) return;
+    boards = out;
+    if (isBoards()) redraw();
+  }
+  // every switch, from the mailbox (anyone may ask; its answer is at most 30 s old)
+  function loadGates(force) {
+    if (noGates || gatesLoading || (!force && gates && Date.now() - gatesAt < 20000)) return gatesLoading;
+    gatesLoading = C.mailbox('/gate', { timeout: 10000 }).then(r => {
+      if (r.status === 404 || r.status === 405) noGates = true;              // a mailbox from before the switch
+      else if (r.ok && r.body.gates && typeof r.body.gates === 'object') { gates = r.body.gates; gatesAt = Date.now(); }
+      if (isBoards()) redraw();
+    }).finally(() => { gatesLoading = null; });
+    return gatesLoading;
+  }
+  const isOpen = b => !!(gates && gates[b.key] && gates[b.key].open);
+  let flipping = false;
+  async function flip(b, open) {
+    if (flipping) return;
+    flipping = true;
+    let r;
+    try { r = await C.mailbox('/gate', { method: 'PUT', password: pw, body: { classId: b.classId, gate: b.gate, open } }); } finally { flipping = false; }
+    if (r.ok && r.body.gates) {
+      gates = r.body.gates; gatesAt = Date.now();
+      render({ keepPanel: true });
+      const again = document.querySelector(`#list [data-switch="${CSS.escape(b.key)}"]`);
+      if (again) again.focus();
+      toast(open ? `Sending is open for ${b.className}: their buttons light up within half a minute.` : `Sending is closed for ${b.className}. What was sent stays.`);
+      return;
+    }
+    if (r.status === 404 || r.status === 405) { noGates = true; render({ keepPanel: true }); toast('The mailbox needs its update before the switch can work.'); return; }
+    toast(r.blocked ? 'Couldn’t reach the mailbox. Try again.' : r.body.error || 'Couldn’t reach the mailbox. Try again.');
+  }
+
+  // the sends to a board (newest first), and each one's scores, read out of its link once
+  const sendsOf = b => items.filter(m => m.classId === b.classId && m.gate === b.gate);
+  let readingSends = false;
+  async function readSends(list) {
+    const todo = list.filter(m => !scoresOf.has(m.id));
+    if (!todo.length || readingSends) return;
+    readingSends = true;
+    try {
+      for (const m of todo) {
+        const got = new Map();
+        try {
+          const links = C.isChainLink(m.link) ? (((await C.readChain(m.link)) || {}).parts || []).map(p => p.link).filter(l => C.isStatsLink(l))
+            : C.isStatsLink(m.link) ? [m.link] : [];
+          for (const l of links) {
+            const card = await C.readStats(l), b = card && card.best;
+            if (card && card.id) got.set(card.id, { sc: b ? b.sc : null, mn: b ? b.mn : null, on: b ? b.on : null, tp: b ? b.tp : null, plays: card.plays });
+          }
+        } catch (e) { /* unreadable: no scores from it */ }
+        scoresOf.set(m.id, got);
+      }
+    } finally { readingSends = false; }
+    if (isBoards()) redraw();
+    if (bigBoard) bigBoard.draw();
+  }
+  // one line per student: their bin, else their computer, else the name typed
+  const personOf = m => { const bin = binOf(m); return bin ? 'b:' + bin.id : m.dev ? 'd:' + m.dev : 'n:' + normName(m.name); };
+  const shownName = m => (binNames ? who(m) : m.name) || 'Someone';
+  function boardModel(b) {
+    const people = new Map(), sends = sendsOf(b);
+    sends.forEach(m => { const k = personOf(m); let p = people.get(k); if (!p) people.set(k, p = { newest: m, sends: [] }); p.sends.push(m); });
+    const cols = b.songs.map(song => {
+      const rows = [], none = [];
+      people.forEach(p => {
+        let best = null;
+        p.sends.forEach(m => { const x = scoresOf.has(m.id) && scoresOf.get(m.id).get(song.aid); if (x && x.sc != null && (!best || x.sc > best.sc)) best = x; });
+        if (best) rows.push({ p, best }); else if (p.sends.every(m => scoresOf.has(m.id))) none.push(p);
+      });
+      rows.sort((x, y) => y.best.sc - x.best.sc || shownName(x.p.newest).localeCompare(shownName(y.p.newest), undefined, { sensitivity: 'base' }));
+      let place = 0, last = null;
+      rows.forEach((r, k) => { if (r.best.sc !== last) place = k + 1; r.place = place; last = r.best.sc; });
+      return { song, rows, none };
+    });
+    return { people: people.size, cols, reading: sends.some(m => !scoresOf.has(m.id)) };
+  }
+  const boardColor = b => paint(prefs.colors[b.classId] || b.color || 'blue');
+  const boardHref = b => `#/board/${encodeURIComponent(b.classId)}/${encodeURIComponent(b.gate)}`;
+  function switchHtml(b) {
+    if (noGates) return '<span class="send-switch is-off" title="Deploy the mailbox (classroom-mailbox) for the switch">📬 The switch needs the mailbox’s update</span>';
+    if (!gates) return '<span class="send-switch is-waiting">📬 …</span>';
+    const open = isOpen(b);
+    return `<button type="button" class="send-switch ${open ? 'is-open' : 'is-closed'}" data-switch="${esc(b.key)}" aria-pressed="${open}"
+        title="${open ? 'Students can send now. Press to close sending.' : 'Students can’t send yet. Press to open sending.'}">
+      <span class="sw-words"><b>📬 Sending is ${open ? 'OPEN' : 'CLOSED'}</b><small>${open ? 'tap to close' : 'Students see a greyed button · tap to open'}</small></span>
+      <span class="sw-knob" aria-hidden="true"></span></button>`;
+  }
+  function boardsHtml() {
+    if (!published) return '<p class="loading">Reading the lessons…</p>';
+    if (!boards) return '<p class="loading">Finding the Melody Reader songs in the lessons…</p>';
+    const shown = boards.filter(b => !b.filed || sendsOf(b).length);
+    if (!shown.length) return `<div class="empty-card"><b>No song boards yet.</b><br>Each Melody Reader assignment in a class’s lesson gets a board
+      (Melody Reader → Library → Set up for students): one song, or a chain of them.</div>`;
+    const card = b => {
+      const n = new Set(sendsOf(b).map(personOf)).size;
+      return `<article class="board-card" style="${boardColor(b)}">
+        <a class="board-main" href="${boardHref(b)}">
+          <span class="board-title">🏆 ${esc(b.title)}</span>
+          <span class="board-songs">${b.songs.map(s => esc(s.title)).join(' · ')}</span>
+          <span class="board-sub">${b.songs.length === 1 ? '1 song' : b.songs.length + ' songs'} · ${n === 1 ? '1 student sent' : n + ' students sent'}${b.filed ? ' · in the Filing Cabinet' : ''}</span></a>
+        ${switchHtml(b)}</article>`;
+    };
+    const order = core.map(k => k.id).concat(shown.map(b => b.classId));
+    return [...new Set(order)].map(id => {
+      const bs = shown.filter(b => b.classId === id);
+      if (!bs.length) return '';
+      return `<section class="board-group" style="${boardColor(bs[0])}"><h2 class="bin-group-head"><i class="tab-dot" aria-hidden="true"></i>${esc(bs[0].className)}</h2>
+        <div class="board-grid">${bs.map(card).join('')}</div></section>`;
+    }).join('');
+  }
+  const madeOf = x => [x.mn != null ? `${x.mn} wrong` : '', x.on != null ? `${x.on}% on time` : '', x.tp != null ? `${x.tp} BPM` : ''].filter(Boolean).join(' · ');
+  function boardHtml(b) {
+    if (!b) return `<div class="empty-card"><b>${boards ? 'This board isn’t in the lessons any more.' : 'Finding the board…'}</b><br><a href="#/boards">◀ All the boards</a></div>`;
+    const M = boardModel(b);
+    const cols = M.cols.map(c => `<section class="bd-col"><h3><i>${c.song.n}</i><span>${esc(c.song.title)}</span></h3>
+        ${c.rows.length ? `<ol>${c.rows.map(r => `<li class="p${r.place}"><span class="pl">${r.place}</span>
+          <a class="nm" href="#/m/${encodeURIComponent(r.p.newest.id)}" data-open-at="${esc(c.song.aid)}" title="Open ${esc(shownName(r.p.newest))}’s send at this song">${esc(shownName(r.p.newest))}<small>${esc(madeOf(r.best))}</small></a>
+          <span class="s">${r.best.sc}</span></li>`).join('')}</ol>` : `<p class="bd-empty">${M.reading ? 'Reading the sends…' : 'No scores yet.'}</p>`}
+        <div class="bd-foot">${c.rows.length} played${c.none.length ? ` · Sent, not played: ${c.none.map(p => esc(shownName(p.newest))).join(', ')}` : ''}</div></section>`).join('');
+    return `<div class="board-head" style="${boardColor(b)}">
+        <a class="btn small" href="#/boards">◀ Boards</a>
+        <div class="bh-title"><h2>🏆 ${esc(b.title)}</h2>
+          <small><span class="bh-class">${esc(b.className)}</span>${b.songs.length === 1 ? '1 song' : b.songs.length + ' songs'} · ${M.people === 1 ? '1 student sent' : M.people + ' students sent'}${b.filed ? ' · in the Filing Cabinet' : ''}</small></div>
+        <button type="button" class="btn small names-btn${binNames ? ' on' : ''}" data-names aria-pressed="${binNames}"
+          title="${binNames ? 'The names the students typed' : 'The names of their bins (Bins), in place of the names they typed'}">${binNames ? '👤 Show names as typed' : '👤 Show student’s name'}</button>
+        ${switchHtml(b)}
+        <button type="button" class="btn small" data-show-board title="Full screen, big type: the top 10 of each song">⛶ Show on the board</button></div>
+      <div class="bd-cols" style="${boardColor(b)}">${cols}</div>
+      ${M.people ? '<p class="fine bd-how">Each student’s top score for each song from all their sends. A name opens their newest send at that song, to give it a score.</p>'
+        : '<p class="fine bd-how">No sends yet. Open sending when the class has had time to play every song.</p>'}`;
+  }
+  /* ⛶ Show on the board: full screen (where the browser allows it), the top 10 of each song; kept up to date while
+     it shows. Esc, ✕ or leaving full screen closes it. */
+  let bigBoard = null;
+  function showOnBoard(b) {
+    if (bigBoard) bigBoard.close();
+    const el = document.createElement('div');
+    el.className = 'board-show';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Top scores, ' + b.title);
+    el.style.cssText = boardColor(b);
+    const draw = () => {
+      const M = boardModel(b);
+      el.innerHTML = `<button class="bs-x" type="button" aria-label="Close">✕</button><h2>🏆 ${esc(b.title)}</h2><p class="bs-sub">${esc(b.className)} · top scores</p>
+        <div class="bs-cols">${M.cols.map(c => `<section><h3>${esc(c.song.title)}</h3>${c.rows.length ? `<ol>${c.rows.slice(0, 10).map(r =>
+          `<li class="p${r.place}"><span class="pl">${r.place}</span><span class="nm">${esc(shownName(r.p.newest))}</span><span class="s">${r.best.sc}</span></li>`).join('')}</ol>`
+          : '<p class="bs-none">No scores yet</p>'}</section>`).join('')}</div>`;
+    };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    const onFull = () => { if (!document.fullscreenElement && el.isConnected && el.dataset.full) close(); };
+    function close() {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('fullscreenchange', onFull);
+      if (document.fullscreenElement === el) document.exitFullscreen().catch(() => { /* fine */ });
+      el.remove();
+      bigBoard = null;
+      const again = document.querySelector('#list [data-show-board]');
+      if (again) again.focus();
+    }
+    draw();
+    el.addEventListener('click', e => { if (e.target.closest('.bs-x')) close(); });
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('fullscreenchange', onFull);
+    document.body.appendChild(el);
+    bigBoard = { b, draw, close };
+    if (el.requestFullscreen) el.requestFullscreen().then(() => { el.dataset.full = '1'; }).catch(() => { /* a page-size overlay then */ });
+  }
+  $('#list').addEventListener('click', e => {
+    if (!isBoards()) return;
+    const sw = e.target.closest('[data-switch]');
+    if (sw) { const b = boardByKey(sw.dataset.switch); if (b) flip(b, !isOpen(b)); return; }
+    if (e.target.closest('[data-names]')) {
+      binNames = !binNames;
+      try { localStorage.setItem(NAMES_KEY, binNames ? 'bin' : 'typed'); } catch (err) { /* fine */ }
+      render({ keepPanel: true });
+      const again = document.querySelector('#list [data-names]');
+      if (again) again.focus();
+      return;
+    }
+    if (e.target.closest('[data-show-board]')) { const b = boardByKey(openBoard); if (b) showOnBoard(b); return; }
+    const at = e.target.closest('[data-open-at]');
+    if (at) openAt = at.dataset.openAt;                // the send opens at that song (showBook)
+  });
 
   /* ---------- SCORES (2026-12-01, the user: "If the teacher then gave it a score, is it possible to send that score
      back to … their copy of their assignment?" … "lets just do 10/10") ----------
@@ -686,6 +920,15 @@
     drawPicker(pool);
     $('#note').textContent = mode === 'messages' ? 'New messages can take a minute or two to show. Messages leave this list after 30 days; each student’s bin keeps their work for a year.'
       : 'Each bin keeps its student’s work for a year.';
+    if (isBoards()) {                                          // BOARDS
+      $('#expand').hidden = true;
+      $('#note').textContent = 'A board counts the sends in the Messages list (the last 30 days).';
+      loadGates();
+      const b = mode === 'board' ? boardByKey(openBoard) : null;
+      if (b) readSends(sendsOf(b));
+      $('#list').innerHTML = mode === 'boards' ? boardsHtml() : boardHtml(b);
+      return;
+    }
     if (mode !== 'messages') loadOlder();                      // A YEAR (at most every 10 minutes)
     if (mode === 'bins') { $('#expand').hidden = true; $('#list').innerHTML = binsHtml(); return; }
     const shown = shownItems();
@@ -709,9 +952,10 @@
   }
   // the messages showing: the tab's, or (BINS) one bin's
   const shownItems = () => mode === 'bin' ? allWork().filter(m => { const b = binOf(m); return !!b && b.id === openBin; })
-    : mode === 'bins' ? [] : items.filter(m => inTab(m, filter));
+    : mode === 'board' ? (boardByKey(openBoard) ? sendsOf(boardByKey(openBoard)) : [])      // BOARDS: ← → walk the board's sends
+    : mode === 'bins' || mode === 'boards' ? [] : items.filter(m => inTab(m, filter));
   // what the tick boxes are on: messages, or (BINS) bins
-  const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' ? [] : shownItems();
+  const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' || isBoards() ? [] : shownItems();
 
   function rowHtml(m, i) {
     const link = m.link ? C.parseLink(m.link) : null;
@@ -910,7 +1154,7 @@
     const icon = isChain ? '<span>🔗</span>' : C.iconHtml(isStats ? C.statsApp(m.link) : link.app);
     // the bar in the message's colour (CLASSES): the teacher's class its student is in, else the class it came from
     viewer.innerHTML = `<div class="player viewer" style="${paint(colorOf(m) || 'blue')}">
-      <div class="player-bar"><a class="back" href="${esc(place)}">◀ ${mode === 'bin' && binById(openBin) ? esc(binById(openBin).name) : mode === 'bins' ? 'Bins' : 'Inbox'}</a>
+      <div class="player-bar"><a class="back" href="${esc(place)}">◀ ${mode === 'bin' && binById(openBin) ? esc(binById(openBin).name) : mode === 'bins' ? 'Bins' : mode === 'board' ? 'Board' : mode === 'boards' ? 'Boards' : 'Inbox'}</a>
         <span class="player-title viewer-title"><span class="player-icon">${icon}</span>
           <span class="viewer-names"><b class="viewer-name"${name !== m.name ? ` title="They typed “${esc(m.name)}”"` : ''}>${esc(name)}</b>
             <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
@@ -938,14 +1182,7 @@
       if (box) { box.focus(); box.select(); } else if (b) b.focus();
     }
     if (isChain) { openChain(m, own); return; }
-    if (isStats) {
-      C.readStats(m.link).then(card => {
-        const box = viewer.querySelector('.st-view');
-        if (viewing !== m.id || !box) return;
-        box.innerHTML = card ? C.statsHtml(card, { music: true }) : '<div class="viewer-wait"><b>This table couldn\'t be opened here.</b></div>';
-      });
-      return;
-    }
+    if (isStats) { showBook(m, viewer.querySelector('.st-view'), [{ title: '', link: m.link }]); return; }
     const frame = viewer.querySelector('iframe'), wait = viewer.querySelector('.viewer-wait');
     frame.addEventListener('load', async () => {
       let A = null;
@@ -995,6 +1232,12 @@
       if (viewing !== m.id || !stage.isConnected) return;
       const wait = stage.querySelector('.viewer-wait');
       if (!ch) { wait.innerHTML = '<span><b>This work couldn\'t be opened here.</b></span>'; return; }
+      if (onlySongs(ch.parts)) {                       // EVERY SONG ON ONE PAGE (below)
+        stage.className = 'viewer-body st-view';
+        sub.textContent = `${ch.parts.length} songs · ${rest}`;
+        showBook(m, stage, ch.parts);
+        return;
+      }
       wait.remove();
       chainNow = C.chainView({ stage, dots: viewer.querySelector('.chain-dots'), sides: viewer.querySelector('.viewer-sides'),
         parts: ch.parts, who: who(m),
@@ -1006,6 +1249,28 @@
         } });
       chainNow.show(0);
     });
+  }
+
+  /* EVERY SONG ON ONE PAGE (2026-12-09, Melody Reader Design/CLASSROOM-BOARDS.md §4, §6): a send of Melody Reader
+     songs — a chain of only them, or one — opens as the page the student saw in 📊 Check my stats (stats.js
+     C.statsBookHtml): the summary, then each song's best and table, ▶ Open the music under each. Brought here by a
+     name on a board (openAt: that song's assignment id), it opens at that song. The score in the bar is the same
+     10-point score, for the whole send. A chain with other apps in it still flips (chainView), its songs as tables. */
+  let openAt = '';
+  const onlySongs = parts => parts.length > 0 && parts.every(p => p.app === 'Melody Reader' && (!p.link || C.isStatsLink(p.link)));
+  async function showBook(m, box, parts) {
+    const songs = await Promise.all(parts.map(async (p, k) => {
+      const card = p.link ? await C.readStats(p.link) : null;
+      return { n: k + 1, title: p.title || (card && card.title) || 'Song', card };
+    }));
+    if (viewing !== m.id || !box || !box.isConnected) return;
+    const at = openAt ? songs.findIndex(s => s.card && s.card.id === openAt) : -1;
+    openAt = '';
+    if (!songs.some(s => s.card) && parts.length === 1) { box.innerHTML = '<div class="viewer-wait"><b>This table couldn\'t be opened here.</b></div>'; return; }
+    box.innerHTML = C.statsBookHtml(songs, { music: true, id: 'vb', now: songs.length > 1 ? at : -1 });
+    C.wireStatsBook(box);
+    const to = at > 0 && box.querySelector('#vb-' + at);
+    if (to) to.scrollIntoView({ block: 'start' });
   }
 
   function stopFrame() {
@@ -1053,11 +1318,12 @@
       return;
     }
     // BINS: the page under the work: the messages, the Bins, one bin
-    const bh = /^#\/b\/([A-Z0-9]{5})$/.exec(h);
-    const next = bh ? 'bin' : h === '#/bins' ? 'bins' : 'messages', nextBin = bh ? bh[1] : null;
+    const bh = /^#\/b\/([A-Z0-9]{5})$/.exec(h), bd = /^#\/board\/([^/]+)\/([^/]+)$/.exec(h);     // BOARDS: #/boards, #/board/<class>/<switch>
+    const next = bh ? 'bin' : h === '#/bins' ? 'bins' : h === '#/boards' ? 'boards' : bd ? 'board' : 'messages', nextBin = bh ? bh[1] : null;
+    const nextBoard = bd ? decodeURIComponent(bd[1]) + '|' + decodeURIComponent(bd[2]) : null;
     if (!hit) place = next === 'messages' ? '#/' : h;
-    if (next !== mode || nextBin !== openBin) {
-      mode = next; openBin = nextBin; picked.clear(); wiggle = null;
+    if (next !== mode || nextBin !== openBin || nextBoard !== openBoard) {
+      mode = next; openBin = nextBin; openBoard = nextBoard; picked.clear(); wiggle = null;
       if (loaded) { render({ keepPanel: true }); window.scrollTo(0, 0); }
     }
     hideViewer();
@@ -1110,7 +1376,7 @@
     f.pw.value = '';
     load();
   });
-  $('#refresh').addEventListener('click', () => { load(); if (mode !== 'messages') loadOlder(true); });
+  $('#refresh').addEventListener('click', () => { load(); if (mode === 'bins' || mode === 'bin') loadOlder(true); if (isBoards()) loadGates(true); });
   $('#lock').addEventListener('click', () => {
     if (saveTimer) pushPrefs();         // a change to the classes not sent yet goes first (it reads the password now)
     forgetPw(); pw = ''; items = []; older = []; full.clear(); olderAt = 0; hideViewer(); showLogin('Locked. The password is forgotten on this computer.');

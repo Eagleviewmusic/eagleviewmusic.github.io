@@ -144,12 +144,12 @@
     const key = backHref + '|' + it.id + '|' + it.url + '|' + !!sendable;
     if (key === openFrameKey && root.querySelector('.player')) return;
     openFrameKey = key;
-    chain = null;
+    chain = null; gate = null; solo = null;
     const title = esc(it.title || app.name);
     const framed = link.ok && link.framePath;
     const bar = `<div class="player-bar" style="${C.colorVars(c.color)}"><a class="back" href="${backHref}">◀ ${esc(backLabel)}</a>
       <span class="player-title"><span class="player-icon">${C.iconHtml(app)}</span>${title}</span>
-      ${framed ? '<button class="clear-btn" type="button" title="Put it back the way your teacher sent it">↺ <span class="clear-word">Clear All</span><span class="clear-short">Clear</span></button>' : ''}
+      ${framed ? '<button class="clear-btn" type="button"' + (link.app.name === 'Melody Reader' ? ' hidden' : '') + ' title="Put it back the way your teacher sent it">↺ <span class="clear-word">Clear All</span><span class="clear-short">Clear</span></button>' : ''}
       ${framed ? STATS_BTN : ''}
       ${framed ? `<button class="send-btn" type="button" data-sendable="${sendable ? 1 : 0}"${sendable ? '' : ' hidden'}>📬 <span class="send-word">Send to the Teacher</span><span class="send-short">Send</span></button>` : ''}</div>`;
     if (framed) {
@@ -160,10 +160,15 @@
       focusOnLoad(root.querySelector('.player-frame'));
       // the frame is looked up at the press: Clear All may have put a fresh one in its place
       const sendBtn = root.querySelector('.send-btn');
-      if (sendBtn) sendBtn.addEventListener('click', () => openSendDialog(c, it, root.querySelector('.player-frame')));
+      if (sendBtn) sendBtn.addEventListener('click', () => {
+        if (!sendAllowed(sendBtn)) return;
+        if (gated()) openSwitchSendDialog(c); else openSendDialog(c, it, root.querySelector('.player-frame'));
+      });
       root.querySelector('.clear-btn').addEventListener('click', () => openClearDialog(c, it, link));
-      root.querySelector('.stats-btn').addEventListener('click', () => openStatsDialog(c, root.querySelector('.player-frame')));
-      watchStats(false);
+      root.querySelector('.stats-btn').addEventListener('click', () => { if (gated()) openBookDialog(c); else openStatsDialog(c, root.querySelector('.player-frame')); });
+      solo = it;
+      setupSwitch(c, [it], it.id);                   // THE SEND SWITCH: a Melody Reader assignment waits for it
+      watchStats();
     } else {
       root.innerHTML = `<div class="player">${bar}<main class="lesson"><div class="empty-card">
         ${link.ok ? `<b>This one opens in its own tab.</b><br><a class="big-btn" href="${esc(link.url)}" target="_blank" rel="noopener">Open ${title}</a>`
@@ -208,10 +213,15 @@
       if (now) openClearDialog(c, now, C.parseLink(now.url));
     });
     const sendBtn = root.querySelector('.send-btn');
-    if (sendBtn) sendBtn.addEventListener('click', () => openChainSendDialog(c));
-    root.querySelector('.stats-btn').addEventListener('click', () => openStatsDialog(c, chainFrame()));
+    if (sendBtn) sendBtn.addEventListener('click', () => {
+      if (!sendAllowed(sendBtn)) return;
+      if (gated()) openSwitchSendDialog(c); else openChainSendDialog(c);
+    });
+    root.querySelector('.stats-btn').addEventListener('click', () => { if (gated()) openBookDialog(c); else openStatsDialog(c, chainFrame()); });
+    solo = null;
+    setupSwitch(c, run, run[0].chain || it.id);    // THE SEND SWITCH: one for the chain, if it has a Melody Reader assignment
     flipTo(it.id);
-    watchStats(true);
+    watchStats();
   }
   // an arrow or a dot
   function goTo(id) {
@@ -245,6 +255,7 @@
     chain.flip.draw(i);
     document.title = (it.title || app.name) + ' · The Classroom';
     if (el.tagName === 'IFRAME') try { el.contentWindow.focus(); } catch (e) { /* fine */ }
+    drawBar();                                       // its buttons at once (no ↺ on a Melody Reader song)
   }
   // its frame (or, for a link that opens in its own tab, a card), the first time it is shown; hidden: made only to
   // pack its work for Send (one the student never flipped to)
@@ -293,28 +304,288 @@
     } catch (e) { return null; }
   }
   let statsTimer = 0;
-  function watchStats(inChain) {
+  function watchStats() {
     clearInterval(statsTimer);
-    const tick = () => {
-      const btn = root.querySelector('.player-bar .stats-btn');
-      if (!btn) { clearInterval(statsTimer); return; }
-      const api = melodyReaderIn(currentFrame()), send = root.querySelector('.player-bar .send-btn');
-      btn.hidden = !api;
-      if (send && api && C.mailboxReady()) send.hidden = false;          // an assignment: Send turns on by itself
-      if (send && !inChain) {
-        if (!api && send.dataset.sendable !== '1') send.hidden = true;
-        send.querySelector('.send-word').textContent = api ? 'Send my stats' : 'Send to the Teacher';
-      }
-      if (!api) return;
-      let sum = null;
-      try { sum = api.summary(); } catch (e) { /* not ready */ }
-      const cnt = btn.querySelector('.stats-cnt'), words = sum && sum.want ? `${sum.got} of ${sum.want}` : '';
-      if (cnt.textContent !== words) cnt.textContent = words;
-      cnt.hidden = !words;
-      btn.classList.toggle('done', !!(sum && sum.done));
-    };
+    const tick = () => { if (!drawBar()) clearInterval(statsTimer); };
     tick();
     statsTimer = setInterval(tick, 1000);
+  }
+  /* the bar's buttons for what is showing — every second, and at once when the switch answers or the chain flips.
+     false = no player on screen (the timer stops) */
+  function drawBar() {
+    const bar = root.querySelector('.player-bar'), btn = bar && bar.querySelector('.stats-btn');
+    if (!btn) return false;
+    const send = bar.querySelector('.send-btn'), clear = bar.querySelector('.clear-btn'), cnt = btn.querySelector('.stats-cnt');
+    const now = chain ? chainItem() : solo, g = gated();
+    // ↺ Clear All: never on a Melody Reader assignment (CLASSROOM-BOARDS.md §2) — the other apps of a chain keep it
+    if (clear) clear.hidden = !(now && framedLink(now)) || isSwitchPart(now);
+    let words = '', done = false;
+    if (g) {
+      // THE SEND SWITCH's lessons: 📊 always (a chain counts its songs played), 📬 always, greyed while closed
+      btn.hidden = false;
+      if (chain) {
+        const n = g.mr.filter(it => C.mrPlays(g.ids.get(it.id)) > 0).length;
+        words = `${n} of ${plural(g.mr.length, 'song', 'songs')}`; done = n === g.mr.length;
+      } else {
+        let sum = null;
+        try { const api = melodyReaderIn(currentFrame()); sum = api && api.summary(); } catch (e) { /* not ready */ }
+        words = sum && sum.want ? `${sum.got} of ${sum.want}` : ''; done = !!(sum && sum.done);
+      }
+      if (send) {
+        const shut = !(g.open && g.reach);
+        send.hidden = false;
+        send.classList.toggle('shut', shut);
+        send.setAttribute('aria-disabled', shut ? 'true' : 'false');
+        send.title = shut ? switchWords(g) : chain ? `Sends all ${chain.run.length} together` : '';
+      }
+    } else {
+      // everything else, as before: 📊 for a Melody Reader table in the frame; 📬 as the lesson says (held back
+      // while a Melody Reader link is still being read: it may be a switch's)
+      const api = melodyReaderIn(currentFrame());
+      btn.hidden = !api;
+      if (send) {
+        send.classList.remove('shut'); send.removeAttribute('aria-disabled');
+        send.hidden = (send.dataset.sendable !== '1' && !api) || switchPending();
+      }
+      if (api) {
+        let sum = null;
+        try { sum = api.summary(); } catch (e) { /* not ready */ }
+        words = sum && sum.want ? `${sum.got} of ${sum.want}` : ''; done = !!(sum && sum.done);
+      }
+    }
+    if (cnt.textContent !== words) cnt.textContent = words;
+    cnt.hidden = !words;
+    btn.classList.toggle('done', done);
+    return true;
+  }
+
+  /* ---------- THE SEND SWITCH (2026-12-09, Melody Reader Design/CLASSROOM-BOARDS.md §4–5; the user: "I want it to
+     be greyed out until I'm ready- and then open for them to send … The only thing I want to control is when they
+     can send") ----------
+     A Melody Reader ASSIGNMENT on screen — alone, or anywhere in a chain — waits for the teacher's switch: one per
+     class per chain (or per single thing), kept by the mailbox (GET /gate; the Inbox's Boards flip it). Until it is
+     open, 📬 Send to the Teacher is greyed, and tapping it says why; nothing else is ever locked (the arrows, the
+     dots, 📊, playing). The page asks every 30 seconds while it is in view, and again when it comes back into view.
+     A send names its switch (`gate`), and the mailbox turns it away while the switch is closed. No ↺ Clear All on
+     the Melody Reader songs. 📊 Check my stats shows every song on one page (stats.js C.statsBookHtml), the page the
+     teacher gets; the send box lists them; the whole chain goes as one message, as before. */
+  let gate = null;     // { classId, id, run, ready, mr: [items], ids: Map item id → assignment id, open, reach }
+  let solo = null;     // the single thing on screen (not a chain)
+  const gated = () => (gate && gate.ready && gate.mr.length ? gate : null);
+  const framedLink = it => { const l = C.parseLink(it.url); return !!(l.ok && l.framePath); };
+  const isMelodyReaderLink = it => { const l = C.parseLink(it.url); return l.ok && l.app.name === 'Melody Reader'; };
+  // a Melody Reader song of the switch's (before its links are read: any Melody Reader link, so no button flashes)
+  const isSwitchPart = it => !!(gate && it && (gate.ready ? gate.mr.includes(it) : isMelodyReaderLink(it)));
+  const switchPending = () => !!(gate && !gate.ready && gate.run.some(isMelodyReaderLink));
+  const switchWords = g => (g.reach ? 'Your teacher will turn this on when it’s time to send.'
+    : 'Can’t reach the mailbox right now. If it stays grey, tell your teacher.');
+  async function setupSwitch(c, run, id) {
+    const mine = gate = { classId: c.id, id, run, ready: false, mr: [], ids: new Map(), open: null, reach: true };
+    const found = await Promise.all(run.map(it => C.mrAssignment(it.url)));
+    if (gate !== mine) return;
+    run.forEach((it, k) => { if (found[k]) { mine.mr.push(it); mine.ids.set(it.id, found[k].id); } });
+    mine.ready = true;
+    drawBar();
+    checkSwitch();
+  }
+  async function checkSwitch() {
+    const g = gated();
+    if (!g || !root.querySelector('.player-bar .stats-btn')) return;
+    const r = await C.mailbox('/gate?c=' + encodeURIComponent(g.classId) + '&g=' + encodeURIComponent(g.id), { timeout: 10000 });
+    if (gate !== g) return;
+    g.reach = r.ok;
+    if (r.ok) g.open = r.body.open === true;
+    drawBar();
+  }
+  setInterval(() => { if (document.visibilityState === 'visible') checkSwitch(); }, 30000);
+  // a tap on the greyed button: why, under it
+  function sendTip(btn, text) {
+    let tip = document.querySelector('.send-tip');
+    if (!tip) { tip = document.createElement('div'); tip.className = 'send-tip'; tip.setAttribute('role', 'status'); document.body.appendChild(tip); }
+    tip.textContent = text;
+    const r = btn.getBoundingClientRect();
+    tip.style.top = Math.round(r.bottom + 8) + 'px';
+    tip.style.right = Math.round(Math.max(8, window.innerWidth - r.right)) + 'px';
+    tip.classList.add('on');
+    clearTimeout(sendTip.t);
+    sendTip.t = setTimeout(() => tip.classList.remove('on'), 3500);
+  }
+  // Send pressed: false = held back (the switch is closed, or its links are still being read)
+  function sendAllowed(btn) {
+    const g = gated();
+    if (g && !(g.open && g.reach)) { sendTip(btn, switchWords(g)); checkSwitch(); return false; }
+    return !switchPending();
+  }
+  // a dialog that also closes on a click outside it (its backdrop)
+  function closeOnOutside(dlg, close) {
+    dlg.addEventListener('click', e => {
+      if (e.target !== dlg) return;
+      const r = dlg.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+    });
+  }
+  // a Melody Reader in a frame of what is on screen, ready (a chain with none open yet opens its first song out of
+  // sight) → its MelodyReaderWork, or null after 15 s
+  async function melodyReaderReady(g) {
+    const frames = chain ? [...chain.frames.values()] : [currentFrame()];
+    for (const f of frames) { const api = f && f.tagName === 'IFRAME' && melodyReaderIn(f); if (api) return api; }
+    let f = chain ? g.mr.map(it => chain.frames.get(it.id)).find(x => x && x.tagName === 'IFRAME') : currentFrame();
+    if (!f && chain) f = makeChainFrame(g.mr[0], true);
+    for (let k = 0; f && k < 150; k++) { const api = melodyReaderIn(f); if (api) return api; await sleep(100); }
+    return null;
+  }
+  /* every Melody Reader song of the switch, as it is on this computer now: [{ n (place in the chain), title, card
+     (cleaned, to draw), raw (the card as Melody Reader made it, to send), it }] — through ONE Melody Reader
+     (MelodyReaderWork.cardForLink reads any of its assignment links), so no song has to be opened. null: none can */
+  async function switchSongs(g) {
+    const api = await melodyReaderReady(g);
+    if (!api || typeof api.cardForLink !== 'function') return null;
+    return Promise.all(g.mr.map(async it => {
+      const link = C.parseLink(it.url);
+      let raw = null;
+      try { raw = await api.cardForLink(new URL(link.framePath, location.href).href); } catch (e) { /* none */ }
+      const card = raw ? C.cleanStats(raw) : null;
+      return { n: (chain ? chain.run.indexOf(it) : 0) + 1, title: it.title || (card && card.title) || 'Song', card, raw, it };
+    }));
+  }
+
+  /* 📊 Check my stats, for a switch's lesson: every song on one page, the page the teacher gets. No buttons:
+     ✕, Esc or a click outside closes it. */
+  async function openBookDialog(c) {
+    const g = gated();
+    if (!g) return;
+    const old = document.querySelector('dialog.stats-dialog');
+    if (old) old.remove();
+    const dlg = document.createElement('dialog');
+    dlg.className = 't-dialog stats-dialog book-dialog';
+    dlg.style.cssText = C.colorVars(c.color);
+    dlg.innerHTML = `<div class="stats-head"><h2>📊 My stats</h2><span class="stats-of"></span>
+        <button class="dlg-x" type="button" aria-label="Close" title="Close">✕</button></div>
+      <div class="book-body"><p class="sb-wait">Getting your songs ready…</p></div>`;
+    document.body.appendChild(dlg);
+    const close = () => { dlg.close(); dlg.remove(); try { currentFrame().contentWindow.focus(); } catch (e) { /* fine */ } };
+    dlg.querySelector('.dlg-x').addEventListener('click', close);
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    closeOnOutside(dlg, close);
+    dlg.showModal();
+    dlg.querySelector('.dlg-x').focus();
+    const songs = await switchSongs(g), body = dlg.querySelector('.book-body');
+    if (!dlg.isConnected) return;
+    if (!songs) { body.innerHTML = '<p class="sb-wait">Your songs couldn’t be read. Reload the page, then try again.</p>'; return; }
+    const n = C.statsPlayed(songs);
+    dlg.querySelector('.stats-of').textContent = songs.length > 1 ? `${n} of ${plural(songs.length, 'song', 'songs')} played`
+      : (songs[0].card ? songs[0].card.title : songs[0].title);
+    body.innerHTML = C.statsBookHtml(songs, { now: songs.length > 1 ? g.mr.indexOf(chain ? chainItem() : solo) : -1 }) +
+      `<p class="stats-how">Each time you play a song all the way through (first slide to last, without skipping) a row comes in at the top of its table, under the goal row.
+        Green: a goal met. Red: not yet. ★: every goal in that row. 🏆: your best score.</p>`;
+    C.wireStatsBook(body);
+  }
+
+  /* 📬 Send to the Teacher, for a switch's lesson (only while it is open): the send box lists every song with its best
+     and its play-throughs (others in a mixed chain: their title), then the name and the message. The whole page goes
+     as ONE message — a chain as before (each song's table a part of it), a single song as its table — with `gate`. */
+  async function openSwitchSendDialog(c) {
+    const g = gated();
+    if (!g) return;
+    const run = chain ? chain.run : [solo];
+    // the others in a chain that keep work, never flipped to: opened out of sight now, so their saved work goes too
+    if (chain) run.forEach(it => {
+      const link = C.parseLink(it.url);
+      if (!g.mr.includes(it) && !chain.frames.has(it.id) && link.ok && link.framePath && WORK_APPS.includes(link.app.name)) makeChainFrame(it, true);
+    });
+    const old = document.querySelector('dialog.send-dialog');
+    if (old) old.remove();
+    const dlg = document.createElement('dialog');
+    dlg.className = 't-dialog send-dialog';
+    dlg.style.cssText = C.colorVars(c.color);
+    dlg.innerHTML = `<form novalidate>
+      <h2>📬 Send to the Teacher</h2>
+      <div class="send-what">${chain ? `🔗 All ${run.length} go together, as one:` : '📊 Your table goes with it:'}
+        <div class="sb-list"><p class="sb-wait">Getting your songs ready…</p></div></div>
+      <label>Your first name<input class="field" name="name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></label>
+      <label>Anything to add? <span class="optional">(you don't have to)</span><textarea class="field" name="message" rows="2" maxlength="2000"></textarea></label>
+      <p class="send-msg" role="status"></p>
+      <div class="row"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" type="submit" disabled>📬 Send</button></div>
+    </form>`;
+    document.body.appendChild(dlg);
+    const form = dlg.querySelector('form'), msg = dlg.querySelector('.send-msg'), btn = form.querySelector('[type=submit]');
+    const close = () => { dlg.close(); dlg.remove(); try { currentFrame().contentWindow.focus(); } catch (e) { /* fine */ } };
+    const fail = text => { btn.disabled = false; btn.textContent = '📬 Try again'; msg.className = 'send-msg bad'; msg.textContent = text; };
+    dlg.querySelector('[data-cancel]').addEventListener('click', close);
+    dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    dlg.showModal();
+    (form.name.value ? form.message : form.name).focus();
+    form.addEventListener('submit', e => e.preventDefault());    // (Enter before the songs are read does nothing)
+    const listOf = songs => run.map((it, k) => {
+      const s = songs.find(x => x.it === it);
+      return s || { n: k + 1, title: it.title || appOf(it).name, emoji: appOf(it).emoji };
+    });
+    const first = await switchSongs(g);
+    if (!dlg.isConnected) return;
+    if (!first) { dlg.querySelector('.sb-list').innerHTML = ''; fail('Your songs couldn’t be read. Reload the page, then try again.'); btn.disabled = true; return; }
+    dlg.querySelector('.sb-list').innerHTML = C.statsSongsHtml(listOf(first));
+    btn.disabled = false;
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = form.name.value.trim(), message = form.message.value.trim();
+      msg.className = 'send-msg';
+      if (!name) { msg.textContent = 'Type your first name.'; form.name.focus(); return; }
+      try { localStorage.setItem(C.NAME_KEY, name); } catch (err) { /* fine */ }
+      btn.disabled = true; btn.textContent = 'Packing up…'; msg.textContent = '';
+      const songs = await switchSongs(g);            // as it is now: a play-through since the box opened goes too
+      if (!songs) { fail('Your songs couldn’t be packed up. Reload the page, then try again.'); return; }
+      // the songs' tables (music links left out if it ever came out too big: the tables and scores always go)
+      const pack = async withMusic => {
+        const parts = [];
+        for (const it of run) {
+          const app = appOf(it), title = it.title || app.name, s = songs.find(x => x.it === it);
+          if (s) {
+            const raw = s.raw ? Object.assign({}, s.raw, withMusic ? {} : { link: '' }) : null;
+            parts.push({ title, app: app.name, kind: raw ? 'work' : 'none', link: raw ? await C.statsLink(raw) : '', item: raw ? raw.title || title : '' });
+            continue;
+          }
+          const part = { title, app: app.name, kind: chain && chain.opened.has(it.id) ? 'done' : 'none', link: '' };
+          const el = chain && chain.frames.get(it.id);
+          if (el && el.tagName === 'IFRAME' && WORK_APPS.includes(app.name)) {
+            const packer = await readyPacker(el);
+            if (packer) {
+              const work = await packer(name);
+              Object.assign(part, { kind: 'work', link: work.link, item: work.item });
+            }
+          }
+          parts.push(part);
+        }
+        return parts;
+      };
+      let parts, link;
+      try {
+        for (const withMusic of [true, false]) {
+          parts = await pack(withMusic);
+          link = chain ? await C.chainLink({ v: 1, kind: 'chain', title: parts.map(p => p.title).join(' · '), parts }) : parts[0].link;
+          if (link.length <= 59000) break;
+        }
+      } catch (err) { fail('Your work couldn’t be packed up. Try again, or tell your teacher.'); return; }
+      if (link.length > 59000) { fail('That is too much to send at once. Tell your teacher.'); return; }
+      const one = !chain && songs[0], item = chain ? parts.map(p => p.title).join(' · ')
+        : (one.title + (one.card ? ' · 📊 ' + C.statsWords(one.card) : '')).slice(0, 120);
+      btn.textContent = 'Sending…';
+      const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), item: item.slice(0, 120),
+        name, message, kind: 'work', link, ticket: newTicket(), device: deviceId(), gate: g.id };
+      const r = await C.mailbox('/send', { method: 'POST', body });
+      if (r.ok) {
+        keepCopy(body, r);
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher has your scores, ${esc(name)}. If you beat a score, you can send again.
+          A copy is in <b>📁 My Work</b>.</p>
+          <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
+        form.querySelector('[data-cancel]').addEventListener('click', close);
+        form.querySelector('[data-cancel]').focus();
+        return;
+      }
+      if (r.body && r.body.closed && gate === g) { g.open = false; drawBar(); }      // closed since the box opened
+      fail(r.blocked
+        ? 'Couldn\'t reach the mailbox. The school network may be blocking it. Tell your teacher: "the mailbox didn\'t work."'
+        : (r.body.error || 'The mailbox had a problem. Try again.'));
+    });
   }
   function openStatsDialog(c, frame) {
     const api = melodyReaderIn(frame);
@@ -998,7 +1269,7 @@
   }
   function draw(html, title) {
     openFrameKey = '';
-    chain = null;
+    chain = null; gate = null; solo = null;
     root.innerHTML = html;
     document.title = (title ? title + ' · ' : '') + 'The Classroom';
     window.scrollTo(0, 0);
@@ -1026,7 +1297,7 @@
   }
 
   window.addEventListener('hashchange', () => { if (data) render(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); if (data) checkScores(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refresh(); if (data) checkScores(); checkSwitch(); } });
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
   if (PREVIEW) window.addEventListener('storage', e => { if (e.key === C.DRAFT_KEY) refresh(); });
   refresh(true);

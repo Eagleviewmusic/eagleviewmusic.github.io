@@ -190,10 +190,12 @@
     if (k === 'tempo') return [['', 'just shown']].concat(RR.TEMPO.MARKS.map(m => [m, '≥ ' + m]));
     if (k === 'metro') return [['', 'just shown'], ['true', 'With it']];
     if (k === 'helps') return [['', 'just shown'], ['names', 'Letter names off'], ['names,colours', 'Letter names and colours off'], ['names,colours,staff', 'Every help off'], ['colours', 'Note colours off']];
-    if (k === 'score') return [['', 'just shown'], [2, '★★ or better'], [3, '★★★']];
+    if (k === 'ontime') return [['', 'just shown']].concat([60, 75, 85, 90, 95].map(n => [n, n + '% or more']));
+    if (k === 'score') return [['', 'just shown']].concat([75, 80, 85, 90, 95].map(n => [n, n + ' or more']));
     return null;
   }
-  const goalValue = (k, g) => g == null ? '' : Array.isArray(g) ? g.join(',') : g === true ? 'true' : String(g);
+  const goalValue = (k, g) => g == null ? '' : Array.isArray(g) ? g.join(',') : g === true ? 'true'
+    : k === 'score' && g <= 3 ? String([50, 75, 85][g - 1] || '') : String(g);     // a score goal saved as stars
   function readGoal(k, v) {
     if (v === '') return null;
     if (k === 'helps') return v.split(',');
@@ -215,7 +217,8 @@
     if (c.tempo != null && 'tempo' in c) g.push(c.tempo + ' BPM or faster');
     if (c.metro) g.push('the metronome on');
     if (c.helps) g.push(A.goalText('helps', c.helps).toLowerCase().replace(/ off$/, '') + ' off');
-    if (c.score) g.push(c.score === 3 ? '★★★' : '★★ or better');
+    if (c.ontime) g.push(c.ontime + '% of the notes on time');
+    if (c.score) g.push('a score of ' + (c.score <= 3 ? [50, 75, 85][c.score - 1] : c.score) + ' or more');
     const goals = g.length > 1 ? g.slice(0, -1).join(', ') + ' and ' + g[g.length - 1] : g[0] || '';
     const k = d.counts, out = [];
     if (k.plays) out.push('Play it ' + (k.plays === 1 ? 'once' : k.plays + ' times') + '.');
@@ -230,8 +233,10 @@
     return out.join(' ');
   }
   function tableHtml() {
-    const shown = A.COLS.filter(k => k in d.cols), missing = A.COLS.filter(k => !(k in d.cols));
-    const head = '<tr><th>#</th><th>When</th>' + shown.map(k => '<th>' + esc(A.HEAD[k]) + '<button type="button" class="as-rm" data-as="rm" data-v="' + k + '" aria-label="Take out the ' + esc(A.HEAD[k]) + ' column" title="Take this column out">✕</button></th>').join('') + '</tr>';
+    // On time and Score are in every table (assign.js ALWAYS): no ✕, never in + Add a column
+    const always = k => A.ALWAYS.includes(k);
+    const shown = A.COLS.filter(k => k in d.cols || always(k)), missing = A.COLS.filter(k => !(k in d.cols) && !always(k));
+    const head = '<tr><th>#</th><th>When</th>' + shown.map(k => '<th>' + esc(A.HEAD[k]) + (always(k) ? '' : '<button type="button" class="as-rm" data-as="rm" data-v="' + k + '" aria-label="Take out the ' + esc(A.HEAD[k]) + ' column" title="Take this column out">✕</button>') + '</th>').join('') + '</tr>';
     const goal = '<tr class="as-goal"><td>Goal</td><td></td>' + shown.map(k => {
       const list = goalChoices(k);
       return '<td>' + (list ? '<select data-goal="' + k + '" aria-label="The goal for ' + esc(A.HEAD[k]) + '">' + opts(list, goalValue(k, d.cols[k])) + '</select>' : '<span class="as-just">just shown</span>') + '</td>';

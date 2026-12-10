@@ -47,7 +47,10 @@
   }
   /* a round that is over (Round done, Time's up, a battle won) or a clock left part-way: a new one */
   const roundOver = () => G.needNew || (isFinite(G.roundN) && G.round.length >= G.roundN);
+  // an assignment inside the Classroom stays on the music (assign.js CLASSROOM MODE): no home page, no My stats
+  const kept = v => v !== 'play' && RR.Assign && RR.Assign.inClass();
   function show(v) {
+    if (kept(v)) return;
     if (!VIEWS.includes(v)) v = 'home';
     const was = View.current;
     if (was === 'play' && v !== 'play') G.leave();
@@ -70,6 +73,9 @@
     }
   }
   function go(v) {
+    if (kept(v)) return;
+    // inside the Classroom the frame keeps no history of its own: the browser's Back belongs to the Classroom
+    if (RR.Assign && RR.Assign.inClass()) { show(v); return; }
     const st = history.state, mine = st && st.mr;
     if (v === 'home') {
       // back down to the home entry, if this page put one above it
