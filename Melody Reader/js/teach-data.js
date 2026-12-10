@@ -225,7 +225,8 @@
 
   /* a melody's content, as a short key — its notes and its meter, not its name */
   function melKey(m) {
-    const src = m.time[0] + '|' + m.notes.map(n => (n.p || 'r') + ':' + n.t).join(' ');
+    // a sharp or flat adds its sign (a melody without one keys as it always did, so no mark is lost)
+    const src = m.time[0] + '|' + m.notes.map(n => (n.p || 'r') + RR.accSign(RR.accOf(n)) + ':' + n.t).join(' ');
     let h = 5381;
     for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
     return (h >>> 0).toString(36) + src.length.toString(36);

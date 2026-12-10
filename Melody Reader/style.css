@@ -776,6 +776,29 @@ button:focus-visible, .bar:focus-visible { outline: 3px solid #2563eb; outline-o
 /* the key number: dark on a light pill — readable on every colour */
 .bar .num { color: #2b1d16; background: rgba(255,255,255,.88); }
 .bar.greyed .num { background: rgba(255,255,255,.35); }
+/* sharps and flats (2026-12-09, Rainbow Xylophone's ♯/♭): a bar set sharp or flat shades its colour (xylophone.js sets
+   --c) and shows its ♯ over the letter, its ♭ under it. Make a melody keeps room for both on every bar, so no letter
+   moves when one is set; with its ♯/♭ button on, every bar's two marks are there to tap — the one set full white,
+   the other faint (Rainbow Xylophone's look) */
+.bar .acc { display: none; font-size: clamp(16px, 2.1vw, 28px); line-height: 1; pointer-events: none; user-select: none; padding: 2px 5px; border-radius: 8px; }
+.bar .acc svg, #mk-acc svg { display: block; height: 1.2em; width: auto; overflow: visible; }
+.bar .acc svg path { fill: #fff; stroke: rgba(40, 18, 4, .55); stroke-width: 1.3px; vector-effect: non-scaling-stroke; paint-order: stroke fill; filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.18)); }
+#mk-acc { display: inline-flex; align-items: center; gap: 1px; }
+#mk-acc svg { height: 1.05em; }
+#mk-acc svg path { fill: currentColor; }
+#mk-acc i { font-style: normal; opacity: .7; }
+.bar.sharp .acc.sh, .bar.flat .acc.fl { display: block; }
+.app.making .bar .acc { display: block; visibility: hidden; }
+.app.making .bar.sharp .acc.sh, .app.making .bar.flat .acc.fl, .xylo.acc-edit .bar:not(.greyed) .acc { visibility: visible; }
+.xylo.acc-edit .bar .acc { pointer-events: auto; cursor: pointer; opacity: .45; position: relative; }
+.xylo.acc-edit .bar .acc::before { content: ''; position: absolute; inset: -6px -10px; }       /* a bigger target */
+.xylo.acc-edit .bar .acc:hover { opacity: .75; }
+.xylo.acc-edit .bar.sharp .acc.sh, .xylo.acc-edit .bar.flat .acc.fl { opacity: 1; background: rgba(255,255,255,.22); transform: scale(1.12); }
+.bar .acc:focus-visible { outline: 3px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 5px #1d4ed8; }
+.bar.sharp .letter, .bar.flat .letter { letter-spacing: 0; }
+.maker-dock #mk-acc { font-size: 18px; padding: 7px 12px; }
+.maker-dock #mk-acc.on { background: #16a34a; color: #fff; box-shadow: 0 3px 0 #15803d; }
+@media (max-width: 700px) { .bar .acc { font-size: 15px; padding: 1px 0; } }
 
 /* the way back to the Eagle View Music hub (hidden inside the site's frame and in Google Sites) */
 .home-link {

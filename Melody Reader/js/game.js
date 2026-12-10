@@ -1074,7 +1074,7 @@
       }
       G.evs.forEach((ev, i) => {
         const t = tStart + ev.start * spt;
-        if (!ev.rest) RR.Sound.playAt(ev.p, t);
+        if (!ev.rest) RR.Sound.playAt(ev.p, t, 1, null, ev.a);
         mine.push(setTimeout(() => {
           // Animates music and bars: the note glows and its bar lights; Plays sounds only: neither
           if (s.playLights) { G.hearIdx = i; if (!ev.rest) RR.Xylo.flash(ev.p, 'demo', Math.min(380, ev.t * spt * 900)); }
@@ -1125,7 +1125,7 @@
     G.songPlaying = true;
     cards.forEach(c => c.notes.forEach(n => {
       if (n.p) {
-        RR.Sound.playAt(n.p, t);
+        RR.Sound.playAt(n.p, t, 1, null, RR.accOf(n));
         const id_ = n.p, when = RR.Sound.heardAt(t) - RR.now();
         songTimers.push(setTimeout(() => RR.Xylo.flash(id_, 'demo', 300), Math.max(0, when)));
       }
@@ -1139,10 +1139,24 @@
   };
 
   /* ---------------- drawing the music card ---------------- */
+  /* the bars set sharp or flat for the music on the stand (2026-12-09): each bar as its next note still to play
+     needs it — so a melody with F♯ then F turns the F bar back once the F♯ is played; a bar with nothing left
+     to play stays as its last note was */
+  function barAcc() {
+    const out = {}, done = {};
+    (G.evs || []).forEach((ev, i) => {
+      if (ev.rest || done[ev.p]) return;
+      if (ev.a) out[ev.p] = ev.a; else delete out[ev.p];
+      if (G.states[i] !== 'lit') done[ev.p] = true;
+    });
+    return out;
+  }
+  G.barAcc = barAcc;
   const music = $('#music');
   function draw() {
     if (RR.Maker && RR.Maker.active) { RR.Maker.render(); return; }   // Make a melody has the music card
     if (!G.card || !RR.Eng.available) return;
+    RR.Xylo.setAcc(barAcc());
     const s = G.setup;
     const fitW = music.clientWidth, fitH = music.clientHeight;
     if (fitW && fitH) {
@@ -1337,7 +1351,7 @@
     const ri = G.rows.findIndex(x => i >= x.a && i < x.b); if (ri < 0) return;
     const row = G.rows[ri], svg = music.querySelectorAll('svg.score')[ri]; if (!svg) return;
     const r = svg.getBoundingClientRect(), ev = row.geo.evs[i - row.a];
-    sparkAt(r.left + ev.cx, r.top + row.geo.yOf(ev.step), BAR[ev.p].colour, 8);
+    sparkAt(r.left + ev.cx, r.top + row.geo.yOf(ev.step), RR.colourOf(ev.p, ev.a), 8);
   }
   G.sparkAtNote = sparkAtNote;
   G.sparkAt = sparkAt;

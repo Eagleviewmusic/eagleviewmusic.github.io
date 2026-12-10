@@ -126,14 +126,19 @@
   const DUR = { 1: 's', 2: 'e', 3: 'f', 4: 'q', 6: 'r', 8: 'h', 12: 'i', 16: 'w' };     // a note's length in ticks
   const TICKS = {};
   Object.keys(DUR).forEach(t => { TICKS[DUR[t]] = +t; });
-  const melIn = m => m.time[0] + m.notes.map(n => (n.p || 'z') + DUR[n.t]).join('') + (m.title ? '|' + m.title : '');
+  // a sharp or flat (2026-12-09): # or b after the note — 'F4#q' (no link before carried one)
+  const melIn = m => m.time[0] + m.notes.map(n => (n.p || 'z') + (n.p && n.a === 1 ? '#' : n.p && n.a === -1 ? 'b' : '') + DUR[n.t]).join('') + (m.title ? '|' + m.title : '');
   function melOut(s) {
     if (typeof s !== 'string') return null;
     const bar = s.indexOf('|'), code = bar < 0 ? s : s.slice(0, bar);
     if (!/^[234]/.test(code)) return null;
-    const notes = [], re = /([A-G]\d|z)([sefqrhiw])/g;
+    const notes = [], re = /([A-G]\d|z)([#b]?)([sefqrhiw])/g;
     let x, at = 1;
-    while ((x = re.exec(code)) && x.index === at) { notes.push({ p: x[1] === 'z' ? null : x[1], t: TICKS[x[2]] }); at = re.lastIndex; }
+    while ((x = re.exec(code)) && x.index === at) {
+      const n = { p: x[1] === 'z' ? null : x[1], t: TICKS[x[3]] };
+      if (n.p && x[2]) n.a = x[2] === '#' ? 1 : -1;
+      notes.push(n); at = re.lastIndex;
+    }
     return at === code.length ? { title: bar < 0 ? '' : s.slice(bar + 1), time: [+code[0], 4], notes } : null;   // a stray letter: not a melody
   }
   const setIn = s => [s.title || ''].concat(s.melodies.map(melIn));

@@ -69,7 +69,9 @@
     const notes = [];
     (Array.isArray(m.notes) ? m.notes : []).forEach(n => {
       if (!n || typeof n !== 'object' || !TICKS.includes(n.t)) return;
-      notes.push({ p: n.p && RR.BAR[n.p] ? n.p : null, t: n.t });
+      const note = { p: n.p && RR.BAR[n.p] ? n.p : null, t: n.t };
+      if (note.p && (n.a === 1 || n.a === -1)) note.a = n.a;          // a sharp or flat (2026-12-09)
+      notes.push(note);
     });
     let pos = 0;
     for (const n of notes) {

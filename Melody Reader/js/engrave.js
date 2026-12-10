@@ -27,6 +27,12 @@
    picker(selected)            → the Notes tab's thirteen tappable notes
    events(card)                → the notes with their start ticks
 
+   Sharps and flats (2026-12-09): a note's `a` (1 ♯, -1 ♭) draws its sign
+   before the head, as music does — once in a bar: the same note again in
+   that bar needs none, the letter's other spelling (F after F♯) a ♮. The
+   head takes the sharp or flat bar's colour (RR.colourOf), the letter
+   under it its sign (F♯), and the room for the sign is not stretched.
+
    A card's meter can be 2/4 3/4 4/4 or 6/8 (RR.meter: in 6/8 the eighths
    are beamed in threes, a dotted-quarter beat), and it can start with a
    pick-up (card.pickup ticks before the first bar line; the last bar is
@@ -68,11 +74,29 @@
   function events(card) {
     const evs = []; let tick = 0;
     card.notes.forEach((n, i) => {
-      evs.push({ i, p: n.p, t: n.t, start: tick, step: n.p ? BAR[n.p].step : null, rest: !n.p, beam: null });
+      evs.push({ i, p: n.p, a: RR.accOf(n), t: n.t, start: tick, step: n.p ? BAR[n.p].step : null, rest: !n.p, beam: null });
       tick += n.t;
     });
     return { evs, total: tick };
   }
+  /* the signs a bar's notes need: ev.sign = the glyph (or none). A sign holds to the bar line, for that line or
+     space only (F5 is not F4); the first bar of a pick-up counts as a bar of its own */
+  const SIGN = { 1: 'accidentalSharp', '-1': 'accidentalFlat', 0: 'accidentalNatural' };
+  const SIGN_GAP = 0.28;                       // staff spaces between a sign and its head
+  function signs(evs, M, pick) {
+    let bar = null, now = {};
+    evs.forEach(ev => {
+      ev.sign = null;
+      const b = ev.start < pick ? -1 : Math.floor((ev.start - pick) / M.barTicks);
+      if (b !== bar) { bar = b; now = {}; }
+      if (ev.rest) return;
+      if ((now[ev.step] || 0) !== ev.a) ev.sign = SIGN[ev.a];
+      now[ev.step] = ev.a;
+    });
+    return evs.filter(ev => ev.sign);
+  }
+  // the room a sign takes before its head, at scale k (k = 1 / UNITS: in staff spaces)
+  const signRoom = (ev, k) => ev.sign ? gw(ev.sign, k) + SIGN_GAP * k * UNITS : 0;
   // eighths and sixteenths beamed within their beat (a dotted quarter in 6/8), counted from the bar line after a pick-up
   function beamGroups(evs, M, pick) {
     const groups = []; let cur = [];
@@ -106,6 +130,9 @@
   const spaceSS = t => Math.max(2.0, 3.4 * Math.sqrt(t / 4)) + (dotted(t) ? 0.5 : 0);
 
   const SOLFEGE = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'So', A: 'La', B: 'Ti' };
+  // chromatic solfège (moveable Do on C): E♯ is Fa and B♯ Do, F♭ Mi and C♭ Ti — the notes they sound
+  const SOLFEGE_SHARP = { C: 'Di', D: 'Ri', E: 'Fa', F: 'Fi', G: 'Si', A: 'Li', B: 'Do' };
+  const SOLFEGE_FLAT = { C: 'Ti', D: 'Ra', E: 'Me', F: 'Mi', G: 'Se', A: 'Le', B: 'Te' };
   function sylOf(ev) {
     if (ev.rest) return 'sh';
     const t = ev.t, pos = ev.start % 4;
@@ -121,10 +148,11 @@
   function measure(card, bare, noTime) {
     const k = 1 / UNITS;
     const { evs, total } = events(card);
-    const barTicks = RR.meter(card.time).barTicks, pick = card.pickup || 0;
+    const Mt = RR.meter(card.time), barTicks = Mt.barTicks, pick = card.pickup || 0;
     const prefix = bare ? 0.4 : 0.5 + gw('gClef', k) + (noTime ? 1.4 : 0.8 + gw('timeSig4', k) + 1.4);
     let notes = 0; evs.forEach(ev => { notes += spaceSS(ev.t); });
-    return { prefix, notes, fixed: (Math.ceil((total - pick) / barTicks) + (pick ? 1 : 0)) * 1.2 + 0.8 };
+    const sharps = signs(evs, Mt, pick).reduce((a, ev) => a + signRoom(ev, k), 0);      // not stretched
+    return { prefix, notes, fixed: (Math.ceil((total - pick) / barTicks) + (pick ? 1 : 0)) * 1.2 + 0.8 + sharps };
   }
 
   function render(card, o) {
@@ -132,6 +160,7 @@
     const { evs, total } = events(card);
     const M = RR.meter(card.time), barTicks = M.barTicks, pick = card.pickup || 0;
     const groups = beamGroups(evs, M, pick);
+    signs(evs, M, pick);
     const hw = gw('noteheadBlack', k);
     const states = o.states || [], judge = o.judge || [];
     const hasLabels = o.labels && o.labels !== 'none';
@@ -160,6 +189,7 @@
     let x = prefixW, barStart = x;
     const barXs = [];
     evs.forEach(ev => {
+      x += signRoom(ev, k);                    // a ♯ ♭ ♮ before the head: its own room, never stretched
       ev.x = x;
       x += spaceSS(ev.t) * ss * stretch;
       const end = ev.start + ev.t;
@@ -281,15 +311,16 @@
         q.push(at(name, rx, name === 'restWhole' ? yOf(D5) : yOf(B4), k, FILL));
         if (dotted(ev.t)) q.push(boxAt('augmentationDot', rx + gw(name, k) + ss * 0.3, yOf(D5) + ss * 0.5 - gh('augmentationDot', k) / 2, k, FILL));
       } else {
-        const b = BAR[ev.p];
+        const col = RR.colourOf(ev.p, ev.a);      // a sharp or flat note: its bar's shaded colour
         const coloured = o.colour === 'solid' || o.colour === 'always' || (o.colour === 'lit' && lit);
         // a coloured note not yet played is pale; lit, it is full colour with a halo
         const pale = o.colour === 'always' && !lit;
         const attrs = coloured
-          ? 'fill="' + b.colour + '"' + (pale ? ' fill-opacity=".42"' : '') + ' stroke="' + INK + '" stroke-width="44" paint-order="stroke" stroke-linejoin="round"'
+          ? 'fill="' + col + '"' + (pale ? ' fill-opacity=".42"' : '') + ' stroke="' + INK + '" stroke-width="44" paint-order="stroke" stroke-linejoin="round"'
           : FILL;
-        if (lit && o.colour !== 'black' && !o.noHalo) q.push('<circle cx="' + r2(ev.cx) + '" cy="' + r2(yOf(ev.step)) + '" r="' + r2(ss * 1.05) + '" fill="' + b.colour + '" fill-opacity=".3"/>');
+        if (lit && o.colour !== 'black' && !o.noHalo) q.push('<circle cx="' + r2(ev.cx) + '" cy="' + r2(yOf(ev.step)) + '" r="' + r2(ss * 1.05) + '" fill="' + col + '" fill-opacity=".3"/>');
         q.push(ledger(ev.x, ev.step));
+        if (ev.sign) q.push(at(ev.sign, ev.x - ss * SIGN_GAP - gw(ev.sign, k), yOf(ev.step), k, FILL));
         // the stem (and flag) first, so the head sits over it (2026-10-12)
         if (ev.t < 16 && ev.beam === null) {
           const up = ev.step < B4;
@@ -319,19 +350,20 @@
           const dy = (ev.step - E4) % 2 === 0 ? -ss * 0.5 : 0;
           q.push(boxAt('augmentationDot', ev.x + gw(headFor(ev.t), k) + ss * 0.35, yOf(ev.step) + dy - gh('augmentationDot', k) / 2, k, FILL));
         }
-        if (lit && o.colour === 'black') q.push('<circle cx="' + r2(ev.cx) + '" cy="' + r2(bottom + ss * 2.25) + '" r="' + r2(ss * 0.36) + '" fill="' + b.colour + '" stroke="' + INK + '" stroke-width="1"/>');
+        if (lit && o.colour === 'black') q.push('<circle cx="' + r2(ev.cx) + '" cy="' + r2(bottom + ss * 2.25) + '" r="' + r2(ss * 0.36) + '" fill="' + col + '" stroke="' + INK + '" stroke-width="1"/>');
       }
       const faint = o.faintFrom !== undefined && o.faintFrom >= 0 && i >= o.faintFrom;
       // words under the notes
       if (faint) { /* the empty part of the bar: no words */ }
       else if (o.labels === 'letters' && !ev.rest) {
-        const b = BAR[ev.p];
-        p.push('<rect x="' + r2(ev.cx - ss * 0.75) + '" y="' + r2(labelY - ss * 0.95) + '" width="' + r2(ss * 1.5) + '" height="' + r2(ss * 1.3) + '" rx="' + r2(ss * 0.4) + '" fill="' + b.colour + '" fill-opacity=".3"/>');
-        p.push('<text class="label-letter" x="' + r2(ev.cx) + '" y="' + r2(labelY) + '" font-size="' + r2(ss * 1.05) + '" text-anchor="middle" fill="' + INK + '">' + b.letter + '</text>');
+        const b = BAR[ev.p], w = ev.a ? 2.1 : 1.5;                 // F♯: a wider tag
+        p.push('<rect x="' + r2(ev.cx - ss * w / 2) + '" y="' + r2(labelY - ss * 0.95) + '" width="' + r2(ss * w) + '" height="' + r2(ss * 1.3) + '" rx="' + r2(ss * 0.4) + '" fill="' + RR.colourOf(ev.p, ev.a) + '" fill-opacity=".3"/>');
+        p.push('<text class="label-letter" x="' + r2(ev.cx) + '" y="' + r2(labelY) + '" font-size="' + r2(ss * 1.05) + '" text-anchor="middle" fill="' + INK + '">' + b.letter + RR.accSign(ev.a) + '</text>');
       } else if (o.labels === 'solfege' && !ev.rest) {
-        // the solfège name (C is Do — the xylophone's own key), tinted with its bar's colour like the letters
-        const b = BAR[ev.p], name = SOLFEGE[b.letter];
-        p.push('<rect x="' + r2(ev.cx - ss * 0.95) + '" y="' + r2(labelY - ss * 0.95) + '" width="' + r2(ss * 1.9) + '" height="' + r2(ss * 1.3) + '" rx="' + r2(ss * 0.4) + '" fill="' + b.colour + '" fill-opacity=".3"/>');
+        // the solfège name (C is Do — the xylophone's own key), tinted with its bar's colour like the letters;
+        // a sharp or flat: its chromatic name (Fi, Te …)
+        const b = BAR[ev.p], name = ev.a ? (ev.a > 0 ? SOLFEGE_SHARP : SOLFEGE_FLAT)[b.letter] : SOLFEGE[b.letter];
+        p.push('<rect x="' + r2(ev.cx - ss * 0.95) + '" y="' + r2(labelY - ss * 0.95) + '" width="' + r2(ss * 1.9) + '" height="' + r2(ss * 1.3) + '" rx="' + r2(ss * 0.4) + '" fill="' + RR.colourOf(ev.p, ev.a) + '" fill-opacity=".3"/>');
         p.push('<text class="label-letter" x="' + r2(ev.cx) + '" y="' + r2(labelY) + '" font-size="' + r2(ss * 0.92) + '" text-anchor="middle" fill="' + INK + '">' + name + '</text>');
       } else if (o.labels === 'syllables') {
         p.push('<text class="label-syl" x="' + r2(ev.cx) + '" y="' + r2(labelY) + '" font-size="' + r2(ss * 0.95) + '" text-anchor="middle">' + sylOf(ev) + '</text>');

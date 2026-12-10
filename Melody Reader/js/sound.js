@@ -124,6 +124,8 @@
     return Math.abs(v - fallback) < 0.5 ? v : fallback;
   }
 
+  const semi = a => a === 1 ? Math.pow(2, 1 / 12) : a === -1 ? Math.pow(2, -1 / 12) : 1;
+
   RR.Sound = {
     init,
     get ctx() { return init(); },
@@ -137,18 +139,18 @@
       return performance.now() + (t - ctx.currentTime + latency()) * 1000;
     },
 
-    /* a bar struck now (a finger, a key) */
-    strike(id, level) {
+    /* a bar struck now (a finger, a key); a: the bar set sharp (1) or flat (-1) — a semitone up or down */
+    strike(id, level, a) {
       if (!init()) return;
       const b = RR.BAR[id]; if (!b) return;
       const old = live.get(id); if (old) silence(old);
-      live.set(id, make(b.freq, ctx.currentTime + 0.003, level || 1));
+      live.set(id, make(b.freq * semi(a), ctx.currentTime + 0.003, level || 1));
     },
-    /* a bar played by the app at audio time t (Play, Hear your song) */
-    playAt(id, t, level, kind) {
+    /* a bar played by the app at audio time t (Play, Hear your song); a: a sharp or flat note */
+    playAt(id, t, level, kind, a) {
       if (!init()) return;
       const b = RR.BAR[id]; if (!b) return;
-      played.add(make(b.freq, Math.max(ctx.currentTime + 0.003, t), level || 1, kind));
+      played.add(make(b.freq * semi(a), Math.max(ctx.currentTime + 0.003, t), level || 1, kind));
     },
     stopPlayed() { if (ctx) { played.forEach(silence); played.clear(); } },
     /* the beat: a short blip, higher on the first beat of the bar */

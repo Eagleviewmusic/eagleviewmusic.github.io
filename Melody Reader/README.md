@@ -66,6 +66,19 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 
 ## What's built (all six phases)
 
+- **Sharps and flats** (2026-12-09, the user's: "along with the rhythms, give the chance to make a note flat or sharp.
+  The will change the bar color a little, and make a sharp or flat in the music. Rainbow Xylophone does this as well").
+  Make a melody's dock has a **♯/♭** button (or the # key) beside the note values: every bar then shows a ♯ over its
+  letter and a ♭ under it, as Rainbow Xylophone's bars do. A tap sets that bar sharp or flat (again: back to natural),
+  writes no note — the bar shades to Rainbow Xylophone's own sharp / flat colour (C♯ and D♭ match), sounds a semitone
+  up or down, and every note struck on it is written with its sign. The bars stay set across slides (a song's B♭ goes
+  on); a slide opened sets them as its notes left them. A note carries `a` (1 ♯, −1 ♭) and keeps `p` = its bar, so
+  judging, greying, stats and the rest are unchanged (`RR.accOf`, `RR.colourOf`, `RR.noteName` in core.js). The music
+  (engrave.js `signs`) draws ♯ ♭ ♮ as music does — once a bar, a ♮ back, each octave its own, a pick-up its own bar —
+  in unstretched room before the head; the head and the letter tag (F♯, chromatic solfège Fi, Te …) take the shaded
+  colour. Playing it, each bar is set as its next note still to play needs (game.js `barAcc`: F♯ then F turns the F
+  bar back after the F♯). Short lesson links write them as `F4#q` / `B4be`; Practice's marks key a melody without
+  any as before.
 - **Exercises or a song** (2026-12-09, the user's: "create a distinction when making a new melody whether these are
   exercises or a song. And if it a song — put it in the song category with the others"). Library → **+ New melody** asks
   first: **♫ Exercises** (a set in My melodies, as before — shuffled in rounds, or the Practice way) or **♪ A song**

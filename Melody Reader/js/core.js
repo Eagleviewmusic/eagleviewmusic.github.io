@@ -54,6 +54,29 @@
   RR.barsFor = ids => { const top = Math.max.apply(null, Array.from(ids).map(id => RR.BAR[id] ? RR.BAR[id].i : 0).concat(0)); return top >= 12 ? 13 : top >= 10 ? 12 : 10; };
   RR.STEP = { C4: 28, E4: 30, G4: 32, B4: 34, D5: 36, F5: 38, A5: 40 };
 
+  /* ---- sharps and flats (2026-12-09, the user's: "give the chance to make a note flat or sharp … change the bar
+     color a little, and make a sharp or flat in the music", as Rainbow Xylophone does). A note may carry `a`:
+     1 sharp, -1 flat (none: natural). It is still played on its letter's bar — the bar is set sharp or flat, as
+     a school xylophone's F is swapped for F♯ — so `p` stays the bar's id everywhere and only the sound, the
+     bar's colour and the music change. The colours are Rainbow Xylophone's own (constants.ts sharpColor /
+     flatColor, Tailwind): a note between two letters takes the colour between them, so C♯ and D♭ match */
+  RR.SHARP_COLOUR = { C: '#f87171', D: '#fb923c', E: '#22c55e', F: '#34d399', G: '#22d3ee', A: '#6366f1', B: '#ef4444' };
+  RR.FLAT_COLOUR = { C: '#a855f7', D: '#f87171', E: '#fb923c', F: '#facc15', G: '#34d399', A: '#22d3ee', B: '#6366f1' };
+  RR.accOf = n => n && n.p && (n.a === 1 || n.a === -1) ? n.a : 0;
+  RR.colourOf = (id, a) => { const b = RR.BAR[id]; return !b ? '#9a8f86' : a === 1 ? RR.SHARP_COLOUR[b.letter] : a === -1 ? RR.FLAT_COLOUR[b.letter] : b.colour; };
+  RR.accSign = a => a === 1 ? '♯' : a === -1 ? '♭' : '';
+  RR.accWord = a => a === 1 ? ' sharp' : a === -1 ? ' flat' : '';
+  /* a music sign as its own little picture (the font's ♯ and ♭ are tiny): the notation's glyph — Leland's, as the
+     staff draws it — in a box just round it. A text sign when the glyphs aren't there */
+  RR.glyphSvg = function (name, cls) {
+    const GL = typeof GLYPHS_LELAND !== 'undefined' ? GLYPHS_LELAND : null, g = GL && GL[name];
+    if (!g) return ({ accidentalSharp: '♯', accidentalFlat: '♭', accidentalNatural: '♮' })[name] || '';
+    const m = 60;
+    return '<svg class="' + (cls || 'glyph') + '" viewBox="' + (g.x0 - m) + ' ' + (g.y0 - m) + ' ' + (g.w + 2 * m) + ' ' + (g.h + 2 * m) + '" aria-hidden="true"><path d="' + g.d + '"/></svg>';
+  };
+  /* a note's name: 'F♯' (with its octave: 'F♯4') */
+  RR.noteName = (id, a, octave) => { const b = RR.BAR[id]; return b ? b.letter + RR.accSign(a) + (octave ? b.octave : '') : ''; };
+
   /* ---- meters (2026-10-07: 6/8 joined 2/4 3/4 4/4) ----
      in ticks, a sixteenth = 1: a bar, a beat (a quarter — or in 6/8 a dotted
      quarter, two to the bar) and how many beats. A melody may also start

@@ -826,6 +826,53 @@
       }
     })();
 
+    /* ---- sharps and flats (2026-12-09): a note's `a` — 1 ♯, -1 ♭ — kept, coloured, drawn, carried in links ---- */
+    (async function () {
+      const S = RR.Sets, GL = GLYPHS_LELAND;
+      const m = S.normalizeMelody({ title: '', time: [4, 4], notes: [{ p: 'F4', t: 4, a: 1 }, { p: 'B4', t: 4, a: -1 }, { p: 'C5', t: 4, a: 2 }, { p: null, t: 4, a: 1 }] });
+      check('A sharp or flat is kept on a note (1 or -1); anything else — another number, on a rest — is dropped',
+        m && m.notes[0].a === 1 && m.notes[1].a === -1 && !('a' in m.notes[2]) && !('a' in m.notes[3]) && m.notes[3].p === null && RR.accOf(m.notes[2]) === 0);
+      check('Rainbow Xylophone’s colours: F♯ and G♭ match, C♯ and D♭ too; B♭ is indigo; a natural keeps its bar’s own colour',
+        RR.colourOf('F4', 1) === RR.colourOf('G4', -1) && RR.colourOf('C4', 1) === RR.colourOf('D4', -1) && RR.colourOf('B4', -1) === '#6366f1' &&
+        RR.colourOf('E5', 0) === RR.BAR.E5.colour && RR.colourOf('F4', 1) !== RR.BAR.F4.colour && RR.noteName('F4', 1, true) === 'F♯4' && RR.noteName('B4', -1) === 'B♭');
+      const n = (p, t, a) => a ? { p, t, a } : { p, t };
+      const card = { time: [4, 4], notes: [n('F4', 4, 1), n('F4', 4, 1), n('F4', 4), n('F5', 4, 1), n('F4', 8, 1), n('F4', 8)] };
+      const r = RR.Eng.render(card, { ss: 10, colour: 'solid', labels: 'letters' });
+      const signs = r.evs.map(e => e.sign ? e.sign.replace('accidental', '') : '-').join(' ');
+      check('The signs, as music has them: once a bar (F♯ F♯ → ♯ –), a ♮ back to F, the other octave its own ♯, the next bar afresh',
+        signs === 'Sharp - Natural Sharp Sharp Natural', signs);
+      check('Drawn: the ♯ and ♮ glyphs, the F♯ head in its shaded colour, “F♯” under it — and the room for the signs is counted when the music is fitted',
+        r.svg.includes(GL.accidentalSharp.d) && r.svg.includes(GL.accidentalNatural.d) && !r.svg.includes(GL.accidentalFlat.d) && r.svg.includes('fill="' + RR.colourOf('F4', 1) + '"') &&
+        r.svg.includes('>F♯</text>') && RR.Eng.measure(card).fixed > RR.Eng.measure({ time: [4, 4], notes: card.notes.map(x => n(x.p, x.t)) }).fixed &&
+        r.evs[0].x > RR.Eng.render({ time: [4, 4], notes: card.notes.map(x => n(x.p, x.t)) }, { ss: 10 }).evs[0].x);
+      const pick = RR.Eng.render({ time: [4, 4], pickup: 4, notes: [n('B4', 4, -1), n('B4', 4, -1), n('B4', 12, -1)] }, { ss: 10 });
+      check('A pick-up is a bar of its own: B♭ in it, B♭ again after the bar line → ♭ both times; a melody with none draws none',
+        pick.evs.map(e => e.sign ? 'b' : '-').join('') === 'bb-' && pick.svg.includes(GL.accidentalFlat.d) &&
+        !RR.Eng.render({ time: [4, 4], notes: [n('C4', 8), n('E4', 8)] }, { ss: 10 }).evs.some(e => e.sign));
+      // the content key (Practice's marks): a melody with no sharps keys as it always did
+      const plain = { time: [4, 4], notes: [n('F4', 4), n('G4', 4), n(null, 8)] }, sharp = { time: [4, 4], notes: [n('F4', 4, 1), n('G4', 4), n(null, 8)] };
+      const oldKey = mm => { const src = mm.time[0] + '|' + mm.notes.map(x => (x.p || 'r') + ':' + x.t).join(' '); let h = 5381; for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + src.length.toString(36); };
+      check('Practice’s marks: a melody without sharps or flats keys as before (no mark lost); a ♯ makes it another melody',
+        RR.teachMelKey(plain) === oldKey(plain) && RR.teachMelKey(sharp) !== RR.teachMelKey(plain));
+      // links: short (letters 'F4#q', 'B4bh'), long, a set's share link
+      const L = RR.Lesson, mel = { title: 'Sharps', time: [3, 4], notes: [n('F4', 4, 1), n('B4', 2, -1), n('B4', 2), n('C5', 4)] };
+      const set = { title: 'Key of G', melodies: [mel, { title: '', time: [4, 4], notes: [n('F5', 16, 1)] }] };
+      const sHref = await L.shortLink('Key of G', { p: Object.assign(RR.clone(RR.DEFAULTS), { from: 'set', set: null }), m: set });
+      await L.unpack(sHref);
+      const back = L.parse(sHref), lBack = L.parse(L.link('Key of G', Object.assign(RR.clone(RR.DEFAULTS), { set: 'x' }), set));
+      const same = b => !!b && !!b.set && JSON.stringify(b.set.melodies.map(x => x.notes)) === JSON.stringify(set.melodies.map(x => x.notes));
+      const KEYS = [S.KEY], was = KEYS.map(k => localStorage.getItem(k));
+      let shared = false;
+      try {
+        KEYS.forEach(k => localStorage.removeItem(k));
+        const rec = S.create('Key of G', set.melodies, { song: true });
+        const data = RR.b64dec(new URL(S.shareLink(rec.id)).searchParams.get('set'));
+        shared = data.melodies[0].notes[0].a === 1 && data.melodies[0].notes[1].a === -1 && !('a' in data.melodies[0].notes[2]) && S.get(rec.id).melodies[1].notes[0].a === 1;
+      } finally { KEYS.forEach((k, i) => { if (was[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, was[i]); }); }
+      check('Sharps and flats ride in every link: a short lesson link (as F4#q, B4be), the long form, a set’s share link — and stay in the store',
+        same(back) && same(lBack) && shared && !back.bad, sHref.length + ' characters');
+    })();
+
     /* ---- the drum beat (2026-10-13): the user's Ostinato Builder beats, one for each meter ---- */
     (async function () {
       const D = RR.Drums, b = D.bars([4, 4]);

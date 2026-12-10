@@ -7,7 +7,11 @@
      pick a value      ta-a-a-a · ta-a-a · ta-a · ta-i · ta · ti · ka
      strike a bar      adds that note (keys 1–0 − = too); Rest adds a rest;
                        a slide across the bars rings them, writes only the first
-     ⌫ (or Backspace)  takes the last one back
+     ♯/♭ (or #)        every bar shows a ♯ and a ♭ to tap (Rainbow Xylophone's
+                     toggle, 2026-12-09): a bar set sharp or flat shades
+                     its colour, sounds so, and the notes struck on it are
+                     written with their ♯ or ♭ — until it is tapped again
+   ⌫ (or Backspace)  takes the last one back
      ▶ (or Space)      hears what is written
      Save              into the set it was opened from, and back to it
 
@@ -47,7 +51,7 @@
   ];
   const RESTABLE = [16, 8, 4, 2, 1];
 
-  const M = { active: false, setId: null, index: null, melody: null, bars: 1, value: 4, dirty: false, changed: false, timers: [] };
+  const M = { active: false, setId: null, index: null, melody: null, bars: 1, value: 4, dirty: false, changed: false, timers: [], acc: null, accEdit: false };
   const MAX = 60;                                     // a set's melodies at most (sets.js)
 
   const barTicks = () => M.melody.time[0] * 4;
@@ -89,6 +93,7 @@
     G.pause(); clearTimeout(G.autoT);
     M.active = true; M.setId = setId; M.changed = false; M.copied = null;
     M.value = 4;
+    M.acc = null; accEdit(false);                   // the bars: set as the slide opened (load) has them
     $('#app').classList.add('making');
     $('#mk-set').textContent = (set.song === true ? '♪ ' : '') + set.title;     // a song of yours (2026-12-09)
     if (RR.Xylo.count() !== 13) RR.Xylo.build(13);
@@ -100,6 +105,12 @@
     G.announce('Make a melody. Pick a note value, then play the bars — keys 1 to 0 — to write it. + New slide, or Enter, for the next one.');
   }
   const barsOf = m => Math.max(1, Math.round(m.notes.reduce((a, n) => a + n.t, 0) / (m.time[0] * 4)));
+  /* the bars a melody leaves sharp or flat: each bar as its last note on it was */
+  function accFrom(m) {
+    const out = {};
+    (m && m.notes || []).forEach(n => { if (!n.p) return; const a = RR.accOf(n); if (a) out[n.p] = a; else delete out[n.p]; });
+    return out;
+  }
   /* a slide on the stand: one of the set's melodies, or (null) a blank new one — in the time and length of `like` */
   function load(index, like) {
     const set = RR.Sets.get(M.setId);
@@ -108,6 +119,10 @@
     M.melody = src ? RR.clone(src) : { title: '', time: like ? like.time.slice() : [4, 4], notes: [] };
     M.bars = src ? barsOf(src) : like ? barsOf(like) : 1;
     M.dirty = false;
+    // the bars' sharps and flats: as this slide has them; a new slide keeps the bars as they are (a song's B♭
+    // goes on to the next slide) — on opening, as the slide it follows left them
+    if (src) M.acc = accFrom(src); else if (!M.acc) M.acc = accFrom(like);
+    RR.Xylo.setAcc(M.acc);
     $('#mk-title').value = M.melody.title || '';
     if (!fits(M.value)) { const v = VALUES.find(x => fits(x.t)); if (v) M.value = v.t; }
     stopHear();
@@ -174,6 +189,7 @@
   }
   function leave(saved) {
     stopHear(); pop(false);
+    accEdit(false); RR.Xylo.setAcc(null);          // the game sets the bars for its own music (game.js draw)
     M.active = false;
     $('#app').classList.remove('making');
     const setId = M.setId;
@@ -213,7 +229,9 @@
       return;
     }
     if (!p && !RESTABLE.includes(t)) { RR.toast('A rest can’t be dotted here — pick ta-a, ta, ti…'); return; }
-    M.melody.notes.push({ p, t });
+    const note = { p, t };
+    if (p && M.acc && M.acc[p]) note.a = M.acc[p];   // a bar set sharp or flat: so is its note
+    M.melody.notes.push(note);
     M.dirty = true;
     // a value that no longer fits steps down to the largest that does
     if (!full() && !fits(M.value)) { const v = VALUES.find(x => fits(x.t)); if (v) M.value = v.t; }
@@ -240,6 +258,32 @@
     M.bars = n; M.dirty = true; render();
   }
 
+  /* ---------------- sharps and flats ---------------- */
+  /* the ♯/♭ button: every bar's ♯ and ♭ there to tap (Rainbow Xylophone's), or put away (a bar set stays set) */
+  let accTold = false;
+  function accEdit(on) {
+    M.accEdit = !!on;
+    RR.Xylo.editAcc(M.accEdit);
+    const b = $('#mk-acc');
+    b.classList.toggle('on', M.accEdit);
+    b.setAttribute('aria-pressed', String(M.accEdit));
+  }
+  function toggleAcc() {
+    if (!M.active) return;
+    accEdit(!M.accEdit);
+    if (M.accEdit) {
+      const msg = 'Tap ♯ or ♭ on a bar: it plays and writes sharp or flat until you tap it again';
+      if (!accTold) { accTold = true; RR.toast(msg, 5000); }
+      G.announce(msg + '. Each ♯ and ♭ is a button now.');
+    } else G.announce('Sharps and flats put away' + (Object.keys(M.acc || {}).length ? ' — the bars set stay set.' : '.'));
+  }
+  RR.Xylo.onAcc = (id, a) => {
+    if (!M.active) return;
+    M.acc = RR.Xylo.acc();
+    const b = RR.BAR[id];
+    G.announce(a ? 'The ' + id + ' bar is ' + RR.noteName(id, a) + ' now: the notes you write on it are ' + b.letter + RR.accWord(a) + '.' : 'The ' + id + ' bar is ' + b.letter + ' again.');
+  };
+
   /* ---------------- hearing it ---------------- */
   function hear() {
     if (M.timers.length) { stopHear(); return; }
@@ -249,7 +293,7 @@
     $('#mk-hear').classList.add('playing');
     M.melody.notes.forEach(n => {
       if (n.p) {
-        RR.Sound.playAt(n.p, t);
+        RR.Sound.playAt(n.p, t, 1, null, RR.accOf(n));
         const id = n.p;
         M.timers.push(setTimeout(() => RR.Xylo.flash(id, 'demo', 280), Math.max(0, RR.Sound.heardAt(t) - RR.now())));
       }
@@ -352,6 +396,8 @@
     M.value = t; render();
   });
   $('#mk-rest').addEventListener('click', () => add(null));
+  $('#mk-acc').innerHTML = RR.glyphSvg('accidentalSharp') + '<i>/</i>' + RR.glyphSvg('accidentalFlat');   // the font's ♯ ♭ are tiny
+  $('#mk-acc').addEventListener('click', toggleAcc);
   $('#mk-undo').addEventListener('click', undo);
   $('#mk-hear').addEventListener('click', hear);
   $('#mk-cancel').addEventListener('click', cancel);
@@ -380,7 +426,7 @@
   $('#mk-del').addEventListener('click', delSlide);
 
   RR.Maker = {
-    enter, cancel, save, undo, hear, render, add, newSlide, go, delSlide,
+    enter, cancel, save, undo, hear, render, add, newSlide, go, delSlide, toggleAcc,
     popOpen: () => !popEl.hidden, closePop: () => { pop(false); render(); },
     get active() { return M.active; },
     state: () => M     // for tests

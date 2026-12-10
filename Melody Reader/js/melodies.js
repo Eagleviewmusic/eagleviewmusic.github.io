@@ -234,7 +234,7 @@
     const spt = 60 / RR.listenTempo() / 4;
     let t = RR.Sound.now() + 0.1;
     m.notes.forEach(n => {
-      if (n.p) { RR.Sound.playAt(n.p, t); const id = n.p; timers.push(setTimeout(() => RR.Xylo.flash(id, 'demo', 260), Math.max(0, RR.Sound.heardAt(t) - RR.now()))); }
+      if (n.p) { RR.Sound.playAt(n.p, t, 1, null, RR.accOf(n)); const id = n.p; timers.push(setTimeout(() => RR.Xylo.flash(id, 'demo', 260), Math.max(0, RR.Sound.heardAt(t) - RR.now()))); }
       t += n.t * spt;
     });
   }

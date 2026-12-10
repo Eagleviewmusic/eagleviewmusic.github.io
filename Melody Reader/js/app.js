@@ -58,6 +58,7 @@
       if (e.key === 'Backspace') { e.preventDefault(); RR.Maker.undo(); return; }
       if (e.key === ' ' && tag !== 'BUTTON') { e.preventDefault(); RR.Maker.hear(); return; }
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) { e.preventDefault(); RR.Maker.add(null); return; }
+      if (e.key === '#' && !e.repeat) { e.preventDefault(); RR.Maker.toggleAcc(); return; }      // ♯/♭ (2026-12-09)
       if (e.key === 'Enter' && tag !== 'BUTTON' && !e.repeat) { e.preventDefault(); RR.Maker.newSlide(); return; }   // + New slide (2026-10-12)
     }
     let k = e.key;

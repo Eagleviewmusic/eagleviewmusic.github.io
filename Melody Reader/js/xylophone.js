@@ -14,6 +14,13 @@
    States (classes on a bar): struck · right · demo · glow · greyed.
    A greyed bar is silent and its key does nothing.
 
+   Sharps and flats (2026-12-09, Rainbow Xylophone's ♯/♭): a bar can be set
+   sharp or flat (setAcc) — its colour shades to the note between letters,
+   its ♯ or ♭ shows over / under its letter, and it sounds a semitone up or
+   down. With editAcc(true) (Make a melody's ♯/♭ button) every bar shows
+   both marks to tap, as Rainbow Xylophone's do: a tap sets that bar (or
+   back to natural) and calls RR.Xylo.onAcc(id, a) — it never strikes.
+
    RR.Xylo.onHit(id, event) is set by the game.
    ========================================================================== */
 (function () {
@@ -21,6 +28,9 @@
   const RR = window.RR;
   const el = RR.$('#xylo');
   let count = 0;
+  const SHARP = RR.glyphSvg('accidentalSharp'), FLAT = RR.glyphSvg('accidentalFlat');
+  let acc = {};                 // bar id → 1 sharp / -1 flat (a bar not in it: natural)
+  let editing = false;          // the ♯ and ♭ on every bar, to tap
 
   function build(n) {
     count = n;
@@ -32,8 +42,11 @@
       '<svg class="rails" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="3" y1="13" x2="97" y2="' + topR + '"/><line x1="3" y1="87" x2="97" y2="' + botR + '"/></svg>' +
       '<div class="bars">' + RR.BARS.slice(0, n).map(b =>
         '<div class="bar" data-id="' + b.id + '" style="--c:' + b.colour + ';--len:' + b.len + '%" role="button" tabindex="' + (b.i === 0 ? 0 : -1) + '" aria-label="' + b.letter + b.octave + ', key ' + RR.keyName(b.key) + '">' +
-        '<i class="bolt top"></i><b class="letter">' + b.letter + '</b><span class="num">' + RR.keyShow(b.key) + '</span><i class="bolt bottom"></i></div>').join('') + '</div>' +
+        '<i class="bolt top"></i><span class="acc sh" data-acc="1" aria-label="' + b.letter + b.octave + ' sharp">' + SHARP + '</span><b class="letter">' + b.letter + '</b>' +
+        '<span class="num">' + RR.keyShow(b.key) + '</span><span class="acc fl" data-acc="-1" aria-label="' + b.letter + b.octave + ' flat">' + FLAT + '</span><i class="bolt bottom"></i></div>').join('') + '</div>' +
       '<div class="frame-end left"></div><div class="frame-end right"></div>';
+    const was = acc; acc = {}; setAcc(was);
+    editAcc(editing);
   }
   const barEl = id => el.querySelector('.bar[data-id="' + id + '"]');
 
@@ -66,10 +79,43 @@
   }
   const live = id => { const b = barEl(id); return !!b && !b.classList.contains('greyed'); };
 
+  /* the bars set sharp or flat: { 'F4': 1, 'B4': -1 } (null or {}: all natural) */
+  function setAcc(map) {
+    const next = {};
+    Object.keys(map || {}).forEach(id => { if (RR.BAR[id] && (map[id] === 1 || map[id] === -1)) next[id] = map[id]; });
+    el.querySelectorAll('.bar').forEach(b => {
+      const id = b.dataset.id, a = next[id] || 0, bar = RR.BAR[id];
+      if ((acc[id] || 0) === a && b.classList.contains('sharp') === (a === 1) && b.classList.contains('flat') === (a === -1)) return;
+      b.classList.toggle('sharp', a === 1);
+      b.classList.toggle('flat', a === -1);
+      b.style.setProperty('--c', RR.colourOf(id, a));
+      b.setAttribute('aria-label', bar.letter + RR.accSign(a) + bar.octave + ', key ' + RR.keyName(bar.key));
+      b.querySelectorAll('.acc').forEach(m => m.setAttribute('aria-pressed', String(+m.dataset.acc === a)));
+    });
+    acc = next;
+  }
+  /* Make a melody's ♯/♭ button: every bar's ♯ and ♭ there to tap (a tab stop each, while it is on) */
+  function editAcc(on) {
+    editing = !!on;
+    el.classList.toggle('acc-edit', editing);
+    el.querySelectorAll('.acc').forEach(m => {
+      if (editing) { m.setAttribute('role', 'button'); m.tabIndex = 0; }
+      else { m.removeAttribute('role'); m.removeAttribute('tabindex'); }
+    });
+  }
+  /* a ♯ or ♭ tapped: that bar set so — tapped again (it is already so), back to natural */
+  function tapAcc(m) {
+    const b = m.closest('.bar'); if (!b || b.classList.contains('greyed')) return;
+    const id = b.dataset.id, want = +m.dataset.acc, a = (acc[id] || 0) === want ? 0 : want;
+    const map = Object.assign({}, acc); if (a) map[id] = a; else delete map[id];
+    setAcc(map);
+    if (RR.Xylo.onAcc) RR.Xylo.onAcc(id, a);
+  }
+
   /* a bar played — by a finger, the mouse, a pen or a key */
   function press(id, e) {
     if (!live(id)) return;
-    RR.Sound.strike(id);
+    RR.Sound.strike(id, 1, acc[id] || 0);
     flash(id, 'struck', 120);
     if (RR.Xylo.onHit) RR.Xylo.onHit(id, e);
   }
@@ -82,6 +128,9 @@
   }
   el.addEventListener('pointerdown', e => {
     e.preventDefault();
+    // a ♯ or ♭ while they are being set: that, and no note
+    const m = editing && e.target.closest ? e.target.closest('.acc') : null;
+    if (m && el.contains(m)) { tapAcc(m); return; }
     try { el.setPointerCapture(e.pointerId); } catch (_) { /* not every pointer can be captured */ }
     const id = barAt(e.clientX, e.clientY);
     held.set(e.pointerId, id);
@@ -106,6 +155,8 @@
     b.focus();
   }
   el.addEventListener('keydown', e => {
+    const m = editing && e.target.closest && e.target.closest('.acc');
+    if (m && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) tapAcc(m); return; }
     const b = e.target.closest && e.target.closest('.bar');
     if (!b) return;
     const bars = liveBars(), i = bars.indexOf(b);
@@ -124,9 +175,12 @@
   });
 
   RR.Xylo = {
-    build, flash, setGlow, setGreyed, setLabels, live, press,
+    build, flash, setGlow, setGreyed, setLabels, live, press, setAcc, editAcc,
+    acc: () => Object.assign({}, acc),
+    editing: () => editing,
     count: () => count,
     centre(id) { const b = barEl(id); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.22 }; },
-    onHit: null
+    onHit: null,
+    onAcc: null
   };
 })();
