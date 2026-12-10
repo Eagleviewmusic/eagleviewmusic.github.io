@@ -387,7 +387,8 @@
     // Library; the Classroom's own 📊 Check my stats shows every song), no Another song, no Home; this play-through's
     // numbers in their colours instead of the goal table (2026-12-09: no green and red there)
     const inClass = RR.Assign.inClass(), best = inClass && row ? RR.Assign.bestWords(row) : null;
-    const as = row ? '<div class="as-end">' + (inClass ? RR.Assign.runHtml(row) : RR.Assign.newestHtml()) + '</div>' : '';
+    if (inClass) { statsPop(L, row); return; }        // the song's stats, and nothing else (below)
+    const as = row ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
     const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
     el.innerHTML = '<div class="rd-card te-card song-card' + (as ? ' as-card' : '') + '"><div class="te-kicker">' + (asOn ? esc(RR.Assign.get().name) : 'Songs') + '</div>' +
       '<h3>You played ' + esc(L.title) + '!</h3>' + (asOn ? '<p class="te-say">' + esc(asSay) + '</p>' +
@@ -405,9 +406,67 @@
     G.announce('You played ' + L.title + '! ' + say);
   }
   T.songEnd = songEnd;
+  /* THE SONG'S STATS, inside the Classroom (2026-12-09, the user: "show the stats for that song … The user can press x
+     to close the window, or press any key like space bar will close it, or click away from it. When closed, the song
+     is simply there ready to play again or for them to choose something else- there doesn't need to be a button
+     pressed to do that"): the song's name, then its stats (assign.js statsPopHtml) — no buttons. ✕, any key, a click
+     or tap outside the card, or the page losing focus (a click on the Classroom around it) closes it, and the song is
+     back at its first slide. The key or click that closes it does only that (it never plays a bar), and for the first
+     moment nothing closes it, so a last note struck late doesn't sweep it away unseen. */
+  let popOff = null;
+  function statsPop(L, row) {
+    if (popOff) popOff();
+    const el = $('#rounddone'), t0 = Date.now(), early = () => Date.now() - t0 < 700;
+    el.innerHTML = '<div class="rd-card song-card as-card as-pop" role="dialog" aria-modal="true" aria-label="' + esc('Your stats: ' + L.title) + '">' +
+      '<button type="button" class="as-x" data-songend="close" aria-label="Close" title="Close (or press any key)">✕</button>' +
+      '<h3>' + esc(L.title) + '</h3>' +
+      (row ? '' : '<p class="as-miss">That one didn’t count: play from the first slide to the last, without skipping.</p>') +
+      RR.Assign.statsPopHtml(row) + '</div>';
+    el.hidden = false;
+    G.overlay = true;
+    if (row) float(true);
+    if (RR.device.celebrate && row) RR.Sound.celebrate(3);
+    const x = el.querySelector('.as-x'); if (x) x.focus({ preventScroll: true });
+    G.announce('Your stats for ' + L.title + '. Press any key to close.');
+    const gone = () => el.hidden || !el.querySelector('.as-pop');
+    const onKey = e => {
+      if (gone()) { off(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Control|Alt|Meta|CapsLock|Fn|OS)$/.test(e.key)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat && !early()) close();
+    };
+    const onDown = e => {
+      if (gone()) { off(); return; }
+      if (e.target.closest && e.target.closest('.as-pop')) return;       // in the card: scroll it, press ✕
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!early()) close();
+    };
+    const onBlur = () => { if (gone()) off(); else if (!early()) close(); };
+    function off() {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('blur', onBlur);
+      popOff = null;
+    }
+    let closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      off();
+      RR.Board.hideRound();
+      T.songStats = { slides: 0, slips: 0, metro: true };
+      T.go(range()[0]);
+    }
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('blur', onBlur);
+    popOff = off;
+    statsPop.close = close;
+  }
   $('#rounddone').addEventListener('click', e => {
     const b = e.target.closest('[data-songend]'); if (!b || !songMode()) return;
     const a = b.dataset.songend, r = range();
+    if (a === 'close') { if (statsPop.close) statsPop.close(); return; }
     if (a === 'hear') {
       if (G.songPlaying) { G.stopSong(); b.textContent = b.dataset.label; return; }
       b.textContent = '■ Stop';

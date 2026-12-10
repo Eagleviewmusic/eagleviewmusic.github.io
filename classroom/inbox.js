@@ -46,7 +46,7 @@
   const paint = id => { const c = PALETTE.find(x => x.id === id) || C.color(id); return `--main:${c.main};--soft:${c.soft};--ink:${c.ink}`; };
   const isColor = id => PALETTE.some(x => x.id === id);
 
-  const blankPrefs = () => ({ v: 2, at: 0, classes: [], colors: {}, students: {}, bins: [], pins: {} });
+  const blankPrefs = () => ({ v: 2, at: 0, classes: [], colors: {}, students: {}, bins: [], pins: {}, hide: {} });
   const BIN_ID = /^[A-HJ-NP-Z2-9]{5}$/, MESSAGE_ID = /^[0-9]{13}-[0-9a-f]{8}$/;
   const cleanName = n => String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   function tidyPrefs(p) {
@@ -81,6 +81,11 @@
     });
     if (p.pins && typeof p.pins === 'object') Object.keys(p.pins).forEach(id => {
       if (MESSAGE_ID.test(id) && out.bins.some(b => b.id === p.pins[id])) out.pins[id] = p.pins[id];
+    });
+    // BOARDS' ✎ Edit (below): '<message id>|<assignment id>' → when it was taken off; a year at most
+    if (p.hide && typeof p.hide === 'object') Object.keys(p.hide).slice(0, 3000).forEach(k => {
+      const [id, aid] = k.split('|'), at = Number(p.hide[k]) || 0;
+      if (MESSAGE_ID.test(id) && /^[a-z0-9]{1,40}$/.test(aid || '') && at > Date.now() - 366 * 86400000) out.hide[k] = at;
     });
     return out;
   }
@@ -689,15 +694,27 @@
   // one line per student: their bin, else their computer, else the name typed
   const personOf = m => { const bin = binOf(m); return bin ? 'b:' + bin.id : m.dev ? 'd:' + m.dev : 'n:' + normName(m.name); };
   const shownName = m => (binNames ? who(m) : m.name) || 'Someone';
+  /* ✎ EDIT (2026-12-09, the user: "give me an edit toggle, when on, allow me to delete an entry off the board. This
+     is especially useful if I make a high score and need to delete it"): with ✎ Edit on, each entry has a ✕. It takes
+     that student's line off that song's board: the sends they have made so far no longer count for that song (kept in
+     the Inbox's prefs, `hide`, so every computer of the teacher's sees the same board). Nothing is deleted from the
+     Inbox, the other songs keep their scores, and a send they make after it counts again. Undo in the toast; ↺ Bring
+     them back puts every one taken off this board back. */
+  let boardEdit = false;
+  const hideKey = (m, aid) => m.id + '|' + aid;
+  const isHidden = (m, aid) => !!prefs.hide[hideKey(m, aid)];
+  const hiddenOn = b => sendsOf(b).reduce((n, m) => n + b.songs.filter(s => isHidden(m, s.aid)).length, 0);
   function boardModel(b) {
     const people = new Map(), sends = sendsOf(b);
-    sends.forEach(m => { const k = personOf(m); let p = people.get(k); if (!p) people.set(k, p = { newest: m, sends: [] }); p.sends.push(m); });
+    sends.forEach(m => { const k = personOf(m); let p = people.get(k); if (!p) people.set(k, p = { key: k, newest: m, sends: [] }); p.sends.push(m); });
     const cols = b.songs.map(song => {
       const rows = [], none = [];
       people.forEach(p => {
+        const counted = p.sends.filter(m => !isHidden(m, song.aid));
+        if (!counted.length) return;                         // taken off this song's board (✎ Edit)
         let best = null;
-        p.sends.forEach(m => { const x = scoresOf.has(m.id) && scoresOf.get(m.id).get(song.aid); if (x && x.sc != null && (!best || x.sc > best.sc)) best = x; });
-        if (best) rows.push({ p, best }); else if (p.sends.every(m => scoresOf.has(m.id))) none.push(p);
+        counted.forEach(m => { const x = scoresOf.has(m.id) && scoresOf.get(m.id).get(song.aid); if (x && x.sc != null && (!best || x.sc > best.sc)) best = x; });
+        if (best) rows.push({ p, best }); else if (counted.every(m => scoresOf.has(m.id))) none.push(p);
       });
       rows.sort((x, y) => y.best.sc - x.best.sc || shownName(x.p.newest).localeCompare(shownName(y.p.newest), undefined, { sensitivity: 'base' }));
       let place = 0, last = null;
@@ -744,10 +761,12 @@
   function boardHtml(b) {
     if (!b) return `<div class="empty-card"><b>${boards ? 'This board isn’t in the lessons any more.' : 'Finding the board…'}</b><br><a href="#/boards">◀ All the boards</a></div>`;
     const M = boardModel(b);
+    const del = (c, r) => boardEdit ? `<button type="button" class="bd-del" data-del="${esc(r.p.key)}" data-del-song="${esc(c.song.aid)}"
+          aria-label="Take ${esc(shownName(r.p.newest))} off ${esc(c.song.title)}" title="Take this off the board">✕</button>` : '';
     const cols = M.cols.map(c => `<section class="bd-col"><h3><i>${c.song.n}</i><span>${esc(c.song.title)}</span></h3>
         ${c.rows.length ? `<ol>${c.rows.map(r => `<li class="p${r.place}"><span class="pl">${r.place}</span>
           <a class="nm" href="#/m/${encodeURIComponent(r.p.newest.id)}" data-open-at="${esc(c.song.aid)}" title="Open ${esc(shownName(r.p.newest))}’s send at this song">${esc(shownName(r.p.newest))}<small>${esc(madeOf(r.best))}</small></a>
-          <span class="s">${r.best.sc}</span></li>`).join('')}</ol>` : `<p class="bd-empty">${M.reading ? 'Reading the sends…' : 'No scores yet.'}</p>`}
+          <span class="s">${r.best.sc}</span>${del(c, r)}</li>`).join('')}</ol>` : `<p class="bd-empty">${M.reading ? 'Reading the sends…' : 'No scores yet.'}</p>`}
         <div class="bd-foot">${c.rows.length} played${c.none.length ? ` · Sent, not played: ${c.none.map(p => esc(shownName(p.newest))).join(', ')}` : ''}</div></section>`).join('');
     return `<div class="board-head" style="${boardColor(b)}">
         <a class="btn small" href="#/boards">◀ Boards</a>
@@ -756,8 +775,13 @@
         <button type="button" class="btn small names-btn${binNames ? ' on' : ''}" data-names aria-pressed="${binNames}"
           title="${binNames ? 'The names the students typed' : 'The names of their bins (Bins), in place of the names they typed'}">${binNames ? '👤 Show names as typed' : '👤 Show student’s name'}</button>
         ${switchHtml(b)}
-        <button type="button" class="btn small" data-show-board title="Full screen, big type: the top 10 of each song">⛶ Show on the board</button></div>
-      <div class="bd-cols" style="${boardColor(b)}">${cols}</div>
+        <button type="button" class="btn small" data-show-board title="Full screen, big type: the top 10 of each song">⛶ Show on the board</button>
+        <button type="button" class="btn small edit-board${boardEdit ? ' on' : ''}" data-board-edit aria-pressed="${boardEdit}"
+          title="${boardEdit ? 'Done taking entries off' : 'Take entries off the board (a test score of yours, say)'}">${boardEdit ? '✓ Done' : '✎ Edit'}</button></div>
+      ${boardEdit ? `<div class="bd-editing" role="status">✎ <b>Editing:</b> ✕ takes a student off that song’s board. Their sends stay in the Inbox, and a new send counts again.
+        ${hiddenOn(b) ? `<span>${hiddenOn(b) === 1 ? '1 entry' : hiddenOn(b) + ' entries'} taken off.</span>
+          <button type="button" class="btn small" data-unhide-board>↺ Bring them back</button>` : ''}</div>` : ''}
+      <div class="bd-cols${boardEdit ? ' editing' : ''}" style="${boardColor(b)}">${cols}</div>
       ${M.people ? '<p class="fine bd-how">Each student’s top score for each song from all their sends. A name opens their newest send at that song, to give it a score.</p>'
         : '<p class="fine bd-how">No sends yet. Open sending when the class has had time to play every song.</p>'}`;
   }
@@ -810,6 +834,34 @@
       return;
     }
     if (e.target.closest('[data-show-board]')) { const b = boardByKey(openBoard); if (b) showOnBoard(b); return; }
+    // ✎ EDIT (above): the toggle, a ✕, ↺ Bring them back
+    const again = sel => { render({ keepPanel: true }); const el = sel && document.querySelector('#list ' + sel); if (el) el.focus(); };
+    if (e.target.closest('[data-board-edit]')) { boardEdit = !boardEdit; again('[data-board-edit]'); return; }
+    const x = e.target.closest('[data-del]'), b = boardByKey(openBoard);
+    if (x && b) {
+      const song = b.songs.find(s => s.aid === x.dataset.delSong);
+      const p = song && boardModel(b).cols.find(c => c.song === song).rows.map(r => r.p).find(q => q.key === x.dataset.del);
+      if (!p) return;
+      const keys = p.sends.map(m => hideKey(m, song.aid)).filter(k => !prefs.hide[k]), now = Date.now();
+      keys.forEach(k => { prefs.hide[k] = now; });
+      savePrefs();
+      again('[data-board-edit]');
+      toast(`${shownName(p.newest)} is off the ${song.title} board.`, { label: 'Undo', run: () => {
+        keys.forEach(k => { delete prefs.hide[k]; });
+        savePrefs();
+        if (isBoards()) render({ keepPanel: true });
+        if (bigBoard) bigBoard.draw();
+      } });
+      if (bigBoard) bigBoard.draw();
+      return;
+    }
+    if (e.target.closest('[data-unhide-board]') && b) {
+      sendsOf(b).forEach(m => b.songs.forEach(s => { delete prefs.hide[hideKey(m, s.aid)]; }));
+      savePrefs();
+      again('[data-board-edit]');
+      toast('Every entry taken off this board is back.');
+      return;
+    }
     const at = e.target.closest('[data-open-at]');
     if (at) openAt = at.dataset.openAt;                // the send opens at that song (showBook)
   });
@@ -1323,6 +1375,7 @@
     const nextBoard = bd ? decodeURIComponent(bd[1]) + '|' + decodeURIComponent(bd[2]) : null;
     if (!hit) place = next === 'messages' ? '#/' : h;
     if (next !== mode || nextBin !== openBin || nextBoard !== openBoard) {
+      if (nextBoard !== openBoard) boardEdit = false;        // BOARDS' ✎ Edit: off on another board, or away from them
       mode = next; openBin = nextBin; openBoard = nextBoard; picked.clear(); wiggle = null;
       if (loaded) { render({ keepPanel: true }); window.scrollTo(0, 0); }
     }

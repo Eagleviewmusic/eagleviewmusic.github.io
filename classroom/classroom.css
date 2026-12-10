@@ -786,6 +786,15 @@ dialog.book-dialog .stats-head h2 { white-space: nowrap; }
 .bd-col li.p1 { background: #fffbeb; } .bd-col li.p1 .pl { color: #b45309; } .bd-col li.p2 .pl { color: #64748b; } .bd-col li.p3 .pl { color: #9a3412; }
 .bd-empty { padding: 0.8rem 0.75rem; color: var(--muted); font-weight: 600; font-style: italic; }
 .bd-foot { padding: 0.5rem 0.75rem; font-size: 0.82rem; color: var(--muted); background: #f8fafc; border-top: 1px solid var(--line); }
+/* ✎ Edit (2026-12-09, inbox.js BOARDS): a ✕ on each entry takes it off that song's board */
+.edit-board.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.bd-editing { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.8rem; margin: -0.3rem 0 0.9rem; padding: 0.55rem 0.85rem; border-radius: 12px;
+  background: #fffbeb; border: 1.5px dashed #f59e0b; color: #78350f; font-size: 0.92rem; }
+.bd-editing span { font-weight: 700; }
+.bd-cols.editing .bd-col li { grid-template-columns: 1.7rem 1fr auto auto; }
+.bd-del { align-self: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 1.5px solid #e2e8f0; background: #fff; color: #475569;
+  font-weight: 800; font-size: 0.9rem; line-height: 1; cursor: pointer; }
+.bd-del:hover, .bd-del:focus-visible { background: var(--ink); border-color: var(--ink); color: #fff; outline: none; }
 .bd-how { margin-top: 0.8rem; }
 /* ⛶ Show on the board */
 .board-show { position: fixed; inset: 0; z-index: 80; overflow: auto; background: #0f172a; color: #fff; padding: 2.2rem 2rem 2.5rem; }

@@ -1889,6 +1889,35 @@ html.view-home .app-home { display: none; }
 .as-tile.k-ontime { --k: #1d4ed8; --kb: #dbeafe; }
 .as-tile.k-tempo { --k: #c2410c; --kb: #ffedd5; }
 .as-tile.k-steady { --k: #a21caf; --kb: #fae8ff; }
+/* THE SONG'S STATS (2026-12-09, teach.js statsPop, assign.js statsPopHtml): the end card inside the Classroom — the
+   song's name, 🏆 its best run, every run; ✕ (or any key, or a click outside) closes it */
+.as-pop { position: relative; width: min(760px, 94vw); text-align: left; padding: 16px 20px 18px; display: grid; gap: 10px; }
+.as-pop h3 { margin: 0 44px 0 2px; font-size: 26px; }
+.as-x { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; border-radius: 50%; border: 0; background: #f3ece0; color: var(--ink);
+  font-family: inherit; font-size: 18px; font-weight: 800; line-height: 1; cursor: pointer; }
+.as-x:hover, .as-x:focus-visible { background: #e9dcc6; outline: 3px solid #a78bfa; outline-offset: 1px; }
+.as-miss { margin: -4px 2px 0; color: var(--ink-soft); font-weight: 600; font-size: 15px; }
+.as-pop .k-score { --k: #6d28d9; --kb: #ede9fe; } .as-pop .k-wrong { --k: #334155; --kb: #f1f5f9; }
+.as-pop .k-ontime { --k: #1d4ed8; --kb: #dbeafe; } .as-pop .k-tempo { --k: #c2410c; --kb: #ffedd5; }
+.as-pop .k-steady { --k: #a21caf; --kb: #fae8ff; }
+.as-bestrun { display: grid; gap: 8px; padding: 10px 12px 12px; border-radius: 16px; border: 2px solid #fcd34d; background: #fffdf5; }
+.as-bestrun-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.as-bestrun-head b { font-size: 18px; color: #92400e; }
+.as-bestrun-head span { color: var(--ink-soft); font-weight: 700; font-size: 14px; }
+.as-bestrun .as-run { justify-content: flex-start; }
+.as-allhead { font-weight: 700; font-size: 16px; margin: 2px 2px -4px; }
+.as-allhead span { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: #efe6d6;
+  font-size: 13px; font-weight: 800; margin-left: 4px; vertical-align: 1px; }
+.as-runs td[class^="k-"] { color: var(--k); font-weight: 800; }
+.as-runs th[class^="k-"] span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--k); margin-right: 5px; vertical-align: 0; }
+.as-runs td.as-when { color: var(--ink-soft); font-weight: 600; }
+.as-runs td.as-when em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fff;
+  background: #6d28d9; border-radius: 999px; padding: 1px 7px; margin-right: 4px; vertical-align: 1px; }
+.as-runs tr.is-new td { background: #f5f3ff; }
+.as-runs tr.is-best td { background: #fffbeb; }
+.as-runs tr.is-best td:first-child b { font-size: 13px; }
+.as-none { color: var(--ink-soft); font-style: italic; margin: 0; }
+@media (max-width: 560px) { .as-pop { padding: 12px 12px 14px; } .as-tile { min-width: 80px; padding: 6px 8px 7px; } }
 /* CLASSROOM MODE (assign.js): an assignment inside the Classroom has no way out of the songs. Home, the Library and
    their back doors go; the logo and name stay as a plain label; the Lesson tab has no Leave button (settings.js) */
 html.as-class #app-home, html.as-class #lib-btn,

@@ -1131,8 +1131,15 @@
           rc.runs.length === 3 && rc.runs[0].n === 3 && rc.runs[0].sc === null && rc.runs[0].sp === null && rc.runs[1].sc === 91 && rc.runs[1].mn === 2 &&
           rc.runs[1].sp === 81 && rc.runs[2].on === 90 && rc.best.sp === 81 && A.card(plainA, { rows: [row({ sc: 80 })] }, { newest: true }).runs.length === 0,
           JSON.stringify(rc.runs));
-        const rh = A.runHtml(row({ sc: 91, mn: 0, on: 93, tp: 96, sp: 88 }));
-        check('The Classroom end card: five numbers in their colours, no ✓ or ✗', /k-score/.test(rh) && /88%/.test(rh) && /96 BPM/.test(rh) && !/[✓✗]/.test(rh), rh);
+        // the song's stats, the end card inside the Classroom: best run as tiles, every run newest first, the one just played new
+        const pr = [row({ at: 1000, sc: 95, mn: 0, on: 94, tp: 100, sp: 96 }), row({ at: 2000, sc: 91, mn: 0, on: 93, tp: 96, sp: 88 })];
+        const rh = A.statsPopOf(pr, pr[1]), dom = new DOMParser().parseFromString('<div>' + rh + '</div>', 'text/html');
+        const trs = [...dom.querySelectorAll('.as-runs tbody tr')];
+        check('The song’s stats (Classroom end card): 🏆 Best run #1 as five coloured tiles; every run, newest first, the new one marked; no ✓ ✗ or goals',
+          /Play-through #1/.test(dom.querySelector('.as-bestrun-head').textContent) && dom.querySelectorAll('.as-bestrun .as-tile').length === 5 &&
+          dom.querySelector('.as-tile.k-steady b').textContent === '96%' && trs.length === 2 && /#2/.test(trs[0].cells[0].textContent) &&
+          trs[0].classList.contains('is-new') && trs[1].classList.contains('is-best') && trs[0].querySelector('.k-tempo').textContent === '96 BPM' &&
+          !/[✓✗]|[Gg]oal/.test(rh) && A.statsPopOf([], null).includes('No runs yet'), rh.length + ' characters');
         const goals =A.clean({ id: 'goals1234', cols: { score: 2, ontime: 85 } }), goals2 = A.clean({ id: 'goals5678', cols: { score: 90 } });
         check('Score goals are numbers (a goal saved as ★★ becomes 75); On time goals are a share; judged on the number',
           goals.cols.score === 75 && goals.cols.ontime === 85 && goals2.cols.score === 90 && A.judgeRow(row({ sc: 90 }), goals2).ok.score === true &&

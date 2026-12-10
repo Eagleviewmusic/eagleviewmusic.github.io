@@ -600,14 +600,38 @@
     if (!before || row.sc > before.sc) return { text: '🏆 Your best score yet!' + (before ? ' (It was ' + before.sc + '.)' : ''), isNew: true };
     return { text: 'Your best: ' + best.sc + ' (play-through #' + best.n + ').', isNew: false };
   };
-  /* the end card inside the Classroom (2026-12-09): this play-through's numbers, each in its own colour — the same five
-     the Classroom's stats sheet shows (classroom/stats.js), no goals, no green or red */
-  A.runHtml = function (row) {
-    if (!row) return '';
-    const tile = (k, label, v, unit) => '<span class="as-tile k-' + k + '"><small>' + label + '</small><b>' + (v == null ? '—' : esc(String(v)) + (unit || '')) + '</b>' +
-      (unit === '%' && v != null ? '<i style="--v:' + Math.max(0, Math.min(100, v)) + '%"></i>' : '') + '</span>';
-    return '<div class="as-run">' + tile('score', 'Score', row.sc) + tile('wrong', 'Wrong notes', row.mn != null ? row.mn : row.w) +
-      tile('ontime', 'On time', row.on, '%') + tile('tempo', 'Tempo', row.tp, ' BPM') + tile('steady', 'Steady beat', row.sp, '%') + '</div>';
+  /* THE SONG'S STATS, the end card inside the Classroom (2026-12-09, the user: "After the song is finished, a pop up
+     window appears. It has too much text that doesn't say anything. Instead, I want it to show the stats for that
+     song- just like when it's focused at the song level in the other stats window"): 🏆 the best run as tiles, then
+     every run, newest first (the one just played marked new), the best one marked 🏆 there too — the Classroom's
+     stats sheet's song (classroom/stats.js statsRunsHtml), in Melody Reader's own copy. Each number in its own
+     colour (style.css .as-pop .k-…), no goals, no green or red. row: the play-through just made, or null */
+  const POP_NUMS = [['sc', 'score', 'Score', ''], ['mn', 'wrong', 'Wrong notes', ''], ['on', 'ontime', 'On time', '%'],
+    ['tp', 'tempo', 'Tempo', ' BPM'], ['sp', 'steady', 'Steady beat', '%']];
+  A.statsPopHtml = row => (open ? A.statsPopOf(A.record(open.a.id).rows, row) : '');
+  // (pure, for the tests) rows: the assignment's record's rows, oldest first; row: the one just played, or null
+  A.statsPopOf = function (rows, row) {
+    const runs = A.runsOf(rows), best = A.bestOf(rows), now = Date.now();
+    const val = (v, unit) => (v == null ? '—' : esc(String(v)) + unit);
+    const newest = row && rows.length && rows[rows.length - 1].at === row.at ? rows.length : -1;      // the record is read fresh: by its time
+    let h = '';
+    if (best) {
+      const b = runs.find(r => r.n === best.n) || best;
+      h += '<div class="as-bestrun"><div class="as-bestrun-head">🏆 <b>Best run</b><span>Play-through #' + best.n +
+        (b.at ? ' · ' + esc(A.when(b.at, now)) : '') + (best.n === newest ? ' · just now' : '') + '</span></div><div class="as-run">' +
+        POP_NUMS.map(([k, c, label, unit]) => '<span class="as-tile k-' + c + '"><small>' + label + '</small><b>' + val(b[k], unit) + '</b>' +
+          (unit === '%' && b[k] != null ? '<i style="--v:' + Math.max(0, Math.min(100, b[k])) + '%"></i>' : '') + '</span>').join('') + '</div></div>';
+    }
+    if (runs.length) {
+      h += '<div class="as-allhead">Every run <span>' + runs.length + '</span></div><div class="as-wrap"><table class="as-table as-runs"><thead><tr><th>#</th><th>When</th>' +
+        POP_NUMS.map(([, c, label]) => '<th class="k-' + c + '"><span>' + label + '</span></th>').join('') + '</tr></thead><tbody>' +
+        runs.map(r => {
+          const isBest = best && r.n === best.n, isNew = r.n === newest;
+          return '<tr class="' + (isBest ? 'is-best' : '') + (isNew ? ' is-new' : '') + '"><td>#' + r.n + (isBest ? ' <b title="Best run">🏆</b>' : '') + '</td><td class="as-when">' +
+            (isNew ? '<em>new</em> ' : '') + esc(r.at ? A.when(r.at, now) : '') + '</td>' + POP_NUMS.map(([k, c, , unit]) => '<td class="k-' + c + '">' + val(r[k], unit) + '</td>').join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    } else h += '<p class="as-none">No runs yet.</p>';
+    return h;
   };
   /* the end card's table: the goal row and the newest row only */
   A.newestHtml = function () {

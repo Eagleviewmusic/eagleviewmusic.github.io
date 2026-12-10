@@ -155,10 +155,17 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
     don't (simulated: steady playing 98–100 %, loose 56–68 %, each stop about −5 %). Not in the score. Rows from
     before have none (shown —). The old Steady beat column in Melody Reader's own table is unchanged (words, `sb`).
   - `card()` carries `runs` [{ n, at, sc, mn, on, tp, sp }] newest first (`A.runsOf`), `best` gains `sp`.
-  - **The end card inside the Classroom** shows this play-through's five numbers in their colours (`A.runHtml`,
-    style.css `.as-tile`), never the goal table; `rowWords` there says only "Play-through #n scored N." (no "not yet").
-    Outside the Classroom nothing changed.
-  - Tests 204 (5 new). Stamped `?v=sheet1` (style.css, assign.js, teach.js).
+  - **The end card inside the Classroom = THE SONG'S STATS** (same night, the user: "too much text that doesn't say
+    anything … show the stats for that song- just like when it's focused at the song level in the other stats
+    window … x to close … any key like space bar … or click away … there doesn't need to be a button"): teach.js
+    `statsPop` — the song's name, 🏆 Best run tiles, Every run (newest first, the one just played marked NEW, the
+    best 🏆), from `A.statsPopHtml` / pure `A.statsPopOf(rows, row)` (style.css `.as-pop`). No buttons (no ▶ Hear
+    your song / ↻ Play it again), no kicker or words but "That one didn't count…" for a run that skipped. Closes on
+    ✕, any key (not bare Shift/Ctrl/Alt/Meta, not cmd/ctrl shortcuts), a pointerdown outside the card, or the frame
+    losing focus (a click on the Classroom); the closing key/click is swallowed at window capture (never plays a
+    bar), and nothing closes it for the first 0.7 s. Closing = back to the first slide, ready. `rowWords` there says
+    only "Play-through #n scored N." Outside the Classroom nothing changed.
+  - Tests 204. Stamped `?v=pop1` (style.css, assign.js, teach.js).
 
 - **A link to whatever is playing** (2026-10-13, the user's: "give the
   user the ability to create a link to whatever it is they are doing —
