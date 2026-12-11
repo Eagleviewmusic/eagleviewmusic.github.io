@@ -72,20 +72,13 @@
   }
 
   const canSend = L => !!(L.sendBack && C.mailboxReady());
-  function sendCardHtml(c) {
-    return `<a class="item send-item" href="#/c/${encodeURIComponent(c.id)}/~send">
-      <span class="item-icon">📬</span>
-      <span class="item-text"><span class="item-title">Send to the Teacher</span>
-        <span class="item-app">Send a message, or a link to your work</span></span>
-      <span class="item-go">Send</span></a>`;
-  }
-
   function classHtml(c) {
     const L = c.lesson, base = `#/c/${encodeURIComponent(c.id)}`;
-    const body = L.items.length || canSend(L)
+    // (2026-12-10, the user: the 📬 Send to the Teacher card under the lesson "was really for a test at the beginning,
+    // and it's not needed now": gone, with its message form. Work goes back with the Send button inside each thing.)
+    const body = L.items.length
       ? `<div class="lesson-head"><h2>${esc(L.title || 'Today\'s lesson')}</h2><span class="lesson-date">${esc(C.niceDate(L.date, true))}</span></div>
-         ${L.note ? `<p class="lesson-note">${esc(L.note)}</p>` : ''}${itemsHtml(L.items, base)}
-         ${canSend(L) ? `<div class="items">${sendCardHtml(c)}</div>` : ''}`
+         ${L.note ? `<p class="lesson-note">${esc(L.note)}</p>` : ''}${itemsHtml(L.items, base)}`
       : `<div class="empty-card"><b>Nothing here yet.</b><br>Mr. Walby will put today's lesson here.</div>`;
     return `<header class="bar" style="${C.colorVars(c.color)}"><a class="back" href="#/">◀ All classes</a><h1>${esc(c.name)}</h1></header>
       <main class="lesson" style="${C.colorVars(c.color)}">${body}
@@ -1211,52 +1204,8 @@
     if (e.key === 'Escape' && parts()[0] === 'w' && parts()[1] && !document.querySelector('dialog[open]')) { e.preventDefault(); workBack(); }
   });
 
-  /* ---------- Send to the Teacher (the card on the lesson page) ---------- */
+  // the first name typed last time (the Send dialogs fill it in)
   function savedName() { try { return localStorage.getItem(C.NAME_KEY) || ''; } catch (e) { return ''; } }
-  function showSend(c) {
-    openFrameKey = '';
-    chain = null;
-    const back = `#/c/${encodeURIComponent(c.id)}`;
-    root.innerHTML = `<header class="bar" style="${C.colorVars(c.color)}"><a class="back" href="${back}">◀ ${esc(c.name)}</a><h1>📬 Send to the Teacher</h1></header>
-      <main class="lesson send" style="${C.colorVars(c.color)}">
-        <form class="send-form" novalidate>
-          <label>Your first name<input class="field" name="name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></label>
-          <label>Your message<textarea class="field" name="message" rows="4" maxlength="2000" placeholder="What did you make? What do you want your teacher to know?"></textarea></label>
-          <label>Link to your work <span class="optional">(if you have one)</span>
-            <input class="field" name="link" maxlength="30000" placeholder="Paste it here, e.g. from Song Writer: Save my work → Copy" autocomplete="off"></label>
-          <button class="big-btn" type="submit">📬 Send</button>
-          <p class="send-msg" role="status"></p>
-        </form></main>`;
-    document.title = 'Send to the Teacher · The Classroom';
-    window.scrollTo(0, 0);
-    const form = root.querySelector('.send-form'), msg = form.querySelector('.send-msg'), btn = form.querySelector('button');
-    form.name.focus();
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      const name = form.name.value.trim(), message = form.message.value.trim(), link = form.link.value.trim();
-      msg.className = 'send-msg';
-      if (!name) { msg.textContent = 'Type your first name.'; form.name.focus(); return; }
-      if (!message && !link) { msg.textContent = 'Write a message or paste a link.'; form.message.focus(); return; }
-      if (link && !/^https?:\/\//i.test(link)) { msg.textContent = 'That link should start with https://'; form.link.focus(); return; }
-      try { localStorage.setItem(C.NAME_KEY, name); } catch (err) { /* fine */ }
-      btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
-      const body = { classId: c.id, className: c.name, lesson: c.lesson.title || C.niceDate(c.lesson.date), name, message, link, ticket: newTicket(), device: deviceId() };
-      const r = await C.mailbox('/send', { method: 'POST', body });
-      if (r.ok) {
-        keepCopy(body, r);
-        form.outerHTML = `<div class="empty-card sent"><b>Sent! ✓</b><br>Your teacher got your message, ${esc(name)}. A copy is in 📁 My Work.<br>
-          <a class="big-btn" href="${back}">Back to ${esc(c.name)}</a> <a class="big-btn ghost" href="${back}/~send" data-again>Send another</a></div>`;
-        const again = root.querySelector('[data-again]');
-        if (again) again.addEventListener('click', ev => { ev.preventDefault(); showSend(c); });
-        return;
-      }
-      btn.disabled = false; btn.textContent = '📬 Try again';
-      msg.className = 'send-msg bad';
-      msg.textContent = r.blocked
-        ? 'Couldn\'t reach the mailbox. The school network may be blocking it. Tell your teacher: "the mailbox didn\'t work."'
-        : (r.body.error || 'The mailbox had a problem. Try again.');
-    });
-  }
 
   /* ---------- drawing the screen for the address ---------- */
   function render() {
@@ -1266,10 +1215,6 @@
       const c = findClass(p[1]);
       if (c) {
         setLastClass(c.id);
-        if (p[2] === '~send' && canSend(c.lesson)) {
-          if (!root.querySelector('.send-form, .sent')) showSend(c);   // a refresh of the data mustn't wipe what they're typing
-          return;
-        }
         const it = p[2] && c.lesson.items.find(x => x.id === p[2]);
         if (it) { showPlayer(c, c.lesson, it, `#/c/${encodeURIComponent(c.id)}`, c.name, canSend(c.lesson)); return; }
         draw(preview + classHtml(c), c.name);
