@@ -215,6 +215,29 @@
     s -= S.stop * (r.st | 0);
     return Math.max(S.floor, Math.min(100, Math.floor(s + 1e-9)));
   };
+  /* THE SCORE IN PARTS (2026-12-10, the user: "the top shows the different contributors that led to their score like
+     correct notes +83 Rhythm +0 Tempo +5 and then have that equal 88. Maybe that will get them to think in those terms
+     change their approach"): A.scoreOf taken apart into whole numbers that add up to it exactly. With wrong notes,
+     rhythm and tempo only move the score 2 either way (SCORE.wrongSwing), so their parts are their shares of that and
+     the 2 it can lose comes off the notes: 83 − 3 a wrong note … − 2, then rhythm and tempo add 0–4 between them.
+     Each part rounded down, the point left over to the larger remainder; `end` lifts a score to the floor (50, for
+     reaching the end). r: as scoreOf → { notes, rhythm, tempo, stops, end, sc (= A.scoreOf(r)),
+     max: { notes, rhythm, tempo } (what each could add on this run), mn, st } */
+  A.scoreParts = function (r) {
+    const S = SCORE, on = r.on == null ? 1 : r.on / 100, m = r.mn | 0, st = r.st | 0;
+    const R = lerp(on, S.rhythm), P = r.tp ? Math.max(0, Math.min(S.tempoMax, (r.tp - S.tempoFrom) / S.tempoPer)) : 0;
+    const rTop = S.rhythm[S.rhythm.length - 1][1], k = m ? 2 * S.wrongSwing / (rTop + S.tempoMax) : 1;
+    const notes = m ? S.base - S.wrongFirst * Math.min(m, S.wrongFirstN) - S.wrongAfter * Math.max(0, m - S.wrongFirstN) - S.wrongSwing : S.base;
+    const whole = (a, b) => {
+      const t = Math.floor(a + b + 1e-9);
+      let x = Math.floor(a + 1e-9), y = Math.floor(b + 1e-9);
+      if (x + y < t) { if (a - x >= b - y) x++; else y++; }
+      return [x, y];
+    };
+    const [rhythm, tempo] = whole(R * k, P * k), [rMax, tMax] = whole(rTop * k, S.tempoMax * k);
+    const stops = -S.stop * st, raw = notes + rhythm + tempo + stops, sc = Math.max(S.floor, Math.min(100, raw));
+    return { notes, rhythm, tempo, stops, end: sc - raw, sc, max: { notes: S.base, rhythm: rMax, tempo: tMax }, mn: m, st };
+  };
 
   A.measure = function (slides) {
     const notes = [];
@@ -615,7 +638,30 @@
     const val = (v, unit) => (v == null ? '—' : esc(String(v)) + unit);
     const newest = row && rows.length && rows[rows.length - 1].at === row.at ? rows.length : -1;      // the record is read fresh: by its time
     let h = '';
-    if (best) {
+    // (2026-12-10) the top: how the score just made was made — its parts adding up to it (A.scoreParts); a run that
+    // didn't count shows the best run's. The best run's tiles (below) stay for a row from before the score, or a score
+    // its parts can't make (SCORE changed since).
+    const shownN = newest > 0 && rows[newest - 1].sc != null ? newest : best ? best.n : -1, shown = shownN > 0 ? rows[shownN - 1] : null;
+    const parts = shown && shown.sc != null ? A.scoreParts(shown) : null;
+    if (parts && parts.sc === shown.sc) {
+      const signed = v => (v < 0 ? '−' + -v : '+' + v), pct = (v, m) => Math.max(0, Math.min(100, m ? v / m * 100 : 0));
+      const tile = (c, label, v, max, cap) => '<span class="as-tile as-part k-' + c + '"><small>' + label + '</small><b>' + signed(v) +
+        (max != null ? '<em> of ' + max + '</em>' : '') + '</b>' + (max != null ? '<i style="--v:' + pct(v, max) + '%"></i>' : '') +
+        (cap ? '<u>' + esc(cap) + '</u>' : '') + '</span>';
+      const isNow = shownN === newest, isBest = best && best.n === shownN;
+      h += '<div class="as-bestrun as-parts"><div class="as-bestrun-head">' + (isNow ? '<b>Your score</b>' : '🏆 <b>Best run</b>') +
+        '<span>Play-through #' + shownN + (shown.at ? ' · ' + esc(A.when(shown.at, now)) : '') + (isNow ? ' · just now' : '') + '</span>' +
+        (isNow && best ? '<span class="as-besttag">🏆 ' + (isBest ? 'Your best run' : 'Your best: ' + best.sc) + '</span>' : '') + '</div>' +
+        '<div class="as-run as-sum">' +
+          tile('notes', 'Correct notes', parts.notes, parts.max.notes, parts.mn ? parts.mn + (parts.mn === 1 ? ' wrong note' : ' wrong notes') : 'every note right') +
+          tile('ontime', 'Rhythm', parts.rhythm, parts.max.rhythm, shown.on != null ? shown.on + '% on time' : '') +
+          tile('tempo', 'Tempo', parts.tempo, parts.max.tempo, shown.tp != null ? shown.tp + ' BPM' : '') +
+          (parts.st ? tile('stops', 'Stops', parts.stops, null, parts.st + (parts.st === 1 ? ' stop' : ' stops')) : '') +
+          (parts.end ? tile('end', 'Reached the end', parts.end, null, 'lowest score ' + parts.sc) : '') +
+          '<span class="as-eq" aria-hidden="true">=</span>' +
+          '<span class="as-tile as-total k-score"><small>Score</small><b>' + parts.sc + '</b><u>of 100</u></span></div>' +
+        (parts.mn ? '<p class="as-parthint">Wrong notes shrink what rhythm and tempo can add.</p>' : '') + '</div>';
+    } else if (best) {
       const b = runs.find(r => r.n === best.n) || best;
       h += '<div class="as-bestrun"><div class="as-bestrun-head">🏆 <b>Best run</b><span>Play-through #' + best.n +
         (b.at ? ' · ' + esc(A.when(b.at, now)) : '') + (best.n === newest ? ' · just now' : '') + '</span></div><div class="as-run">' +

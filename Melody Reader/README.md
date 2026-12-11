@@ -166,6 +166,18 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
     bar), and nothing closes it for the first 0.7 s. Closing = back to the first slide, ready. `rowWords` there says
     only "Play-through #n scored N." Outside the Classroom nothing changed.
   - Tests 204. Stamped `?v=pop1` (style.css, assign.js, teach.js).
+  - **The top of THE SONG'S STATS = the score in its parts** (2026-12-10, after a class all scored 88 the same way —
+    every note right, almost no rhythm, very fast; the user: "the top shows the different contributors that led to
+    their score like correct notes +83 Rhythm +0 Tempo +5 and then have that equal 88. Maybe that will get them to
+    think in those terms … only show the break down of the score in that top section in that ending song screen").
+    `A.scoreParts(r)` = `A.scoreOf` in whole numbers that always add up to it: Correct notes (83, less the wrong
+    notes and, with any, the 2 the rhythm swing can lose) + Rhythm + Tempo (each with "of N", what it could add on
+    that run: 12 and 5 with every note right, 3 and 1 with wrong notes) − Stops (+ Reached the end, up to the floor
+    50) = Score. Each tile names the number it came from (4 wrong notes · 24% on time · 229 BPM · 2 stops). The run
+    just played, or the best run's when that one didn't count; "🏆 Your best run" / "Your best: N" in the head.
+    A row whose parts don't make its score (SCORE changed since) keeps the old Best run tiles. Every run below is
+    unchanged; the Classroom's stats sheet (classroom/stats.js) is unchanged. Tests 206. `?v=parts1` (style.css,
+    assign.js).
 
 - **A link to whatever is playing** (2026-10-13, the user's: "give the
   user the ability to create a link to whatever it is they are doing —

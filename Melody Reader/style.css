@@ -1905,6 +1905,20 @@ html.view-home .app-home { display: none; }
 .as-bestrun-head b { font-size: 18px; color: #92400e; }
 .as-bestrun-head span { color: var(--ink-soft); font-weight: 700; font-size: 14px; }
 .as-bestrun .as-run { justify-content: flex-start; }
+/* (2026-12-10) the top of the song's stats: the score in its parts, adding up to it (assign.js A.scoreParts) —
+   Correct notes + Rhythm + Tempo (− Stops) = Score, each with what it could have added and the number it came from */
+.as-tile.k-notes { --k: #334155; --kb: #f1f5f9; }
+.as-tile.k-stops { --k: #57534e; --kb: #f5f5f4; }
+.as-tile.k-end { --k: #0f766e; --kb: #ccfbf1; }
+.as-sum { align-items: stretch; }
+.as-part { min-width: 112px; }
+.as-part b em { font-style: normal; font-size: 13px; font-weight: 800; opacity: .7; }
+.as-tile u { text-decoration: none; font-size: 12.5px; font-weight: 700; opacity: .9; white-space: nowrap; margin-top: 2px; }
+.as-eq { align-self: center; font-size: 32px; font-weight: 800; color: var(--ink-soft); padding: 0 2px; line-height: 1; }
+.as-total { min-width: 104px; box-shadow: inset 0 0 0 2px var(--k); align-content: center; }
+.as-total b { font-size: 34px; }
+.as-bestrun-head .as-besttag { margin-left: auto; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 2px 10px; font-size: 13.5px; font-weight: 800; }
+.as-parthint { margin: -2px 2px 0; color: var(--ink-soft); font-weight: 600; font-size: 14px; }
 .as-allhead { font-weight: 700; font-size: 16px; margin: 2px 2px -4px; }
 .as-allhead span { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: #efe6d6;
   font-size: 13px; font-weight: 800; margin-left: 4px; vertical-align: 1px; }

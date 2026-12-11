@@ -1140,6 +1140,27 @@
           dom.querySelector('.as-tile.k-steady b').textContent === '96%' && trs.length === 2 && /#2/.test(trs[0].cells[0].textContent) &&
           trs[0].classList.contains('is-new') && trs[1].classList.contains('is-best') && trs[0].querySelector('.k-tempo').textContent === '96 BPM' &&
           !/[✓✗]|[Gg]oal/.test(rh) && A.statsPopOf([], null).includes('No runs yet'), rh.length + ' characters');
+        // (2026-12-10) the score in parts: whole numbers adding up to the score, every time
+        let partsBad = 0;
+        for (let i = 0; i < 4000; i++) {
+          const r = { on: i % 37 ? (i * 7) % 101 : null, tp: i % 29 ? 40 + (i * 13) % 200 : null, mn: i % 3 ? 0 : (i >> 2) % 14, st: i % 5 ? 0 : (i >> 3) % 9 };
+          const p = A.scoreParts(r), s = A.scoreOf(r);
+          if (p.sc !== s || p.notes + p.rhythm + p.tempo + p.stops + p.end !== s || p.rhythm < 0 || p.tempo < 0 || p.rhythm > p.max.rhythm || p.tempo > p.max.tempo) partsBad++;
+        }
+        const p88 = A.scoreParts({ on: 0, tp: 137, mn: 0, st: 0 }), p67 = A.scoreParts({ on: 24, tp: 229, mn: 4, st: 2 });
+        check('The score in parts: Correct notes + Rhythm + Tempo + Stops always add up to the score (4000 runs); 88 = 83 + 0 + 5; 67 = 70 + 0 + 1 − 4',
+          !partsBad && p88.notes === 83 && p88.rhythm === 0 && p88.tempo === 5 && p88.max.rhythm === 12 && p88.sc === 88 &&
+          p67.notes === 70 && p67.rhythm === 0 && p67.tempo === 1 && p67.stops === -4 && p67.sc === 67, partsBad + ' bad · ' + JSON.stringify([p88, p67]));
+        const sp2 = [row({ at: 1000, on: 0, tp: 137, mn: 0, st: 0, sp: 13 }), row({ at: 2000, on: 24, tp: 229, mn: 4, st: 2, sp: 39 })];
+        sp2.forEach(r => { r.sc = A.scoreOf(r); });
+        const ph = A.statsPopOf(sp2, sp2[1]), pd = new DOMParser().parseFromString('<div>' + ph + '</div>', 'text/html');
+        const ptxt = [...pd.querySelectorAll('.as-parts .as-tile b')].map(b => b.textContent).join(' ');
+        const ph0 = A.statsPopOf(sp2, null), pd0 = new DOMParser().parseFromString('<div>' + ph0 + '</div>', 'text/html');
+        check('The song’s stats, the top: the run just played in parts adding up to its score, its best named; a run that didn’t count shows the best run’s parts; every run stays below',
+          /Your score/.test(pd.querySelector('.as-bestrun-head').textContent) && /Your best: 88/.test(ph) && ptxt === '+70 of 83 +0 of 3 +1 of 1 −4 67' &&
+          /4 wrong notes/.test(ph) && /24% on time/.test(ph) && /229 BPM/.test(ph) && /2 stops/.test(ph) && pd.querySelectorAll('.as-runs tbody tr').length === 2 &&
+          /Best run/.test(pd0.querySelector('.as-bestrun-head').textContent) && [...pd0.querySelectorAll('.as-parts .as-tile b')].map(b => b.textContent).join(' ') === '+83 of 83 +0 of 12 +5 of 5 88' &&
+          /every note right/.test(ph0) && !/as-parthint/.test(ph0), ptxt);
         const goals =A.clean({ id: 'goals1234', cols: { score: 2, ontime: 85 } }), goals2 = A.clean({ id: 'goals5678', cols: { score: 90 } });
         check('Score goals are numbers (a goal saved as ★★ becomes 75); On time goals are a share; judged on the number',
           goals.cols.score === 75 && goals.cols.ontime === 85 && goals2.cols.score === 90 && A.judgeRow(row({ sc: 90 }), goals2).ok.score === true &&
