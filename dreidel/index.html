@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Verity's Dreidel Game</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#1d3f8f">
+<script src="lib/evm-hold-guard.js"></script>
+<!-- Change the ?v= on style.css and script.js whenever they change (and on the characters.js import inside script.js when that file does). -->
+<link rel="stylesheet" href="style.css?v=2026-12-11d">
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<div id="app">
+
+  <header id="bar">
+    <div id="roundBox" aria-live="polite"><span class="small">Round</span><b id="roundNow">1</b><span class="small" id="roundOf">of 5</span></div>
+    <div id="scoreboard" role="list" aria-label="Scoreboard: chocolate coins"></div>
+    <div id="tools">
+      <button id="newBtn" class="tool" type="button" title="New game" aria-label="New game">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.6 4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M3 4.5l2.6 5.6 5.4-2.8z" fill="currentColor"/></svg>
+      </button>
+      <button id="soundBtn" class="tool" type="button" title="Sound" aria-label="Sound" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="waves" d="M15 9q2.2 3 0 6M17.6 6.6q4.2 5.4 0 10.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="mute" d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+      <button id="fullBtn" class="tool" type="button" title="Full screen" aria-label="Full screen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="room" aria-hidden="true">
+      <div class="window">
+        <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice">
+          <rect width="300" height="200" fill="#14224f"/>
+          <g fill="#fff"><circle cx="40" cy="36" r="2"/><circle cx="92" cy="22" r="1.5"/><circle cx="150" cy="48" r="2"/><circle cx="212" cy="26" r="1.6"/><circle cx="262" cy="58" r="2"/><circle cx="118" cy="82" r="1.4"/><circle cx="238" cy="96" r="1.4"/><circle cx="62" cy="98" r="1.6"/></g>
+          <circle cx="248" cy="44" r="17" fill="#fff3c4"/><circle cx="240" cy="40" r="15" fill="#14224f"/>
+          <g class="snow" fill="#fff" opacity=".85"><circle cx="30" cy="10" r="2.4"/><circle cx="80" cy="60" r="2"/><circle cx="130" cy="20" r="2.6"/><circle cx="180" cy="90" r="2"/><circle cx="230" cy="130" r="2.4"/><circle cx="270" cy="10" r="2"/><circle cx="110" cy="140" r="2.2"/><circle cx="50" cy="160" r="2"/><circle cx="200" cy="170" r="2.4"/></g>
+          <path d="M150 0v200M0 100h300" stroke="#f6ead2" stroke-width="7"/>
+        </svg>
+        <div class="menorah">
+          <svg viewBox="0 0 220 120">
+            <g fill="none" stroke="#e7b62e" stroke-width="7" stroke-linecap="round">
+              <path d="M110 30v82M72 113h76"/>
+              <path d="M90 44v14q0 12 20 12M70 44v14q0 24 40 24M50 44v14q0 36 60 36M30 44v14q0 46 80 46"/>
+              <path d="M130 44v14q0 12-20 12M150 44v14q0 24-40 24M170 44v14q0 36-60 36M190 44v14q0 46-80 46"/>
+            </g>
+            <g fill="#fdfaf0" stroke="#d9cfae" stroke-width="1.5"><rect x="26" y="26" width="8" height="18" rx="2"/><rect x="46" y="26" width="8" height="18" rx="2"/><rect x="66" y="26" width="8" height="18" rx="2"/><rect x="86" y="26" width="8" height="18" rx="2"/><rect x="106" y="12" width="8" height="18" rx="2"/><rect x="126" y="26" width="8" height="18" rx="2"/><rect x="146" y="26" width="8" height="18" rx="2"/><rect x="166" y="26" width="8" height="18" rx="2"/><rect x="186" y="26" width="8" height="18" rx="2"/></g>
+            <g class="flames" fill="#ffb52e"><ellipse cx="30" cy="19" rx="4" ry="7"/><ellipse cx="50" cy="19" rx="4" ry="7"/><ellipse cx="70" cy="19" rx="4" ry="7"/><ellipse cx="90" cy="19" rx="4" ry="7"/><ellipse cx="110" cy="5" rx="4" ry="7"/><ellipse cx="130" cy="19" rx="4" ry="7"/><ellipse cx="150" cy="19" rx="4" ry="7"/><ellipse cx="170" cy="19" rx="4" ry="7"/><ellipse cx="190" cy="19" rx="4" ry="7"/></g>
+          </svg>
+        </div>
+      </div>
+      <div class="bunting"></div>
+    </div>
+
+    <div id="people" aria-hidden="true"></div>
+    <canvas id="gl" aria-label="A table with a bowl of chocolate coins and a dreidel"></canvas>
+    <div id="potLabel" hidden><span class="coin"></span><b id="potCount">0</b><span class="lbl">in the pot</span></div>
+
+    <section id="turn" aria-live="polite">
+      <span id="modeTag" hidden>High Stakes</span>
+      <p id="say">Welcome!</p>
+      <button id="spinBtn" class="big" type="button" disabled>Spin the dreidel!</button>
+    </section>
+
+    <div id="side">
+      <div id="result" hidden>
+        <div class="he" id="resHe" lang="he">ג</div>
+        <div class="txt"><b id="resLa">Gimel</b><span id="resDo">Take the whole pot!</span></div>
+      </div>
+      <aside id="legend" aria-label="What the letters mean">
+        <div class="row" data-k="nun"><span class="he" lang="he">נ</span><span class="la">Nun</span><span class="do">Nothing happens</span></div>
+        <div class="row" data-k="gimel"><span class="he" lang="he">ג</span><span class="la">Gimel</span><span class="do">Take the whole pot</span></div>
+        <div class="row" data-k="hei"><span class="he" lang="he">ה</span><span class="la">Hei</span><span class="do">Take half the pot</span></div>
+        <div class="row" data-k="shin"><span class="he" lang="he">ש</span><span class="la">Shin</span><span class="do">Put one coin in</span></div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<div id="title" class="overlay">
+  <div class="bunting" aria-hidden="true"></div>
+  <div class="title-coins" aria-hidden="true"><i class="coin"></i><i class="coin"></i><i class="coin"></i><i class="coin"></i><i class="coin"></i><i class="coin"></i></div>
+  <div class="title-box">
+    <h1 id="titleName">Verity’s Dreidel Game</h1>
+    <div class="title-art" aria-hidden="true">
+      <div class="title-verity" id="titleVerity"></div>
+      <div class="title-dreidel"><canvas id="titleGl"></canvas></div>
+    </div>
+    <button id="titleStart" class="big huge" type="button">Start Game</button>
+  </div>
+</div>
+
+<div id="setup" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <h1 id="setupTitle"><img src="icon.svg" alt="" width="54" height="54">Who is playing?</h1>
+    <p class="hint">Tap a face to take a seat or leave the table. You can change the names.</p>
+    <div id="castGrid"></div>
+    <div class="opts">
+      <div class="opt">
+        <span id="coinsLabel">Coins each</span>
+        <button id="coinsLess" class="step" type="button" aria-label="Fewer coins">−</button>
+        <output id="coinsValue" aria-labelledby="coinsLabel">10</output>
+        <button id="coinsMore" class="step" type="button" aria-label="More coins">+</button>
+      </div>
+      <div class="opt">
+        <span id="roundsLabel">Rounds</span>
+        <div id="roundsPick" class="pick" role="group" aria-labelledby="roundsLabel">
+          <button type="button" data-r="5">5</button><button type="button" data-r="0">No limit</button>
+        </div>
+      </div>
+      <div class="opt">
+        <span id="rulesLabel">Rules</span>
+        <div id="rulesPick" class="pick" role="group" aria-labelledby="rulesLabel">
+          <button type="button" data-v="traditional">Traditional</button><button type="button" data-v="high">High Stakes</button>
+        </div>
+      </div>
+    </div>
+    <p id="rulesNote" class="rules-note"></p>
+    <p id="setupNote" class="note"></p>
+    <button id="startBtn" class="big" type="button">Start the game</button>
+  </div>
+</div>
+
+<div id="over" class="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+    <div id="winners"></div>
+    <h1 id="overTitle">Maya wins!</h1>
+    <ol id="finalList"></ol>
+    <div class="btns">
+      <button id="againBtn" class="big" type="button">Play again</button>
+      <button id="changeBtn" class="big plain" type="button">Change players</button>
+    </div>
+  </div>
+</div>
+<div id="confetti" aria-hidden="true"></div>
+
+<div id="nogl" hidden>
+  <p>This browser cannot show 3D pictures, so the dreidel cannot be drawn here. Try another browser on this computer.</p>
+</div>
+
+<script type="module" src="script.js?v=2026-12-11d"></script>
+</body>
+</html>
