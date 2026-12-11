@@ -51,7 +51,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .work-folder { position: absolute !important; top: 1.1rem; right: 1.3rem; font-size: 3.4rem; line-height: 1; }
 .box-count.fresh { background: #ca8a04; }
 .my-work .work-lead { color: var(--muted); font-weight: 600; margin-bottom: 1rem; }
-.work-list { display: grid; gap: 0.6rem; }
+.work-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .work-row { display: flex; align-items: center; gap: 0.9rem; padding: 0.7rem 1rem; border-radius: 16px; background: var(--card); border: 2px solid var(--line);
   border-left: 7px solid var(--main); text-decoration: none; box-shadow: var(--shadow); transition: transform 0.12s ease, box-shadow 0.12s ease; }
 .work-row:hover, .work-row:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow-up); outline: none; }
@@ -65,7 +65,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .work-wait { flex: none; color: var(--muted); font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
 .work-bar-score { flex: none; padding: 0.3rem 0.9rem; border-radius: 999px; background: #fff; color: var(--ink); font-weight: 800; white-space: nowrap; }
 .work-bar-score.none { background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 700; }
-@media (max-width: 560px) { .work-row { flex-wrap: wrap; } .work-score, .work-wait { margin-left: calc(48px + 0.9rem); } }
+@media (max-width: 560px) { .work-row { flex-wrap: wrap; } .work-score, .work-wait { margin-left: calc(48px + 0.9rem); }
+  .work-row .work-text { flex-basis: calc(100% - 48px - 0.9rem); }   /* the title gets the line; the score goes under it */
+  .work-sub .work-text { flex-basis: 0; } .work-sub .work-score, .work-sub .work-wait { margin-left: 0; } }   /* an earlier send: no icon, the score stays beside */
 .cab-drawers { position: absolute !important; top: 1.1rem; right: 1.2rem; display: grid; gap: 5px; width: 64px; }
 .cab-drawers i { display: block; height: 20px; border-radius: 5px; background: #d6d3d1; border: 2px solid #a8a29e; position: relative; }
 .cab-drawers i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 4px; margin: -2px 0 0 -9px; border-radius: 2px; background: #78716c; }
@@ -253,11 +255,11 @@ html:not(.t-locked) .t-lock-main { display: none; }
 .msg-toggle:focus-visible { outline: 2px solid #0284c7; outline-offset: 1px; }
 .msg-toggle:hover .msg-chev { color: var(--text); }
 .msg-chev { flex: none; width: 1rem; text-align: center; color: #64748b; font-size: 1.05rem; line-height: 1; transition: transform 0.15s; }
-.msg.is-open .msg-chev { transform: rotate(90deg); }
+.msg.is-open > .msg-line .msg-chev { transform: rotate(90deg); }   /* > : not the earlier sends inside it */
 .msg-name { min-width: 0; font-family: var(--heading); font-size: 1.15rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-work-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-peek { color: var(--muted); }
-.msg.is-open .msg-peek { display: none; }
+.msg.is-open > .msg-line .msg-peek { display: none; }
 .msg-open { flex: none; white-space: nowrap; }
 .msg-more { display: grid; gap: 0.45rem; justify-items: start; padding: 0.15rem 1rem 0.8rem 2.1rem; min-width: 0; }
 .msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; }
@@ -820,3 +822,78 @@ dialog.book-dialog .stats-head h2 { white-space: nowrap; }
 .bd-loose a { color: inherit; font-weight: 800; }
 .cp-grade { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 800; color: var(--ink); font-size: 0.9rem; }
 .cp-grade .field { width: auto; max-width: 100%; padding: 0.3rem 0.5rem; }
+/* ONE THING, SENT AGAIN (2026-12-10, inbox.js + student.js): a student's sends of one thing = one line, the newest;
+   "▸ 2 earlier" opens "Earlier sends" under it (inside the same card), one quieter line each, the time in the name's
+   place. In the bar over the work: which send it is (an earlier one in yellow). My Work: the same for the student. */
+.msg-sends { flex: none; display: inline-flex; align-items: center; gap: 0.3rem; min-height: 30px; padding: 0.1rem 0.7rem 0.1rem 0.55rem;
+  border-radius: 999px; border: 1.5px solid #94a3b8; background: #fff; color: #334155; font: inherit; font-weight: 800; font-size: 0.82rem;
+  white-space: nowrap; cursor: pointer; }
+.msg-sends:hover, .msg-sends:focus-visible { border-color: #0284c7; color: #0c4a6e; outline: none; box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25); }
+.msg-sends[aria-expanded="true"] { background: #334155; border-color: #334155; color: #fff; }
+.sends-chev { display: inline-block; font-size: 0.95em; line-height: 1; transition: transform 0.15s; }
+.msg-sends[aria-expanded="true"] .sends-chev { transform: rotate(90deg); }
+.msg-earlier { display: grid; gap: 0.3rem; margin: 0 0.7rem 0.65rem 4.9rem; padding: 0.15rem 0 0.1rem 0.75rem; border-left: 3px solid rgba(100, 116, 139, 0.35); min-width: 0; }
+.msg-earlier.no-pick { margin-left: 2.3rem; }   /* a bin's page: no tick boxes */
+.earlier-head { display: flex; align-items: center; gap: 0.4rem; color: #475569; font-weight: 800; font-size: 0.76rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.earlier-n { min-width: 1.5em; padding: 0 0.4em; border-radius: 999px; background: rgba(100, 116, 139, 0.16); text-align: center; letter-spacing: 0; }
+.msg.msg-sub { border-left-width: 3px; box-shadow: none; background: rgba(255, 255, 255, 0.88); }
+.msg-sub .msg-line { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+.msg-sub .msg-toggle { flex: none; max-width: none; min-height: 32px; }   /* when it was sent: never cut */
+.msg-sub .msg-name.msg-sent { font-family: var(--body); font-size: 0.92rem; font-weight: 800; color: #334155; }
+.msg-sub .msg-work-text { font-size: 0.95rem; }
+.msg-sub .msg-more { padding-left: 2.1rem; }
+.viewer-send { flex: none; padding: 0.1rem 0.65rem; border-radius: 999px; background: rgba(255, 255, 255, 0.22); font-family: var(--body); font-weight: 800; font-size: 0.82rem; }
+.viewer-send[hidden] { display: none; }
+.viewer-send.older { background: #fef08a; color: #713f12; }
+@media (max-width: 560px) {
+  .msg-earlier, .msg-earlier.no-pick { margin-left: 0.9rem; }
+  .msg-sub .msg-more { padding-left: 1rem; }
+  .msg-sends { padding: 0.1rem 0.5rem; }
+  .msg-sends .sends-word { display: none; }   /* "▸ +2" */
+  .msg-sends .sends-n::before { content: '+'; }
+  .msg-line > .msg-toggle { min-width: 3.6rem; }   /* the name never squeezed out by the chip and the pill */
+  .msg.has-sends > .msg-line .msg-chip { display: none; }   /* room for the pill (the left edge shows the class) */
+}
+/* My Work: the newest send of a thing, then "▸ 2 earlier sends", then (opened) the earlier ones, smaller */
+.work-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }   /* minmax: a long title never widens the page */
+.work-more { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 36px; margin-left: calc(48px + 1.9rem);
+  padding: 0.15rem 0.9rem 0.15rem 0.7rem; border-radius: 999px; border: 2px solid var(--line); background: var(--card); color: var(--ink);
+  font: inherit; font-weight: 800; font-size: 0.92rem; cursor: pointer; }
+.work-more:hover, .work-more:focus-visible { border-color: var(--main); outline: none; }
+.work-more[aria-expanded="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.work-more[aria-expanded="true"] .sends-chev { transform: rotate(90deg); }
+.work-more .work-new { color: #a16207; }
+.work-more[aria-expanded="true"] .work-new { color: #fde68a; }
+.work-earlier { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; margin-left: calc(48px + 1.9rem); padding-left: 0.8rem; border-left: 3px solid var(--line); }
+.work-earlier[hidden] { display: none; }
+.work-row.work-sub { padding: 0.45rem 0.9rem; border-radius: 12px; }
+.work-sub .work-title { font-size: 1rem; }
+.work-sub .work-score { font-size: 0.95rem; }
+@media (max-width: 560px) { .work-more, .work-earlier { margin-left: 1rem; } }
+/* THE CHECK (2026-12-10, inbox.js): a box of bins says what is checked (its latest assignment, or one picked), who
+   turned it in and who hasn't; each card: ✓ score (green), ✓ Turned in · no score yet (green outline), ✗ Not turned in
+   (red, the card tinted) — readable across the room at the end of class */
+.check { display: grid; gap: 0.35rem; margin: 0.15rem 0 0.7rem; padding: 0.55rem 0.75rem; border-radius: 12px; background: #f8fafc; border: 1.5px solid var(--line); }
+.check-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; font-weight: 700; color: var(--ink); }
+.check-pick.field { width: auto; max-width: 100%; min-width: 0; padding: 0.25rem 0.5rem; font-size: 0.92rem; }
+.check-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.8rem; min-width: 0; }
+.check-thing { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-day { color: var(--muted); font-weight: 700; font-size: 0.88rem; }
+.check-n { font-weight: 800; font-size: 0.95rem; }
+.check-n small { font-weight: 700; color: var(--muted); }
+.check-n.in, .check-n.all { color: #15803d; }
+.check-n.out { color: #b91c1c; }
+.check-n.out a { color: inherit; }
+.check-none { margin: 0; }
+.bin-check { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
+.bc { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.35rem; max-width: 100%; padding: 0.15rem 0.6rem; border-radius: 999px;
+  font-weight: 800; font-size: 0.92rem; line-height: 1.35; border: 2px solid; }
+.bc small { font-weight: 700; font-size: 0.8rem; opacity: 0.85; }
+.bc b { font-size: 1.02rem; }
+.bc-graded { background: #16a34a; border-color: #16a34a; color: #fff; }
+.bc-in { background: #f0fdf4; border-color: #16a34a; color: #14532d; }
+.bc-out { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+.bc-what { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; opacity: 0.9; }
+.bin-card.check-out { background: linear-gradient(90deg, #fee2e2, var(--soft) 70%); }
+.check-also { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.45rem; color: var(--muted); font-weight: 700; font-size: 0.88rem; }
+.check-to small { font-weight: 700; color: var(--muted); }

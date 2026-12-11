@@ -154,7 +154,8 @@
   function drawTabs() {
     // CLASS BOARDS: on the Boards, a tab's number is its students on the board (on #/boards, on any of them)
     const onBoards = isBoards() ? boardTabCounter() : null;
-    const count = id => mode === 'bins' ? binsIn(id).length : onBoards ? onBoards(id) : items.filter(m => inTab(m, id)).length;
+    // ONE THING, SENT AGAIN: in Messages, the lines (a student's sends of one thing count once)
+    const count = id => mode === 'bins' ? binsIn(id).length : onBoards ? onBoards(id) : groupsOf(items.filter(m => inTab(m, id))).length;
     const tab = (id, name, color, own) => `<button class="drawer-tab class-tab${filter === id ? ' on' : ''}${own ? ' own' : ''}" data-filter="${esc(id)}"
         type="button" style="${paint(color || 'slate')}">${color ? '<i class="tab-dot" aria-hidden="true"></i>' : ''}${esc(name)}<span class="tab-n">${count(id)}</span></button>`;
     $('#filters').hidden = mode === 'bin';
@@ -549,22 +550,127 @@
   }
 
   // the Bins page: by the teacher's classes, then the bins in no class yet (by the grade they send from)
+  /* ---------- THE CHECK (2026-12-10, the user: "Instead of saying '3 things sent' and a bunch of scores inside each
+     bin, lets create a system that detect if there is a current assignment — such as if others in the class are
+     turning in something — and then it would show if it's turned in and a grade if graded. If not turned in, it will
+     show that too. The goal is for the teacher to look at the bins at the end of class and instantly know who did and
+     did not turn it in.") ----------
+     For each box on the Bins page (one of the teacher's classes, or "Not in a class yet · <grade>"): the assignment =
+     what at least two of its students sent on the same day (C.sendWhat: what was sent, from any class box), on the
+     latest such day; the one most of them sent (the others sent that day are buttons: "Also sent today"; one thing
+     at a time keeps the cards clear: a student who did the other thing isn't red for this one). Each bin then says:
+     ✓ and the score of its newest send (the only one that needs a grade: ONE THING, SENT AGAIN), ✓ Turned in (no
+     score yet), or ✗ Not turned in. A send counts from 30 days before that day on, so a late one or one from another day's class
+     counts too. The box's head says what is checked, from which day, how many turned it in, and who hasn't (names →
+     their bins). Its menu picks another recent thing, or none; the pick lasts while the page is open (a new day's
+     assignment is found by itself after a reload). A student who never sent anything has no bin, so can't show. */
+  const CHECK_BACK = 30 * DAY;
+  const checkPick = new Map();         // box key → what key ('' = no check); not there = found by itself
+  const dayStart = iso => { const d = new Date(iso); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const dayWords = t => {
+    const today = dayStart(new Date().toISOString());
+    return t === today ? 'today' : t === today - DAY ? 'yesterday'
+      : new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+  const iconOf = m => {
+    if (m.kind === 'done') return '✅';
+    if (C.isChainLink(m.link)) return '🔗';
+    if (C.isStatsLink(m.link)) return C.statsApp(m.link).emoji;
+    const l = m.link ? C.parseLink(m.link) : null;
+    return l && l.ok && l.app.emoji !== '🔗' && l.app.emoji !== '🦅' ? l.app.emoji : '📄';
+  };
+  // the work of each bin (bin id → its messages, newest first), made once per drawing of the Bins page
+  function workByBin() {
+    const out = new Map();
+    allWork().forEach(m => { const b = binOf(m); if (!b) return; if (!out.has(b.id)) out.set(b.id, []); out.get(b.id).push(m); });
+    return out;
+  }
+  // one box's check: { key, things: [{ what, label, icon, day, from }] (one, or none), also (the other things sent that
+  // day), menu, pick, of(bin) → [{ t, send }] } or null
+  function checkOf(key, bins, byBin) {
+    if (!bins.length) return null;
+    const things = new Map();          // what → { what, sample (its newest send), days: Map(day → Set of bin ids) }
+    bins.forEach(b => (byBin.get(b.id) || []).forEach(m => {
+      const what = C.sendWhat(m);
+      if (!what) return;
+      let t = things.get(what);
+      if (!t) things.set(what, t = { what, sample: m, days: new Map() });
+      if (!t.sample.link && m.link && dayStart(m.at) === dayStart(t.sample.at)) t.sample = m;        // an icon to show
+      const d = dayStart(m.at);
+      if (!t.days.has(d)) t.days.set(d, new Set());
+      t.days.get(d).add(b.id);
+    }));
+    const need = Math.min(2, bins.length);
+    // each thing's latest day with enough students; the menu = the things sent by enough students, latest first
+    const rated = [...things.values()].map(t => {
+      const days = [...t.days].filter(([, s]) => s.size >= need).map(([d]) => d);
+      return days.length ? Object.assign(t, { day: Math.max(...days), label: C.sendLabel(t.sample) || 'Their work', icon: iconOf(t.sample) }) : null;
+    }).filter(Boolean).sort((a, b) => b.day - a.day || b.days.get(b.day).size - a.days.get(a.day).size);
+    const pick = checkPick.has(key) ? checkPick.get(key) : null;
+    let chosen, also = [];
+    if (pick === '') chosen = [];
+    else if (pick && rated.some(t => t.what === pick)) chosen = rated.filter(t => t.what === pick);
+    else {
+      // the latest day; on it, the thing the most students sent (then the one sent last)
+      const top = rated.length ? rated[0].day : null, many = t => t.days.get(top).size;
+      const that = rated.filter(t => t.day === top).sort((a, b) => many(b) - many(a) || Date.parse(b.sample.at) - Date.parse(a.sample.at));
+      chosen = that.slice(0, 1);
+      also = that.slice(1).map(t => ({ t, n: many(t) }));
+    }
+    chosen.forEach(t => { t.from = t.day - CHECK_BACK; });
+    const of = b => chosen.map(t => ({ t, send: (byBin.get(b.id) || []).find(m => C.sendWhat(m) === t.what && Date.parse(m.at) >= t.from) || null }));
+    return { key, things: chosen, also, menu: rated.slice(0, 12), pick: pick != null && (pick === '' || rated.some(t => t.what === pick)) ? pick : null, of };
+  }
+  // the box's head: what is checked (and the menu), then for each thing: turned in, graded, and who hasn't
+  function checkHtml(c, bins) {
+    if (!c || (!c.menu.length && !c.things.length)) return '';
+    const opt = (v, text) => `<option value="${esc(v)}"${(c.pick == null ? 'auto' : c.pick === '' ? 'none' : 'w:' + c.pick) === v ? ' selected' : ''}>${esc(text)}</option>`;
+    const cut = s => s.length > 48 ? s.slice(0, 46) + '…' : s;
+    const menu = `<select class="field check-pick" data-check="${esc(c.key)}" aria-label="What to check in these bins">
+        ${opt('auto', 'The latest assignment (found by itself)')}
+        ${c.menu.map(t => opt('w:' + t.what, `${t.icon} ${cut(t.label)} · ${dayWords(t.day)}`)).join('')}
+        ${opt('none', 'Nothing: no check')}</select>`;
+    const lines = c.things.map(t => {
+      const st = bins.map(b => ({ b, send: c.of(b).find(x => x.t === t).send }));
+      const done = st.filter(x => x.send), graded = done.filter(x => x.send.score), out = st.filter(x => !x.send);
+      return `<div class="check-line">
+          <span class="check-thing" title="${esc(t.label)}">${t.icon} <b>${esc(t.label)}</b></span>
+          <span class="check-day">${dayWords(t.day) === 'today' ? 'today' : 'from ' + esc(dayWords(t.day))}</span>
+          <span class="check-n in">✓ ${done.length} turned in${done.length ? ` <small>(${graded.length === done.length ? 'all graded'
+            : graded.length ? graded.length + ' graded' : 'none graded yet'})</small>` : ''}</span>
+          ${out.length ? `<span class="check-n out">✗ ${out.length} not yet: ${out.map(x => `<a href="#/b/${x.b.id}">${esc(x.b.name)}</a>`).join(', ')}</span>`
+            : '<span class="check-n all">Everyone turned it in</span>'}
+        </div>`;
+    }).join('');
+    // the other things sent that day: one press checks that one instead
+    const also = c.also.length ? `<div class="check-also">Also sent ${esc(dayWords(c.things[0].day))}:
+        ${c.also.map(({ t, n }) => `<button type="button" class="btn small check-to" data-check-to="${esc(t.what)}" data-check-box="${esc(c.key)}"
+          title="Check ${esc(t.label)} in these bins instead">${t.icon} ${esc(cut(t.label))} <small>· ${n} sent it</small></button>`).join('')}</div>` : '';
+    return `<div class="check">
+        <label class="check-head">📋 <b>Checking</b> ${menu}</label>
+        ${lines || '<p class="fine check-none">No check in these bins.</p>'}${also}
+      </div>`;
+  }
+
   function binsHtml() {
     if (!prefs.bins.length) return `<div class="empty-card"><b>No bins yet.</b><br>Each student gets a bin the first time their work comes in.</div>`;
     const list = binsIn(filter).slice().sort(byName), ownTab = prefs.classes.find(k => k.id === filter);
     const groups = [];
-    prefs.classes.forEach(k => { const bs = list.filter(b => b.cls === k.id); if (bs.length || ownTab === k) groups.push({ title: k.name, color: k.color, bins: bs }); });
+    prefs.classes.forEach(k => { const bs = list.filter(b => b.cls === k.id); if (bs.length || ownTab === k) groups.push({ key: k.id, title: k.name, color: k.color, bins: bs }); });
     const loose = list.filter(b => !b.cls);
     [...new Set(loose.map(b => b.grade))].sort((a, b) => gradeName(a).localeCompare(gradeName(b), undefined, { numeric: true }))
-      .forEach(g => groups.push({ title: 'Not in a class yet · ' + gradeName(g), color: null, bins: loose.filter(b => b.grade === g), loose: true }));
+      .forEach(g => groups.push({ key: 'loose|' + g, title: 'Not in a class yet · ' + gradeName(g), color: null, bins: loose.filter(b => b.grade === g), loose: true }));
     if (!groups.length) return `<div class="empty-card"><b>No bins here.</b></div>`;
     const hint = prefs.classes.length ? 'Tick bins, then <b>Move to</b> one of your classes.'
       : 'Make your classes with <b>✎ Edit</b> (at the end of the tabs), then tick bins and <b>Move to</b> a class.';
     const w = binById(wiggle);
+    const byBin = workByBin();                                 // THE CHECK
+    groups.forEach(g => { g.check = checkOf(g.key, g.bins, byBin); });
     return groups.map(g => `<section class="bin-group${g.loose ? ' loose' : ''}" style="${paint(g.color || 'slate')}">
         <h2 class="bin-group-head"><i class="tab-dot" aria-hidden="true"></i>${esc(g.title)}<span class="tab-n">${g.bins.length}</span></h2>
         ${g.loose ? `<p class="fine bin-hint">${hint}</p>` : ''}
-        ${g.bins.length ? `<div class="bin-grid">${g.bins.map(binCard).join('')}</div>`
+        ${checkHtml(g.check, g.bins)}
+        ${g.bins.length ? `<div class="bin-grid">${g.bins.map(b => binCard(b, g.check, byBin)).join('')}</div>`
           : `<p class="fine bin-hint">No one in ${esc(g.title)} yet. In <b>All</b> or a grade, tick bins and press <b>Move to ${esc(g.title)}</b>.</p>`}
       </section>`).join('')
       // MERGE: while a bin wiggles, what to do with it (over the bottom of the page; the space keeps the last bins clear of it)
@@ -573,9 +679,18 @@
           <button class="btn small" type="button" data-grab-stop>Done</button></div>` : '');
   }
   const MOVE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2l3.2 3.2h-2.2V11h5.8V8.8L22 12l-3.2 3.2V13H13v5.8h2.2L12 22l-3.2-3.2H11V13H5.2v2.2L2 12l3.2-3.2V11H11V5.2H8.8z"/></svg>';
-  function binCard(b) {
-    const ms = binItems(b), isPicked = picked.has(b.id), twins = twinsOf(b).length;
-    const pills = ms.filter(m => m.score).slice(0, 5).map(m => `<span class="msg-score" title="${esc(m.item || '')}">${esc(m.score.label)}</span>`).join('');
+  function binCard(b, check, byBin) {
+    const ms = byBin.get(b.id) || [], isPicked = picked.has(b.id), twins = twinsOf(b).length;
+    // THE CHECK: for each thing checked, ✓ and its score, ✓ Turned in, or ✗ Not turned in; no check → when they last sent
+    const st = check ? check.of(b) : [], many = st.length > 1, missing = st.some(x => !x.send);
+    const short = s => s.length > 22 ? s.slice(0, 20) + '…' : s;
+    const status = st.length ? `<span class="bin-check">${st.map(({ t, send }) => {
+        const what = many ? `<span class="bc-what" title="${esc(t.label)}">${t.icon} ${esc(short(t.label))}</span>` : '';
+        const tip = send ? `Sent ${when(send.at)}${send.score ? ' · scored ' + send.score.label : ' · no score yet'}` : `Nothing of “${t.label}” from ${b.name}`;
+        return `<span class="bc ${send ? send.score ? 'bc-graded' : 'bc-in' : 'bc-out'}" title="${esc(tip)}">${what}${send
+          ? send.score ? `✓ <b>${esc(send.score.label)}</b>` : '✓ Turned in <small>no score yet</small>' : '✗ Not turned in'}</span>`;
+      }).join('')}</span>`
+      : `<span class="bin-stats">${ms.length ? 'Last sent ' + esc(when(ms[0].at)) : 'Nothing yet'}</span>`;
     const also = [...new Set(Object.values(b.by || {}))];      // MERGE: the names of work dragged in from other bins
     // MERGE: top right, the move arrows make the bin wiggle (then it can be dragged); while one wiggles, the others say ⤵ Here
     const w = binById(wiggle), shaking = w === b;
@@ -583,14 +698,14 @@
       : w ? `<button class="bin-grab here" type="button" data-drop-into="${b.id}" title="Put everything in ${esc(w.name)}’s bin into ${esc(b.name)}’s">⤵ Here</button>`
       : `<button class="bin-grab" type="button" data-grab="${b.id}" aria-pressed="false" title="Put ${esc(b.name)}’s bin into another bin: press, then drag it onto one"
           aria-label="Put ${esc(b.name)}’s bin into another bin">${MOVE_ICON}</button>`;
-    return `<article class="bin-card${isPicked ? ' is-picked' : ''}${shaking ? ' wiggling' : ''}" data-bin="${b.id}" style="${paint(binColor(b))}">
+    return `<article class="bin-card${isPicked ? ' is-picked' : ''}${shaking ? ' wiggling' : ''}${st.length ? missing ? ' check-out' : ' check-in' : ''}" data-bin="${b.id}" style="${paint(binColor(b))}">
       <label class="msg-pick" title="Tick to put ${esc(b.name)} in a class"><input type="checkbox" data-pick="${b.id}"${isPicked ? ' checked' : ''}
         aria-label="Tick ${esc(b.name)}’s bin"></label>
       <a class="bin-main" href="#/b/${b.id}" title="${shaking ? 'Drag me onto another bin' : `Open ${esc(b.name)}’s bin`}"${shaking ? ' draggable="false"' : ''}>
         <span class="bin-top"><b class="bin-name">${esc(b.name)}</b>${twins ? `<span class="bin-twin" title="Another bin from ${esc(gradeName(b.grade))} has this name">👥</span>` : ''}</span>
         ${also.length ? `<span class="bin-also" title="Work from other bins, under the names it had there">＋ ${also.map(esc).join(', ')}</span>` : ''}
         <span class="bin-sub">Bin ${b.id} · ${computers(b)}</span>
-        <span class="bin-stats">${ms.length ? (ms.length === 1 ? '1 thing sent' : ms.length + ' things sent') : 'Nothing yet'}${pills ? ' ' + pills : ''}</span>
+        ${status}
       </a>${corner}</article>`;
   }
   // one bin's page: its name (type to rename), ID, class, computers, the names typed; Join, Delete; then its work
@@ -1099,6 +1214,32 @@
      else, so "Hi!!!!!!…" can't push the page sideways and Delete off the screen (it did, 2026-12-01). */
   const opened = new Set();     // the messages showing everything; kept through the 30 s refresh
 
+  /* ---------- ONE THING, SENT AGAIN (2026-12-10, the user: "students sometimes press Send to teacher multiple times,
+     giving me basically updates to their assignment. So the only one that needs a grade is the last one, but there
+     may be differences within them, so I don't want to just discard the others … grouped together — where it's
+     basically the latest one, but the option to expand, and then it shows me a subheading with all the other sends")
+     ----------
+     One student's sends of one thing (C.sendThing: the class it came from + what was sent; one student = one bin, and
+     in a bin with work dragged in from another, one name in it) make ONE line in the Messages list and on a bin's
+     page: the newest send, wearing "▸ 2 earlier". Pressing that opens "Earlier sends" under it, one line each (when
+     it was sent, what, its score, Open; pressed, the rest of it). Nothing is thrown away: each send is still its own
+     message, with its own score, Delete and Move to. The tab numbers count the lines. The ← → arrows walk the newest
+     of each thing (a quick grading pass) and the earlier sends of the things opened (opening an earlier one opens its
+     thing). Not on the Boards (they count every send). */
+  const sendsOpen = new Set();  // the things showing their earlier sends (keys); kept through the refresh
+  const sendKey = m => {
+    const t = C.sendThing(m);
+    if (!t) return '';
+    const b = binOf(m);
+    return (b ? b.id + '|' + normName(authorOf(b, m)) : studentKey(m)) + '#' + t;
+  };
+  const groupsOf = list => C.groupSends(list, sendKey);
+  const grouping = () => mode === 'messages' || mode === 'bin';
+  // the lines as they show: the newest of each thing, then (opened) its earlier sends
+  const linesOf = groups => groups.flatMap(g => [g.head].concat(sendsOpen.has(g.key) ? g.earlier : []));
+  // m's thing in the list showing (null: on its own, or not in it)
+  const groupWith = m => (grouping() && groupsOf(shownItems()).find(g => g.earlier.length && (g.head.id === m.id || g.earlier.some(x => x.id === m.id)))) || null;
+
   // keepPanel: the 30 s refresh leaves the Edit panel alone (a class name half typed in it stays)
   function render(o) {
     if (drag) { drawLater = true; return; }                 // MERGE: not under a bin being dragged (drawn when it lands)
@@ -1128,14 +1269,15 @@
     }
     if (mode !== 'messages') loadOlder();                      // A YEAR (at most every 10 minutes)
     if (mode === 'bins') { $('#expand').hidden = true; $('#list').innerHTML = binsHtml(); return; }
-    const shown = shownItems();
-    const allOpen = shown.length > 0 && shown.every(m => opened.has(m.id));
+    const shown = shownItems(), groups = groupsOf(shown);       // ONE THING, SENT AGAIN: a line per thing
+    const allOpen = groups.length > 0 && groups.every(g => opened.has(g.head.id) && (!g.earlier.length || sendsOpen.has(g.key)));
     $('#expand').hidden = !shown.length;
     $('#expand').textContent = allOpen ? '▴ Compact' : '▾ Expand all';
     $('#expand').dataset.open = allOpen ? '1' : '';
+    const lines = groups.map((g, i) => rowHtml(g.head, i, { group: g })).join('');
     if (mode === 'bin') {
       const b = binById(openBin);
-      $('#list').innerHTML = binPageHtml(b) + (shown.length ? shown.map(rowHtml).join('')
+      $('#list').innerHTML = binPageHtml(b) + (shown.length ? lines
         : `<div class="empty-card"><b>Nothing from ${esc(b.name)} yet.</b><br>Their next work comes here, whatever name they type.</div>`);
       const tools = document.querySelector('#list .bin-tools');
       if (tools) tools.appendChild(expandBtn);               // the class tabs (and ✎ Edit) aren't on a bin's page
@@ -1143,7 +1285,7 @@
       return;
     }
     const own = prefs.classes.find(k => k.id === filter);
-    $('#list').innerHTML = shown.length ? shown.map(rowHtml).join('')
+    $('#list').innerHTML = shown.length ? lines
       : own ? `<div class="empty-card"><b>No one in ${esc(own.name)} yet.</b><br>In All or a grade, tick their messages and press <b>Move to ${esc(own.name)}</b>.</div>`
       : '<div class="empty-card"><b>No messages yet.</b><br>When students press Send, their work shows up here.</div>';
   }
@@ -1151,10 +1293,13 @@
   const shownItems = () => mode === 'bin' ? allWork().filter(m => { const b = binOf(m); return !!b && b.id === openBin; })
     : mode === 'board' ? boardSendsInTab()                    // BOARDS: ← → walk the board's sends (the tab's students)
     : mode === 'bins' || mode === 'boards' ? [] : items.filter(m => inTab(m, filter));
-  // what the tick boxes are on: messages, or (BINS) bins
-  const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' || isBoards() ? [] : shownItems();
+  // what the tick boxes are on: messages (the newest of each thing: the lines), or (BINS) bins
+  const pickPool = () => mode === 'bins' ? binsIn(filter) : mode === 'bin' || isBoards() ? [] : groupsOf(shownItems()).map(g => g.head);
 
-  function rowHtml(m, i) {
+  // o.group: m is the newest of its thing (its earlier sends: the pill, and under it when opened); o.sub: m is one of
+  // those earlier sends (no tick box; when it was sent in the name's place)
+  function rowHtml(m, i, o) {
+    const g = o && o.group, sub = !!(o && o.sub);
     const link = m.link ? C.parseLink(m.link) : null;
     const isOpen = opened.has(m.id);
     // work: the app the link opens says which (🎼 Song Writer, 📝 Rhythm Poetry)
@@ -1188,20 +1333,30 @@
         ${msgBinHtml(m)}
       </div>`;
     // its class's colour (the teacher's class its student is in, else the class it was sent from); a tick box first
-    const own = ownOf(m), color = colorOf(m), isPicked = picked.has(m.id);
-    return `<article class="msg msg-${esc(m.kind || 'message')}${isOpen ? ' is-open' : ''}${color ? ' has-color' : ''}${isPicked ? ' is-picked' : ''}"
+    const own = ownOf(m), color = sub ? null : colorOf(m), isPicked = !sub && picked.has(m.id);
+    // ONE THING, SENT AGAIN: "▸ 2 earlier" on the newest; opened, the earlier sends under it
+    const n = g ? g.earlier.length : 0, showing = n > 0 && sendsOpen.has(g.key);
+    const sends = n ? `<button class="msg-sends" type="button" data-sends="${esc(g.key)}" aria-expanded="${showing}" aria-controls="msg-earlier-${i}"
+        title="${showing ? 'Hide' : 'Show'} ${esc(name)}’s ${n === 1 ? 'earlier send' : n + ' earlier sends'} of this"><span class="sends-chev" aria-hidden="true">▸</span><span class="sends-n">${n}</span><span class="sends-word"> earlier</span></button>` : '';
+    const earlier = showing ? `<div class="msg-earlier${mode === 'bin' ? ' no-pick' : ''}" id="msg-earlier-${i}" role="group" aria-label="${esc(name)}’s earlier sends of this">
+        <div class="earlier-head">Earlier sends <span class="earlier-n">${n}</span></div>
+        ${g.earlier.map((x, j) => rowHtml(x, i + '-' + (j + 1), { sub: true })).join('')}</div>` : '';
+    return `<article class="msg msg-${esc(m.kind || 'message')}${sub ? ' msg-sub' : ''}${isOpen ? ' is-open' : ''}${color ? ' has-color' : ''}${isPicked ? ' is-picked' : ''}${n ? ' has-sends' : ''}"
         data-id="${esc(m.id)}"${color ? ` style="${paint(color)}"` : ''}>
       <div class="msg-line">
-        ${mode === 'bin' ? '' : `<label class="msg-pick" title="Tick to put ${esc(name)} in a class"><input type="checkbox" data-pick="${esc(m.id)}"${isPicked ? ' checked' : ''}
+        ${mode === 'bin' || sub ? '' : `<label class="msg-pick" title="Tick to put ${esc(name)} in a class"><input type="checkbox" data-pick="${esc(m.id)}"${isPicked ? ' checked' : ''}
           aria-label="Tick ${esc(name)}’s message"></label>`}
         <button class="msg-toggle" type="button" data-toggle aria-expanded="${isOpen}" aria-controls="msg-more-${i}"
-          title="${isOpen ? 'Show less' : 'Show everything'}${typed ? ' (they typed “' + esc(m.name) + '”)' : ''}"><span class="msg-chev" aria-hidden="true">▸</span><b class="msg-name">${esc(name)}</b></button>
-        ${own && filter !== own.id && mode !== 'bin' ? `<span class="msg-chip" title="In your class ${esc(own.name)}">${esc(own.name)}</span>` : ''}
+          title="${isOpen ? 'Show less' : 'Show everything'}${typed ? ' (they typed “' + esc(m.name) + '”)' : ''}"><span class="msg-chev" aria-hidden="true">▸</span>${sub
+            ? `<b class="msg-name msg-sent" title="Sent ${esc(when(m.at))}">${esc(when(m.at))}</b>` : `<b class="msg-name">${esc(name)}</b>`}</button>
+        ${own && !sub && filter !== own.id && mode !== 'bin' ? `<span class="msg-chip" title="In your class ${esc(own.name)}">${esc(own.name)}</span>` : ''}
         <span class="msg-work-text">${work}${peek}</span>
+        ${sends}
         ${m.score ? `<span class="msg-score" title="Score sent to ${esc(name)}">${esc(m.score.label)}</span>` : ''}
         ${open}
       </div>
       ${isOpen ? more : ''}
+      ${earlier}
     </article>`;
   }
 
@@ -1307,13 +1462,15 @@
     up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
   };
   function walk() {
-    const list = shownItems();
+    // ONE THING, SENT AGAIN: the lines showing (the newest of each thing; an opened thing's earlier sends after it)
+    const list = grouping() ? linesOf(groupsOf(shownItems())) : shownItems();
     const pool = list.some(x => x.id === viewing) ? list : items;
     const seq = pool.filter(opensHere);
     const at = seq.findIndex(x => x.id === viewing);
     return { seq, at, up: at > 0 ? seq[at - 1] : null, down: at >= 0 && at < seq.length - 1 ? seq[at + 1] : null };
   }
   function drawNav() {
+    drawSendNo();
     const nav = viewer.querySelector('.viewer-nav');
     if (!nav) return;
     const w = walk();
@@ -1330,6 +1487,19 @@
     set('down', w.down);
     nav.querySelector('.viewer-count').textContent = `${w.seq.length - w.at} of ${w.seq.length}`;
   }
+  // ONE THING, SENT AGAIN: which send of its thing this is, in the bar ("send 2 of 3", in yellow; the newest says so). Drawn
+  // again by the refresh (a newer send can come in while it is open)
+  function drawSendNo() {
+    const el = viewer.querySelector('.viewer-send'), m = viewing && known(viewing);
+    if (!el) return;
+    const g = m && groupWith(m);
+    el.hidden = !g;
+    if (!g) return;
+    const total = g.earlier.length + 1, no = g.head.id === m.id ? total : total - 1 - g.earlier.findIndex(x => x.id === m.id);
+    el.textContent = no === total ? `the newest of ${total} sends` : `send ${no} of ${total}`;
+    el.classList.toggle('older', no !== total);
+    el.title = no === total ? `${who(m)} sent this ${total} times: this is the last one` : `${who(m)} sent this again later: this is an earlier send`;
+  }
   function go(dir) {
     const to = walk()[dir];
     if (!to) return;
@@ -1344,6 +1514,9 @@
     if (!opensHere(m)) { back(); return; }
     stopFrame();
     viewing = m.id;
+    // ONE THING, SENT AGAIN: an earlier send opens its thing in the list (the arrows walk it; Back lands on it)
+    const g = groupWith(m);
+    if (g && g.head.id !== m.id && !sendsOpen.has(g.key)) { sendsOpen.add(g.key); render({ keepPanel: true }); }
     const isChain = C.isChainLink(m.link), isStats = C.isStatsLink(m.link);
     const apiName = isChain || isStats ? '' : VIEW_APPS[link.app.name];
     const src = isChain || isStats ? '' : new URL(link.url).pathname + '?embed=preview';
@@ -1354,7 +1527,7 @@
       <div class="player-bar"><a class="back" href="${esc(place)}">◀ ${mode === 'bin' && binById(openBin) ? esc(binById(openBin).name) : mode === 'bins' ? 'Bins' : mode === 'board' ? 'Board' : mode === 'boards' ? 'Boards' : 'Inbox'}</a>
         <span class="player-title viewer-title"><span class="player-icon">${icon}</span>
           <span class="viewer-names"><b class="viewer-name"${name !== m.name ? ` title="They typed “${esc(m.name)}”"` : ''}>${esc(name)}</b>
-            <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span></span>
+            <small class="viewer-sub">${esc(item)}${m.className ? ' · ' + esc(m.className) : ''}${own ? ' · ' + esc(own.name) : ''} · ${esc(when(m.at))}</small></span><span class="viewer-send" hidden></span></span>
         ${isChain ? '<span class="chain-dots" role="group" aria-label="The parts of this work" hidden></span>' : ''}
         <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
         ${m.scorable ? scoreBox(m, 'viewer-score') : ''}
@@ -1673,7 +1846,27 @@
       if (f) { f.scrollIntoView({ block: 'nearest' }); f.focus(); }
     }
   });
+  // THE CHECK: "Also sent today: …" → check that one instead
+  $('#list').addEventListener('click', e => {
+    const to = e.target.closest('[data-check-to]');
+    if (!to) return;
+    const key = to.dataset.checkBox;
+    checkPick.set(key, to.dataset.checkTo);
+    render({ keepPanel: true });
+    const again = [...document.querySelectorAll('#list [data-check]')].find(x => x.dataset.check === key);
+    if (again) again.focus({ preventScroll: true });
+  });
   $('#list').addEventListener('change', e => {
+    // THE CHECK: what a box of bins is checked for (found by itself, a thing, or none)
+    const ck = e.target.closest('[data-check]');
+    if (ck) {
+      const v = ck.value, key = ck.dataset.check;
+      if (v === 'auto') checkPick.delete(key); else checkPick.set(key, v === 'none' ? '' : v.slice(2));
+      render({ keepPanel: true });
+      const again = [...document.querySelectorAll('#list [data-check]')].find(x => x.dataset.check === key);
+      if (again) again.focus({ preventScroll: true });
+      return;
+    }
     if (binChange(e)) return;
     const box = e.target.closest('[data-pick]');
     if (!box) return;
@@ -1875,13 +2068,24 @@
     stopWiggle();
   });
   $('#expand').addEventListener('click', () => {
-    const shown = shownItems();
-    if ($('#expand').dataset.open) shown.forEach(m => opened.delete(m.id));
-    else shown.forEach(m => opened.add(m.id));
+    // ONE THING, SENT AGAIN: Expand all = every line's rest + every thing's earlier sends (those stay one line each)
+    const groups = groupsOf(shownItems());
+    if ($('#expand').dataset.open) groups.forEach(g => { opened.delete(g.head.id); g.earlier.forEach(x => opened.delete(x.id)); sendsOpen.delete(g.key); });
+    else groups.forEach(g => { opened.add(g.head.id); if (g.earlier.length) sendsOpen.add(g.key); });
     render();
     expandBtn.focus({ preventScroll: true });                 // drawn again in its place: the keyboard stays on it
   });
   $('#list').addEventListener('click', async e => {
+    // ONE THING, SENT AGAIN: "▸ 2 earlier" shows / hides the earlier sends (the line's own rest stays as it is)
+    const s = e.target.closest('[data-sends]');
+    if (s) {
+      const k = s.dataset.sends;
+      if (sendsOpen.has(k)) sendsOpen.delete(k); else sendsOpen.add(k);
+      render();
+      const again = [...document.querySelectorAll('#list [data-sends]')].find(x => x.dataset.sends === k);
+      if (again) again.focus({ preventScroll: true });
+      return;
+    }
     const b = e.target.closest('[data-delete]');
     if (!b) {
       // anywhere on the line but its Open button and its tick box opens / closes the rest

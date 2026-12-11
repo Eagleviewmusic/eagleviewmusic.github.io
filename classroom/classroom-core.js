@@ -346,6 +346,40 @@
     } catch (e) { return null; }
   };
 
+  /* ONE THING, SENT AGAIN (2026-12-10, the user: "students sometimes press Send to teacher multiple times, giving me
+     basically updates to their assignment. So the only one that needs a grade is the last one … when a student sends
+     multiple things from the same lesson, can it be grouped together — where it's basically the latest one, but the
+     option to expand"). Which thing a send is for, so the Inbox (per student) and 📁 My Work show one line per thing:
+     the newest send, the others under it. Sends carry no id of the thing they came from, so it is read from what
+     every send, and the mailbox's short summary of older work, has: the class it was sent from + what was sent (`item`:
+     the thing's or the work's title, a chain's titles; a Melody Reader table's counts after " · 📊" left out), cut
+     where the summary cuts it (100). Grouped by thing, not by lesson: two things in one lesson each want a grade.
+     '' = not grouped (a plain message is its own). */
+  C.sendThing = function (m) {
+    const what = C.sendWhat(m);
+    return what ? (m.classId || m.className || '') + '|' + what : '';
+  };
+  // what was sent, from whichever class box (the Inbox's Bins check: one class of students may send from two boxes)
+  C.sendWhat = function (m) {
+    if (!m || (m.kind !== 'work' && m.kind !== 'done')) return '';
+    return String(m.item || '').slice(0, 100).split(' · 📊')[0].trim().replace(/\s+/g, ' ').toLowerCase();
+  };
+  // the same, to show: as it was typed (a Melody Reader table's counts left out)
+  C.sendLabel = m => String((m && m.item) || '').split(' · 📊')[0].trim();
+  /* list (newest first) → [{ key, head (the newest), earlier: [the rest, newest first] }], in the list's order, each
+     thing where its newest send is. keyOf(m) → '' = on its own. */
+  C.groupSends = function (list, keyOf) {
+    const out = [], byKey = new Map();
+    list.forEach(m => {
+      const k = keyOf(m), g = k && byKey.get(k);
+      if (g) { g.earlier.push(m); return; }
+      const n = { key: k || 'one|' + m.id, head: m, earlier: [] };
+      if (k) byKey.set(k, n);
+      out.push(n);
+    });
+    return out;
+  };
+
   // Makes any loaded file safe to use: fills what is missing, drops what is broken.
   C.clean = function (raw) {
     const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max || 500);

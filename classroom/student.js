@@ -40,7 +40,7 @@
     const work = mine.length ? `<a class="class-box work-box" href="#/w">
         <span class="work-folder" aria-hidden="true">📁</span>
         <span class="box-name">My Work</span><span class="box-line">What you sent your teacher, and your scores</span>
-        <span class="box-count${fresh ? ' fresh' : ''}">${fresh ? '✨ ' + plural(fresh, 'new score', 'new scores') : plural(mine.length, 'thing sent', 'things sent')}</span></a>` : '';
+        <span class="box-count${fresh ? ' fresh' : ''}">${fresh ? '✨ ' + plural(fresh, 'new score', 'new scores') : plural(workGroups(mine).length, 'thing sent', 'things sent')}</span></a>` : '';
     return `<header class="top"><div class="brand">🦅 Eagle View Music</div><h1>The Classroom</h1></header>
       <main class="home"><p class="lead">Tap your class</p>
         <div class="class-grid">${boxes}${cabinet}${work}</div>
@@ -1067,13 +1067,37 @@
     ? `<span class="work-score${w.fresh ? ' fresh' : ''}" title="Your teacher's score">${w.fresh ? '✨ ' : ''}${esc(w.score.label)}</span>`
     : '<span class="work-wait">No score yet</span>';
 
+  /* ONE THING, SENT AGAIN (2026-12-10, the user: "for the student, in their mailbox, make it so they don't see all these
+     versions either, but also the latest send on top with all the others like a subheading"): the sends of one thing
+     (C.sendThing: the class it came from + what was sent) are one row, the newest; "▸ 2 earlier sends" under it opens
+     the others, smaller, each with when it went and its own score (a ✨ new score on one of them shows on the button).
+     Opening an earlier one keeps its row open for the way back. */
+  const workOpen = new Set();                        // the things showing their earlier sends; while the page is open
+  const workGroups = list => C.groupSends(list, w => C.sendThing(w));
   function myWorkHtml() {
     const list = readWork();
-    const rows = list.map(w => `<a class="work-row" href="#/w/${encodeURIComponent(w.id)}" style="${C.colorVars(classColor(w.classId))}">
+    const rows = workGroups(list).map(g => {
+      const w = g.head, n = g.earlier.length, showing = n > 0 && workOpen.has(g.key), id = 'work-earlier-' + encodeURIComponent(w.id);
+      const color = C.colorVars(classColor(w.classId)), fresh = g.earlier.filter(x => x.fresh).length;
+      const head = `<a class="work-row" href="#/w/${encodeURIComponent(w.id)}" style="${color}">
         <span class="item-icon">${C.iconHtml(workApp(w))}</span>
         <span class="work-text"><span class="work-title">${esc(workTitle(w))}</span>
-          <span class="work-meta">${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}${w.lesson ? ' · ' + esc(w.lesson) : ''}</span></span>
-        ${scoreHtml(w)}</a>`).join('');
+          <span class="work-meta">${n ? 'Your newest · ' : ''}${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}${w.lesson ? ' · ' + esc(w.lesson) : ''}</span></span>
+        ${scoreHtml(w)}</a>`;
+      if (!n) return head;
+      // an earlier send: when it went (and what, where that changed: a Melody Reader table's counts), its score
+      const sub = x => {
+        const what = workTitle(x) !== workTitle(w) ? workTitle(x) : x.message ? '💬 ' + x.message : '';
+        return `<a class="work-row work-sub" href="#/w/${encodeURIComponent(x.id)}" style="${color}">
+          <span class="work-text"><span class="work-title">Sent ${esc(sentWhen(x.at))}</span>
+            ${what ? `<span class="work-meta">${esc(what)}</span>` : ''}</span>
+          ${scoreHtml(x)}</a>`;
+      };
+      return `<div class="work-group" style="${color}">${head}
+        <button class="work-more" type="button" data-work-group="${esc(g.key)}" aria-expanded="${showing}" aria-controls="${id}"><span class="sends-chev" aria-hidden="true">▸</span>
+          ${n === 1 ? '1 earlier send' : n + ' earlier sends'}${fresh ? ' <span class="work-new">✨ new score</span>' : ''}</button>
+        <div class="work-earlier" id="${id}" role="group" aria-label="Your earlier sends of this"${showing ? '' : ' hidden'}>${g.earlier.map(sub).join('')}</div></div>`;
+    }).join('');
     return `<header class="bar work-bar"><a class="back" href="#/">◀ All classes</a><h1>📁 My Work</h1></header>
       <main class="cabinet my-work"><p class="work-lead">What you sent your teacher from this computer. Your scores show up here.</p>
         ${rows ? `<div class="work-list">${rows}</div>`
@@ -1099,10 +1123,15 @@
     openFrameKey = key;
     chain = null;
     const link = w.link ? C.parseLink(w.link) : null, app = workApp(w), title = workTitle(w);
+    // ONE THING, SENT AGAIN: which send of the thing this is (an earlier one keeps its row open for the way back)
+    const g = workGroups(readWork()).find(x => x.earlier.length && (x.head.id === w.id || x.earlier.some(y => y.id === w.id)));
+    const total = g ? g.earlier.length + 1 : 1, no = !g || g.head.id === w.id ? total : total - 1 - g.earlier.findIndex(y => y.id === w.id);
+    if (g && no !== total) workOpen.add(g.key);
+    const sendNo = g ? `<span class="viewer-send${no === total ? '' : ' older'}">${no === total ? `your newest of ${total} sends` : `send ${no} of ${total}`}</span>` : '';
     const bar = `<div class="player-bar" style="${C.colorVars(classColor(w.classId))}"><a class="back" href="#/w">◀ My Work</a>
       <span class="player-title viewer-title"><span class="player-icon">${C.iconHtml(app)}</span>
         <span class="viewer-names"><b class="viewer-name">${esc(title)}</b>
-          <small class="viewer-sub">Sent ${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}</small></span></span>
+          <small class="viewer-sub">Sent ${esc(sentWhen(w.at))}${w.className ? ' · ' + esc(w.className) : ''}</small></span>${sendNo}</span>
       ${C.isChainLink(w.link) ? '<span class="chain-dots" role="group" aria-label="The activities you sent" hidden></span>' : ''}
       <span class="viewer-sides" role="group" aria-label="Which part" hidden></span>
       <span class="work-bar-score${w.score ? '' : ' none'}" title="Your teacher's score">${w.score ? `⭐ ${esc(w.score.label)}` : 'No score yet'}</span></div>`;
@@ -1167,6 +1196,15 @@
     box.addEventListener('click', e => { const b = e.target.closest('[data-side]'); if (b) draw(A.showSide(b.dataset.side)); });
   }
   // Esc goes back to My Work (also from inside the work: the apps' Preview frames call ClassroomViewer.back)
+  // ONE THING, SENT AGAIN: "▸ 2 earlier sends" opens / closes them in place (no redraw: the page stays where it is)
+  root.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-work-group]');
+    if (!b) return;
+    const k = b.dataset.workGroup, show = !workOpen.has(k), box = document.getElementById(b.getAttribute('aria-controls'));
+    if (show) workOpen.add(k); else workOpen.delete(k);
+    b.setAttribute('aria-expanded', String(show));
+    if (box) box.hidden = !show;
+  });
   const workBack = () => { const p = parts(); if (p[0] === 'w' && p[1]) location.hash = '#/w'; };
   window.ClassroomViewer = { back: workBack };
   document.addEventListener('keydown', e => {
