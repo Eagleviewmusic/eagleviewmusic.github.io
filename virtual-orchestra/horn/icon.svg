@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="brass" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="60"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".5" stop-color="#f0c452"/><stop offset="1" stop-color="#c48d1e"/></linearGradient></defs>
+<rect width="64" height="64" rx="14" fill="#33290a"/>
+<path d="M41.2 28C41.6 38 37 44.5 21 46.5L56 60C50.5 51 48 41 47.8 28Z" fill="url(#brass)"/>
+<ellipse cx="38.5" cy="53.2" rx="18.8" ry="2.3" transform="rotate(21 38.5 53.2)" fill="#c48d1e"/>
+<g fill="none" stroke="url(#brass)" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="29.5" cy="25" r="15" stroke-width="3.4"/>
+<circle cx="29.5" cy="25" r="9.8" stroke-width="2"/>
+<path d="M7 10.6H29" stroke-width="2.6"/>
+</g>
+<rect x="3.5" y="8.4" width="5" height="4.4" rx="1.5" fill="#e5e7eb"/>
+<path d="M24 22L26.5 12.5M30 23L31.5 12.5M36 24L36.8 13" stroke="#e5e7eb" stroke-width="1.7" stroke-linecap="round"/>
+<g fill="#e5e7eb"><circle cx="23.5" cy="23.5" r="2.7"/><circle cx="29.5" cy="24.4" r="2.7"/><circle cx="35.5" cy="25.3" r="2.7"/></g>
+</svg>
