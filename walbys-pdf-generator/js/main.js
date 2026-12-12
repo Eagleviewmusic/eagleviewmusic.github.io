@@ -8,6 +8,7 @@ import { itemTransform, itemInner, itemOpacity, pageSvg } from './render.js';
 import { assets, importFile, onPreviewReady, forgetAssetCaches, pdfjs } from './assets.js';
 import * as store from './store.js';
 import { buildPdf } from './export.js';
+import { pdfToPictures, pictureNames, PICTURE_TYPES } from './pictures.js?v=img1';
 
 const NS = 'http://www.w3.org/2000/svg';
 const $ = (s) => document.querySelector(s);
@@ -35,6 +36,8 @@ const S = {
   snap: [],
   editing: null,     // id of the text box being typed in
   cut: null,         // the Cut tool's box { x0, y0, x1, y1 } on this page, or null
+  exportAs: 'pdf',   // the Export window's last choice: pdf · png · jpg
+  exportDpi: 150,    // pictures: 150 (Standard) or 300 (Sharp)
   style: {
     stroke: '#1f1f1f', fill: 'none', width: 2, dash: 'solid', radius: 0,
     font: 'sans', size: 24, bold: false, italic: false, align: 'left', color: '#1f1f1f',
@@ -60,10 +63,12 @@ function loadPrefs() {
     const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
     if (p.style) Object.assign(S.style, p.style);
     if (typeof p.guides === 'boolean') S.guides = p.guides;
+    if (['pdf', 'png', 'jpg'].includes(p.exportAs)) S.exportAs = p.exportAs;
+    if ([150, 300].includes(p.exportDpi)) S.exportDpi = p.exportDpi;
   } catch { /* private window: defaults */ }
 }
 const savePrefs = debounce(() => {
-  try { localStorage.setItem(PREF_KEY, JSON.stringify({ style: S.style, guides: S.guides })); } catch { /* ignore */ }
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ style: S.style, guides: S.guides, exportAs: S.exportAs, exportDpi: S.exportDpi })); } catch { /* ignore */ }
 }, 300);
 
 let toastTimer;
@@ -1640,22 +1645,87 @@ async function makePdf() {
 
 const sizeText = (b) => (b.size > 1e6 ? (b.size / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b.size / 1e3)) + ' KB');
 
+/* The PDF, then one picture per page drawn from it. */
+async function makePictures(type, dpi) {
+  modal({
+    title: 'Making your pictures…',
+    body: `<p id="expMsg">Starting…</p><div class="progress"><div id="expBar"></div></div>`,
+    dismiss: false, onOpen: () => {},
+  });
+  const step = (msg, frac) => { $('#expMsg').textContent = msg; $('#expBar').style.width = `${Math.round(frac * 100)}%`; };
+  try {
+    const bytes = await buildPdf(S.doc, (i, n) => step(`Laying out page ${i} of ${n}`, (i / n) * 0.4));
+    return await pdfToPictures(bytes, { type, dpi }, (i, n) => step(`Picture ${i} of ${n}`, 0.4 + ((i - 1) / n) * 0.6));
+  } finally {
+    closeModal();
+  }
+}
+
+const EXT_RE = /\.(pdf|png|jpe?g)$/i;
+
 async function exportFlow() {
   commitText();
   if (busy) { toast('Still adding files — one moment.'); return; }
   let tab = null;
+  let fmt = S.exportAs, dpi = S.exportDpi;
+  const n = S.doc.pages.length;
   const v = await modal({
-    title: 'Export PDF',
-    body: `<p>${exportSummary()}</p><input type="text" id="expName" aria-label="File name" spellcheck="false">`,
+    title: 'Export',
+    body: `<p>${exportSummary()}</p>
+      <div class="exp-row"><span>Save as</span>
+        <div class="seg exp-seg" id="expFmt" role="radiogroup" aria-label="Save as">
+          <button type="button" data-v="pdf" role="radio">PDF</button>
+          <button type="button" data-v="png" role="radio">PNG<span class="exp-wide"> pictures</span></button>
+          <button type="button" data-v="jpg" role="radio">JPG<span class="exp-wide"> pictures</span></button>
+        </div></div>
+      <div class="exp-row" id="expDpiRow"><span>Picture size</span>
+        <div class="seg exp-seg" id="expDpi" role="radiogroup" aria-label="Picture size">
+          <button type="button" data-v="150" role="radio">Standard</button>
+          <button type="button" data-v="300" role="radio">Sharp (print)</button>
+        </div></div>
+      <p class="exp-note" id="expNote"></p>
+      <input type="text" id="expName" aria-label="File name" spellcheck="false">`,
     buttons: [
       { label: 'Cancel', value: null },
-      { label: 'Open in new tab', value: 'tab', now: () => { tab = window.open('', '_blank'); } },
-      { label: 'Download PDF', value: 'download', primary: true },
+      { label: 'Open in new tab', value: 'tab', now: () => { if (fmt === 'pdf') tab = window.open('', '_blank'); } },
+      { label: 'Download', value: 'download', primary: true },
     ],
-    onOpen: () => { const i = $('#expName'); i.value = safeFileName(S.doc.name) + '.pdf'; i.focus(); i.setSelectionRange(0, i.value.length - 4); },
+    onOpen: () => {
+      const input = $('#expName');
+      const [, tabBtn, goBtn] = $('#modalBtns').children;
+      const sync = () => {
+        for (const b of $$('#expFmt button')) { const on = b.dataset.v === fmt; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
+        for (const b of $$('#expDpi button')) { const on = +b.dataset.v === dpi; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
+        const pics = fmt !== 'pdf';
+        $('#expDpiRow').hidden = !pics;
+        tabBtn.hidden = pics;
+        const ext = pics ? PICTURE_TYPES[fmt].ext : 'pdf';
+        const base = input.value.replace(EXT_RE, '');
+        if (!input.value.endsWith('.' + ext)) input.value = `${base}.${ext}`;
+        if (!pics) { goBtn.textContent = 'Download PDF'; $('#expNote').textContent = ''; }
+        else {
+          goBtn.textContent = n > 1 ? `Download ${n} pictures` : 'Download picture';
+          const names = pictureNames(safeFileName(base), n, fmt);
+          $('#expNote').textContent = n > 1
+            ? `One picture for each page: ${names[0]}, ${names[1]}${n > 2 ? ' … ' + names[n - 1] : ''}.`
+            : 'The page becomes one picture.';
+        }
+        $('#expNote').hidden = !pics;
+      };
+      $('#expFmt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { fmt = b.dataset.v; sync(); input.focus(); } });
+      $('#expDpi').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { dpi = +b.dataset.v; sync(); input.focus(); } });
+      input.addEventListener('input', () => { if (fmt !== 'pdf') sync(); });
+      input.value = safeFileName(S.doc.name);
+      sync();
+      input.focus();
+      input.setSelectionRange(0, input.value.replace(EXT_RE, '').length);
+    },
   });
   if (!v) return;
-  const name = safeFileName(($('#expName').value || '').replace(/\.pdf$/i, ''), 'Untitled') + '.pdf';
+  S.exportAs = fmt; S.exportDpi = dpi; savePrefs();
+  const base = safeFileName(($('#expName').value || '').replace(EXT_RE, ''), 'Untitled');
+  if (fmt !== 'pdf') { await exportPictures(base, fmt, dpi); return; }
+  const name = base + '.pdf';
   try {
     const blob = await makePdf();
     if (v === 'tab' && tab) {
@@ -1669,6 +1739,27 @@ async function exportFlow() {
     if (tab) tab.close();
     toast('Sorry — the PDF could not be made. ' + (e.message || ''), 7000);
   }
+}
+
+async function exportPictures(base, type, dpi) {
+  let blobs;
+  try {
+    blobs = await makePictures(type, dpi);
+  } catch (e) {
+    console.error(e);
+    toast('Sorry — the pictures could not be made. ' + (e.message || ''), 7000);
+    return;
+  }
+  const names = pictureNames(base, blobs.length, type);
+  // One download each, a moment apart: browsers drop downloads fired all at once.
+  for (let i = 0; i < blobs.length; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    downloadBlob(blobs[i], names[i]);
+  }
+  const total = { size: blobs.reduce((t, b) => t + b.size, 0) };
+  toast(blobs.length > 1
+    ? `Saved ${blobs.length} pictures, “${names[0]}” to “${names[names.length - 1]}” (${sizeText(total)}). If the browser asks, allow it to download several files.`
+    : `Saved “${names[0]}” (${sizeText(total)}).`, blobs.length > 1 ? 7000 : 3400);
 }
 
 async function previewPdf() {

@@ -212,6 +212,12 @@ input, select { font: inherit; color: inherit; }
 .modal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
 .modal-btns button { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .modal-btns button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+.exp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.exp-row > span { font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+.exp-row[hidden], .exp-note[hidden], .modal-btns button[hidden] { display: none; }
+.exp-seg button { padding: 0 10px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 480px) { .exp-wide { display: none; } }
+.modal-card p.exp-note { font-size: 12.5px; margin: -2px 0 10px; overflow-wrap: anywhere; }
 .progress { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 10px; }
 .progress div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
 .toast {

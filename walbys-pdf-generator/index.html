@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Walby's PDF Generator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='3' width='20' height='26' rx='3' fill='%232f55d4'/%3E%3Cpath d='M11 11h10M11 16h10M11 21h6' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=img1">
 <script src="lib/pdf-lib.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=img1"></script>
 <style>
   /* Eagle View Music back button (hidden when the app is framed) */
   .evm-home{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;flex:none}
@@ -101,7 +101,7 @@
       <button data-act="preview" role="menuitem">Preview PDF in a new tab</button>
     </div>
   </div>
-  <button id="exportBtn" class="primary-btn">Export PDF</button>
+  <button id="exportBtn" class="primary-btn" title="Save as a PDF or as pictures (⌘E)">Export</button>
 </header>
 
 <div class="main">
