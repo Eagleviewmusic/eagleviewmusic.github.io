@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Dev Desk</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    /* theme before paint: saved choice, else the system's */
+    (function () {
+      try { var t = JSON.parse(localStorage.getItem('devdesk_prefs_v1') || '{}').theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#issues" aria-label="Dev Desk home">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <span>Dev Desk</span>
+    </a>
+    <nav class="tabs" aria-label="Sides">
+      <a class="tab" href="#issues" data-view="issues">Issues <span class="tab-count" id="tab-open-count"></span></a>
+      <a class="tab" href="#progress" data-view="progress">Progress</a>
+    </nav>
+    <div class="top-right">
+      <span class="scan-stamp" id="scan-stamp"></span>
+      <button class="icon-btn" id="theme-btn" type="button" title="Light or dark" aria-label="Switch light or dark"></button>
+    </div>
+  </header>
+
+  <!-- ============================================================ ISSUES -->
+  <main id="view-issues" class="view" hidden>
+    <section class="capture card" aria-label="Log an issue">
+      <div class="capture-top">
+        <label class="field-label" for="app-input">App</label>
+        <div class="app-picker" id="app-picker">
+          <span class="app-picked" id="app-picked" hidden></span>
+          <input id="app-input" type="text" autocomplete="off" spellcheck="false" placeholder="Which app? Type to find it" aria-autocomplete="list" aria-controls="app-suggest">
+          <ul class="suggest" id="app-suggest" role="listbox" hidden></ul>
+        </div>
+        <div class="recent-apps" id="recent-apps" aria-label="Recent apps"></div>
+      </div>
+
+      <div class="note-wrap">
+        <textarea id="note-input" rows="3" placeholder="What did you notice? Type @ to tag another app it touches."></textarea>
+        <ul class="suggest suggest-at" id="at-suggest" role="listbox" hidden></ul>
+      </div>
+
+      <div class="tagged-row" id="tagged-row">
+        <span class="field-label">Also affects</span>
+        <span id="tagged-chips"></span>
+        <button type="button" class="chip chip-add" id="tag-add-btn">+ Tag an app</button>
+      </div>
+
+      <div class="capture-bottom">
+        <div class="seg" role="radiogroup" aria-label="Kind" id="kind-seg">
+          <button type="button" role="radio" data-kind="bug">🐞 Bug</button>
+          <button type="button" role="radio" data-kind="idea">💡 Idea</button>
+          <button type="button" role="radio" data-kind="polish">✨ Polish</button>
+        </div>
+        <div class="seg seg-where" role="radiogroup" aria-label="Where you saw it" id="where-seg"></div>
+        <label class="urgent-toggle"><input type="checkbox" id="urgent-input"> Urgent</label>
+        <span class="grow"></span>
+        <span class="hint" id="save-hint">⌘/Ctrl + Enter</span>
+        <button type="button" class="btn btn-primary" id="save-btn">Save note</button>
+      </div>
+    </section>
+
+    <section class="list-tools" aria-label="Find notes">
+      <input type="search" id="issue-search" placeholder="Search notes" aria-label="Search notes">
+      <select id="issue-app-filter" aria-label="Show notes for"></select>
+      <div class="seg seg-small" role="radiogroup" aria-label="Status" id="status-seg">
+        <button type="button" role="radio" data-status="open">Open</button>
+        <button type="button" role="radio" data-status="fixed">Fixed</button>
+        <button type="button" role="radio" data-status="all">All</button>
+      </div>
+      <div class="seg seg-small" role="radiogroup" aria-label="Arrange" id="arrange-seg">
+        <button type="button" role="radio" data-arrange="app">By app</button>
+        <button type="button" role="radio" data-arrange="new">Newest</button>
+      </div>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="copy-claude-btn" title="Copy the notes you can see as a to-do list to paste into Claude">Copy for Claude</button>
+      <div class="menu-wrap" id="push-wrap" hidden>
+        <button type="button" class="btn" id="push-btn" aria-haspopup="true" aria-expanded="false">Push notes<span class="push-count" id="push-count" hidden></span></button>
+        <form class="menu push-form" id="push-form" hidden>
+          <p class="push-explain">Sends this computer’s notes to the Classroom mailbox. On your Mac, <b>Refresh Dev Desk</b> brings them in with the rest.</p>
+          <label class="field-label">Name this computer
+            <input type="text" name="computer" maxlength="40" autocomplete="off" placeholder="School laptop"></label>
+          <div class="pw-row">
+            <label class="field-label">Classroom Inbox password
+              <input type="password" name="pw" autocomplete="current-password"></label>
+            <label class="remember"><input type="checkbox" name="remember" checked> Remember it on this computer</label>
+          </div>
+          <p class="push-msg" role="status"></p>
+          <div class="push-actions">
+            <button type="submit" class="btn btn-primary">Push notes</button>
+            <button type="button" class="btn" data-act="cancel">Cancel</button>
+          </div>
+        </form>
+      </div>
+      <div class="menu-wrap">
+        <button type="button" class="btn" id="more-btn" aria-haspopup="true" aria-expanded="false">⋯</button>
+        <div class="menu" id="more-menu" hidden>
+          <button type="button" data-act="export">Save a backup file</button>
+          <button type="button" data-act="import">Load a backup file…</button>
+          <button type="button" data-act="add-app">Add an app to the list…</button>
+          <button type="button" data-act="trash">Recently deleted…</button>
+          <button type="button" data-act="push-settings" hidden>Pushing from this computer…</button>
+        </div>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </section>
+
+    <section id="issue-list" class="issue-list" aria-live="polite"></section>
+  </main>
+
+  <!-- ============================================================ PROGRESS -->
+  <main id="view-progress" class="view" hidden>
+    <section class="prog-head">
+      <div>
+        <h1>Progress</h1>
+        <p class="sub" id="prog-sub"></p>
+      </div>
+      <div class="prog-filters">
+        <div class="seg seg-small" role="radiogroup" aria-label="Time range" id="range-seg">
+          <button type="button" role="radio" data-range="7">7 days</button>
+          <button type="button" role="radio" data-range="30">30 days</button>
+          <button type="button" role="radio" data-range="90">90 days</button>
+          <button type="button" role="radio" data-range="all">All</button>
+        </div>
+        <select id="group-filter" aria-label="Group"></select>
+        <label class="check"><input type="checkbox" id="show-archived"> Show archived</label>
+      </div>
+    </section>
+
+    <section class="tiles" id="tiles"></section>
+
+    <section class="grid-2">
+      <article class="card chart-card">
+        <header class="card-head"><h2>Where the time went</h2><span class="card-note" id="hbar-note"></span></header>
+        <div class="legend legend-groups"></div>
+        <div class="chart" id="chart-hbar"></div>
+        <button type="button" class="link-btn" id="hbar-more" hidden></button>
+      </article>
+      <article class="card chart-card">
+        <header class="card-head"><h2>Day by day</h2><span class="card-note" id="days-note">hours with Claude, by group</span></header>
+        <div class="legend legend-groups"></div>
+        <div class="chart" id="chart-days"></div>
+      </article>
+    </section>
+
+    <article class="card chart-card">
+      <header class="card-head">
+        <h2>Focus map</h2>
+        <span class="card-note">each square = one day of one app · darker = more time</span>
+      </header>
+      <div class="legend" id="legend-heat"></div>
+      <div class="chart chart-scroll" id="chart-heat"></div>
+      <button type="button" class="link-btn" id="heat-more" hidden></button>
+    </article>
+
+    <article class="card">
+      <header class="card-head">
+        <h2>Every app</h2>
+        <span class="card-note">click a row for the whole story · click a heading to sort</span>
+      </header>
+      <div class="table-wrap"><table class="apps-table" id="apps-table"></table></div>
+    </article>
+
+    <section class="grid-2">
+      <article class="card">
+        <header class="card-head"><h2>Recent sessions</h2><span class="card-note" id="sessions-note"></span></header>
+        <div id="sessions-list" class="rows"></div>
+        <button type="button" class="link-btn" id="sessions-more" hidden></button>
+      </article>
+      <article class="card">
+        <header class="card-head"><h2>Pushed to the site</h2><span class="card-note">eagleviewmusic.com</span></header>
+        <div id="pushes-list" class="rows"></div>
+        <button type="button" class="link-btn" id="pushes-more" hidden></button>
+      </article>
+    </section>
+
+    <details class="card archive-shelf" id="archive-shelf">
+      <summary><h2>Archive</h2> <span class="card-note" id="archive-note"></span></summary>
+      <div id="archive-list" class="archive-grid"></div>
+    </details>
+
+    <p class="foot" id="prog-foot"></p>
+  </main>
+
+  <!-- app detail -->
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-label="App details" hidden tabindex="-1"></aside>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="data/desk-data.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/issues.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/progress.js"></script>
+  <script src="js/drawer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
