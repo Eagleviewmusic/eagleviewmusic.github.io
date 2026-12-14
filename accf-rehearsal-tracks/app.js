@@ -216,8 +216,12 @@
     return buf;
   }
 
-  async function fetchBytes(id, onProgress) {
-    const res = await fetch('a/' + id + '.dat');
+  // Audio endings so the server labels the files as audio (same table as _tools/build.mjs).
+  // The bytes inside are scrambled: the file does not play on its own.
+  const EXT = { 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a' };
+
+  async function fetchBytes(t, onProgress) {
+    const res = await fetch('a/' + t.id + (EXT[t.mime] || '.m4a'));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const total = +res.headers.get('Content-Length') || 0;
     if (!res.body || !res.body.getReader || !total) return new Uint8Array(await res.arrayBuffer());
@@ -236,7 +240,7 @@
 
   async function urlFor(t, onProgress) {
     if (blobs.has(t.id)) { const u = blobs.get(t.id); blobs.delete(t.id); blobs.set(t.id, u); return u; }
-    const bytes = unscramble(await fetchBytes(t.id, onProgress), t.id);
+    const bytes = unscramble(await fetchBytes(t, onProgress), t.id);
     const url = URL.createObjectURL(new Blob([bytes], { type: t.mime }));
     blobs.set(t.id, url);
     for (const [id, u] of blobs) {
