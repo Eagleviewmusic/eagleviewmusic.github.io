@@ -513,6 +513,13 @@ window.RT_DATA = {
       "A1L",
       "A2"
      ]
+    },
+    {
+     "kind": "acc",
+     "id": "29c81754b2c8",
+     "mime": "audio/mp4",
+     "dur": 201,
+     "label": "Piano"
     }
    ]
   },
@@ -523,15 +530,27 @@ window.RT_DATA = {
    "tracks": [
     {
      "kind": "full",
-     "soon": true
+     "id": "6fb77d7d1025",
+     "mime": "audio/mp4",
+     "dur": 184.7
     },
     {
      "kind": "part",
-     "soon": true,
+     "id": "4e436bacf378",
+     "mime": "audio/mp4",
+     "dur": 184.7,
      "parts": [
       "S1",
       "S2H",
-      "S2M",
+      "S2M"
+     ]
+    },
+    {
+     "kind": "part",
+     "id": "1e409e9ee45d",
+     "mime": "audio/mp4",
+     "dur": 184.7,
+     "parts": [
       "A1M",
       "A1L",
       "A2"
@@ -539,12 +558,16 @@ window.RT_DATA = {
     },
     {
      "kind": "acc",
-     "soon": true,
-     "label": "Accompaniment"
+     "id": "251b5b459215",
+     "mime": "audio/mp4",
+     "dur": 184.7,
+     "label": "Piano"
     },
     {
      "kind": "diction",
-     "soon": true,
+     "id": "433be0af82c4",
+     "mime": "audio/mp4",
+     "dur": 75.1,
      "parts": [
       "S1",
       "S2H",
