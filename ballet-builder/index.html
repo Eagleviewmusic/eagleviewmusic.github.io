@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ballet Builder</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#2A1638">
+<!-- Change the ?v= on style.css and script.js (and on the imports at the top of script.js) whenever they change: the site keeps them for hours, the page for minutes. -->
+<link rel="stylesheet" href="style.css?v=2026-12-15f">
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps, which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><span>Ballet Builder</span></div>
+  <label class="pick"><span>Song</span><select id="song"></select></label>
+  <div class="seg" role="group" aria-label="Dancer">
+    <button id="dGirl" type="button" aria-pressed="true">Girl</button>
+    <button id="dBoy" type="button" aria-pressed="false">Boy</button>
+  </div>
+</header>
+
+<main>
+  <section class="top">
+    <div class="stage" id="stage">
+      <canvas id="gl"></canvas>
+      <div class="curtain left" aria-hidden="true"></div>
+      <div class="curtain right" aria-hidden="true"></div>
+      <div class="valance" aria-hidden="true"></div>
+      <div class="caption" id="caption" aria-live="polite"></div>
+    </div>
+    <aside class="moves" aria-label="Dance moves">
+      <div class="moves-head"><h2>Dance moves</h2><button id="addMove" class="btn add-move" type="button" disabled>Tap a move to watch it</button></div>
+      <div class="move-grid" id="moves"></div>
+    </aside>
+  </section>
+
+  <section class="timeline" aria-label="Timeline">
+    <div class="transport">
+      <button id="toStart" class="btn icon" type="button" aria-label="Back to the start" title="Back to the start">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 5h2.4v14H6zM19 5v14L9 12z" fill="currentColor"/></svg>
+      </button>
+      <button id="play" class="btn play" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+        <span id="playLabel">Play</span>
+      </button>
+      <div class="pos" id="pos">Bar 1</div>
+      <div class="spacer"></div>
+      <button id="undo" class="btn" type="button" disabled>Undo</button>
+      <button id="remove" class="btn" type="button" disabled>Remove move</button>
+      <button id="clear" class="btn" type="button">Start over</button>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="zoomOut" class="btn icon" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+        <button id="zoomIn" class="btn icon" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="tl">
+      <div class="tl-labels" aria-hidden="true">
+        <div class="lab ruler">Bar</div>
+        <div class="lab top">Switch</div>
+        <div class="lab dance">Dance</div>
+        <div class="lab music">Music</div>
+      </div>
+      <div class="tl-scroll" id="scroll">
+        <div class="tl-inner" id="inner">
+          <canvas id="ruler"></canvas>
+          <div class="dance-row top-row" id="rowTop"></div>
+          <div class="dance-row" id="row"></div>
+          <canvas id="wave"></canvas>
+          <div class="playhead" id="ph"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="script.js?v=2026-12-15g"></script>
+</body>
+</html>
