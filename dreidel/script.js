@@ -2,7 +2,7 @@
 //   נ Nun = nothing · ג Gimel = take the pot · ה Hei = take half · ש Shin = put one in
 // The table, bowl, coins and dreidel are 3D (three.js); the people are drawn busts behind the table.
 import * as THREE from './lib/three.module.min.js';
-import { CAST, drawPerson } from './characters.js?v=2026-12-11c';
+import { CAST, drawPerson } from './characters.js?v=2026-12-14';
 
 const $ = (s) => document.querySelector(s);
 const TAU = Math.PI * 2;
@@ -26,6 +26,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('dreidel.' + k, JSON.stringify(v)); } catch (e) {} },
 };
 const setup = Object.assign({ seats: {}, names: {}, coins: 10, rounds: 5, rules: 'traditional' }, store.get('setup', {}));
+if (setup.names && /^(mrs|ms)\.?\s+cortez$/i.test((setup.names.grandma || '').trim())) delete setup.names.grandma;   // the old spelling, saved before 2026-12-14: now Ms. Cortes
 
 /* ------------------------------------------------------------------ sound (all made here, no files) */
 const sfx = (() => {

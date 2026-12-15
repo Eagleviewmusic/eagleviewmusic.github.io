@@ -9,7 +9,7 @@ export const CAST = [
   { id: 'verity',  name: 'Verity',  skin: '#cf9765', hair: 'short',    hairColor: '#3b2416', shirt: '#3f9b6b', trim: '#d9f2e3', glasses: 'square' },
   { id: 'hannah',  name: 'Hannah',  skin: '#fbdfc9', hair: 'braids',   hairColor: '#c8592b', shirt: '#2fb3a8', trim: '#d4f5f1', freckles: true },
   { id: 'leo',     name: 'Leo',     skin: '#f2cc9c', hair: 'straight', hairColor: '#17171c', shirt: '#e3513f', trim: '#ffd9d2' },
-  { id: 'grandma', name: 'Mrs. Cortez', skin: '#f0c9a4', hair: 'grandma',  hairColor: '#26262c', shirt: '#8e5bb5', trim: '#e9d8f6', glasses: 'round', old: true },
+  { id: 'grandma', name: 'Ms. Cortes', skin: '#f0c9a4', hair: 'grandma',  hairColor: '#26262c', shirt: '#8e5bb5', trim: '#e9d8f6', glasses: 'round', old: true },
   { id: 'sofia',   name: 'Sofia',   skin: '#d9a172', hair: 'long',     hairColor: '#3a2319', shirt: '#f4c542', trim: '#fff1c2' },
   { id: 'dev',     name: 'Dev',     skin: '#b9794c', hair: 'wavy',     hairColor: '#1c1412', shirt: '#f2952c', trim: '#ffe2bf' },
   { id: 'eli',     name: 'Eli',     skin: '#5f3b28', hair: 'fade',     hairColor: '#120d0b', shirt: '#4a7fe0', trim: '#d6e4ff' },
