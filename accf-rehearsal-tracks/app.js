@@ -322,6 +322,13 @@
   let msg = '';
   let dragging = false;
 
+  // Keep room under the page for the player bar, whatever height its layout gives it.
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      if (!player.hidden) document.body.style.setProperty('--player-h', player.offsetHeight + 'px');
+    }).observe(player);
+  }
+
   function setMsg(m) { msg = m; syncInfo(); }
 
   function showPlayer() {
