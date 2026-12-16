@@ -71,7 +71,8 @@
     };
     if (mode !== 'visiting' && mode !== 'lesson') S.setActive(rec.id);   // a lesson's exercise never opens outside its lesson
     if (VC.lessons) VC.lessons.noteOpen(rec.id);
-    VC.app.load(S.clone(rec.ws));
+    if (o.keepScreen) o.keepScreen();                               // the pads on screen already are this layout (a song's copy, app.js songCopyKept)
+    else VC.app.load(S.clone(rec.ws));
     cur.baseKey = onScreenKey();                                    // as it settles on screen
     renderChip();
     if (isOpen()) renderSheet();
@@ -155,12 +156,12 @@
   }
   /* Song mode's Options → Save these pads as a chord layout (Phase 7): a copy of the pads on screen goes on the shelf;
      nothing on screen changes (the song keeps its own) */
-  function saveBoardAs(title, ws) {
+  function saveBoardAs(title, ws, quiet) {
     const lib = S.loadLib();
     const id = S.newId();
     lib[id] = EVM.stamp({ id, title: String(title).slice(0, 60), isCustom: true, ws: S.cleanWs(S.clone(ws)) }, null, S.keyOf);
     if (!S.saveLib(lib)) { toast('This browser is full — the chord layout could not be kept'); return null; }
-    toast('“' + lib[id].title + '” is on the Chord layouts shelf');
+    if (!quiet) toast('“' + lib[id].title + '” is on the Chord layouts shelf');
     return id;
   }
   function newWorkspace(title) {

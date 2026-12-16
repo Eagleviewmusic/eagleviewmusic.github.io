@@ -80,8 +80,10 @@
    open one: virtual_chordophone_active_song_v1):
      { id, title, createdAt, updatedAt, song: {
          v: 1, title, head (the playhead, beats),
-         board: <a chord layout: the song's own pads (D3); its key, scale,
-                 time and tempo are the song's>,
+         board: <a chord layout: the pads the song plays with; its key, scale,
+                 time and tempo are the song's. Since 2026-12-16 these are the
+                 pads on screen — the song takes them (takePads); only a song
+                 from someone else shows its own>,
          tracks: [{ id, kind: 'chords', sound, volume, muted, solo,
                     regions: [{ b, d, chord: { spec, voice? }, name, from, play, tie? }],
                     strikes: [{ b, d }] }],
@@ -89,7 +91,7 @@
          pats: { <id>: { title, meter, bpm, beats, hits: [{ i, b, g, r }] } } } }
    (header fields too: received, book, derivedFrom — EVMLibrary's)
 
-   API  open() · create(ws, title) · current() · song() · changed() · save(force) · boardChanged(ws)
+   API  open() · create(ws, title) · current() · song() · changed() · save(force) · boardChanged(ws) · takePads(ws)
         list() · openId(id) · saveAs(title) · rename(id, t) · remove(id) · receive(data, {visiting})
         linkData() · fileOf(ids) · restoreFile(json) · barsOf(song) · readOnly() · nextTitle()
         addBeat(beat, at) · hasContent() · start() · end() · render() · notesOf(track)
@@ -221,7 +223,7 @@
     return song;
   }
 
-  /* a new song from the pads on screen: they become the song's own pads (D3), their beat its beat track */
+  /* a new song from the pads on screen: it plays with them (a copy is kept with it), their beat its beat track */
   function fromLayout(ws, title) {
     const board = S.cleanWs(clone(ws));
     const m = R.meterOf(board.meter);
@@ -324,7 +326,7 @@
     tellChange();
     return cur.song;
   }
-  /* a new song from the pads on screen (D3): its own copy of them, and their beat as its beat track */
+  /* a new song from the pads on screen: a copy of them (it plays with the pads on screen — takePads), and their beat as its beat track */
   function create(ws, title) {
     if (cur) { settle(); save(); }
     const now = Date.now();
@@ -585,6 +587,30 @@
     cur.song.board = next;
     cur.song.tracks[armed()].sound = next.sound;
     changed();
+  }
+  /* THE SONG TAKES THE PADS ON SCREEN (the user, 2026-12-16 — D3 reversed: "if I make a custom chord set up and press
+     song, all it does is enable the song, it won't change the chords I'm using"). Song mode, a song opened from the
+     shelf, a new one: the pads stay, and the song open takes them — key, scale, time, tempo, every pad. Its music is
+     kept: chords on the line are key-relative, so they come out in the pads' key. The sound: a track with music in it
+     keeps its own (nothing recorded changes instrument) and the pads play it; an empty one takes the pads'.
+     One Undo step, so Undo puts the song's own pads back. Not in a song from someone else (read-only).
+     Returns null (nothing taken) or { changed, sound } — sound is what the pads play now. */
+  function takePads(ws) {
+    if (!cur || readOnly()) return null;
+    const next = S.cleanWs(clone(ws));
+    const tr = cur.song.tracks[armed()];
+    if (tr && (tr.regions.length || tr.strikes.length)) next.sound = tr.sound;
+    const same = EVM.stableStringify(next) === EVM.stableStringify(cur.song.board);
+    if (!same) {
+      undos.push(snapshot());
+      if (undos.length > UNDO_MAX) undos.shift();
+      redos = [];
+      lastGroup = null;
+      cur.song.board = next;
+      if (tr) tr.sound = next.sound;
+      changed();
+    }
+    return { changed: !same, sound: next.sound };
   }
   let boardAt = 0;
   function boardUndo() {
@@ -1661,7 +1687,7 @@
 
   VC.song = {
     K, MAX_TRACKS, MAX_BARS,
-    open, create, save, changed, boardChanged, addBeat, cleanSong, fromLayout, batch, settle, full: () => full,
+    open, create, save, changed, boardChanged, takePads, addBeat, cleanSong, fromLayout, batch, settle, full: () => full,
     list, openId, saveAs, rename, remove, receive, linkData, fileOf, restoreFile, barsOf, readOnly, songKey, nextTitle,
     current: () => cur, song: () => (cur ? cur.song : null), armed,
     hasContent, start, end, contentEnd, render, notesOf,

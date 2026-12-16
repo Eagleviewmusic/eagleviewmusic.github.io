@@ -62,12 +62,16 @@
        toggleMod, the Modifiers tab, modEdit)
      • SONG MODE (2026-12-05, Song Projects design — the user: "Take all,
        start"; Phase 1): the SONG key beside Play opens the song panel
-       (song-panel.js) above the pads. THE SONG HAS ITS OWN PADS (D3): Song
-       mode puts the song's copy of the pads on screen (W) and keeps the chord
-       layout aside (layoutW) untouched — changes to the pads go to the song
-       (changed → VC.song.boardChanged), never to the Library's layout, and
-       VC.app.ws() still answers with the layout. Play plays the song, ● records
-       (One chord at a time is on for a take, D5). setSong / swapIn.
+       (song-panel.js) above the pads. Play plays the song, ● records (One
+       chord at a time is on for a take, D5). setSong / padsForSong.
+     • THE PADS STAY (the user, 2026-12-16 — reverses D3, "the song has its
+       own pads"): pressing SONG changes nothing on screen. The song open
+       takes the pads (VC.song.takePads), and a change to them in Song mode
+       goes to the song AND the chord layout. Only a song from someone else
+       (read-only) or one with music in another time signature shows its own
+       pads, with the layout waiting in layoutW (VC.app.ws() answers with it).
+       Save my copy of someone else's song files its pads as a chord layout of
+       yours and opens it (songCopyKept).
    ========================================================================== */
 (function () {
   'use strict';
@@ -86,11 +90,14 @@
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const meter = () => R.meterOf(W.meter);
   let editing = false;                      // Edit the board
-  let songOn = false;                       // Song mode: W is the song's own pads (D3), the chord layout waits in layoutW
-  let layoutW = null;
+  let songOn = false;                       // Song mode: the pads stay the chord layout's, and the song plays with them (2026-12-16)
+  let layoutW = null;                       // set only while a song shows ITS OWN pads (someone else's, or another time): the layout waits here
   const SG = () => VC.song;
   function changed() {
-    if (songOn) { SG().boardChanged(W); return; }          // the song's pads: kept with the song, never in the layout
+    if (songOn) {
+      SG().boardChanged(W);                                // the song keeps the pads it plays with (refused in someone else's)
+      if (layoutW) return;                                 // the song's own pads on screen: your chord layout waits, untouched
+    }
     if (VC.library) VC.library.changed();
   }
   function prefsChanged() { S.savePrefs(); }
@@ -1216,8 +1223,8 @@
   function renderOptionsPop() {
     let h = '<div class="pop-head">Options</div>' + toggleRow('opt-mono', 'One chord at a time', PR.mono, 'A new chord takes over from the one before');
     if (songOn && VC.songTiming) h += '<button type="button" class="pop-link" id="opt-timing">Line up the timing… <small class="pop-small">' + esc(VC.songTiming.words()) + '</small></button>';
-    if (songOn && VC.songExport) h += '<button type="button" class="pop-link" id="opt-export">Save the song as a file… <small class="pop-small">MP3 · WAV · MIDI</small></button>' +
-      '<button type="button" class="pop-link" id="opt-pads">Save these pads as a chord layout… <small class="pop-small">the song’s own pads, on the Chord layouts shelf</small></button>';
+    if (songOn && VC.songExport) h += '<button type="button" class="pop-link" id="opt-export">Save the song as a file… <small class="pop-small">MP3 · WAV · MIDI</small></button>';
+    if (songOn && layoutW) h += '<button type="button" class="pop-link" id="opt-pads">Save these pads as a chord layout… <small class="pop-small">the song’s own pads, on the Chord layouts shelf</small></button>';   // only a song's own pads: yours are a layout already
     if (can('editChord')) h += '<button type="button" class="pop-link" id="opt-reset">Put every chord back as it was</button>';
     if (can('layoutSettings')) h += '<button type="button" class="pop-link" id="opt-layout">Layout settings…</button>';
     h += '<button type="button" class="pop-link" id="opt-help">How this works</button>';
@@ -2100,17 +2107,55 @@
 
   /* ================= SONG MODE (Song Projects, Phase 1) ================= */
   const songAllowed = () => !(lessons().active() || lessons().previewing() || VC.links.EMBED === 'preview');
+  /* THE PADS STAY (the user, 2026-12-16: "if I make a custom chord set up and press song, all it does is enable the
+     song, it won't change the chords I'm using" — this reverses D3, the song's own copy of the pads on screen).
+     Your songs play with the pads on screen: the song open takes them (song.js takePads) — key, scale, time, tempo,
+     every pad — and a change to them in Song mode is a change to your chord layout too. Two songs still show their
+     OWN pads, with yours waiting behind them (layoutW) until Song mode ends or one of your songs opens:
+       • a song from someone else (read-only, or visiting) — it is kept as it came;
+       • a song with music in another time signature — a song's time cannot change once it has music. */
+  function padsForSong(fresh) {
+    const song = SG().song();
+    const own = !SG().readOnly() && !(SG().hasContent() && song.board.meter !== (layoutW || W).meter);
+    if (!own) {
+      if (!layoutW) layoutW = W;
+      swapIn(S.cleanWs(S.clone(song.board)));
+      if (!SG().readOnly()) toast('“' + song.title + '” is in ' + song.board.meter + ', so its own pads are on the screen — yours come back when you leave Song mode');
+      return;
+    }
+    if (layoutW) { const back = layoutW; layoutW = null; swapIn(back); }   // back from a song's own pads: yours again
+    else settleForSong();
+    const took = SG().takePads(W);
+    if (!took) return;
+    if (took.sound !== W.sound) {                            // a track with music keeps its sound: the pads play it
+      W.sound = took.sound;
+      if (window.Samples && Samples.isSampled(W.sound)) Samples.want(W.sound);
+      if (VC.library) VC.library.changed();
+      renderAll();
+    }
+    if (took.changed && !fresh && SG().hasContent()) toastAction('“' + song.title + '” plays with these pads now', 'Undo', () => SG().undo());
+  }
+  /* Song mode on or off with the same pads: what was playing stops, and the beat is the song's beat track (in Song
+     mode) or the pads' own loop (out of it) — what swapIn did when the pads changed too */
+  function settleForSong() {
+    PL.stop();
+    PL.releaseAll();
+    if (editing) { editing = false; document.body.classList.remove('editing'); $('edit-banner').hidden = true; capturing = null; renderEditHint(); }
+    closePop();
+    if (isOpen('box-sheet')) closeSheet('box-sheet');
+    PL.setBeat(songOn ? null : W.beat);
+    renderAll();
+  }
   function setSong(on) {
     if (!!on === songOn) return;
     if (on) {
       if (!songAllowed()) return;
       if (VC.library) VC.library.save();                    // the layout keeps itself first
       const made = !SG().open();
-      const song = made ? SG().create(W) : SG().song();
-      layoutW = W;
+      if (made) SG().create(W);
       songOn = true;
       document.body.classList.add('song');
-      swapIn(S.cleanWs(S.clone(song.board)));
+      padsForSong(made);
       VC.songPanel.show();
       if (made) toast(SG().full() ? 'This browser is full — this new song will not be kept. Download your songs, then delete some.' : 'A new song, with these pads — press ● to record');
     } else leaveSong(false);
@@ -2125,19 +2170,30 @@
     document.body.classList.remove('song', 'song-rec');
     const back = layoutW;
     layoutW = null;
-    if (!quiet && back) swapIn(back);
+    if (!quiet) { if (back) swapIn(back); else settleForSong(); }   // the same pads stay; a song's own give yours back
     syncSong();
   }
   /* A SONG COMES ONTO THE SCREEN (Phase 4: opened from the shelf, made new, a copy, or from a link): Song mode
-     opens with it, or — already in Song mode — its pads take the place of the last song's */
+     opens with it, or — already in Song mode — it takes the pads on screen (padsForSong) */
   function showSong() {
     if (!SG().song()) return;
     if (!songOn) { setSong(true); return; }
     VC.songPanel.hide();
-    swapIn(S.cleanWs(S.clone(SG().song().board)));
+    padsForSong(false);
     VC.songPanel.show();
     syncSong();
     requestAnimationFrame(layoutBoxes);
+  }
+  /* SAVE MY COPY of someone else's song (2026-12-16): the copy is yours, and so are the pads it came with — they stay
+     on the screen and are filed as a chord layout of yours by the same name, which opens (nothing of yours is written
+     over). From then on the song and the layout are the same pads. False: nothing done (the caller shows the song). */
+  function songCopyKept(title) {
+    if (!songOn || !layoutW || SG().readOnly() || !VC.library) return false;
+    const id = VC.library.saveBoardAs(title, W, true);
+    if (!id) return false;                                 // the browser is full: as before, the copy takes your pads
+    VC.library.open(id, { fresh: true, keepScreen: () => { layoutW = null; } });
+    syncSong();
+    return true;
   }
   /* the song open was deleted: the newest one left opens, or Song mode closes (a new one is made next time) */
   function songRemoved() {
@@ -2160,6 +2216,8 @@
      signature stops it, and that can only come back in an empty song). */
   function songBoardBack(ws) {
     if (!songOn || !ws) return;
+    // the pads are your chord layout's too (2026-12-16), unless the song shows its own (layoutW): the layout follows
+    if (!layoutW && VC.library) VC.library.changed();
     const was = W;
     W = S.cleanWs(S.clone(ws));
     C.setScale(W.scale);
@@ -2177,9 +2235,9 @@
     toast('This song came from someone else — Save my copy (top right) to change it');
     return true;
   }
-  /* a new song from the pads on screen (in Song mode: the song's own pads) */
+  /* a new song from your pads (the chord layout's — not a song's own, if one is on screen) */
   function newSong(title) {
-    SG().create(W, title);
+    SG().create(layoutW || W, title);
     showSong();
   }
   function syncSong() {
@@ -2279,8 +2337,8 @@
     prefs: () => Object.assign({}, PR, { bpm: W.bpm }, songOn && SG().recording() ? { mono: true } : {}),   // D5: one chord at a time for a take
     prefsRaw: () => PR,
     state: () => ({ beat: W.beat, meter: W.meter }),
-    ws: () => (songOn ? layoutW : W),                      // the chord layout (the Library's), also in Song mode
-    board: () => W,                                        // the pads on screen (the song's own, in Song mode)
+    ws: () => (songOn && layoutW ? layoutW : W),           // the chord layout (the Library's), also behind a song's own pads
+    board: () => W,                                        // the pads on screen (a song's own, while one shows them)
     boxPlay: (id, plain) => {
       const spec = specOf(id, plain), voice = voiceNow(id, plain);
       const chord = { spec, voice: voice || undefined, name: C.describe(spec, voice, W.key).letter };
@@ -2288,7 +2346,7 @@
     },
     songOn: () => songOn, setSong, songChip, soundName, releaseHolds, songEnded: () => VC.songPanel.ended(), songBoardBack, songRO,
     lineInfo, lineChord, openLineRhythm, padRhythm: id => (shown().indexOf(id) !== -1 ? rhythmOf(id) : null),
-    showSong, songRemoved, newSong, songAllowed, syncSong, trackSound, soundGroups: sel => soundOptions(sel),
+    showSong, songRemoved, newSong, songCopyKept, songAllowed, syncSong, trackSound, soundGroups: sel => soundOptions(sel),
     sheetOpen: () => !!topSheet(), miniStrip, toastAction, songBeatName,
     light, toast, transportChanged, setBeat, openSheet, closeSheet, note, load, renderAll,
     keyAndScale, boardColors, meta, tonicColor: () => tonicColor()

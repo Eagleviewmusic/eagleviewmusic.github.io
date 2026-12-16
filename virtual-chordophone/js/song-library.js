@@ -80,7 +80,7 @@
     if (shared.length) h += '<div class="lib-group"><div class="pick-label">Shared with you</div>' + shared.map(r => row(r, 'shared')).join('') + '</div>';
     h += '<div class="lib-group"><div class="pick-label">My song projects</div>' + (own.length ? own.map(r => row(r, 'own')).join('')
       : '<p class="note">None yet. <b>New song project</b> starts one from the pads on screen; the SONG key (bottom left) does too.</p>') + '</div>';
-    h += VC.app.note('songs-what', 'A song project keeps what you recorded — its chords, its beat and its own copy of the pads — apart from your chord layouts. It saves itself as you go; Undo takes a change back.');
+    h += VC.app.note('songs-what', 'A song project keeps what you recorded — its chords and its beat — and plays with the pads on your screen: opening one never changes your chords. A song someone sent you shows the pads it came with until you Save my copy. It saves itself as you go; Undo takes a change back.');
     return h;
   }
 
@@ -132,8 +132,12 @@
       head: SG.readOnly() ? 'Save my copy' : 'Save as…', value: SG.readOnly() ? (/\(my copy\)$/.test(c.title) ? c.title : c.title + ' (my copy)') : (/\(copy\)$/.test(c.title) ? c.title : c.title + ' (copy)'), ok: 'Save',
       done: t => {
         if (!t) return;
+        const theirs = SG.readOnly();
         if (!SG.saveAs(t)) { toast('This browser is full — the copy could not be kept. Download your songs, then delete some.'); return; }   // #10
-        VC.app.showSong(); VC.app.closeSheet('lib-sheet'); toast('Saved as “' + t + '” — it is yours to change');
+        VC.app.closeSheet('lib-sheet');
+        // Save my copy (2026-12-16): its pads stay on screen, filed as a chord layout of yours by the same name
+        if (theirs && VC.app.songCopyKept(t)) { toast('Saved as “' + t + '” — it is yours to change, and its pads are your chord layout “' + t + '”'); return; }
+        VC.app.showSong(); toast('Saved as “' + t + '” — it is yours to change');
       }
     });
   }
