@@ -14,7 +14,12 @@
 
    TRASH, FULL SCREEN, VOICE (2026-12-15, the user's ask): Trash deletes the highlighted block, and a block
    carried onto it is deleted; Full screen fills the screen with the stage (Play far left, Exit bottom
-   right); the voice button beside "Dance moves" makes a tapped move say its name in French. */
+   right); the voice button beside "Dance moves" makes a tapped move say its name in French.
+
+   ADD + FLIP (2026-12-16, the user's ask): the Add button lives in the timeline's row of buttons (no longer
+   with the dance moves). The flip button beside the dance moves puts the timeline at the top of the screen,
+   under the title bar, with its row of buttons at its BOTTOM; the stage and the moves sit below it
+   (on a narrow screen: timeline, stage, moves). Saved as `flip`; never in watch mode. */
 
 import { Stage, MOVES, MOVE, movePose, idlePose, blendInto } from './dancer.js?v=2026-12-15e';
 import { SONGS } from './songs.js?v=2026-12-15';
@@ -30,10 +35,10 @@ const BLEND = 0.3;                                  // beats used to glide from 
 const PEAK_RATE = 200;                              // waveform points per second
 
 const el = {
-  song: $('song'), girl: $('dGirl'), boy: $('dBoy'), moves: $('moves'), addMove: $('addMove'), caption: $('caption'),
+  song: $('song'), girl: $('dGirl'), boy: $('dBoy'), moves: $('moves'), addMove: $('addMove'), addName: $('addName'), caption: $('caption'),
   play: $('play'), playIcon: $('playIcon'), playLabel: $('playLabel'), toStart: $('toStart'), pos: $('pos'),
   undo: $('undo'), trash: $('trash'), clear: $('clear'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'),
-  transport: document.querySelector('.transport'), full: $('full'), fullTxt: $('fullTxt'), fsPlay: $('fsPlay'), fsPlayIcon: $('fsPlayIcon'), voice: $('voice'),
+  transport: document.querySelector('.transport'), full: $('full'), fullTxt: $('fullTxt'), fsPlay: $('fsPlay'), fsPlayIcon: $('fsPlayIcon'), voice: $('voice'), flip: $('flip'),
   scroll: $('scroll'), inner: $('inner'), ruler: $('ruler'), wave: $('wave'), row: $('row'), top: $('rowTop'), ph: $('ph'), toast: $('toast')
 };
 
@@ -45,7 +50,8 @@ const state = {
   dancer: saved.dancer === 'boy' ? 'boy' : 'girl',
   dances: saved.dances || {},
   ppb: ZOOMS.includes(saved.ppb) ? saved.ppb : 48,
-  voice: saved.voice === true            // a tapped move says its name
+  voice: saved.voice === true,           // a tapped move says its name
+  flip: !WATCH && saved.flip === true    // the timeline at the top of the screen
 };
 let song = null, blocks = [], sel = null, nextId = 1;
 let buffer = null, peaks = null, peakMax = 1, duration = 0;
@@ -70,7 +76,7 @@ function audio() {
 function save() {
   if (WATCH) return;                        // someone's sent dance: never kept on this computer
   state.dances[state.songId] = blocks.map(pack);
-  try { localStorage.setItem(STORE, JSON.stringify({ song: state.songId, dancer: state.dancer, dances: state.dances, ppb: state.ppb, voice: state.voice })); } catch (e) {}
+  try { localStorage.setItem(STORE, JSON.stringify({ song: state.songId, dancer: state.dancer, dances: state.dances, ppb: state.ppb, voice: state.voice, flip: state.flip })); } catch (e) {}
 }
 let toastTimer = 0;
 function toast(text) {
@@ -407,9 +413,11 @@ function onRowDown(e) {
         document.body.classList.add('carrying');
         const hot = overTrash(this.x, this.y);
         if (hot !== this.hot) { this.hot = hot; el.trash.classList.toggle('hot', hot); }
-        /* Lifted above the timeline (on the way to the Trash): the block waits in its own place, and
-           fades while it is over the Trash. Let go anywhere else up there and nothing has changed. */
-        if (hot || this.y < el.scroll.getBoundingClientRect().top - 4) {
+        /* Carried off the rows (on the way to the Trash, which is above them, or below them when the
+           screen is flipped): the block waits in its own place, and fades while it is over the Trash.
+           Let go anywhere else off the rows and nothing has changed. */
+        const rows = el.scroll.getBoundingClientRect();
+        if (hot || this.y < rows.top - 4 || this.y > rows.bottom + 4) {
           if (JSON.stringify(pack(b)) !== home) {
             delete b.r; delete b.d; delete b.n; Object.assign(b, JSON.parse(home)); renderBlocks();
           }
@@ -533,10 +541,12 @@ el.moves.addEventListener('keydown', e => {
   const card = e.target.closest('.move');
   if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); showMove(MOVE[card.dataset.id], card); }
 });
-/* Add: the picked move goes in the first free place at or after the pointer line. */
+/* Add (in the timeline's row of buttons): the picked move goes in the first free place at or after the
+   pointer line. Before a move is picked it looks dimmed and says "Add a move"; a press says how it works. */
 el.addMove.onclick = () => {
   const m = MOVE[picked];
-  if (!m || !total) return;
+  if (!m) return toast('Tap a dance move first, then Add puts it at the pointer line.');
+  if (!total) return;
   const s = fitAfter(Math.max(0, Math.ceil(beatOfTime(now()) - 1e-6)), m.len);
   if (s === null) return toast('There is no room after the pointer line.');
   addBlock(m.id, { s, n: 1 });
@@ -544,8 +554,8 @@ el.addMove.onclick = () => {
 function showMove(m, card) {
   picked = m.id;
   if (state.voice) say(m.name);
-  el.addMove.disabled = false; el.addMove.title = `Add ${m.name} at the pointer line`;
-  addTexts = [`＋ Add ${m.name}`, '＋ Add']; fitAdd();
+  el.addMove.classList.remove('idle'); el.addMove.title = `Add ${m.name} at the pointer line`;
+  el.addName.textContent = m.name; fitTransport();
   for (const c of el.moves.children) c.classList.toggle('on', c === card);
   /* The tapped move takes over the dancer, whatever the timeline says: once while the song plays
      (tap again for more), a few times when it is paused. Then the dancer goes back to the timeline. */
@@ -745,26 +755,37 @@ el.voice.onclick = () => {
 };
 
 /* ------------------------------------------------- the controls on one line */
-/* The controls under the stage always stay on one line (the user's ask, 2026-12-15). When they do not fit,
-   the "Bar 1 · beat 1" words go first, then the words on Play, Undo and Trash, then on Start over
-   (their pictures stay, and the words are still read out to a screen reader). */
-const FIT_STEPS = ['no-pos', 'tight', 'tighter'];
-/* The Add button beside Girl/Boy says as much as fits: "＋ Add Arabesque", else just "＋ Add". */
-let addTexts = ['Tap a move', '＋ Add'];
-function fitAdd() {
-  const b = el.addMove;
-  for (const t of addTexts) { b.textContent = t; if (b.scrollWidth <= b.clientWidth + 1) return; }
-}
+/* The timeline's row of buttons always stays on one line (the user's ask, 2026-12-15). When it does not fit,
+   the move's name on Add goes first ("＋ Add Arabesque" → "＋ Add"), then the clock beside "Bar 1 · beat 1",
+   then those words too, then the words on Play, Undo and Trash, then on Start over (their pictures stay, and
+   the words are still read out to a screen reader); then every button gets narrower, and last of all Add is
+   just "＋". */
+const FIT_STEPS = ['add-short', 'pos-short', 'no-pos', 'tight', 'tighter', 'squeeze', 'add-icon'];
+const LONGEST_NAME = MOVES.reduce((a, m) => (m.name.length > a.length ? m.name : a), 'a move');
 function fitTransport() {
-  const t = el.transport, label = el.playLabel.textContent;
+  const t = el.transport, label = el.playLabel.textContent, name = el.addName.textContent;
   el.playLabel.textContent = 'Pause';                 // measured with the wider word, so playing never overflows
+  el.addName.textContent = LONGEST_NAME;              // and with the longest move, so tapping moves never shifts the row
   t.classList.remove(...FIT_STEPS);
   for (const c of FIT_STEPS) {
     if (t.scrollWidth <= t.clientWidth + 1) break;
     t.classList.add(c);
   }
-  el.playLabel.textContent = label;
+  el.playLabel.textContent = label; el.addName.textContent = name;
 }
+
+/* ------------------------------------------------------------------- flip */
+/* The flip button beside the dance moves: the timeline goes to the top of the screen (its buttons under it),
+   the stage and the moves below. Narrow screens: timeline, stage, moves. */
+function setFlip(on) {
+  state.flip = on;
+  document.body.classList.toggle('flip', on);
+  el.flip.setAttribute('aria-pressed', String(on));
+  const t = on ? 'Flip: put the timeline back at the bottom' : 'Flip: put the timeline at the top';
+  el.flip.title = t; el.flip.setAttribute('aria-label', t);
+  stage.resize(); waveDirty = true;
+}
+el.flip.onclick = () => { setFlip(!state.flip); save(); };
 
 /* --------------------------------------------------------------- controls */
 function setDancer(kind) {
@@ -803,8 +824,10 @@ window.addEventListener('keydown', e => {
   else if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null) { e.preventDefault(); removeSel(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
 });
-new ResizeObserver(() => { stage.resize(); fitTransport(); fitAdd(); if (song) layout(); }).observe(document.body);
+new ResizeObserver(() => { stage.resize(); fitTransport(); if (song) layout(); }).observe(document.body);
 new ResizeObserver(() => stage.resize()).observe($('stage'));
+let transportW = 0;                       // the row of buttons can change width without the page doing so (a scroll bar)
+new ResizeObserver(() => { if (el.transport.clientWidth !== transportW) { transportW = el.transport.clientWidth; fitTransport(); } }).observe(el.transport);
 document.addEventListener('contextmenu', e => { if (e.target.closest('.move, .block, #wave, #ruler')) e.preventDefault(); });
 
 /* ---------------------------------------------------------- the Classroom */
@@ -892,6 +915,7 @@ el.song.value = state.songId;
 buildMoves();
 el.girl.setAttribute('aria-pressed', state.dancer === 'girl'); el.boy.setAttribute('aria-pressed', state.dancer === 'boy');
 setVoice(state.voice);
+setFlip(state.flip);
 stage.setDancer(state.dancer);
 makeThumbs();
 if (EMBED === 'preview') { /* the Classroom calls BalletBuilderPreview.openLink */ }
@@ -901,5 +925,5 @@ else if (WATCH) window.BalletBuilderPreview.openLink(location.href).then(r => {
   toast('This dance could not be opened.');
 });
 else loadSong(state.songId);
-fitTransport(); fitAdd();
+fitTransport();
 requestAnimationFrame(frame);

@@ -107,25 +107,20 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 }
 
 .moves { min-height: 0; display: flex; flex-direction: column; background: var(--plum-2); padding: 8px 10px 10px; border-left: 2px solid var(--gold); }
-.moves-head { display: flex; align-items: center; gap: 7px; row-gap: 6px; flex-wrap: wrap; margin-bottom: 7px; }
+.moves-head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; margin-bottom: 7px; }
 .moves-head .seg { flex: none; margin-left: auto; padding: 2px; border-radius: 10px; }
-.moves-head .seg button { font-size: 13.5px; padding: 6px 9px; border-radius: 8px; }
+.moves-head .seg button { font-size: 13.5px; padding: 6px 8px; border-radius: 8px; }
 .moves h2 { margin: 0; font-size: 15px; color: #fff; white-space: nowrap; }
-/* the voice button: on = a tapped move says its name */
-.voice {
+/* the round-cornered picture buttons beside "Dance moves": voice (on = a tapped move says its name) and flip */
+.head-btn {
   flex: none; width: 36px; height: 34px; padding: 0; display: grid; place-items: center; cursor: pointer;
   border-radius: 10px; border: 2px solid #6d5380; background: none; color: #d9c9e6;
 }
-.voice:hover { border-color: var(--gold); }
+.head-btn:hover { border-color: var(--gold); }
+.head-btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 .voice .waves { opacity: .4; }
-.voice[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 .voice[aria-pressed="true"] .waves { opacity: 1; }
 .voice[aria-pressed="true"] .slash { display: none; }
-.btn.add-move {
-  flex: 1 1 66px; max-width: max-content; min-width: 0; display: block;   /* says as much as fits (script.js fitAdd) */
-  background: var(--gold); border-color: var(--gold); min-height: 34px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.btn.add-move:disabled { background: none; border-color: #6d5380; color: #d9c9e6; opacity: 1; font-weight: 600; }
 .move-grid {
   flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 60px; align-content: start; gap: 6px;
   overflow-y: auto; overscroll-behavior: contain; padding: 2px 5px 24px 2px; margin: -2px -5px 0 -2px;
@@ -152,12 +147,29 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* When the row does not fit (script.js fitTransport): no-pos hides "Bar 1 · beat 1", tight leaves only
    the pictures on Play, Undo and Trash, tighter on Start over too. The hidden words stay for screen readers. */
 .ic-tight, .ic-tighter { display: none; flex: none; }
+.transport.pos-short { gap: 6px; }
+.transport.pos-short .pos { min-width: 122px; }       /* "Bar 40 · beat 2" without the clock */
+.transport.pos-short .pos small { display: none; }
 .transport.no-pos .pos { display: none; }
 .transport.tight { gap: 6px; padding-left: 8px; padding-right: 8px; }
 .transport.tight .txt, .transport.tighter .txt-last { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .transport.tight .ic-tight, .transport.tighter .ic-tighter { display: block; }
 .transport.tight .btn { padding-left: 9px; padding-right: 9px; min-width: 40px; justify-content: center; }
 .transport.tight .btn.play { min-width: 56px; padding: 6px 15px; }
+/* squeeze: every button narrower; add-icon: Add is just "＋" (both only on the smallest phones) */
+.transport.squeeze { gap: 4px; padding-left: 6px; padding-right: 6px; }
+.transport.squeeze .btn { padding-left: 6px; padding-right: 6px; min-width: 34px; }
+.transport.squeeze .btn.play { min-width: 46px; padding: 6px 10px; }
+.transport.squeeze .zoom { gap: 3px; }
+.transport.add-short .a-name, .transport.add-icon .a-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.transport.add-icon .btn.add-move { font-size: 20px; }
+/* Add: the move last tapped goes in at the pointer line. Gold once a move is picked; before that it is
+   dimmed with a dashed edge and says "Add a move" (a press says how it works). */
+.btn.add-move { background: var(--gold); border-color: var(--gold); gap: 5px; }
+.btn.add-move .a-plus { font-size: 1.15em; line-height: 1; }
+.btn.add-move:hover { border-color: var(--plum); }
+.btn.add-move.idle { background: #fff; border-color: #cdbba6; border-style: dashed; color: var(--muted); }
+.btn.add-move.idle:hover { border-color: var(--plum); }
 .btn {
   position: relative; white-space: nowrap;
   border: 2px solid #cdbba6; background: #fff; border-radius: 11px; padding: 6px 13px; font-weight: 800; font-size: 14px; cursor: pointer;
@@ -258,12 +270,20 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* ---------- watching a dance someone sent (the Classroom's Inbox and My Work): play it, change nothing ---------- */
 .watch-tag { display: none; }
 .watching .watch-tag { display: block; font-weight: 800; font-size: 15px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.watching .pick, .watching .seg, .watching .moves, .watching #undo, .watching #trash, .watching #clear { display: none; }
+.watching .pick, .watching .seg, .watching .moves, .watching #addMove, .watching #undo, .watching #trash, .watching #clear { display: none; }
 .embed-preview .bar { display: none; }                  /* the Classroom's own bar names the student and the song */
 .watching .top { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .watching .block { cursor: pointer; }
 .watching .block .grip { display: none; }
 .watching .block .name { padding-right: 5px; }
+
+/* ---------- flipped (the flip button beside the dance moves) ---------- */
+/* The timeline goes to the top, under the title bar, with its row of buttons at its bottom; the stage and the
+   moves fill the rest below it. On a narrow screen the stage and the moves keep their order: timeline, stage, moves. */
+.timeline { display: flex; flex-direction: column; }
+.flip .timeline { order: -1; border-top: 0; border-bottom: 2px solid var(--gold); }
+.flip .transport { order: 1; border-top: 1px solid var(--line); }
+.flip .tl { border-top: 0; }
 
 /* ---------- small or narrow screens ---------- */
 /* Narrow and not wide-and-short: the stage on top, the moves under it. The moves show two rows (and a peek at

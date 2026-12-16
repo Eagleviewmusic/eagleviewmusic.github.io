@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#2A1638">
 <!-- Change the ?v= on style.css and script.js (and on the imports at the top of script.js) whenever they change: the site keeps them for hours, the page for minutes. -->
-<link rel="stylesheet" href="style.css?v=2026-12-15-hub1">
+<link rel="stylesheet" href="style.css?v=2026-12-16-flip1">
 <script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
@@ -63,7 +63,7 @@
     </div>
     <aside class="moves" aria-label="Dance moves">
       <div class="moves-head"><h2>Dance moves</h2>
-        <button id="voice" class="voice" type="button" aria-pressed="false" aria-label="Say the name of each move I tap" title="Say the name of each move I tap: off">
+        <button id="voice" class="head-btn voice" type="button" aria-pressed="false" aria-label="Say the name of each move I tap" title="Say the name of each move I tap: off">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
             <circle cx="8.6" cy="7.6" r="3.7" fill="currentColor"/>
             <path d="M2 21c0-3.9 3-6.6 6.6-6.6s6.6 2.7 6.6 6.6z" fill="currentColor"/>
@@ -75,7 +75,11 @@
           <button id="dGirl" type="button" aria-pressed="true">Girl</button>
           <button id="dBoy" type="button" aria-pressed="false">Boy</button>
         </div>
-        <button id="addMove" class="btn add-move" type="button" disabled title="Tap a move to watch it, then press Add to put it on the timeline">Tap a move</button></div>
+        <button id="flip" class="head-btn flip-btn" type="button" aria-pressed="false" aria-label="Flip: put the timeline at the top" title="Flip: put the timeline at the top">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7.5 20V4M3.5 8l4-4 4 4"/><path d="M16.5 4v16M12.5 16l4 4 4-4"/>
+          </svg>
+        </button></div>
       <div class="move-grid" id="moves"></div>
     </aside>
   </section>
@@ -91,6 +95,9 @@
       </button>
       <div class="pos" id="pos">Bar 1</div>
       <div class="spacer"></div>
+      <button id="addMove" class="btn add-move idle" type="button" title="Tap a dance move to watch it, then press Add to put it at the pointer line">
+        <span class="a-plus" aria-hidden="true">＋</span><span class="a-word">Add</span><span class="a-name" id="addName">a move</span>
+      </button>
       <button id="undo" class="btn" type="button" disabled title="Undo">
         <svg class="ic-tight" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13.5 4.5 9 9 4.5"/><path d="M4.5 9h10a5.5 5.5 0 0 1 0 11H11"/></svg>
         <span class="txt">Undo</span>
@@ -132,6 +139,6 @@
 </main>
 
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="script.js?v=2026-12-15-narrow1"></script>
+<script type="module" src="script.js?v=2026-12-16-flip1"></script>
 </body>
 </html>
