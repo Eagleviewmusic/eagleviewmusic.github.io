@@ -33,6 +33,15 @@ button, select { font: inherit; color: inherit; }
 }
 .brand { flex: none; display: flex; align-items: center; gap: 9px; font: italic 700 21px Georgia, "Times New Roman", serif; color: var(--gold); margin-right: auto; white-space: nowrap; }
 .brand img { border-radius: 9px; display: block; }
+/* back to the Eagle View Music hub (hidden when the app is framed, as in the Classroom) */
+.evm-home {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px;
+  border-radius: 999px; background: #1d0f29; color: #e8d9f2; border: 1px solid #5b3d73;
+  font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap;
+}
+.evm-home:hover { color: var(--gold); border-color: var(--gold); }
+.in-iframe .evm-home { display: none; }
+@media (max-width: 760px) { .evm-home .evm-home-label { display: none; } .evm-home { padding: 0 11px; } }
 .pick { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; min-width: 0; }
 .pick select {
   max-width: 46vw; min-width: 0; padding: 7px 30px 7px 12px; border-radius: 10px; border: 2px solid #5b3d73; background: #fff; color: var(--ink);
