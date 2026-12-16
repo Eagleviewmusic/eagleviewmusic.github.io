@@ -124,6 +124,15 @@
   document.addEventListener('pointerdown', wake, { capture: true });
   document.addEventListener('keydown', wake, { capture: true });
 
+  // embedded (a Google Sites page): a press inside the frame takes the keyboard. The bars and the keyboard
+  // picture cancel their press, and in Chrome a cancelled press never gives the frame the keyboard, so the
+  // number keys went to the outside page even after a bar was clicked (2026-12-15; Solfege Tower's fix)
+  if (window.self !== window.top) {
+    const grabKeys = () => { if (!document.hasFocus()) window.focus(); };
+    document.addEventListener('pointerdown', grabKeys, true);
+    document.addEventListener('pointerup', grabKeys, true);
+  }
+
   /* what this browser was last on, as it is saved now, with what was played just this time on top */
   function restore() {
     const d = RR.device.practice && typeof RR.device.practice === 'object' ? RR.device.practice : null;

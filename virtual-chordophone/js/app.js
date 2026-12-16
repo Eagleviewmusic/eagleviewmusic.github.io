@@ -2256,6 +2256,14 @@
   document.addEventListener('keydown', () => PL.audio(), { once: true, capture: true });
   if (VC.links.EMBED === 'preview') document.body.classList.add('embed-preview');
   if (window.top !== window) document.documentElement.classList.add('in-iframe');
+  // embedded (a Google Sites page): a press inside the frame takes the keyboard. The pads cancel their press,
+  // and in Chrome a cancelled press never gives the frame the keyboard, so the hot keys went to the outside
+  // page even after a pad was clicked (2026-12-15; the Solfege Tower's fix of 2026-11-16)
+  if (window.top !== window) {
+    const grabKeys = () => { if (!document.hasFocus()) window.focus(); };
+    document.addEventListener('pointerdown', grabKeys, true);
+    document.addEventListener('pointerup', grabKeys, true);
+  }
   lessons().wire();
   renderAll();
   VC.library.boot().then(() => { lessons().applyShell(); syncSong(); });
