@@ -188,6 +188,16 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 :focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
 
+/* ---------- watching a dance someone sent (the Classroom's Inbox and My Work): play it, change nothing ---------- */
+.watch-tag { display: none; }
+.watching .watch-tag { display: block; font-weight: 800; font-size: 15px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.watching .pick, .watching .seg, .watching .moves, .watching #undo, .watching #remove, .watching #clear { display: none; }
+.embed-preview .bar { display: none; }                  /* the Classroom's own bar names the student and the song */
+.watching .top { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.watching .block { cursor: pointer; }
+.watching .block .grip { display: none; }
+.watching .block .name { padding-right: 5px; }
+
 /* ---------- small or narrow screens ---------- */
 @media (max-width: 900px) {
   .top { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }

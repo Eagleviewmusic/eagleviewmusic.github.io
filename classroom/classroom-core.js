@@ -60,6 +60,7 @@
     { test: /^virtual-flute$/i,             name: 'Virtual Flute',                                              emoji: '🎶' },
     { test: /^virtual-clarinet$/i,          name: 'Virtual Clarinet',                                           emoji: '🎷' },
     { test: /^virtual-trumpet$/i,           name: 'Virtual Trumpet',                                            emoji: '🎺' },
+    { test: /^ballet-builder$/i,            name: 'Ballet Builder',       folder: 'ballet-builder',             emoji: '🩰' },
   ];
   const ORCHESTRA = { flute: 'Virtual Flute', clarinet: 'Virtual Clarinet', trumpet: 'Virtual Trumpet', recorder: 'Virtual Recorder' };
 

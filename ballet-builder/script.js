@@ -5,13 +5,22 @@
    lasts, the dancer does ITS move instead of the Dance row's; the Dance row keeps its own time
    underneath, so the dancer drops back into it mid-move.
    Everything on the timeline is placed by "beats": beat k sounds at offset + k * spb seconds
-   (spb = seconds per dance beat, from the song's bpm in songs.js). */
+   (spb = seconds per dance beat, from the song's bpm in songs.js).
+
+   THE CLASSROOM (2026-12-15): window.BalletBuilderWork lets the Classroom's Send to the Teacher pack the
+   dance on screen into a #work=~ link (and Clear All empty it). That link opens in WATCH mode (the
+   Classroom's Inbox and 📁 My Work open it at ?embed=preview through window.BalletBuilderPreview): the
+   same stage and timeline, playable, but nothing can be changed and nothing is saved on that computer. */
 
 import { Stage, MOVES, MOVE, movePose, idlePose, blendInto } from './dancer.js?v=2026-12-15e';
 import { SONGS } from './songs.js?v=2026-12-15';
 
 const $ = id => document.getElementById(id);
 const STORE = 'ballet_builder_v1';
+const EMBED = new URLSearchParams(location.search).get('embed') || '';
+const WATCH = EMBED === 'preview' || /(^#|&)work=/.test(location.hash);   // watching a dance someone sent
+document.body.classList.toggle('watching', WATCH);
+document.body.classList.toggle('embed-preview', EMBED === 'preview');
 const ZOOMS = [10, 14, 20, 28, 36, 48, 64, 84];   // pixels per beat
 const BLEND = 0.3;                                  // beats used to glide from one move into the next
 const PEAK_RATE = 200;                              // waveform points per second
@@ -25,7 +34,7 @@ const el = {
 
 /* ------------------------------------------------------------------ state */
 let saved = {};
-try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
+if (!WATCH) try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) {}
 const state = {
   songId: SONGS.some(s => s.id === saved.song) ? saved.song : SONGS[0].id,
   dancer: saved.dancer === 'boy' ? 'boy' : 'girl',
@@ -53,6 +62,7 @@ function audio() {
 }
 
 function save() {
+  if (WATCH) return;                        // someone's sent dance: never kept on this computer
   state.dances[state.songId] = blocks.map(pack);
   try { localStorage.setItem(STORE, JSON.stringify({ song: state.songId, dancer: state.dancer, dances: state.dances, ppb: state.ppb })); } catch (e) {}
 }
@@ -81,7 +91,9 @@ function now() {
 }
 
 /* ------------------------------------------------------------------- song */
+let loading = 0;                          // only the last song asked for is kept
 async function loadSong(id) {
+  const ticket = ++loading;
   stop();
   song = SONGS.find(s => s.id === id) || SONGS[0];
   song = { offset: 0, beatsPerBar: 4, countEvery: 1, ...song };
@@ -94,13 +106,14 @@ async function loadSong(id) {
   try {
     const data = await (await fetch(song.file)).arrayBuffer();
     const buf = await audio().decodeAudioData(data);
-    if (state.songId !== song.id) return;
+    if (ticket !== loading) return;
     buffer = buf; duration = buf.duration;
     total = Math.max(1, Math.floor((duration - song.offset) / spb + 1e-6));
     makePeaks();
     blocks = blocks.filter(b => b.s >= 0 && b.s + blen(b) <= total);
     el.wave.dataset.msg = '';
   } catch (e) {
+    if (ticket !== loading) return;
     el.wave.dataset.msg = 'This song could not be loaded.';
   }
   layout(); renderBlocks();
@@ -199,8 +212,11 @@ function renderBlocks() {
     }
   }
   const hint = (row, text) => { const h = document.createElement('span'); h.className = 'hint'; h.textContent = text; row.appendChild(h); };
-  if (!count[0]) hint(el.row, 'Drag a dance move here, or tap a move and press Add');
-  if (!count[1]) hint(el.top, 'Drag a move up here to switch to it for a moment');
+  if (WATCH) { if (!count[0]) hint(el.row, 'No dance moves here'); }
+  else {
+    if (!count[0]) hint(el.row, 'Drag a dance move here, or tap a move and press Add');
+    if (!count[1]) hint(el.top, 'Drag a move up here to switch to it for a moment');
+  }
   syncButtons();
 }
 function blockEl(b, ghost) {
@@ -345,6 +361,7 @@ function onRowDown(e) {
   const b = blocks.find(x => x.id === +d.dataset.id);
   if (!b) return;
   e.preventDefault();
+  if (WATCH) { seek(timeOfBeat(b.s)); return; }       // watching: a block takes the pointer line to its start
   select(b.id);
   const before = snapshot(), m = MOVE[b.m];
   let moved = false;
@@ -648,12 +665,94 @@ el.scroll.addEventListener('scroll', () => { waveDirty = true; }, { passive: tru
 window.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('select, input, textarea')) return;
   if (e.code === 'Space') { e.preventDefault(); playing ? stop() : play(); }
+  else if (WATCH) {             // in the Classroom's Inbox or My Work, Esc goes back to the list
+    if (e.key === 'Escape') { try { if (parent !== window && parent.ClassroomViewer) parent.ClassroomViewer.back(); } catch (err) {} }
+  }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null) { e.preventDefault(); removeSel(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
 });
 new ResizeObserver(() => { stage.resize(); if (song) layout(); }).observe(document.body);
 new ResizeObserver(() => stage.resize()).observe($('stage'));
 document.addEventListener('contextmenu', e => { if (e.target.closest('.move, .block, #wave, #ruler')) e.preventDefault(); });
+
+/* ---------------------------------------------------------- the Classroom */
+/* A dance as a link: '~' + base64url of deflated JSON (the Classroom reads the same shape). */
+function toB64u(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function fromB64u(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function packValue(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream === 'undefined') return toB64u(bytes);
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+  return '~' + toB64u(new Uint8Array(await new Response(stream).arrayBuffer()));
+}
+async function unpackValue(v) {
+  try {
+    if (v.charAt(0) !== '~') return JSON.parse(new TextDecoder().decode(fromB64u(v)));
+    const stream = new Blob([fromB64u(v.slice(1))]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return JSON.parse(new TextDecoder().decode(await new Response(stream).arrayBuffer()));
+  } catch (e) { return null; }
+}
+/* The dance a #work= link carries, or null. */
+async function readWork(url) {
+  let raw = null;
+  try {
+    const u = new URL(url, location.href);
+    raw = new URLSearchParams(u.hash.replace(/^#/, '')).get('work') || u.searchParams.get('work');
+  } catch (e) { return null; }
+  const w = raw && await unpackValue(raw);
+  if (!w || w.kind !== 'student-work' || !Array.isArray(w.blocks) || !SONGS.some(s => s.id === w.song)) return null;
+  return w;
+}
+
+if (!WATCH) {
+  window.BalletBuilderWork = {
+    version: 1,
+    current: () => ({ title: song ? song.title : '', side: '', moves: blocks.length }),
+    /* Send to the Teacher: the dance on screen, its song and its dancer. */
+    async link(opts) {
+      const name = String((opts && opts.name) || '').trim().slice(0, 40);
+      const item = song.title, title = (item + (name ? ' — ' + name : '')).slice(0, 80);
+      const work = {
+        v: 1, kind: 'student-work', app: 'Ballet Builder', title, item, student: { name },
+        song: song.id, dancer: state.dancer, blocks: blocks.map(pack), sentAt: new Date().toISOString()
+      };
+      return { link: location.origin + location.pathname + '#work=' + await packValue(work), title, item, blank: !blocks.length };
+    },
+    /* Clear All: the song on screen goes back to an empty timeline (Undo still brings the dance back). */
+    startOver() {
+      if (blocks.length) { pushUndo(); blocks = []; sel = null; changed(); }
+      demoOff();
+      return { ok: true };
+    }
+  };
+} else {
+  window.BalletBuilderPreview = {
+    version: 1,
+    async openLink(url) {
+      const w = await readWork(url);
+      if (!w) return { ok: false };
+      state.dancer = w.dancer === 'boy' ? 'boy' : 'girl';
+      el.girl.setAttribute('aria-pressed', state.dancer === 'girl'); el.boy.setAttribute('aria-pressed', state.dancer === 'boy');
+      stage.setDancer(state.dancer); makeThumbs();
+      state.dances = { [w.song]: w.blocks };
+      el.song.value = w.song;
+      $('watchTag').textContent = w.title || 'A dance';
+      await loadSong(w.song);
+      return { ok: true, title: w.title || '' };
+    },
+    stop() { stop(); demoOff(); }
+  };
+}
 
 /* ------------------------------------------------------------------ start */
 for (const s of SONGS) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.title; el.song.appendChild(o); }
@@ -662,5 +761,11 @@ buildMoves();
 el.girl.setAttribute('aria-pressed', state.dancer === 'girl'); el.boy.setAttribute('aria-pressed', state.dancer === 'boy');
 stage.setDancer(state.dancer);
 makeThumbs();
-loadSong(state.songId);
+if (EMBED === 'preview') { /* the Classroom calls BalletBuilderPreview.openLink */ }
+else if (WATCH) window.BalletBuilderPreview.openLink(location.href).then(r => {
+  if (r.ok) return;
+  loadSong(state.songId);
+  toast('This dance could not be opened.');
+});
+else loadSong(state.songId);
 requestAnimationFrame(frame);

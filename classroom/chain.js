@@ -20,7 +20,7 @@
 
   // what opens a student's work for looking at: the app's own Preview frame (?embed=preview) + its openLink
   C.VIEW_APPS = { 'Rhythm Poetry': 'RhythmPoetryPreview', 'Song Writer': 'SongWriterPreview', 'Ostinato Builder': 'OstinatoPreview',
-    'Virtual Chordophone': 'ChordophonePreview', 'Music Stand': 'MusicStandPreview' };
+    'Virtual Chordophone': 'ChordophonePreview', 'Music Stand': 'MusicStandPreview', 'Ballet Builder': 'BalletBuilderPreview' };
   C.viewableWork = link => !!(link && link.ok && link.onSite && C.VIEW_APPS[link.app.name] && /[#?&](song|work|pair)=/.test(link.url));
 
   const ARROW = {

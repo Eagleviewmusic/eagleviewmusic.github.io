@@ -620,7 +620,7 @@
     if (!w) return false;
     try {
       const MR = w.MelodyReaderWork && w.MelodyReaderWork.assignment && w.MelodyReaderWork.assignment() ? w.MelodyReaderWork : null;
-      const A = MR || w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork || w.VirtualChordophoneWork;
+      const A = MR || w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork || w.VirtualChordophoneWork || w.BalletBuilderWork;
       if (A && typeof A.startOver === 'function') { const r = A.startOver(); return !!(r && r.ok); }
       const L = w.SW && w.SW.lessons;
       const meta = L && typeof L.meta === 'function' && L.meta();
@@ -694,6 +694,9 @@
   const musicStandIn = frame => workApiIn(frame, 'MusicStandWork');
   // Virtual Chordophone (2026-12-03): the workspace on screen goes with it — a #work= link the Inbox opens and plays
   const chordophoneIn = frame => workApiIn(frame, 'VirtualChordophoneWork');
+  // Ballet Builder (2026-12-15, the user: "when students press submit, it sends information over needed for the teacher to
+  // be able to play the dance"): the dance on screen goes with it — a #work= link the Inbox opens and plays, to score
+  const balletIn = frame => workApiIn(frame, 'BalletBuilderWork');
   function songWriterIn(frame) {
     try { const w = frame.contentWindow; return w && w.SW && w.SW.library && w.SW.score && w.SW.settings ? w : null; } catch (e) { return null; }
   }
@@ -731,14 +734,14 @@
   /* CHAINS: Send to the Teacher sends every thing in the chain, as ONE message (one score): each thing's work as it
      would go on its own, packed into the Classroom's chain link (classroom-core.js). A thing never flipped to that
      keeps work (one of WORK_APPS) is opened out of sight when the dialog opens, so its saved work goes too. */
-  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone', 'Melody Reader'];
+  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone', 'Melody Reader', 'Ballet Builder'];
   // the frame's work, packed: (name) → { link, item }; null for an app that keeps no work (a check-in)
   function workPacker(frame) {
     const mr = melodyReaderIn(frame);      // STATS: a Melody Reader assignment's table
     if (mr) return async () => { const card = mr.card(); return { link: await C.statsLink(card), item: card.title || '' }; };
     const sw = songWriterIn(frame);
     if (sw) return async name => { const w = await songWriterWorkLink(sw, name); return { link: w.link, item: w.title || '' }; };
-    const api = musicStandIn(frame) || ostinatoIn(frame) || chordophoneIn(frame) || rhythmPoetryIn(frame);
+    const api = musicStandIn(frame) || ostinatoIn(frame) || chordophoneIn(frame) || balletIn(frame) || rhythmPoetryIn(frame);
     if (!api) return null;
     return async name => {
       const w = await api.link({ name });
@@ -843,16 +846,18 @@
     const ms = sw ? null : musicStandIn(frame);
     const ob = sw || ms ? null : ostinatoIn(frame);
     const vc = sw || ms || ob ? null : chordophoneIn(frame);
-    const rp = sw || ms || ob || vc ? null : rhythmPoetryIn(frame);
+    const bb = sw || ms || ob || vc ? null : balletIn(frame);
+    const rp = sw || ms || ob || vc || bb ? null : rhythmPoetryIn(frame);
     let songTitle = '', rpNow = null;
     try { songTitle = sw ? sw.SW.library.currentTitle() : ''; } catch (e) { /* fine */ }
-    try { rpNow = rp ? rp.current() : ms ? ms.current() : ob ? ob.current() : vc ? vc.current() : null; } catch (e) { /* fine */ }
+    try { rpNow = rp ? rp.current() : ms ? ms.current() : ob ? ob.current() : vc ? vc.current() : bb ? bb.current() : null; } catch (e) { /* fine */ }
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
     const rpWord = ms ? 'music stand' : ob ? 'ostinato' : vc ? 'chord workspace' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
     const icon = ms ? '🎵' : ob ? '🥁' : vc ? '🎸' : '📝';
     // (2026-12-09, the stats sheet: what was played, never "still red")
     const what = mrCard ? `📊 Your stats for <b>“${esc(mrCard.title)}”</b> go with it: ${esc(C.statsWords(mrCard))}.`
       : sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
+      : bb ? `🩰 Your dance${rpNow && rpNow.title ? ` to <b>“${esc(rpNow.title)}”</b>` : ''} goes with it, so your teacher can play it and watch.${rpNow && rpNow.moves === 0 ? ' <b>It has no dance moves yet.</b>' : ''}`
       : rp || ms || ob || vc ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
                                          : `${icon} Your ${rpWord} goes with it, so your teacher can see what you made.`)
       : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`;
@@ -904,9 +909,9 @@
           msg.className = 'send-msg bad'; msg.textContent = 'Your song couldn\'t be packed up. Try again, or tell your teacher.';
           return;
         }
-      } else if (rp || ms || ob || vc) {
+      } else if (rp || ms || ob || vc || bb) {
         try {
-          const work = await (rp || ms || ob || vc).link({ name });
+          const work = await (rp || ms || ob || vc || bb).link({ name });
           if (!work || !/^https?:\/\//.test(work.link || '')) throw new Error('no link');
           body.kind = 'work'; body.link = work.link; body.item = work.item || thing;
         } catch (err) {
@@ -920,7 +925,7 @@
       const r = await C.mailbox('/send', { method: 'POST', body });
       if (r.ok) {
         keepCopy(body, r);
-        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${mr ? ' Keep practising: you can send your table again any time.' : sw || rp || ms || ob || vc ? ' You can keep working: send again any time.' : ''}</p>
+        form.innerHTML = `<h2>Sent! ✓</h2><p>Your teacher got it, ${esc(name)}. A copy is in <b>📁 My Work</b>, where your score will show up.${mr ? ' Keep practising: you can send your table again any time.' : sw || rp || ms || ob || vc || bb ? ' You can keep working: send again any time.' : ''}</p>
           <div class="row"><button class="btn primary" type="button" data-cancel>OK</button></div>`;
         form.querySelector('[data-cancel]').addEventListener('click', close);
         form.querySelector('[data-cancel]').focus();
