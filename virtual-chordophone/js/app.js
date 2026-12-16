@@ -8,11 +8,13 @@
 
    A CHORD BOX has three parts (2026-11-22, the user):
      • the main area = STRIKE       the whole chord once, ringing while held
-     • HOLD (bottom-left corner)    the chord's pre-built rhythm, in step with the BPM
+                                    (with its Hold switch on: the chord's rhythm — 2026-12-16)
+     • HOLD (bottom-left corner)    a switch: what the main area plays (below)
      • ⚙ (top-right corner)         its settings: Rhythm · Chord & notes
-   Keys: F S D A · G R · E W Q · 1–5 (and T on My board) strike; with Shift
-   held, or Caps Lock on, they Hold. Z X C V B are the modifier keys of the
-   pad played last (2.0). Space = Play / Stop.
+   Keys: F S D A · G R · E W Q · 1–5 (and T on My board) play the pads as
+   their Hold switch says; with Shift held, or Caps Lock on, the other one.
+   Z X C V B are the modifier keys of the pad played last (2.0).
+   Space = Play / Stop.
 
    2026-12-02 (Chordophone 1.5 Design, every recommendation taken):
      • any key, any of Theory's 19 scales; Basic · Full · Extended · Extreme · My board
@@ -36,6 +38,14 @@
        tapped again, or another pad's Hold is (which takes over, so chords
        change without a gap). Shift / Caps Lock + a key the same. Stop ends it
        too; so does a strike while One chord at a time is on (toggleHold)
+     • HOLD IS A SWITCH (the user, 2026-12-16 — replaces "a tap on Hold starts
+       the rhythm"): tap Hold and it stays down, lit; now a tap on the PAD
+       plays the chord's rhythm (latched as above: the pad again stops it,
+       another pad takes over). Hold off, the pad strikes the chord. Keys go
+       by the switch; Shift or Caps Lock plays the other one (Hold on: F
+       strikes; Hold off: F plays the rhythm). Hold switched off stops that
+       pad's rhythm. Not kept: a reload, or another layout, starts every
+       pad off, as the modifiers do (padHold, setHoldSwitch, playPad)
      • a chord's Rhythm tab has APPLY TO ALL CHORDS (the user, 2026-12-04): one
        press sends its rhythm to every chord, with Undo (it replaces the
        This chord · All chords switch)
@@ -127,7 +137,9 @@
   const invName = p => (p === 'root' ? 'Root' : C.MOD_BY_ID[p].name);
   const padMod = {};                                       // pad → the change on now
   const padInv = {};                                       // pad → where its switch stands ('root', 'inv6' …), if moved
-  let curPad = null;                                       // the pad played last (setCurrent)
+  const padHold = {};                                      // pad → its Hold switch is on: the pad plays its rhythm (2026-12-16, not kept)
+  const holdOn = id => !!padHold[id];
+  let curPad = null;                                      // the pad played last (setCurrent)
   const MOD_KEYS = ['Z', 'X', 'C', 'V', 'B'];
   const MOD_CODES = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'];
   const modsOn = () => can('rail');
@@ -311,12 +323,21 @@
     return 'box' + (PL.isSounding(id) ? ' on' : '') + (!modNow(id) && voiceOf(id) ? ' own' : '') + (d.inScale ? '' : ' outside') + (editing ? ' editing' : '') +
       (dragging && dragging.id === id ? ' dragging' : '') + (curPad === id ? ' keyed' : '') + (modNow(id) || moved(id) ? ' modded' : '') + (!editing && modRows(id) >= 2 ? ' mods-many' : '') + (!editing && hasSwitch(id) ? ' has-inv' : '');
   }
+  /* THE HOLD SWITCH (the user, 2026-12-16): on, the pad plays the chord's rhythm; off, it strikes. These are its words,
+     and the pad's — which say what Shift or Caps Lock + its key does (the other one). setHoldSwitch keeps them up to date. */
+  const mainWords = (id, roman) => (holdOn(id) ? 'Play the rhythm of ' : 'Strike ') + esc(roman);
+  function mainTitle(id, k) {
+    const on = holdOn(id);
+    return (on ? 'The chord’s rhythm — tap again to stop it' : 'Strike') + (k ? ' (' + k + ') · Shift+' + k + ' or Caps Lock: ' + (on ? 'strike it' : 'its rhythm') : '');
+  }
+  const holdWords = (id, roman) => 'Hold for ' + esc(roman) + ': ' + (holdOn(id) ? 'on, the pad plays its rhythm' : 'off, the pad strikes the chord');
+  const holdTitle = id => (holdOn(id) ? 'Hold is on: the pad plays the chord’s rhythm. Tap to switch it off' : 'Hold: switch it on and the pad plays the chord’s rhythm');
   function boxHtml(id) {
     const { d } = nameParts(id);
     const k = keyLabel(id);
     const rows = editing ? 0 : modRows(id);
     let h = '<div class="' + boxCls(id, d) + '" data-place="' + id + '" style="--c:' + d.color + ';--mod-rows:' + rows + '">' +
-      '<div class="box-main" data-part="main" role="button" aria-label="' + (editing ? 'Change ' : 'Strike ') + esc(d.roman) + '" title="' + (editing ? 'Change this chord' : 'Strike' + (k ? ' (' + k + ')' : '')) + '">' +
+      '<div class="box-main" data-part="main" role="button" aria-label="' + (editing ? 'Change ' + esc(d.roman) : mainWords(id, d.roman)) + '" title="' + (editing ? 'Change this chord' : mainTitle(id, k)) + '">' +
         (editing ? '<button type="button" class="box-key box-key-set' + (capturing === id ? ' asking' : '') + '" data-part="hotkey" aria-label="The computer key for ' + esc(d.roman) + (k ? ': ' + k : '') + '. Change it" title="Give this chord another key">' + (capturing === id ? '?' : k || '–') + '</button>'
           : k ? '<span class="box-key" aria-hidden="true">' + k + '</span>' : '') +
         '<div class="box-face">' + faceHtml(id) + '</div>' +
@@ -328,8 +349,8 @@
         '<button class="box-dup" data-part="dup" type="button" aria-label="Duplicate ' + esc(d.roman) + '" title="Duplicate">' + DUP + '</button>';
     } else {
       if (gearShown()) h += '<button class="box-gear" data-part="gear" type="button" aria-label="Settings for ' + esc(d.roman) + '" title="This chord’s settings">' + GEAR + '</button>';
-      const lat = PL.isActive(holdKey(id));
-      h += '<div class="box-hold' + (lat ? ' latched' : '') + '" data-part="hold" role="button" aria-pressed="' + lat + '" aria-label="Hold ' + esc(d.roman) + ': its rhythm, on until you tap it again" title="Hold: the chord’s rhythm — tap to start, tap again to stop' + (k ? ' (Shift+' + k + ', or Caps Lock)' : '') + '">' + HOLD + '<span>Hold</span></div>';
+      const on = holdOn(id), going = PL.isActive(holdKey(id));
+      h += '<div class="box-hold' + (on ? ' on' : '') + (going ? ' going' : '') + '" data-part="hold" role="button" aria-pressed="' + on + '" aria-label="' + holdWords(id, d.roman) + '" title="' + holdTitle(id) + '">' + HOLD + '<span>Hold</span></div>';
     }
     return h + '</div>';
   }
@@ -450,8 +471,8 @@
     const el = boxesEl.querySelector('.box[data-place="' + id + '"]');
     if (el) el.classList.toggle('on', !!on);
     const hk = el && el.querySelector('.box-hold');
-    if (hk) { const lat = PL.isActive(holdKey(id)); hk.classList.toggle('latched', lat); hk.setAttribute('aria-pressed', lat ? 'true' : 'false'); }
-    syncPlay();                                           // a Hold on or off turns the Play button on or off
+    if (hk) hk.classList.toggle('going', PL.isActive(holdKey(id)));   // its arrows turn while the rhythm is going
+    syncPlay();                                          // a Hold on or off turns the Play button on or off
     if (on) nowId = id;
     else if (nowId === id) nowId = shown().find(x => x !== id && PL.isSounding(x)) || null;
     renderNow();
@@ -476,9 +497,10 @@
   });
 
   /* ================= PLAYING THE BOXES ================= */
-  /* HOLD LATCHES (2.0): one tap starts the chord's rhythm and it stays on; a tap on the same Hold stops it, a tap
-     on another pad's Hold moves to that chord (the one before lets go, also with One chord at a time off). The
-     player lights the pad, and light() keeps each Hold key's look in step with what is really going. */
+  /* THE RHYTHM LATCHES (2.0): one press starts the chord's rhythm and it stays on; the same pad again stops it,
+     another pad's rhythm moves to that chord (the one before lets go, also with One chord at a time off). The
+     player lights the pad, and light() turns each Hold key's arrows while its rhythm is really going.
+     (2026-12-16: the press is the PAD's, with its Hold switch on — or its key with Shift / Caps Lock — not Hold's.) */
   const holdKey = id => id + ':pattern';
   function toggleHold(id, at) {
     setCurrent(id);
@@ -488,6 +510,29 @@
     PL.press(id, 'pattern', shown().filter(x => x !== id && PL.isActive(holdKey(x))).map(holdKey), at);
   }
   function releaseHolds(but) { shown().forEach(x => { if (x !== but && PL.isActive(holdKey(x))) PL.release(holdKey(x)); }); }
+  /* THE HOLD SWITCH (the user, 2026-12-16): a tap puts it on — down, its light lit — and the pad plays the chord's
+     rhythm; another tap puts it off and the pad strikes again. Off also stops that pad's rhythm, if it is going
+     (as a tap on Hold always did). Nothing sounds as it goes on: the pad does that. */
+  function setHoldSwitch(id, on) {
+    if (on) padHold[id] = true; else delete padHold[id];
+    setCurrent(id);
+    if (!on && PL.isActive(holdKey(id))) PL.release(holdKey(id));
+    const el = boxesEl.querySelector('.box[data-place="' + id + '"]');
+    if (!el) return;
+    const roman = nameParts(id).d.roman;
+    const hk = el.querySelector('.box-hold'), main = el.querySelector('.box-main');
+    if (hk) { hk.classList.toggle('on', !!on); hk.setAttribute('aria-pressed', on ? 'true' : 'false'); hk.setAttribute('aria-label', holdWords(id, roman)); hk.title = holdTitle(id); }
+    if (main) { main.setAttribute('aria-label', mainWords(id, roman)); main.title = mainTitle(id, keyLabel(id)); }
+  }
+  /* A PAD PRESSED (a finger on its main area, or its key): the rhythm (latched) or a strike — rhythm is its Hold
+     switch, turned the other way by Shift / Caps Lock on a key. Returns the strike's key, for the lift to let go */
+  function playPad(id, rhythm, at) {
+    let key = null;
+    if (rhythm) toggleHold(id, at);                       // latched: lifting the finger or the key lets nothing go
+    else { setCurrent(id); key = PL.press(id, 'strike', undefined, at); }
+    if (songOn) VC.songPanel.padPicked(id);               // a chord on the song's line is open: it takes this pad's chord
+    return key;
+  }
   const pointers = new Map();
   let dragging = null;
   boxesEl.addEventListener('pointerdown', e => {
@@ -515,11 +560,9 @@
     try { target.setPointerCapture(e.pointerId); } catch (err) {}
     target.classList.add('pressed');
     const at = PL.inputAt(e.timeStamp);                          // when it was pressed (a recorder reads a Strike by it, #49)
-    if (part === 'hold') { toggleHold(box.dataset.place, at); pointers.set(e.pointerId, { key: null, el: target }); return; }   // lifting the finger lets nothing go
-    setCurrent(box.dataset.place);
-    const key = PL.press(box.dataset.place, 'strike', undefined, at);
-    if (songOn) VC.songPanel.padPicked(box.dataset.place);       // a chord on the song's line is open: it takes this pad's chord
-    pointers.set(e.pointerId, { key, el: target });
+    const id = box.dataset.place;
+    if (part === 'hold') { setHoldSwitch(id, !holdOn(id)); pointers.set(e.pointerId, { key: null, el: target }); return; }   // the switch: on, off
+    pointers.set(e.pointerId, { key: playPad(id, holdOn(id), at), el: target });
   });
   function endPointer(e) {
     if (dragging && dragging.pointerId === e.pointerId) { endDrag(); return; }
@@ -591,13 +634,11 @@
     }
     e.preventDefault();
     if (e.repeat || keysDown.has(e.code)) return;
-    const hold = e.shiftKey || (e.getModifierState && e.getModifierState('CapsLock'));
-    let key = null;
-    const at = PL.inputAt(e.timeStamp);
-    if (hold) toggleHold(id, at);                        // latched: the key coming up lets nothing go
-    else { setCurrent(id); key = PL.press(id, 'strike', undefined, at); if (songOn) VC.songPanel.padPicked(id); }
+    // the pad's Hold switch says rhythm or strike; Shift held, or Caps Lock on, plays the other one (2026-12-16)
+    const other = e.shiftKey || (e.getModifierState && e.getModifierState('CapsLock'));
+    const key = playPad(id, holdOn(id) !== !!other, PL.inputAt(e.timeStamp));
     keysDown.set(e.code, key);
-    const el = boxesEl.querySelector('.box[data-place="' + id + '"] [data-part="' + (hold ? 'hold' : 'main') + '"]');
+    const el = boxesEl.querySelector('.box[data-place="' + id + '"] [data-part="main"]');
     if (el) { el.classList.add('pressed'); keysDown.set(e.code + ':el', el); }
   });
   document.addEventListener('keyup', e => {
@@ -1497,7 +1538,7 @@
         '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>' + (line ? 'Apply to the whole track' : 'Apply to all chords') + '</button></div>';
     h += '<div class="seg sub-tabs" id="rhy-tabs">' + kinds.map(([k, n]) => '<button type="button" data-rt="' + k + '"' + (k === rhyTab ? ' class="on"' : '') + '>' + n + '</button>').join('') + '</div>';
     if (rhyTab === 'block') {
-      h += note(line ? 'rhy-block-line' : 'rhy-block', line ? 'The whole chord, in a rhythm. The rhythm belongs to the bar: a chord that comes in on beat 2 plays the bar from beat 2 on.' : 'The whole chord, in a rhythm. Tap the pad’s Hold key and it goes round and round, in step with the BPM, until you tap Hold again.') + '<div class="tiles">';
+      h += note(line ? 'rhy-block-line' : 'rhy-block', line ? 'The whole chord, in a rhythm. The rhythm belongs to the bar: a chord that comes in on beat 2 plays the bar from beat 2 on.' : 'The whole chord, in a rhythm. Switch the pad’s Hold on, then tap the pad: it goes round and round, in step with the BPM, until you tap the pad again.') + '<div class="tiles">';
       if (L.rhythmAllowed('ring')) h += '<button type="button" class="tile' + (r.kind === 'held' ? ' on' : '') + '" data-held>' + miniStrip({ kind: 'held' }, M) + '<b>Ring</b><small>Struck once, rings while you hold</small></button>';
       if (L.rhythmAllowed('block')) R.presets(m).forEach((pr, i) => {
         const on = r.kind === 'block' && r.cells === pr.cells;
@@ -1805,7 +1846,7 @@
       '<span class="rhy-now">' + (n ? n + ' on the pad' : 'none on the pad yet') + '</span><span class="tb-spacer"></span>' +
       '<button type="button" class="btn small rhy-all" id="mod-all" title="Give every chord these changes and the switch">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Apply to all chords</button></div>';
-    h += note('mods-what2', 'Each one ticked is a key on the pad, above Hold. Tap it on and the chord changes until you tap it off — a Hold keeps playing, so the tension can wait, then resolve.');
+    h += note('mods-what2', 'Each one ticked is a key on the pad, above Hold. Tap it on and the chord changes until you tap it off — a rhythm keeps playing, so the tension can wait, then resolve.');
     h += '<section class="sheet-section"><h3>Change the chord</h3><div class="mod-grid">' + PAD_IDS.map(m => modCardHtml(id, m)).join('') + '</div></section>';
     h += '<section class="sheet-section"><h3>Inversions</h3>' + invCardHtml(id) + '</section>';
     h += '<section class="sheet-section"><h3>Your own</h3>' + (mine.length ? '<div class="mod-grid">' + mine.map(x => modCardHtml(id, x.id)).join('') + '</div>' : '') +
@@ -2048,6 +2089,7 @@
     if (isOpen('box-sheet')) closeSheet('box-sheet');
     Object.keys(padMod).forEach(k => { delete padMod[k]; });
     Object.keys(padInv).forEach(k => { delete padInv[k]; });
+    Object.keys(padHold).forEach(k => { delete padHold[k]; });
     curPad = null;
     PL.setMeter(meter());
     PL.setBpm(W.bpm);

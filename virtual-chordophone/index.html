@@ -38,7 +38,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=DotGothic16&family=Michroma&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="lib/evm-count-in.css?v=2.0-1204g">
 <link rel="stylesheet" href="lib/evm-shelf.css?v=2.0-1204g">
-<link rel="stylesheet" href="style.css?v=2.0-1207a3">
+<link rel="stylesheet" href="style.css?v=2.0-1216hold1">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -352,16 +352,16 @@
       <button class="tb-btn icon-btn" data-close type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="sheet-body help">
       <section class="sheet-section"><h3>Playing</h3>
-        <p><b>Tap a box</b> and the whole chord sounds, ringing while you hold: the rhythm is yours. <b>Tap its ↻ Hold key</b> and the chord plays its own rhythm, round and round, in step with the BPM — it stays on with your finger gone. Tap <b>Hold again</b> to stop it, or tap <b>another chord’s Hold</b> to change chord without a gap. Its <b>⚙</b> chooses that rhythm and changes the chord; <b>Apply to all chords</b> there sends the rhythm to every chord.</p>
-        <p><b>▶ Play</b> starts the beat (or a click). A chord on Hold locks to it; <b>Stop</b> ends both. Without Play, the first chord you press is beat one — and a chord on Hold turns the button to <b>■ Stop</b> too, so one press ends it.</p></section>
+        <p><b>Tap a box</b> and the whole chord sounds, ringing while you hold: the rhythm is yours. Its <b>↻ Hold</b> key is a switch: tap it <b>on</b> (it stays down, its light lit) and now a tap on the box plays the chord’s own rhythm, round and round, in step with the BPM — it stays on with your finger gone. Tap the <b>box again</b> to stop it, or tap <b>another box</b> to change chord without a gap. Tap <b>Hold off</b> and the box strikes the chord again. Its <b>⚙</b> chooses that rhythm and changes the chord; <b>Apply to all chords</b> there sends the rhythm to every chord.</p>
+        <p><b>▶ Play</b> starts the beat (or a click). A chord’s rhythm locks to it; <b>Stop</b> ends both. Without Play, the first chord you press is beat one — and a chord’s rhythm going turns the button to <b>■ Stop</b> too, so one press ends it.</p></section>
       <section class="sheet-section"><h3>Modifiers</h3>
-        <p>Each chord chooses its own: its <b>⚙ → Modifiers</b> has a tick for sus2, sus4, 7sus4, add9, 7 and maj7, and for the <b>inversion switch</b>. Each one ticked is a small key on the pad, above Hold. <b>Tap one</b> and it lights: the chord changes (D → Dsus4) — a strike, and a Hold that is playing, at once. <b>Tap it again</b> and the chord is itself again, at once: start a Hold, put the sus4 on, and take it off when the music wants to resolve. One is on at a time on a pad; tapping another moves straight to it.</p>
+        <p>Each chord chooses its own: its <b>⚙ → Modifiers</b> has a tick for sus2, sus4, 7sus4, add9, 7 and maj7, and for the <b>inversion switch</b>. Each one ticked is a small key on the pad, above Hold. <b>Tap one</b> and it lights: the chord changes (D → Dsus4) — a strike, and a rhythm that is playing, at once. <b>Tap it again</b> and the chord is itself again, at once: start a rhythm, put the sus4 on, and take it off when the music wants to resolve. One is on at a time on a pad; tapping another moves straight to it.</p>
         <p>The <b>inversion switch</b> stands at the left of the keys, Root at the bottom and 4/2 at the top: slide it, or tap a point. It goes with the key that is on, so sus2 at 6/4 sounds different from sus2 at Root.</p>
         <p><b>Make your own…</b> (the same tab) starts from the chord’s notes on a keyboard: change them, name it, and Save — it becomes a key on the pad too. <b>Apply to all chords</b> gives every chord the same changes and inversions.</p></section>
       <section class="sheet-section"><h3>Keys</h3>
         <table class="keys-table">
-          <tr><td><kbd>F</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>A</kbd> · <kbd>G</kbd> <kbd>R</kbd> · <kbd>E</kbd> <kbd>W</kbd> <kbd>Q</kbd> · <kbd>1</kbd>–<kbd>5</kbd></td><td>strike the boxes (each box shows its key); on My board, <kbd>T</kbd> too</td></tr>
-          <tr><td><kbd>Shift</kbd> held, or <kbd>Caps Lock</kbd> on</td><td>the keys <b>Hold</b>: the chord’s rhythm stays on; the same key again stops it, another key changes chord</td></tr>
+          <tr><td><kbd>F</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>A</kbd> · <kbd>G</kbd> <kbd>R</kbd> · <kbd>E</kbd> <kbd>W</kbd> <kbd>Q</kbd> · <kbd>1</kbd>–<kbd>5</kbd></td><td>play the boxes as a tap does (each box shows its key): a strike, or with its Hold on, its rhythm; on My board, <kbd>T</kbd> too</td></tr>
+          <tr><td><kbd>Shift</kbd> held, or <kbd>Caps Lock</kbd> on</td><td>the keys play <b>the other one</b>: Hold on, <kbd>F</kbd> strikes the chord; Hold off, <kbd>F</kbd> plays its rhythm. A rhythm stays on; the same key again stops it, another key changes chord</td></tr>
           <tr><td><kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd></td><td>the modifier keys of the pad you played last (its keys show the letters): on, and off again</td></tr>
           <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>that pad’s inversion switch, a point up or down</td></tr>
           <tr><td><kbd>Space</kbd></td><td>Play / Stop</td></tr>
@@ -405,6 +405,6 @@
 <script src="js/song-notes.js?v=2.0-1207a2"></script>
 <script src="js/song-export.js?v=2.0-1207a2"></script>
 <script src="js/song-library.js?v=2.0-1207a3"></script>
-<script src="js/app.js?v=2.0-1215keys1"></script>
+<script src="js/app.js?v=2.0-1216hold1"></script>
 </body>
 </html>

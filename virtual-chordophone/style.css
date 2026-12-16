@@ -375,7 +375,8 @@ sup.fig { font-size: .45em; vertical-align: super; line-height: 0; }
 
 /* HOLD (bottom-left): a low, wide key of its own, the same height as the rhythm window beside it — the two make
    the pad's bottom strip. Its light is a bar along its top (as on the tabs), then ↻ and the word, side by side.
-   Tap it and the chord's rhythm stays on (latched): the key stays down, its light on, its arrows turning.
+   It is a SWITCH (the user, 2026-12-16): on, the key stays down and its light is lit, and the pad plays the
+   chord's rhythm; off, the pad strikes. Its arrows turn while the pad's rhythm is going (.going).
    The target runs out to the pad's corner and a little above the key; the key is drawn inside it. */
 .box-hold {
   position: absolute; left: 0; bottom: 0; isolation: isolate;
@@ -395,13 +396,16 @@ sup.fig { font-size: .45em; vertical-align: super; line-height: 0; }
   background: var(--led-off); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .35);
 }
 .box-hold svg { flex: none; width: clamp(15px, min(6.5cqh, 7cqw), 24px); height: clamp(15px, min(6.5cqh, 7cqw), 24px); }
-/* down while a finger is on it, and down — its light on — for as long as its rhythm is left playing (latched) */
-.box-hold.pressed::before, .box-hold.latched::before { background: var(--metal-down); box-shadow: var(--key-shadow-down); }
-.box-hold.pressed svg, .box-hold.pressed span, .box-hold.latched svg, .box-hold.latched span { transform: translateY(1px); }
-.box-hold.latched svg { animation: hold-turn 2.4s linear infinite; }
+/* down while a finger is on it, and down — its light on — for as long as the switch is on */
+.box-hold.pressed::before, .box-hold.on::before { background: var(--metal-down); box-shadow: var(--key-shadow-down); }
+.box-hold.pressed svg, .box-hold.pressed span, .box-hold.on svg, .box-hold.on span { transform: translateY(1px); }
+/* the rhythm going: the arrows turn (also with the switch off — Shift or Caps Lock started it) */
+.box-hold.going svg { animation: hold-turn-up 2.4s linear infinite; }
+.box-hold.on.going svg, .box-hold.pressed.going svg { animation-name: hold-turn; }
 @keyframes hold-turn { to { transform: translateY(1px) rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .box-hold.latched svg { animation: none; } }
-.box-hold.latched::after { background: color-mix(in srgb, var(--c) 55%, #fff); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 10px 2px color-mix(in srgb, var(--c) 85%, #fff); }
+@keyframes hold-turn-up { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .box-hold.going svg { animation: none; } }
+.box-hold.on::after { background: color-mix(in srgb, var(--c) 55%, #fff); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 10px 2px color-mix(in srgb, var(--c) 85%, #fff); }
 /* the settings corner (top-right): a little chrome knob */
 .box-gear, .box-x, .box-dup {
   position: absolute; top: 7px; right: 7px;
