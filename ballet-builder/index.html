@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#2A1638">
 <!-- Change the ?v= on style.css and script.js (and on the imports at the top of script.js) whenever they change: the site keeps them for hours, the page for minutes. -->
-<link rel="stylesheet" href="style.css?v=2026-12-15-class1">
+<link rel="stylesheet" href="style.css?v=2026-12-15-narrow1">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -38,10 +38,6 @@
   <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><span>Ballet Builder</span></div>
   <div class="watch-tag" id="watchTag"></div>
   <label class="pick"><span>Song</span><select id="song"></select></label>
-  <div class="seg" role="group" aria-label="Dancer">
-    <button id="dGirl" type="button" aria-pressed="true">Girl</button>
-    <button id="dBoy" type="button" aria-pressed="false">Boy</button>
-  </div>
 </header>
 
 <main>
@@ -52,9 +48,32 @@
       <div class="curtain right" aria-hidden="true"></div>
       <div class="valance" aria-hidden="true"></div>
       <div class="caption" id="caption" aria-live="polite"></div>
+      <button id="fsPlay" class="stage-btn fs-play" type="button" aria-label="Play">
+        <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path id="fsPlayIcon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
+      </button>
+      <button id="full" class="stage-btn full-btn" type="button" aria-pressed="false" title="Fill the screen with the stage">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path class="ic-in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+          <path class="ic-out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>
+        </svg>
+        <span id="fullTxt">Full screen</span>
+      </button>
     </div>
     <aside class="moves" aria-label="Dance moves">
-      <div class="moves-head"><h2>Dance moves</h2><button id="addMove" class="btn add-move" type="button" disabled>Tap a move to watch it</button></div>
+      <div class="moves-head"><h2>Dance moves</h2>
+        <button id="voice" class="voice" type="button" aria-pressed="false" aria-label="Say the name of each move I tap" title="Say the name of each move I tap: off">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="8.6" cy="7.6" r="3.7" fill="currentColor"/>
+            <path d="M2 21c0-3.9 3-6.6 6.6-6.6s6.6 2.7 6.6 6.6z" fill="currentColor"/>
+            <g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15.4 5a4.4 4.4 0 0 1 0 5.6"/><path d="M18.4 2.4a8.2 8.2 0 0 1 0 10.8"/></g>
+            <path class="slash" d="M14.2 2.6l7.4 10.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="seg" role="group" aria-label="Dancer">
+          <button id="dGirl" type="button" aria-pressed="true">Girl</button>
+          <button id="dBoy" type="button" aria-pressed="false">Boy</button>
+        </div>
+        <button id="addMove" class="btn add-move" type="button" disabled title="Tap a move to watch it, then press Add to put it on the timeline">Tap a move</button></div>
       <div class="move-grid" id="moves"></div>
     </aside>
   </section>
@@ -66,13 +85,25 @@
       </button>
       <button id="play" class="btn play" type="button">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>
-        <span id="playLabel">Play</span>
+        <span id="playLabel" class="txt">Play</span>
       </button>
       <div class="pos" id="pos">Bar 1</div>
       <div class="spacer"></div>
-      <button id="undo" class="btn" type="button" disabled>Undo</button>
-      <button id="remove" class="btn" type="button" disabled>Remove move</button>
-      <button id="clear" class="btn" type="button">Start over</button>
+      <button id="undo" class="btn" type="button" disabled title="Undo">
+        <svg class="ic-tight" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13.5 4.5 9 9 4.5"/><path d="M4.5 9h10a5.5 5.5 0 0 1 0 11H11"/></svg>
+        <span class="txt">Undo</span>
+      </button>
+      <button id="trash" class="btn trash idle" type="button" title="Delete the highlighted move, or drag a move here">
+        <svg class="can" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path class="lid" d="M3.5 6.5h17M9.5 6.5V4.6a1.1 1.1 0 0 1 1.1-1.1h2.8a1.1 1.1 0 0 1 1.1 1.1v1.9"/>
+          <path d="M5.8 6.5l1.1 13a1.6 1.6 0 0 0 1.6 1.5h7a1.6 1.6 0 0 0 1.6-1.5l1.1-13M10 10.5v6.5M14 10.5v6.5"/>
+        </svg>
+        <span class="txt">Trash</span>
+      </button>
+      <button id="clear" class="btn" type="button" title="Start over: empty the timeline">
+        <svg class="ic-tighter" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>
+        <span class="txt-last">Start over</span>
+      </button>
       <div class="zoom" role="group" aria-label="Zoom">
         <button id="zoomOut" class="btn icon" type="button" aria-label="Zoom out" title="Zoom out">−</button>
         <button id="zoomIn" class="btn icon" type="button" aria-label="Zoom in" title="Zoom in">+</button>
@@ -99,6 +130,6 @@
 </main>
 
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="script.js?v=2026-12-15-class1"></script>
+<script type="module" src="script.js?v=2026-12-15-narrow1"></script>
 </body>
 </html>

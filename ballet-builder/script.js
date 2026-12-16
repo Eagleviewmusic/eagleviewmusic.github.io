@@ -10,7 +10,11 @@
    THE CLASSROOM (2026-12-15): window.BalletBuilderWork lets the Classroom's Send to the Teacher pack the
    dance on screen into a #work=~ link (and Clear All empty it). That link opens in WATCH mode (the
    Classroom's Inbox and 📁 My Work open it at ?embed=preview through window.BalletBuilderPreview): the
-   same stage and timeline, playable, but nothing can be changed and nothing is saved on that computer. */
+   same stage and timeline, playable, but nothing can be changed and nothing is saved on that computer.
+
+   TRASH, FULL SCREEN, VOICE (2026-12-15, the user's ask): Trash deletes the highlighted block, and a block
+   carried onto it is deleted; Full screen fills the screen with the stage (Play far left, Exit bottom
+   right); the voice button beside "Dance moves" makes a tapped move say its name in French. */
 
 import { Stage, MOVES, MOVE, movePose, idlePose, blendInto } from './dancer.js?v=2026-12-15e';
 import { SONGS } from './songs.js?v=2026-12-15';
@@ -28,7 +32,8 @@ const PEAK_RATE = 200;                              // waveform points per secon
 const el = {
   song: $('song'), girl: $('dGirl'), boy: $('dBoy'), moves: $('moves'), addMove: $('addMove'), caption: $('caption'),
   play: $('play'), playIcon: $('playIcon'), playLabel: $('playLabel'), toStart: $('toStart'), pos: $('pos'),
-  undo: $('undo'), remove: $('remove'), clear: $('clear'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'),
+  undo: $('undo'), trash: $('trash'), clear: $('clear'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'),
+  transport: document.querySelector('.transport'), full: $('full'), fullTxt: $('fullTxt'), fsPlay: $('fsPlay'), fsPlayIcon: $('fsPlayIcon'), voice: $('voice'),
   scroll: $('scroll'), inner: $('inner'), ruler: $('ruler'), wave: $('wave'), row: $('row'), top: $('rowTop'), ph: $('ph'), toast: $('toast')
 };
 
@@ -39,7 +44,8 @@ const state = {
   songId: SONGS.some(s => s.id === saved.song) ? saved.song : SONGS[0].id,
   dancer: saved.dancer === 'boy' ? 'boy' : 'girl',
   dances: saved.dances || {},
-  ppb: ZOOMS.includes(saved.ppb) ? saved.ppb : 48
+  ppb: ZOOMS.includes(saved.ppb) ? saved.ppb : 48,
+  voice: saved.voice === true            // a tapped move says its name
 };
 let song = null, blocks = [], sel = null, nextId = 1;
 let buffer = null, peaks = null, peakMax = 1, duration = 0;
@@ -64,7 +70,7 @@ function audio() {
 function save() {
   if (WATCH) return;                        // someone's sent dance: never kept on this computer
   state.dances[state.songId] = blocks.map(pack);
-  try { localStorage.setItem(STORE, JSON.stringify({ song: state.songId, dancer: state.dancer, dances: state.dances, ppb: state.ppb })); } catch (e) {}
+  try { localStorage.setItem(STORE, JSON.stringify({ song: state.songId, dancer: state.dancer, dances: state.dances, ppb: state.ppb, voice: state.voice })); } catch (e) {}
 }
 let toastTimer = 0;
 function toast(text) {
@@ -249,7 +255,7 @@ function blockEl(b, ghost) {
   return d;
 }
 function syncButtons() {
-  el.remove.disabled = sel === null;
+  el.trash.classList.toggle('idle', sel === null);     /* nothing highlighted: a press only says how it works */
   el.undo.disabled = undoStack.length === 0;
   el.clear.disabled = blocks.length === 0;
   el.zoomOut.disabled = state.ppb === ZOOMS[0];
@@ -314,8 +320,19 @@ function reveal(x0, x1) {
   else if (x1 > L + W - 20) el.scroll.scrollLeft = x1 - W + 60;
 }
 function removeSel() {
-  if (sel === null) return;
-  pushUndo(); blocks = blocks.filter(b => b.id !== sel); sel = null; changed();
+  const b = blocks.find(x => x.id === sel);
+  if (!b) return;
+  pushUndo(); blocks = blocks.filter(x => x !== b); sel = null; changed();
+  toast(`${MOVE[b.m].name} went in the Trash. Undo brings it back.`);
+}
+function trashPress() {
+  if (sel === null) return toast('Tap a move on the timeline first, or drag one onto the Trash.');
+  removeSel();
+}
+/* Is the finger over the Trash button (a little room around it, for small hands and smart boards)? */
+function overTrash(x, y) {
+  const r = el.trash.getBoundingClientRect();
+  return r.width > 0 && x > r.left - 10 && x < r.right + 10 && y > r.top - 10 && y < r.bottom + 10;
 }
 function select(id) {
   if (sel === id) return;
@@ -343,7 +360,7 @@ function onDragEnd(e) {
 }
 /* While dragging near the timeline's left or right edge, the timeline slides along. */
 function edgeScroll() {
-  if (!drag || !drag.scrolls) return;
+  if (!drag || !drag.scrolls || drag.hot) return;
   const r = el.scroll.getBoundingClientRect(), before = el.scroll.scrollLeft;
   if (drag.x > r.right - 36) el.scroll.scrollLeft += 10;
   else if (drag.x < r.left + 36) el.scroll.scrollLeft -= 10;
@@ -382,11 +399,24 @@ function onRowDown(e) {
       end() { if (moved) { pushUndo(before); changed(); } }
     });
   } else {
-    const grab = beatAtClientX(e.clientX) - b.s, x0 = e.clientX, y0 = e.clientY;
+    const grab = beatAtClientX(e.clientX) - b.s, x0 = e.clientX, y0 = e.clientY, home = JSON.stringify(pack(b));
     startDrag(e, {
-      scrolls: true,
+      scrolls: true, hot: false,        // hot: over the Trash, so letting go deletes it
       update() {
         if (!moved && Math.hypot(this.x - x0, this.y - y0) < 5) return;
+        document.body.classList.add('carrying');
+        const hot = overTrash(this.x, this.y);
+        if (hot !== this.hot) { this.hot = hot; el.trash.classList.toggle('hot', hot); }
+        /* Lifted above the timeline (on the way to the Trash): the block waits in its own place, and
+           fades while it is over the Trash. Let go anywhere else up there and nothing has changed. */
+        if (hot || this.y < el.scroll.getBoundingClientRect().top - 4) {
+          if (JSON.stringify(pack(b)) !== home) {
+            delete b.r; delete b.d; delete b.n; Object.assign(b, JSON.parse(home)); renderBlocks();
+          }
+          moved = true;
+          const d2 = blockEls.get(b.id); if (d2) { d2.classList.add('drag'); d2.classList.toggle('doomed', hot); }
+          return;
+        }
         const want = Math.round(beatAtClientX(this.x) - grab), r = rowAtY(this.y, rowOf(b));
         if (r !== rowOf(b)) {                       // carried up to the Switch row, or down to the Dance row
           const beats = blen(b), n = Math.max(1, Math.round(beats / m.len));
@@ -400,9 +430,17 @@ function onRowDown(e) {
           if (s !== null && s !== b.s) { b.s = s; renderBlocks(); }
         }
         moved = true;
-        const d2 = blockEls.get(b.id); if (d2) d2.classList.add('drag');
+        const d2 = blockEls.get(b.id); if (d2) { d2.classList.add('drag'); d2.classList.remove('doomed'); }
       },
-      end() { if (snapshot() !== before) pushUndo(before); changed(); }
+      end(cancelled) {
+        document.body.classList.remove('carrying'); el.trash.classList.remove('hot');
+        if (this.hot && !cancelled) {               // dropped on the Trash
+          pushUndo(before); blocks = blocks.filter(o => o !== b); sel = null; changed();
+          return toast(`${m.name} went in the Trash. Undo brings it back.`);
+        }
+        if (snapshot() !== before) pushUndo(before);
+        changed();
+      }
     });
   }
 }
@@ -505,7 +543,9 @@ el.addMove.onclick = () => {
 };
 function showMove(m, card) {
   picked = m.id;
-  el.addMove.disabled = false; el.addMove.textContent = `＋ Add ${m.name}`;
+  if (state.voice) say(m.name);
+  el.addMove.disabled = false; el.addMove.title = `Add ${m.name} at the pointer line`;
+  addTexts = [`＋ Add ${m.name}`, '＋ Add']; fitAdd();
   for (const c of el.moves.children) c.classList.toggle('on', c === card);
   /* The tapped move takes over the dancer, whatever the timeline says: once while the song plays
      (tap again for more), a few times when it is paused. Then the dancer goes back to the timeline. */
@@ -536,8 +576,10 @@ function stop() {
   source = null; setPlayUi();
 }
 function setPlayUi() {
+  const d = playing ? 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' : 'M7 4.5v15l13-7.5z';
   el.playLabel.textContent = playing ? 'Pause' : 'Play';
-  el.playIcon.setAttribute('d', playing ? 'M6.5 5h4v14h-4zM13.5 5h4v14h-4z' : 'M7 4.5v15l13-7.5z');
+  el.playIcon.setAttribute('d', d);
+  el.fsPlayIcon.setAttribute('d', d); el.fsPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
 }
 function demoOff() { demo = null; }
 
@@ -635,6 +677,95 @@ function frame() {
   }
 }
 
+/* ------------------------------------------------------------ full screen */
+/* The stage alone fills the screen: a Play button on the far left, Exit full screen on the bottom right.
+   The page asks the browser for real full screen where it may (an iPhone, or a frame that is not allowed
+   to, says no); the stage fills the window or the frame either way. Esc leaves it. */
+let full = false;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+function setFull(on) {
+  if (on === full) return;
+  full = on;
+  document.body.classList.toggle('stage-full', on);
+  el.full.setAttribute('aria-pressed', String(on));
+  el.fullTxt.textContent = on ? 'Exit full screen' : 'Full screen';
+  el.full.title = on ? 'Back to the timeline' : 'Fill the screen with the stage';
+  const de = document.documentElement;
+  try {
+    let p = null;
+    if (on && !fsElement()) { const req = de.requestFullscreen || de.webkitRequestFullscreen; if (req) p = req.call(de); }
+    else if (!on && fsElement()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) p = ex.call(document); }
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (full && !fsElement()) setFull(false); });
+el.full.onclick = () => setFull(!full);
+el.fsPlay.onclick = () => (playing ? stop() : play());
+
+/* ---------------------------------------------------------- say the names */
+/* The voice button beside "Dance moves": when it is on, a tapped move says its name. The browser speaks
+   it itself (nothing is sent anywhere, no sound files): the names are French, so it picks a French voice,
+   a clear one that lives on the computer first. Macs, iPads, Chromebooks and Windows all come with one. */
+const speech = window.speechSynthesis || null;
+let frVoice = null;
+function pickVoice() {
+  if (!speech) return;
+  let best = null, bestScore = -1e9;
+  for (const v of speech.getVoices()) {
+    if (!/^fr\b/i.test(v.lang.replace('_', '-'))) continue;
+    let sc = /^fr-FR/i.test(v.lang.replace('_', '-')) ? 4 : 2;
+    if (/Am[ée]lie|Thomas|Audrey|Aur[ée]lie|Marie|Denise|Hortense|Julie|Henri|Eloise|Vivienne|Paul|Google/i.test(v.name)) sc += 3;
+    if (/Eddy|Flo\b|Grand(ma|pa)|Jacques|Reed|Rocko|Sandy|Shelley/i.test(v.name)) sc -= 5;   // the joke voices
+    if (v.localService) sc += 1;                                                            // works with no internet
+    if (sc > bestScore) { best = v; bestScore = sc; }
+  }
+  frVoice = best;
+}
+if (speech) { pickVoice(); speech.addEventListener ? speech.addEventListener('voiceschanged', pickVoice) : (speech.onvoiceschanged = pickVoice); }
+function say(text) {
+  if (!speech) return;
+  try {
+    speech.cancel();                          // a new tap cuts off the last name
+    const u = new SpeechSynthesisUtterance(text);
+    if (frVoice) u.voice = frVoice;
+    u.lang = frVoice ? frVoice.lang : 'fr-FR';
+    u.rate = 0.9;
+    speech.speak(u);
+  } catch (e) {}
+}
+function setVoice(on) {
+  state.voice = on;
+  el.voice.setAttribute('aria-pressed', String(on));
+  el.voice.title = 'Say the name of each move I tap: ' + (on ? 'on' : 'off');
+}
+el.voice.onclick = () => {
+  setVoice(!state.voice); save();
+  if (state.voice && !speech) toast('This browser cannot speak. Try Chrome, Edge or Safari.');
+  else toast(state.voice ? 'Tap a move to hear its name.' : 'Move names are quiet now.');
+};
+
+/* ------------------------------------------------- the controls on one line */
+/* The controls under the stage always stay on one line (the user's ask, 2026-12-15). When they do not fit,
+   the "Bar 1 · beat 1" words go first, then the words on Play, Undo and Trash, then on Start over
+   (their pictures stay, and the words are still read out to a screen reader). */
+const FIT_STEPS = ['no-pos', 'tight', 'tighter'];
+/* The Add button beside Girl/Boy says as much as fits: "＋ Add Arabesque", else just "＋ Add". */
+let addTexts = ['Tap a move', '＋ Add'];
+function fitAdd() {
+  const b = el.addMove;
+  for (const t of addTexts) { b.textContent = t; if (b.scrollWidth <= b.clientWidth + 1) return; }
+}
+function fitTransport() {
+  const t = el.transport, label = el.playLabel.textContent;
+  el.playLabel.textContent = 'Pause';                 // measured with the wider word, so playing never overflows
+  t.classList.remove(...FIT_STEPS);
+  for (const c of FIT_STEPS) {
+    if (t.scrollWidth <= t.clientWidth + 1) break;
+    t.classList.add(c);
+  }
+  el.playLabel.textContent = label;
+}
+
 /* --------------------------------------------------------------- controls */
 function setDancer(kind) {
   state.dancer = kind;
@@ -656,7 +787,7 @@ el.boy.onclick = () => setDancer('boy');
 el.play.onclick = () => (playing ? stop() : play());
 el.toStart.onclick = () => { seek(0); el.scroll.scrollLeft = 0; };
 el.undo.onclick = undo;
-el.remove.onclick = removeSel;
+el.trash.onclick = trashPress;
 el.clear.onclick = () => { if (!blocks.length) return; pushUndo(); blocks = []; sel = null; changed(); toast('The dance is cleared. Undo brings it back.'); };
 el.zoomIn.onclick = () => setZoom(1);
 el.zoomOut.onclick = () => setZoom(-1);
@@ -664,14 +795,15 @@ el.song.onchange = () => { save(); loadSong(el.song.value).then(save); };
 el.scroll.addEventListener('scroll', () => { waveDirty = true; }, { passive: true });
 window.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('select, input, textarea')) return;
-  if (e.code === 'Space') { e.preventDefault(); playing ? stop() : play(); }
+  if (e.key === 'Escape' && full) { e.preventDefault(); setFull(false); }      // full screen first, then anything else
+  else if (e.code === 'Space') { e.preventDefault(); playing ? stop() : play(); }
   else if (WATCH) {             // in the Classroom's Inbox or My Work, Esc goes back to the list
     if (e.key === 'Escape') { try { if (parent !== window && parent.ClassroomViewer) parent.ClassroomViewer.back(); } catch (err) {} }
   }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null) { e.preventDefault(); removeSel(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
 });
-new ResizeObserver(() => { stage.resize(); if (song) layout(); }).observe(document.body);
+new ResizeObserver(() => { stage.resize(); fitTransport(); fitAdd(); if (song) layout(); }).observe(document.body);
 new ResizeObserver(() => stage.resize()).observe($('stage'));
 document.addEventListener('contextmenu', e => { if (e.target.closest('.move, .block, #wave, #ruler')) e.preventDefault(); });
 
@@ -759,6 +891,7 @@ for (const s of SONGS) { const o = document.createElement('option'); o.value = s
 el.song.value = state.songId;
 buildMoves();
 el.girl.setAttribute('aria-pressed', state.dancer === 'girl'); el.boy.setAttribute('aria-pressed', state.dancer === 'boy');
+setVoice(state.voice);
 stage.setDancer(state.dancer);
 makeThumbs();
 if (EMBED === 'preview') { /* the Classroom calls BalletBuilderPreview.openLink */ }
@@ -768,4 +901,5 @@ else if (WATCH) window.BalletBuilderPreview.openLink(location.href).then(r => {
   toast('This dance could not be opened.');
 });
 else loadSong(state.songId);
+fitTransport(); fitAdd();
 requestAnimationFrame(frame);
