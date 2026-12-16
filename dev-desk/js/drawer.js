@@ -100,6 +100,7 @@
       ['On the site', a.live && a.live.length ? a.live.map(l => `<code>${esc(l)}/</code>`).join(', ') : '<span class="muted">no</span>']
     ];
     drawer.innerHTML = head(a) + `<div class="drawer-body">
+      ${a.about ? `<p class="app-about" style="--chip-c:${DD.appColor(a)}">${esc(a.about)}</p>` : ''}
       <div class="mini-tiles">
         <div class="tile"><div class="tile-label">With Claude</div><div class="tile-value">${fmt.hoursNum(a.minutes)}<small>h</small></div></div>
         <div class="tile"><div class="tile-label">Sessions</div><div class="tile-value">${sessions.length}</div></div>
