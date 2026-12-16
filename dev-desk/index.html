@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Dev Desk</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=get1">
   <script>
     /* theme before paint: saved choice, else the system's */
     (function () {
@@ -82,10 +82,26 @@
       </div>
       <span class="grow"></span>
       <button type="button" class="btn" id="copy-claude-btn" title="Copy the notes you can see as a to-do list to paste into Claude">Copy for Claude</button>
+      <div class="menu-wrap" id="get-wrap" hidden>
+        <button type="button" class="btn" id="get-btn" aria-haspopup="true" aria-expanded="false">Get notes</button>
+        <form class="menu push-form" id="get-form" hidden>
+          <p class="push-explain">Brings in the notes your other computers pushed to the Classroom mailbox.</p>
+          <div class="pw-row">
+            <label class="field-label">Classroom Inbox password
+              <input type="password" name="pw" autocomplete="current-password"></label>
+            <label class="remember"><input type="checkbox" name="remember" checked> Remember it on this computer</label>
+          </div>
+          <p class="push-msg" role="status"></p>
+          <div class="push-actions">
+            <button type="submit" class="btn btn-primary">Get notes</button>
+            <button type="button" class="btn" data-act="cancel">Cancel</button>
+          </div>
+        </form>
+      </div>
       <div class="menu-wrap" id="push-wrap" hidden>
         <button type="button" class="btn" id="push-btn" aria-haspopup="true" aria-expanded="false">Push notes<span class="push-count" id="push-count" hidden></span></button>
         <form class="menu push-form" id="push-form" hidden>
-          <p class="push-explain">Sends this computer’s notes to the Classroom mailbox. On your Mac, <b>Refresh Dev Desk</b> brings them in with the rest.</p>
+          <p class="push-explain">Sends this computer’s notes to the Classroom mailbox. On your other computers, <b>Get notes</b> brings them in.</p>
           <label class="field-label">Name this computer
             <input type="text" name="computer" maxlength="40" autocomplete="off" placeholder="School laptop"></label>
           <div class="pw-row">
@@ -107,7 +123,7 @@
           <button type="button" data-act="import">Load a backup file…</button>
           <button type="button" data-act="add-app">Add an app to the list…</button>
           <button type="button" data-act="trash">Recently deleted…</button>
-          <button type="button" data-act="push-settings" hidden>Pushing from this computer…</button>
+          <button type="button" data-act="push-settings" hidden>Push &amp; Get: name and password…</button>
         </div>
       </div>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -201,7 +217,7 @@
   <script src="js/common.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/issues.js"></script>
-  <script src="js/sync.js"></script>
+  <script src="js/sync.js?v=get1"></script>
   <script src="js/progress.js"></script>
   <script src="js/drawer.js"></script>
   <script src="js/main.js"></script>

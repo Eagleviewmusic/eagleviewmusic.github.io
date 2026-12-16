@@ -4,15 +4,16 @@
    sends this browser's notes, the ones it deleted, and any apps added by hand to the Classroom mailbox
    (PUT /api/devdesk, the Classroom Inbox password). One record per computer, replaced by each push.
 
-   BRING IN (the Mac): Refresh Dev Desk.command runs _tools/scan.mjs, which reads every computer's record
-   (GET /api/devdesk) into data/desk-data.js as `pushedNotes`. When the page opens it folds them into this
-   browser's notes: a note it doesn't have is added; for a note it has, the newer edit wins; a note deleted on
+   GET (2026-12-15, any computer on the web): "Get notes" reads every other computer's record (GET /api/devdesk,
+   same password) and folds it in right away. The Mac's file copy can't reach the mailbox, so there
+   Refresh Dev Desk.command runs _tools/scan.mjs, which reads the records into data/desk-data.js as
+   `pushedNotes`, and the page folds them in when it opens. Either way the rules are the same: a note it doesn't have is added; for a note it has, the newer edit wins; a note deleted on
    the other computer goes to Recently deleted here (unless it was edited here since); a note deleted here stays
    deleted unless the other computer edited it afterwards. Doing it twice changes nothing. */
 (function () {
   'use strict';
   const { $, esc, fmt } = DD;
-  const K = { device: 'devdesk_device_v1', pushed: 'devdesk_pushed_v1', pw: 'devdesk_mailbox_pw_v1' };
+  const K = { device: 'devdesk_device_v1', pushed: 'devdesk_pushed_v1', got: 'devdesk_got_v1', pw: 'devdesk_mailbox_pw_v1' };
   const CLASSROOM_PW = 'classroom_inbox_pw_v1';   // the Classroom Inbox keeps the same password on this site
   const get = (store, k) => { try { return store.getItem(k); } catch (e) { return null; } };
   const readJson = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
@@ -91,6 +92,10 @@
   let skipClassroomPw = false;            // the Inbox's saved password was turned away: ask instead
   const readPw = () => get(localStorage, K.pw) || get(sessionStorage, K.pw)
     || (skipClassroomPw ? '' : get(localStorage, CLASSROOM_PW) || get(sessionStorage, CLASSROOM_PW)) || '';
+  const savePw = (pw, remember) => {
+    try { localStorage.removeItem(K.pw); sessionStorage.removeItem(K.pw); (remember ? localStorage : sessionStorage).setItem(K.pw, pw); } catch (err) { /* fine */ }
+    skipClassroomPw = false;
+  };
   const forgetPw = () => { try { localStorage.removeItem(K.pw); sessionStorage.removeItem(K.pw); } catch (e) { /* fine */ } skipClassroomPw = true; };
 
   function unpushed() {
@@ -108,7 +113,7 @@
     count.textContent = n ? String(n) : '';
     count.hidden = !n;
     $('#push-btn').title = (last ? `Last pushed ${fmt.dateTime(last.at)}` : 'Not pushed from this computer yet')
-      + (n ? ` · ${fmt.plural(n, 'change')} since` : ' · nothing new since') + '. Refresh Dev Desk on your Mac brings pushed notes in.';
+      + (n ? ` · ${fmt.plural(n, 'change')} since` : ' · nothing new since') + '. Get notes on another computer brings them in.';
   }
 
   const form = $('#push-form'), F = form.elements;
@@ -153,7 +158,7 @@
     if (!res.ok) return DD.toast(answer.error || `The mailbox said no (${res.status}).`, { ms: 6000 });
     writeJson(K.pushed, { at: started, serverAt: answer.at, notes: answer.notes });
     closeForm(); paintButton();
-    DD.toast(`Pushed ${fmt.plural(answer.notes || 0, 'note')}. On your Mac, Refresh Dev Desk brings ${answer.notes === 1 ? 'it' : 'them'} in.`, { ms: 6000 });
+    DD.toast(`Pushed ${fmt.plural(answer.notes || 0, 'note')}. Get notes on another computer brings ${answer.notes === 1 ? 'it' : 'them'} in.`, { ms: 6000 });
   }
 
   form.addEventListener('submit', e => {
@@ -164,22 +169,85 @@
     const pw = F.pw.value;
     if (!form.querySelector('.pw-row').hidden && (pw || !readPw())) {
       if (!pw) { form.querySelector('.push-msg').textContent = 'Type the password.'; F.pw.focus(); return; }
-      try { localStorage.removeItem(K.pw); sessionStorage.removeItem(K.pw); (F.remember.checked ? localStorage : sessionStorage).setItem(K.pw, pw); } catch (err) { /* fine */ }
-      skipClassroomPw = false;
+      savePw(pw, F.remember.checked);
     }
     push();
   });
   form.querySelector('[data-act="cancel"]').addEventListener('click', closeForm);
   form.addEventListener('keydown', e => { if (e.key === 'Escape') closeForm(); });
 
+  /* ------------------------------------------------------------ get: every other computer's last push, brought in now */
+  const getForm = $('#get-form'), G = getForm.elements;
+  function openGetForm(message) {
+    G.pw.value = '';
+    getForm.querySelector('.push-msg').textContent = message || '';
+    getForm.hidden = false;
+    DD.placeMenu(getForm, $('#get-btn'));
+    $('#get-btn').setAttribute('aria-expanded', 'true');
+    G.pw.focus();
+  }
+  function closeGetForm() { getForm.hidden = true; $('#get-btn').setAttribute('aria-expanded', 'false'); }
+  function paintGetButton() {
+    const last = readJson(K.got);
+    $('#get-btn').title = (last ? `Last got notes ${fmt.dateTime(last.at)}` : 'Not got notes on this computer yet')
+      + '. Brings in the notes your other computers pushed.';
+  }
+
+  let getting = false;
+  async function getNotes() {
+    const pw = readPw();
+    if (!pw) return openGetForm();
+    if (getting) return;
+    getting = true;
+    $('#get-btn').disabled = true;
+    let res = null, answer = {};
+    try {
+      res = await fetch(MAILBOX + '/devdesk', {
+        cache: 'no-store', headers: { Authorization: 'Bearer ' + pw },
+        signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined
+      });
+      answer = await res.json().catch(() => ({}));
+    } catch (e) { res = null; }
+    getting = false;
+    $('#get-btn').disabled = false;
+    if (!res) return DD.toast('Could not reach the mailbox. Check the internet and try again.', { ms: 6000 });
+    if (res.status === 401) { forgetPw(); return openGetForm('Wrong password. Type the Classroom Inbox password.'); }
+    if (!res.ok) return DD.toast(answer.error || `The mailbox said no (${res.status}).`, { ms: 6000 });
+    closeGetForm();
+    const me = device().id;
+    const others = (Array.isArray(answer.pushes) ? answer.pushes : []).filter(p => p && p.device !== me);
+    writeJson(K.got, { at: new Date().toISOString() });
+    paintGetButton();
+    if (mergeIn(others).length) return;          // mergeIn already said what came in
+    DD.toast(others.length
+      ? `Nothing new. You have everything from ${others.map(p => `${p.name} (pushed ${fmt.dateTime(p.at)})`).join(', ')}.`
+      : 'No other computer has pushed notes yet.', { ms: 6000 });
+  }
+
+  getForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const pw = G.pw.value;
+    if (!pw) { getForm.querySelector('.push-msg').textContent = 'Type the password.'; G.pw.focus(); return; }
+    savePw(pw, G.remember.checked);
+    getNotes();
+  });
+  getForm.querySelector('[data-act="cancel"]').addEventListener('click', closeGetForm);
+  getForm.addEventListener('keydown', e => { if (e.key === 'Escape') closeGetForm(); });
+
   const settingsItem = document.querySelector('#more-menu [data-act="push-settings"]');
   if (settingsItem) settingsItem.hidden = !canPush;
   if (canPush) {
     $('#push-wrap').hidden = false;
-    $('#push-btn').addEventListener('click', () => { if (!form.hidden) closeForm(); else push(); });
-    document.addEventListener('click', e => { if (!form.hidden && !e.target.closest('#push-wrap')) closeForm(); });
+    $('#get-wrap').hidden = false;
+    $('#push-btn').addEventListener('click', () => { if (!form.hidden) closeForm(); else { closeGetForm(); push(); } });
+    $('#get-btn').addEventListener('click', () => { if (!getForm.hidden) closeGetForm(); else { closeForm(); getNotes(); } });
+    document.addEventListener('click', e => {
+      if (!form.hidden && !e.target.closest('#push-wrap')) closeForm();
+      if (!getForm.hidden && !e.target.closest('#get-wrap')) closeGetForm();
+    });
     DD.on('issues', paintButton);
     paintButton();
+    paintGetButton();
   }
 
   DD.sync = {

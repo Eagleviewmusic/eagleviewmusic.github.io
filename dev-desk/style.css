@@ -277,7 +277,7 @@ button.chip:hover { border-color: var(--line-strong); background: var(--surface-
   font-size: 12px; font-weight: 700; text-align: center;
   background: var(--accent); color: var(--accent-ink);
 }
-#push-btn:disabled { opacity: .55; cursor: progress; }
+#push-btn:disabled, #get-btn:disabled { opacity: .55; cursor: progress; }
 .push-form { width: 320px; padding: 14px; gap: 12px; }
 .push-form .field-label { display: flex; flex-direction: column; gap: 5px; }
 .push-form input[type="text"], .push-form input[type="password"] { width: 100%; }
