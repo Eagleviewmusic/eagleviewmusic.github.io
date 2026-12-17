@@ -18,8 +18,10 @@
    CHORDS (then the user): when the song has chords, a Chords switch
    comes first, on every page — the chords are shown or not (the same
    thing as Look → Display Chords Off was, view pref showLane — since
-   2026-11-17 this tab is the one way to hide them). Hidden, they
-   still play unless Sound → Hear hidden parts is off (player.js).
+   2026-11-17 this tab is the one way to hide them). Since 2026-12-16 it
+   has three ways — on (seen, heard), hear (heard only: the outline
+   glows), off (neither) — see chordsTab; Sound → Hear hidden parts is
+   for parts alone now.
    A one-part song gets the strip too once a chord is placed
    (Chords | Part 1 | +); Part 1 is then the one part that stays on.
    (The other parts drawn small under the tabs — view pref partMinis —
@@ -90,12 +92,41 @@
     }
     return html;
   }
-  /* the Chords switch: while the song has chords (and a lesson leaves them in) */
+  /* the Chords switch: while the song has chords (and a lesson leaves them in).
+     THREE WAYS (2026-12-16, the user: "when it's fully on, let us see and hear
+     the chords … partially on — just the outline glows purple — you hear the
+     chords but don't see them. Then … totally off, and you don't hear them
+     either"). Two view prefs say which: showLane (seen) and laneChordsPlay
+     (heard — Sound → Chords, the same switch):
+       on     seen and heard            filled, as before
+       hear   heard, not seen           the outline glows (.hear)
+       off    neither                   dashed, as before
+     A tap goes on → hear → off → on. Chords seen but silent (Sound → Chords
+     turned off while they show) look on; a tap hides them. */
+  function chordsState() {
+    const v = SW.settings.view;
+    const seen = SW.settings.shows('lane'), heard = !!v.laneChordsPlay;
+    return seen ? (heard ? 'on' : 'seen') : (heard ? 'hear' : 'off');
+  }
+  const CHORDS_NEXT = {
+    on: { showLane: false, laneChordsPlay: true },
+    hear: { showLane: false, laneChordsPlay: false },
+    off: { showLane: true, laneChordsPlay: true },
+    seen: { showLane: false, laneChordsPlay: false }
+  };
+  const CHORDS_TITLE = {
+    on: 'Chords on — you see and hear them; tap to hear them only',
+    hear: 'Chords hidden, still heard; tap to turn them off',
+    off: 'Chords off — not seen, not heard; tap to see and hear them',
+    seen: 'Chords shown but silent (Sound → Chords is off); tap to turn them off'
+  };
   function chordsTab() {
     if (!SW.track || !SW.track.hasChords() || !SW.settings.can('chordsListen')) return '';
-    const on = SW.settings.shows('lane');
-    return '<button type="button" class="ps-tab ps-switch ps-chords' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-chords' +
-      ' title="' + (on ? 'Hide the chords' : 'Show the chords') + '">Chords</button>';
+    const st = chordsState();
+    const cls = st === 'on' || st === 'seen' ? ' on' : st === 'hear' ? ' hear' : '';
+    const pressed = st === 'off' ? 'false' : st === 'hear' ? 'mixed' : 'true';
+    return '<button type="button" class="ps-tab ps-switch ps-chords' + cls + '" aria-pressed="' + pressed + '" data-chords data-state="' + st + '"' +
+      ' title="' + CHORDS_TITLE[st] + '">Chords</button>';
   }
   function renderStrip() {
     const n = P.count(), chords = chordsTab();
@@ -220,7 +251,8 @@
     }
     if (e.target.closest('[data-chords]')) {
       e.stopPropagation();
-      SW.settings.setView({ showLane: !SW.settings.view.showLane });
+      SW.settings.setView(Object.assign({}, CHORDS_NEXT[chordsState()]));
+      SW.bus.emit('sound:changed', { sound: SW.state.sound, chords: true });   // the Sound popover's Chords row follows
       return;
     }
     const sw = e.target.closest('[data-toggle]');
@@ -262,7 +294,7 @@
     });
   }
 
-  ['score:loaded', 'score:changed', 'track:changed', 'view:changed', 'mode:changed', 'editbox:changed', 'policy:changed', 'key:changed', 'parts:shown'].forEach(evt => SW.bus.on(evt, render));
+  ['score:loaded', 'score:changed', 'track:changed', 'view:changed', 'mode:changed', 'editbox:changed', 'policy:changed', 'key:changed', 'parts:shown', 'sound:changed'].forEach(evt => SW.bus.on(evt, render));
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
 

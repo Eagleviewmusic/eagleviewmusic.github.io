@@ -104,6 +104,7 @@
     tlZoom: 'close',        // 2026-10-29 the Time Line's zoom: 'close' (every beat) | 'mid' (about 20 bars) | 'top' (about 36 bars) (chord-timeline.js)
     // chordRhythm (the chord track's dots) went 2026-11-17 with Look → Display Chords (user): the dots always show
     chordsBackV1: false,    //   once: a Display Chords left Off is turned back on (showLane) — it had no other way back but that row
+    chordsWaysV1: false,    // 2026-12-16 once: hidden chords silenced by Hear hidden parts become the Chords switch's Off (laneChordsPlay)
     editOpen: false,        // 2026-10-31 the Edit box is out (the rail's › — edit-box.js THE RAIL)
     lockScore: false,       // 2026-10-31 the lock (the rail's small circle, Options → Lock the score): the score only
                             //   changes with the Edit box open, and its Chords pane never changes the music's chords
@@ -163,6 +164,8 @@
     if (OLD_WORKSPACE[view.workspace]) view.workspace = OLD_WORKSPACE[view.workspace];
     if (!view.trackOwn) { view.showLane = true; view.trackOwn = true; }   // once: the stored value was the workspace's
     if (!view.chordsBackV1) { view.showLane = true; view.chordsBackV1 = true; }   // once (2026-11-17): Display Chords is gone
+    // once (2026-12-16): hidden chords were silent while Hear hidden parts was off; the Chords switch says so itself now (off)
+    if (!view.chordsWaysV1) { if (view.showLane === false && view.hearHidden === false) view.laneChordsPlay = false; view.chordsWaysV1 = true; }
     // Display Chord Panel left Options on 2026-11-01 (user): a panel left out would have nothing to put it away
     view.showStrip = false;
     if (!WORKSPACES[view.workspace]) view.workspace = workspaceFor(view);
@@ -624,10 +627,10 @@
     }
     list.appendChild(ui.switchRow('Steady beat', 'A soft tick on every beat', snd.beat, () => setSound('beat', !snd.beat)));
     // PARTS (2026-11-03, the user): a part turned off on Notation or Rhythm (parts.js SHOWN) — heard or not; remembered.
-    // Only while the song has parts or chords (hidden chords: the part strip’s Chords switch); the music goes on with
-    // the change (player.js). The Pitch page always plays its part alone
-    if ((SW.parts && SW.parts.count() > 1) || (SW.track && SW.track.hasChords())) {
-      list.appendChild(ui.switchRow('Hear hidden parts', 'Parts and chords you hide still play — turn off to hear only what you can see. Pitch plays its one part', !!view.hearHidden,
+    // Only while the song has parts; the music goes on with the change (player.js). The Pitch page always plays its
+    // part alone. The chords are the part strip's Chords switch's alone since 2026-12-16 (on · hear only · off, parts-ui.js)
+    if (SW.parts && SW.parts.count() > 1) {
+      list.appendChild(ui.switchRow('Hear hidden parts', 'Parts you hide still play — turn off to hear only the parts you can see. Pitch plays its one part', !!view.hearHidden,
         () => { setView({ hearHidden: !view.hearHidden }, { quiet: true }); syncSoundControls(); SW.bus.emit('sound:changed', { sound: snd, hearHidden: view.hearHidden }); }));
     }
     const setup = $('setup-switches');

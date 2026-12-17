@@ -2489,6 +2489,38 @@
     emitSelection(false);
   }
 
+  /* ================= A TAP ON NOTHING LETS GO =================
+     (2026-12-16, the user: "if the user clicks on an unused part of the
+     screen with a note activated (and not actively playing), then it will
+     turn off. If they then press play, it will play from the beginning.")
+     A click in the music's own space — a line's background, the margins,
+     the room under the last line — on Pitch, Notation or Rhythm, that
+     nothing else takes: the selected note lets go (and a chord picked in
+     the chord track), so Play starts from the top. Not while playing; not
+     the end of a drag (the press and the click more than a few px apart);
+     a click that closes an open menu or a word being typed does only that.
+     Called by the stage (below, init) and by the Rhythm page, which keeps
+     its own clicks. Returns true when it let go. */
+  const USED_SPOT = 'button, a, input, select, textarea, label, [contenteditable="true"], [role="button"], ' +
+    '.note, .syllable, .chord-slot, .line-head, .text-input, .add-line-row, .edit-box, .part-strip, .part-row, ' +
+    '.chord-tail, .cbar, .cbar-add, .pickup-cut, ' +
+    '.rp-circles, .rp-notes, .rp-words, .rp-word-input, .rp-part, .rp-chords';
+  let pressAt = null;
+  document.addEventListener('pointerdown', e => { pressAt = { x: e.clientX, y: e.clientY }; }, true);
+  function tapOnNothing(e) {
+    const t = e && e.target;
+    if (!t || !t.closest || t.closest(USED_SPOT)) return false;
+    if (SW.player && SW.player.playing) return false;
+    if (pressAt && Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y) > 8) return false;
+    if (currentlyEditingText || (SW.ui.isPopoverOpen && SW.ui.isPopoverOpen())) return false;
+    const note = currentNoteIndex >= 0 || !!notationContainer.querySelector('.note.selected-note');
+    const chord = !!(SW.ctrack && SW.ctrack.selected && SW.ctrack.selected());
+    if (!note && !chord) return false;
+    if (note) enterDeselectedState(null);
+    if (chord) SW.ctrack.select(null);
+    return true;
+  }
+
   /* ================= SOUNDING A SELECTED COLUMN =================
      A pitch a tie holds over into this column (timing.js TIES) is still
      sounding from the note before, so stepping onto, clicking or writing
@@ -3618,6 +3650,7 @@
     if (stageEl) stageEl.addEventListener('click', e => {
       if (e.target.closest('.note, .syllable, .chord-slot, .line-head, .text-input, .add-line-row, .edit-box')) return;
       if (SW.chords && SW.chords.clearSounding) SW.chords.clearSounding();
+      tapOnNothing(e);                       // … and the selected note lets go (A TAP ON NOTHING LETS GO)
     });
     notationContainer.addEventListener('dblclick', onScoreDblClick);
     notationContainer.addEventListener('pointerup', onScorePointerUp);
@@ -3667,7 +3700,7 @@
     // selection & navigation
     getActiveNote, getAllNotes, getAllSyllables, getAllHarmonyStacks,
     setNoteAsActive, setSyllableAsActive, navigateLeft, navigateRight,
-    deselect: enterDeselectedState,
+    deselect: enterDeselectedState, tapOnNothing,
     editCurrentNote, selectHarmonyNote, emitSelection,
     // editing
     handleSolfegeKeyInput, handleDeleteClick, isDeleteArmed, setActiveNoteMidi,

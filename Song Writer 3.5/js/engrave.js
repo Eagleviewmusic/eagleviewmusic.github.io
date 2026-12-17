@@ -253,6 +253,15 @@
      `tiedOut`: a note held over the bar line before / after — a tie arc
      from the picture's left edge into the first head, or from the last
      head out to the right edge.
+     PITCH ON THE LINE (2026-12-16, the user: "the notes will go up and
+     down, but … 75% less than they do on the real staff"): `yAt(cell)` →
+     how far above the line the note starting on that cell sits, in staff
+     spaces (below: negative). Its head, stem, flag, dot and ties move with
+     it; rests stay on the line. A beam runs from its first stem to its
+     last, sloped with the tune but never more than half a staff space,
+     flat over a hill (an inner note above both ends), and lifted until no
+     stem is shorter than an unbeamed one. No `yAt`: every head on the line
+     and every beam flat — the picture is exactly what it was.
      The chord rhythms (2026-10-27, components/rhythm-box.js): `lead` —
      the cells start that many cells into their first bar (a chord from
      beat 2: its bar lines fall where the song's do, and the line starts
@@ -385,9 +394,14 @@
     }
 
     const stemW = Math.max(1.5, SS * 0.18);   // 30% heavier than before (user, 2026-10-25) — the Rhythm page's stems
-    const stemTop = lineY - SS * 3.4;
+    const stemLen = SS * 3.4;
     const dotH = gh('augmentationDot', k);
     const beamH = SS * 0.72;        // beams: print's 0.5, +20% and +20% again (user, 2026-10-25)
+    // each head's height (PITCH ON THE LINE): a rest, or no yAt, sits on the line
+    pieces.forEach(p => {
+      const lift = (typeof o.yAt === 'function' && !p.rest && !p.bar) ? Number(o.yAt(p.a)) || 0 : 0;
+      p.y = lineY - lift * SS;
+    });
     // beam groups: a beat's flagged notes, side by side (a rest or a beat line ends one)
     const flagged = p => !p.rest && !p.bar && (SW.values.byId(p.id).base === 'e' || SW.values.byId(p.id).base === 's');
     const groups = [];
@@ -400,6 +414,38 @@
     });
     const beamed = new Set();
     groups.forEach(g => { if (g.length > 1) g.forEach(p => beamed.add(p)); });
+    // where each beam runs (PITCH ON THE LINE): g.at(x) = its top edge at x
+    const stemX = p => p.x + hw - stemW;
+    const natTop = p => p.y - stemLen;                 // an unbeamed stem's top
+    const beamOf = new Map();
+    groups.forEach(g => {
+      if (g.length < 2) return;
+      const f = g[0], l = g[g.length - 1];
+      const x1 = stemX(f), x2 = stemX(l) + stemW;
+      let slope = x2 > x1 ? (natTop(l) - natTop(f)) / (x2 - x1) : 0;
+      if (g.slice(1, -1).some(p => natTop(p) < Math.min(natTop(f), natTop(l)) - 0.01)) slope = 0;   // a hill: flat
+      const maxRise = SS * 0.5;
+      if (Math.abs(slope * (x2 - x1)) > maxRise) slope = Math.sign(slope) * maxRise / (x2 - x1);
+      let y0 = natTop(f);
+      const short = Math.max(0, ...g.map(p => y0 + slope * (stemX(p) - x1) - natTop(p)));
+      y0 -= short;                                      // no stem shorter than an unbeamed one
+      const b = { x1, slope, at: x => y0 + slope * (x - x1) };
+      g.forEach(p => beamOf.set(p, b));
+    });
+    const topOf = p => { const b = beamOf.get(p); return b ? b.at(stemX(p) + stemW / 2) : natTop(p); };
+    // a beam from xa to xb, its top edge `dy` under the group's: a rect when flat (the old picture), else sloped
+    const beamPiece = (b, xa, xb, dy) => {
+      if (!b.slope) return '<rect class="beam" x="' + n2(xa) + '" y="' + n2(b.at(xa) + dy) + '" width="' + n2(xb - xa) + '" height="' + n2(beamH) + '"/>';
+      const ya = b.at(xa) + dy, yb = b.at(xb) + dy;
+      return '<path class="beam" d="M' + n2(xa) + ' ' + n2(ya) + ' L' + n2(xb) + ' ' + n2(yb) + ' L' + n2(xb) + ' ' + n2(yb + beamH) + ' L' + n2(xa) + ' ' + n2(ya + beamH) + 'Z"/>';
+    };
+    // a tie arc under two heads, from (sx, sy) to (ex, ey)
+    const tieArc = (sx, sy, ex, ey) => {
+      const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+      return '<path class="tie" d="M' + n2(sx) + ' ' + n2(sy) + ' Q' + n2(mx) + ' ' + n2(my + SS * 1.05) + ' ' + n2(ex) + ' ' + n2(ey) +
+        ' Q' + n2(mx) + ' ' + n2(my + SS * 0.75) + ' ' + n2(sx) + ' ' + n2(sy) + 'Z"/>';
+    };
+    const tieY = p => p.y + SS * 0.55;
 
     pieces.forEach((p, i) => {
       const v = SW.values.byId(p.id);
@@ -422,51 +468,47 @@
         const head = headFor(v);
         // the stem first, so the head sits over it (as on the Notation page — user, 2026-10-26)
         if (v.base !== 'w') {
-          const sx = x + hw - stemW;
-          own.push('<rect class="stem" x="' + n2(sx) + '" y="' + n2(stemTop) + '" width="' + n2(stemW) + '" height="' + n2(lineY - stemTop) + '"/>');
+          const sx = stemX(p), top = topOf(p);
+          own.push('<rect class="stem" x="' + n2(sx) + '" y="' + n2(top) + '" width="' + n2(stemW) + '" height="' + n2(p.y - top) + '"/>');
           const flags = flagsFor(v);
-          if (flags && !beamed.has(p)) own.push(boxAt(flags === 2 ? 'flag16thUp' : 'flag8thUp', sx, stemTop, k, 'flag'));
+          if (flags && !beamed.has(p)) own.push(boxAt(flags === 2 ? 'flag16thUp' : 'flag8thUp', sx, top, k, 'flag'));
         }
-        own.push(at(head, x, lineY, k, 'head'));
-        if (v.dotted) own.push(boxAt('augmentationDot', x + gw(head, k) + SS * 0.3, lineY - SS * 0.5 - dotH / 2, k));
+        own.push(at(head, x, p.y, k, 'head'));
+        if (v.dotted) own.push(boxAt('augmentationDot', x + gw(head, k) + SS * 0.3, p.y - SS * 0.5 - dotH / 2, k));
         if (p.tie && pieces[i + 1]) {
-          const x2 = pieces[i + 1].x;
-          const sx = x + hw * 0.8, ex = x2 + hw * 0.2, sy = lineY + SS * 0.55, mx = (sx + ex) / 2;
-          own.push('<path class="tie" d="M' + n2(sx) + ' ' + n2(sy) + ' Q' + n2(mx) + ' ' + n2(sy + SS * 1.05) + ' ' + n2(ex) + ' ' + n2(sy) +
-            ' Q' + n2(mx) + ' ' + n2(sy + SS * 0.75) + ' ' + n2(sx) + ' ' + n2(sy) + 'Z"/>');
+          const q = pieces[i + 1];
+          own.push(tieArc(x + hw * 0.8, tieY(p), q.x + hw * 0.2, tieY(q)));
         }
       }
       if (placed) parts.push('<g class="piece' + (p.rest ? ' is-rest' : '') + '" data-a="' + p.a + '">' + own.join('') + '</g>');
       else parts.push(own.join(''));
     });
     // a note held over the bar line, in or out (the Rhythm page draws one picture per bar)
-    const tieArc = (sx, ex) => {
-      const sy = lineY + SS * 0.55, mx = (sx + ex) / 2;
-      return '<path class="tie" d="M' + n2(sx) + ' ' + n2(sy) + ' Q' + n2(mx) + ' ' + n2(sy + SS * 1.05) + ' ' + n2(ex) + ' ' + n2(sy) +
-        ' Q' + n2(mx) + ' ' + n2(sy + SS * 0.75) + ' ' + n2(sx) + ' ' + n2(sy) + 'Z"/>';
-    };
-    if (placed && o.tiedIn && pieces.length && !pieces[0].rest) parts.push(tieArc(Math.max(0, pieces[0].x - SS * 2.2), pieces[0].x + hw * 0.2));
+    if (placed && o.tiedIn && pieces.length && !pieces[0].rest) {
+      const first = pieces[0];
+      parts.push(tieArc(Math.max(0, first.x - SS * 2.2), tieY(first), first.x + hw * 0.2, tieY(first)));
+    }
     if (placed && o.tiedOut && pieces.length && !pieces[pieces.length - 1].rest) {
       const last = pieces[pieces.length - 1];
-      parts.push(tieArc(last.x + hw * 0.8, Math.min(W, last.x + hw + SS * 2.2)));
+      parts.push(tieArc(last.x + hw * 0.8, tieY(last), Math.min(W, last.x + hw + SS * 2.2), tieY(last)));
     }
     // the beams: one across the group, a second over its sixteenths (a lone one gets a stub)
-    const stemX = p => p.x + hw - stemW;
     groups.forEach(g => {
       if (g.length < 2) return;
+      const b = beamOf.get(g[0]);
       const a = stemX(g[0]), z = stemX(g[g.length - 1]) + stemW;
-      parts.push('<rect class="beam" x="' + n2(a) + '" y="' + n2(stemTop) + '" width="' + n2(z - a) + '" height="' + n2(beamH) + '"/>');
-      const y2 = stemTop + beamH + SS * 0.28;
+      parts.push(beamPiece(b, a, z, 0));
+      const dy2 = beamH + SS * 0.28;
       const sixteenth = p => SW.values.byId(p.id).base === 's';
       g.forEach((p, i) => {
         if (!sixteenth(p)) return;
         const next = g[i + 1], prev = g[i - 1];
         if (next && sixteenth(next)) {
-          parts.push('<rect class="beam" x="' + n2(stemX(p)) + '" y="' + n2(y2) + '" width="' + n2(stemX(next) + stemW - stemX(p)) + '" height="' + n2(beamH) + '"/>');
+          parts.push(beamPiece(b, stemX(p), stemX(next) + stemW, dy2));
         } else if (!(prev && sixteenth(prev))) {
           const stub = SS * 1.1;
           const sx = next ? stemX(p) : stemX(p) + stemW - stub;
-          parts.push('<rect class="beam" x="' + n2(sx) + '" y="' + n2(y2) + '" width="' + n2(stub) + '" height="' + n2(beamH) + '"/>');
+          parts.push(beamPiece(b, sx, sx + stub, dy2));
         }
       });
     });

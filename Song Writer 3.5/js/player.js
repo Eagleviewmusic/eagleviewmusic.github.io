@@ -178,10 +178,11 @@
 
   /* Sound → Chords alone (2026-10-05): not the chord track being out, not the workspace, not Edit —
      only a lesson that leaves the chords out altogether silences them */
-  // Sound → Chords; and chords hidden (the part strip's Chords switch) only while Sound → Hear hidden parts is on
+  // (until 2026-12-16 hidden chords also needed Sound → Hear hidden parts; the Chords switch's three ways say it now)
+  /* heard: Sound → Chords, which the part strip's Chords switch sets too — on and
+     hear-only sound, off does not (2026-12-16, parts-ui.js); shown or hidden no longer matters */
   function chordsHeard() {
-    return !!SW.settings.view.laneChordsPlay && SW.settings.can('chordsListen') &&
-      (SW.settings.shows('lane') || SW.settings.view.hearHidden !== false);
+    return !!SW.settings.view.laneChordsPlay && SW.settings.can('chordsListen');
   }
 
   /* What a run plays: the first pass, and (for the two loops) the span
@@ -200,7 +201,7 @@
     // over an eighth would put every chord after it out of line); Notation and Rhythm play every part,
     // or with Sound → Hear hidden parts off only the parts turned on (parts.js SHOWN)
     const pitchPage = document.body.dataset.page === 'pitch';
-    heardWith = { page: document.body.dataset.page, chords: SW.settings.shows('lane') };
+    heardWith = { page: document.body.dataset.page, chords: chordsHeard() };
     const hearAll = SW.settings.view.hearHidden !== false;
     for (let i = 0; i < SW.parts.count(); i++) {
       if (i === focus || pitchPage || (!hearAll && !SW.parts.isShown(i))) continue;
@@ -585,13 +586,14 @@
   SW.bus.on('sound:changed', d => { if (d && 'hearHidden' in d) replan(); });
   SW.bus.on('parts:shown', () => { if (SW.settings.view.hearHidden === false) replan(); });
   // to or from the Pitch page (the part on it alone): the music goes on with the parts it now plays
-  // … or the chords shown or hidden while only what shows is heard
+  // … or the chords turned on or off (the part strip's Chords switch: heard or not)
   // (against what the run was planned with: makePlan notes it)
-  SW.bus.on('view:changed', () => {
+  const heardChange = () => {
     if (!S.playing || !heardWith) return;
-    const p = document.body.dataset.page, c = SW.settings.shows('lane');
-    if (p !== heardWith.page || (SW.settings.view.hearHidden === false && c !== heardWith.chords)) replan();
-  });
+    if (document.body.dataset.page !== heardWith.page || chordsHeard() !== heardWith.chords) replan();
+  };
+  SW.bus.on('view:changed', heardChange);
+  SW.bus.on('sound:changed', d => { if (d && !('hearHidden' in d)) heardChange(); });   // Sound → Chords (a quiet view change)
   SW.bus.on('meter:changed', d => { if (!d || d.what !== 'tempo') stop(); });
 
   SW.player = { play: () => play(), playFrom: (tick, opts) => play(tick, opts), stop, toggle, position, replan, get playing() { return S.playing; } };

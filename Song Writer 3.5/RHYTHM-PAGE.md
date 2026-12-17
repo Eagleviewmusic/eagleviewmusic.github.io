@@ -157,6 +157,10 @@ line (DOM)  --readLine-->  lineModel  --F.cellsOf-->  cells[]   (one per sixteen
   circles stay off — a locked page reads as notation and words alone. The
   pills keep their width at no height, so the notes stay on the circles'
   centres and every gesture on the notes still works.
+  **2026-12-16 (the user): on this page the button is named by its step —
+  Look 1 (colours + circles), Look 2 (black notes), Look 3 (black, no
+  circles)** (`rhythm-panel.js` `label: v => 'Look ' + …`); the Notation
+  page's button is still Colors.
 * **Selection / playback**: the beat holding the selected column wears the
   selected ring, and the note itself has a glow behind it — the pill often
   holds several notes (the user, 2026-10-26) — drawn as the Notation page
@@ -178,9 +182,24 @@ exists), so the `−` button is not offered; and a rest *after* a note inside a
 beat (𝅘𝅥𝅯. 𝄿) which the circles show truthfully (orange, yellow, grey) but which
 Rhythm Poetry's per-beat vocabulary never writes — Notation can still write it.
 
+## Pitch on the line (2026-12-16)
+
+The user: "make it like the staff in the sense that the notes will go up and
+down, but … about 75% less … C would appear where the E would be in relation
+to the F, but E and D are in that space between." So a head sits above or
+below the rhythm line by its letter step, at a third of the staff's height:
+three steps here = one step on the staff (a sixth of a staff space each).
+The line is the middle of the whole song's range (each other part shown has
+its own middle); a range that would reach more than 1.1 staff spaces from the
+line is squeezed to fit. Rests stay on the line. A beam follows the tune but
+never rises more than half a staff space, is flat over a hill, and no stem is
+shorter than an unbeamed one. `rhythm-page.js` PITCH_STEP / MAX_LIFT;
+`engrave.rhythm` opt `yAt(cell)` (no `yAt` = the old flat picture, byte for
+byte — the chord rhythms and rhythm boxes do not pass it).
+
 ## Where things live
 
 * `js/settings.js` — `rhythmPage` pref, `setPage`, tab sync, `body.page-rhythm`
 * `js/components/rhythm-page.js` — the page (`SW.rhythmPage.render()`), `#rhythm-stage` in `index.html`
-* `js/engrave.js` — `rhythm(cells, { xAt, width })`: pieces on given centres, each piece in a `<g data-a>`
+* `js/engrave.js` — `rhythm(cells, { xAt, yAt, width })`: pieces on given centres (and heights), each piece in a `<g data-a>`
 * `style.css` — "THE RHYTHM PAGE" block (Rhythm Poetry's pill / circle / notes-box / words / divider CSS, in Song Writer's palette); `#score` stays laid out but invisible under `body.page-rhythm` so the staff, timing and the player keep working from it

@@ -105,12 +105,14 @@
   const COLORS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="9.5" r="4.6"/><circle cx="15.5" cy="9.5" r="4.6"/><circle cx="12" cy="15.5" r="4.6"/></svg>';
   // the Rhythm page's step: 0 colours and circles, 1 black notes, 2 black notes and no circles
   const rhythmStep = v => (v.rhythmColours && v.rhythmCircles) ? 0 : (!v.rhythmColours && v.rhythmCircles) ? 1 : 2;
+  // a label may be a function of the view: the Rhythm page names its step (2026-12-16, the user: "Look 1, Look 2, Look 3")
+  const labelOf = (def, v) => typeof def.label === 'function' ? def.label(v) : def.label;
   const BEATS_BY_PAGE = {
-    rhythm: { label: 'Colors', icon: COLORS_ICON,
+    rhythm: { label: v => 'Look ' + (rhythmStep(v) + 1), icon: COLORS_ICON,
       on: v => rhythmStep(v) === 0,
-      title: v => ['Colors — the notes in their pitch colours; tap for black notes',
-                   'Black notes — tap to take the circles away too',
-                   'Black notes, no circles — tap for the colours and the circles again'][rhythmStep(v)],
+      title: v => ['Look 1 — the notes in their pitch colours, with the circles; tap for Look 2',
+                   'Look 2 — black notes, with the circles; tap for Look 3',
+                   'Look 3 — black notes, no circles; tap for Look 1'][rhythmStep(v)],
       next: v => [{ rhythmColours: false }, { rhythmCircles: false }, { rhythmColours: true, rhythmCircles: true }][rhythmStep(v)] },
     pitch: { label: 'Beats', icon: BEATS_ICON,
       on: v => !!v.pitchMarks,
@@ -260,8 +262,13 @@
     beatsDef = BEATS_BY_PAGE[pg] || BEATS_BY_PAGE.notation;
     const v = SW.settings.view || {};
     const beatsOn = beatsDef.on(v);
-    const want = beatsDef.icon + '<span>' + beatsDef.label + '</span>';
-    if (beatsBtn.dataset.page !== pg) { beatsBtn.innerHTML = want; beatsBtn.dataset.page = pg; beatsBtn.setAttribute('aria-label', beatsDef.label); }
+    const label = labelOf(beatsDef, v);
+    if (beatsBtn.dataset.page !== pg || beatsBtn.dataset.label !== label) {
+      beatsBtn.innerHTML = beatsDef.icon + '<span>' + label + '</span>';
+      beatsBtn.dataset.page = pg;
+      beatsBtn.dataset.label = label;
+      beatsBtn.setAttribute('aria-label', label);
+    }
     beatsBtn.classList.toggle('on', beatsOn);
     beatsBtn.setAttribute('aria-pressed', String(beatsOn));
     beatsBtn.title = beatsDef.title(v);

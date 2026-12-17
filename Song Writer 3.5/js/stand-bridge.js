@@ -308,9 +308,8 @@
     }
     return out;
   }
-  function chordsHeard() {
-    return !!SW.settings.view.laneChordsPlay && SW.settings.can('chordsListen') &&
-      (SW.settings.shows('lane') || SW.settings.view.hearHidden !== false);
+  function chordsHeard() {      // as player.js: the Chords switch's on and hear-only sound, its off does not (2026-12-16)
+    return !!SW.settings.view.laneChordsPlay && SW.settings.can('chordsListen');
   }
   function hasChords() {
     return safe(() => {

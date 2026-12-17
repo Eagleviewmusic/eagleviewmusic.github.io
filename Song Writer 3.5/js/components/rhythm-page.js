@@ -88,6 +88,38 @@
     const n = item.cols[0].notes.find(x => !x.rest);
     return (n && SW.music.noteColour(n.n, keyOfCol && keyOfCol.get(item.cols[0]))) || null;
   }
+  /* PITCH ON THE LINE (2026-12-16, the user: "make it like the staff in the
+     sense that the notes will go up and down, but … about 75% less … C would
+     appear where the E would be in relation to the F, but E and D are in that
+     space between"). A head sits above or below the rhythm line by its letter
+     step, a third of the staff's: three steps here are one step there (on the
+     staff a step is half a staff space; here it is a sixth). The line is the
+     middle of the range — of the whole song, so a pitch has one height on every
+     line; each other part shown has its own middle. A range so wide that it
+     would reach past MAX_LIFT staff spaces from the line is squeezed to fit.
+     The head's step is its colour's note (colourOf): the first sounding note
+     of the column. */
+  const PITCH_STEP = 1 / 6;                 // staff spaces a letter step: the staff's 1/2, a third of it
+  const MAX_LIFT = 1.1;                     // the farthest a head goes from the line, in staff spaces
+  const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  function stepOf(cell, keyOfCol) {
+    const item = cell && cell.item;
+    if (!item) return null;
+    const col = item.cols[0];
+    const n = col.notes.find(x => !x.rest);
+    if (!n) return null;
+    const sp = SW.music.withKey(keyOfCol && keyOfCol.get(col), () => SW.music.spellNote(n.n, n.acc || 'natural'));
+    return sp ? LETTERS.indexOf(sp.letter) + 7 * sp.octave : null;
+  }
+  /* steps → a lift in staff spaces, centred on the range's middle */
+  function lifter(steps) {
+    const list = steps.filter(s => typeof s === 'number' && isFinite(s));
+    if (!list.length) return () => 0;
+    const lo = Math.min(...list), hi = Math.max(...list);
+    const mid = (lo + hi) / 2, half = (hi - lo) / 2;
+    const per = half * PITCH_STEP > MAX_LIFT ? MAX_LIFT / half : PITCH_STEP;
+    return s => (typeof s === 'number' && isFinite(s)) ? (s - mid) * per : 0;
+  }
   /* the cell where a word's own rest begins (a silent item — flow.js CELLS) */
   const silentStart = (cell, c) => !!(cell && cell.silent && cell.item && cell.on && cell.on.start === c * CELL);
   const SILENCE = { rest: 1, reston: 1, fill: 1 };
@@ -203,10 +235,11 @@
         let prev = null;                              // the word before, in this line (THE OLD HYPHENS)
         le.events.forEach(ev => {
           const colour = ev.pitches && ev.pitches.length ? ev.pitches[0].color : null;
+          const step = ev.pitches && ev.pitches.length ? ev.pitches[0].step : null;     // PITCH ON THE LINE: the colour's note
           const word = ev.word ? spelled(ev.word.text, ev.word.hy, prev) : null;
           if (word) prev = word;
           for (let c = 0; c * CELL < ev.ticks; c++) {
-            cell.set(ev.at + c * CELL, { t: ev.rest ? (c ? 'rest' : 'reston') : (c ? 'hold' : 'on'), word: c ? null : word, at: ev.at, colour });
+            cell.set(ev.at + c * CELL, { t: ev.rest ? (c ? 'rest' : 'reston') : (c ? 'hold' : 'on'), word: c ? null : word, at: ev.at, colour, step });
           }
         });
       });
@@ -294,6 +327,8 @@
   function engraveParts(others, ss, ring, picH, noteH, PB, BAR, mt) {
     if (!others.length) return;
     const byPart = new Map(others.map(p => [p.part, p]));
+    // PITCH ON THE LINE: each part on its own middle
+    const liftOf = new Map(others.map(p => [p.part, lifter(Array.from(p.cell.values()).map(c => c.step))]));
     el.querySelectorAll('.rp-part-measure').forEach(pm => {
       const p = byPart.get(Number(pm.dataset.part));
       const twin = el.querySelector('.rp-measure:not(.rp-part-measure)[data-line="' + pm.dataset.line + '"][data-bar="' + pm.dataset.bar + '"]');
@@ -323,9 +358,11 @@
         str += t === 'on' ? 'X' : t === 'hold' ? 'O' : 'R';
       }
       const xAt = a => { const v = centres.get(barC0 + a); return v === undefined ? 0 : v; };
+      const lift = liftOf.get(p.part);
+      const yAt = a => { const c = cellAt(barC0 + a); return c ? lift(c.step) : 0; };
       const held = c => !!(c && c.t === 'hold');
       box.innerHTML = SW.engrave.rhythm(str, {
-        perBeat: PB, barCells: BAR, compound: mt.compound, ss, xAt, width: tr.width, from: Math.max(0, -barC0),
+        perBeat: PB, barCells: BAR, compound: mt.compound, ss, xAt, yAt, width: tr.width, from: Math.max(0, -barC0),
         tiedIn: barC0 > 0 && held(cellAt(barC0)),
         tiedOut: held(cellAt(barC0 + BAR))
       });
@@ -586,12 +623,17 @@
     const dataCache = new Map();
     engraveParts(partCells(), ss, ring, picH, noteH, PB, BAR, mt);
     fillChords(PB);
+    // PITCH ON THE LINE: every line read first, so the song's whole range sets the middle
     measures.forEach(m => {
       const li = Number(m.dataset.line);
-      const line = all[li];
-      if (!line) return;
-      if (!dataCache.has(li)) dataCache.set(li, lineData(line));
+      if (all[li] && !dataCache.has(li)) dataCache.set(li, lineData(all[li]));
+    });
+    dataCache.forEach(d => { d.steps = d.cells.map(c => stepOf(c, d.keyOfCol)); });
+    const lift = lifter([].concat(...Array.from(dataCache.values()).map(d => d.steps)));
+    measures.forEach(m => {
+      const li = Number(m.dataset.line);
       const d = dataCache.get(li);
+      if (!d) return;
       const barC0 = Number(m.dataset.c0);
       const box = m.querySelector('.rp-notes');
       if (!box) return;
@@ -616,9 +658,10 @@
         str += (t === 'on' || t === 'bon') ? 'X' : (t === 'hold' || t === 'bhold') ? 'O' : 'R';
       }
       const xAt = a => { const v = centres.get(barC0 + a); return v === undefined ? 0 : v; };
+      const yAt = a => { const i = barC0 + a; return i >= 0 ? lift(d.steps[i]) : 0; };
       const held = c => { const t = c && c.t; return t === 'hold' || t === 'bhold'; };
       box.innerHTML = SW.engrave.rhythm(str, {
-        perBeat: PB, barCells: BAR, compound: mt.compound, ss, xAt, width: br.width, from: Math.max(0, -barC0),
+        perBeat: PB, barCells: BAR, compound: mt.compound, ss, xAt, yAt, width: br.width, from: Math.max(0, -barC0),
         tiedIn: barC0 > 0 && held(d.cells[barC0]),                 // the note before the bar line goes on into this bar
         tiedOut: held(d.cells[barC0 + BAR])                         // the bar's last note goes on into the next
       });
@@ -1014,6 +1057,8 @@
   el.addEventListener('click', e => {
     e.stopPropagation();
     if (performance.now() - tapOpenAt < 500 || e.target.closest('.rp-word-input')) return;
+    // what this click shuts first (a word being typed, a menu): then it does only that
+    const shutSomething = !!typing || (SW.ui.isPopoverOpen && SW.ui.isPopoverOpen());
     if (typing) keepWord(false);                               // a button does not take the focus: the word is kept here
     SW.ui.closeAllPopovers();
     const b = e.target.closest('button');
@@ -1025,7 +1070,10 @@
         const stack = stackNear(m, e.clientX, true, Infinity);
         const note = stack && stack.querySelector('.note');
         if (note) SW.score.setNoteAsActive(note, true);
+        return;
       }
+      // anywhere else on the page that nothing takes: the selected note lets go (score.js A TAP ON NOTHING LETS GO)
+      if (!shutSomething && SW.score.tapOnNothing) SW.score.tapOnNothing(e);
       return;
     }
     if (b.disabled) return;
