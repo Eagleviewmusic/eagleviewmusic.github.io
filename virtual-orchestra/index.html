@@ -16,11 +16,17 @@
     (flute/, clarinet/, horn/, trumpet/, trombone/, recorder/, violin/, viola/, cello/, bass/, and the percussion:
     triangle/, woodblocks/, timpani/, snare-drum/, castanets/, tambourine/). Those folders are copies made by _tools/sync.mjs
     from the stand-alone apps: edit the instruments there, then run the script again.
-    To add a seat: add the folder to _tools/sync.mjs and one <a class="seat"> below.
-    The percussion sit in a row of their own (<nav class="seats back">) at the back of the stage, as in an orchestra,
-    the timpani and the snare drum in the middle of it.
-    That row is written AFTER the front row in this file (two scripts rewrite seats inside the first <nav>) and is
-    moved above it by CSS.
+    The stage is an orchestra's seating chart, as the hall sees it: violins on the left, violas, cellos and basses on
+    the right, woodwinds and brass in the middle, percussion along the back. CSS places every seat on it (see "Where
+    each seat stands"); the markup keeps the old order, because seat scripts rewrite seats by their comments:
+    virtual-oboe, virtual-horn, virtual-trombone _tools/seat.mjs insert before the CLARINETS, TRUMPET, RECORDER
+    comments; _tools/string-seats.mjs rewrites from the CELLO comment to the first nav's end; the timpani, snare
+    drum and tambourine scripts replace the drawing after their comment. So: keep those comments, keep the cello and
+    bass last in the first <nav>, and keep the percussion in the second.
+    Instruments an orchestra has and this one lacks have EMPTY SEATS (<div class="seat empty">, at the end): an
+    outline and a plate, so the gaps show.
+    To add a seat: add the folder to _tools/sync.mjs, one <a class="seat"> below, and its place in the CSS (and
+    delete its empty seat, if it has one).
   -->
   <style>
     :root {
@@ -45,14 +51,14 @@
         linear-gradient(180deg, #170a0b 0%, #2b1410 46%, #1c0d0a 100%);
     }
     .floor {
-      position: absolute; left: 0; right: 0; bottom: 0; height: 37%; overflow: hidden;
+      position: absolute; left: 0; right: 0; bottom: 0; height: 73%; overflow: hidden;
       background: linear-gradient(180deg, #2c170c 0%, #5d3820 26%, #432512 62%, #1d0e07 100%);
       border-top: 1px solid rgba(255, 220, 150, .28);
       box-shadow: 0 -18px 40px rgba(0, 0, 0, .45);
     }
     .floor::before {                         /* floorboards running away from the audience */
       content: ""; position: absolute; top: 0; left: -60%; right: -60%; height: 260%;
-      background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .42) 0 2px, rgba(255, 230, 180, .05) 2px 4px, transparent 4px 5.2vw);
+      background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .24) 0 1.5px, rgba(255, 230, 180, .04) 1.5px 3px, transparent 3px 5.2vw);
       transform: perspective(46vh) rotateX(62deg); transform-origin: 50% 0;
     }
     .floor::after {                          /* the warm wash of the stage lights */
@@ -86,8 +92,8 @@
       .first .drape { display: block; }
       .first .drape.left { animation: open-left 1.5s cubic-bezier(.65, 0, .25, 1) .35s both; }
       .first .drape.right { animation: open-right 1.5s cubic-bezier(.65, 0, .25, 1) .35s both; }
-      .first .bill, .first .seats { animation: rise .9s ease-out 1.05s both; }
-      .first .seats { animation-delay: 1.3s; }
+      .first .bill, .first .stage { animation: rise .9s ease-out 1.05s both; }
+      .first .stage { animation-delay: 1.3s; }
     }
     @keyframes open-left { to { transform: translateX(-102%); } }
     @keyframes open-right { to { transform: translateX(102%); } }
@@ -96,7 +102,7 @@
     /* ---------- The bill: the name over the stage ---------- */
     .pit {
       position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column;
-      width: min(1320px, calc(100% - 2 * var(--cw) - 12px));
+      width: min(1640px, calc(100% - 2 * var(--cw) - 12px));
       padding-top: calc(var(--valance) + clamp(2px, 1.2vh, 14px));
     }
     .bill { text-align: center; flex: none; }
@@ -120,85 +126,143 @@
       font-size: clamp(11px, min(1.25vw, 2.1vh), 15px); color: rgba(244, 231, 197, .82);
     }
 
-    /* ---------- The seats ---------- */
-    .seats {
-      flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr));   /* ten chairs: each takes a tenth, whatever its plate says */
-      gap: clamp(3px, .8vw, 16px); margin-top: clamp(4px, 1.6vh, 18px); padding-bottom: clamp(8px, 2.6vh, 26px);
-    }
+    /* ---------- The stage: an orchestra's seating chart, as the hall sees it ----------
+       The conductor's podium is at the front in the middle, and the players sit in arcs around it: strings at the
+       front (violins on the left, violas and cellos on the right, basses behind the cellos), woodwinds in the middle,
+       brass behind them, percussion along the back, harp and piano behind the violins. Every seat is placed on the
+       chart by its own line further down (--x, --y: where it stands, in % of the chart; --w, --h: the size of its
+       picture), so the seats' markup can stay in the order the seat scripts expect. The chart keeps its shape on any
+       screen: it is the largest 2.1 : 1 box that fits, and its plaques are sized by its width. */
+    .stage-wrap { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; margin-top: clamp(2px, 1vh, 10px); }
+    .stage { position: relative; width: min(100cqw, 210cqh); height: min(100cqh, 47.6cqw); container-type: size; }
+    .risers { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+    .risers .level { fill: rgba(128, 80, 42, .55); fill-rule: evenodd; }
+    .risers .level.top { fill: url(#gRiserTop); }
+    .risers .face { fill: rgba(14, 6, 2, .62); fill-rule: evenodd; }
+    .risers .edge { fill: none; stroke: rgba(255, 224, 160, .5); stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+
     .seat {
-      position: relative; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      position: absolute; z-index: var(--z, 1); display: block;
+      left: calc((var(--x) - var(--w) / 2) * 1%); width: calc(var(--w) * 1%);
+      top: calc((var(--y) - var(--h)) * 1%); height: calc(var(--h) * 1%);
       text-decoration: none; color: inherit; outline: none; -webkit-tap-highlight-color: transparent;
     }
-    .seat:nth-child(n+2):nth-child(-n+9) { transform: translateY(clamp(0px, 2vh, 18px)); }   /* the middle chairs sit nearer the rail */
-    .art { position: relative; flex: 1; min-height: 0; width: 100%; --beam: 100vh; transition: filter .35s ease; }
-    .beam {                                  /* the spotlight's beam: cut to a cone, then softened */
-      position: absolute; left: 50%; bottom: 2%; width: 122%; height: var(--beam); transform: translateX(-50%);
-      filter: blur(7px); opacity: .6; transition: opacity .35s ease; pointer-events: none;
+    .art { position: absolute; inset: 0; --beam: 230%; transition: filter .35s ease; }
+    .beam {                                  /* the spotlight's beam, lit when a seat is pointed at: cut to a cone, then softened */
+      position: absolute; left: 50%; bottom: 2%; width: 140%; height: var(--beam); transform: translateX(-50%);
+      filter: blur(6px); opacity: 0; transition: opacity .35s ease; pointer-events: none;
     }
     .beam::before {
       content: ""; position: absolute; inset: 0;
-      background: linear-gradient(180deg, rgba(255, 240, 190, 0) 0%, rgba(255, 238, 180, .15) 45%, rgba(255, 236, 170, .34) calc(100% - 46px), rgba(255, 236, 170, 0) 100%);
-      clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+      background: linear-gradient(180deg, rgba(255, 240, 190, 0) 0%, rgba(255, 238, 180, .18) 45%, rgba(255, 236, 170, .4) calc(100% - 30px), rgba(255, 236, 170, 0) 100%);
+      clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
     }
-    .art::after {                            /* the pool of light it leaves on the boards */
-      content: ""; position: absolute; left: 50%; bottom: -6%; width: 132%; height: 20%; transform: translateX(-50%);
+    .art::after {                            /* the pool of light it stands in */
+      content: ""; position: absolute; left: 50%; bottom: -8%; width: 150%; height: 22%; transform: translateX(-50%);
       background: radial-gradient(ellipse at center, rgba(255, 238, 180, .62) 0%, rgba(255, 226, 150, .22) 46%, transparent 72%);
-      opacity: .7; transition: opacity .35s ease; pointer-events: none;
+      opacity: .42; transition: opacity .35s ease; pointer-events: none;
     }
     .art svg {
       position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; overflow: visible;
-      filter: drop-shadow(0 12px 10px rgba(0, 0, 0, .5));
+      filter: drop-shadow(0 .6cqw .5cqw rgba(0, 0, 0, .5));
       transition: transform .35s cubic-bezier(.2, .8, .3, 1); transform-origin: 50% 100%;
     }
-    .plaque {                                /* an engraved brass plate */
-      position: relative; z-index: 2; flex: none; margin-top: clamp(4px, 1.4vh, 14px);
-      min-width: min(100%, 7.4em); padding: .42em .5em .46em; border-radius: 7px; text-align: center;
-      font-size: clamp(10px, min(.8vw, 3.3vh), 18px); color: var(--gold-ink);   /* sized so ten plates fit side by side */
+    .plaque {                                /* an engraved brass plate, hung just under the picture */
+      position: absolute; z-index: 2; top: 100%; left: 50%; translate: -50% 0; margin-top: .35em; white-space: nowrap;
+      padding: .3em .75em .34em; border-radius: 5px; text-align: center;
+      font-size: clamp(7.5px, 1.02cqw, 15px); color: var(--gold-ink);
       background:
-        radial-gradient(circle at .62em 50%, #7a5416 0 .14em, #f8e6ab .15em .2em, transparent .22em),
-        radial-gradient(circle at calc(100% - .62em) 50%, #7a5416 0 .14em, #f8e6ab .15em .2em, transparent .22em),
+        radial-gradient(circle at .42em 50%, #7a5416 0 .12em, #f8e6ab .13em .17em, transparent .19em),
+        radial-gradient(circle at calc(100% - .42em) 50%, #7a5416 0 .12em, #f8e6ab .13em .17em, transparent .19em),
         linear-gradient(180deg, #f8e6ab 0%, #dcb157 46%, #bd8d33 54%, #e8ca7c 100%);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(90, 60, 10, .6), 0 2px 0 #6b4a12, 0 10px 20px rgba(0, 0, 0, .55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(90, 60, 10, .6), 0 2px 0 #6b4a12, 0 6px 14px rgba(0, 0, 0, .55);
       transition: filter .25s ease, transform .25s ease;
     }
-    .plaque .name { display: block; font-weight: 700; letter-spacing: .09em; line-height: 1.15; text-shadow: 0 1px 0 rgba(255, 245, 205, .7); }
-    .plaque .sub { display: block; margin-top: .1em; font-family: var(--script); font-style: italic; font-weight: 600; font-size: max(.8em, 12px); line-height: 1.1; color: #553609; white-space: nowrap; }
+    .plaque .name { display: block; font-weight: 700; letter-spacing: .06em; line-height: 1.15; text-shadow: 0 1px 0 rgba(255, 245, 205, .7); }
+    .plaque .sub { display: none; margin-top: .1em; font-family: var(--script); font-style: italic; font-weight: 600; font-size: 1.05em; line-height: 1.1; color: #553609; white-space: nowrap; }
     .plaque .flat { font-style: normal; margin: 0 .04em 0 -.1em; }   /* the flat sign comes from another font: pull it in against its letter */
+    .seat[href="clarinet/index.html"] .sub { display: block; }        /* on the chart the plates give only the name: the families are on the floor */
 
-    /* ---------- The percussion: a low row at the back of the stage, on a riser ---------- */
-    .bill { order: -2; }
-    .seats.back {
-      order: -1; position: relative; flex: none; display: flex; justify-content: center; align-items: flex-end;
-      gap: clamp(6px, 1.5vw, 30px); margin-top: clamp(2px, 1vh, 10px); padding: 0 0 clamp(6px, 1.3vh, 11px);
+    /* The family names, painted on the floor beside each family */
+    .family {
+      position: absolute; z-index: 1; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); translate: -50% -50%; rotate: var(--r, 0deg);
+      font-size: clamp(7.5px, 1.1cqw, 15px); font-weight: 700; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; white-space: nowrap;
+      color: rgba(250, 226, 160, .72); text-shadow: 0 1px 2px rgba(0, 0, 0, .8); pointer-events: none;
     }
-    .seats.back::after {                     /* the front edge of the riser they stand on */
-      content: ""; position: absolute; left: 6%; right: 6%; bottom: 0; height: clamp(4px, .9vh, 7px); border-radius: 2px;
-      background: linear-gradient(180deg, #8a5a2c, #3a2110);
-      box-shadow: 0 -1px 0 rgba(255, 220, 150, .5), 0 7px 14px rgba(0, 0, 0, .55);
+
+    /* The conductor's podium, at the front in the middle */
+    .podium { position: absolute; z-index: 5; left: 44%; width: 12%; top: 85.5%; height: 14.5%; pointer-events: none; }
+    .podium svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 .5cqw .5cqw rgba(0, 0, 0, .55)); }
+
+    /* An empty seat: an instrument an orchestra has and this one does not have yet. Its outline, a chalk ring on the
+       floor and a plate that says so: it is pointed out, never covered over. */
+    .empty .ghost { fill: rgba(255, 236, 190, .05); stroke: rgba(255, 232, 178, .72); stroke-width: 1.3px; stroke-dasharray: 4 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .empty .ghost .thin { stroke-dasharray: none; stroke-opacity: .45; stroke-width: .8px; }
+    .empty .art svg { filter: none; }
+    .empty .beam { display: none; }                                   /* no spotlight on an empty chair */
+    .empty .art::after { opacity: .18; }
+    .empty .art::before {                    /* the chalk ring where it would stand */
+      content: ""; position: absolute; left: 4%; right: 4%; bottom: -5%; height: 12%; border-radius: 50%;
+      border: 1.5px dashed rgba(255, 232, 178, .55);
     }
-    .seats.back .seat:nth-child(n) { flex-direction: row; align-items: flex-end; gap: clamp(4px, .7vw, 10px); transform: none; }
-    .back .art { flex: none; width: clamp(40px, 9.4vh, 80px); height: clamp(40px, 9.4vh, 80px); }
-    .back .art.set { width: clamp(80px, 18.8vh, 160px); }   /* the timpani: four drums side by side */
-    /* (so wide that its plaque stands under it, or the row would run in under the curtains) */
-    .seats.back .seat[href="timpani/index.html"] { flex-direction: column; align-items: center; gap: 0; }
-    .seats.back .seat[href="timpani/index.html"] .plaque { margin: clamp(1px, .4vh, 4px) 0 clamp(2px, .7vh, 7px); }
-    /* six seats, with a plaque beside each picture, crowd each other and run in under the curtains: every one stands
-       its picture over its plaque, on any screen */
-    .seats.back .seat:nth-child(n) { flex-direction: column; align-items: center; gap: 0; }
-    .back .art svg { filter: drop-shadow(0 5px 5px rgba(0, 0, 0, .5)); }
-    .back .plaque { margin: 0 0 clamp(2px, .7vh, 7px); min-width: 0; padding: .36em 1em .4em; font-size: clamp(10px, min(1.02vw, 2.9vh), 15px); }
+    .empty .plaque {
+      background: rgba(24, 12, 6, .72); box-shadow: 0 4px 10px rgba(0, 0, 0, .45); border: 1px dashed rgba(240, 210, 140, .8); color: #f6e3ad;
+    }
+    .empty .plaque .name { text-shadow: none; }
+    .empty .plaque .sub { display: block; color: rgba(246, 227, 173, .85); font-size: .98em; }
+
+    /* Where each seat stands. Back to front: percussion on the top riser, brass (with the piano and the basses) on
+       the next, clarinets and bassoon on the next, and the floor: flutes, oboe and the recorder behind the podium,
+       strings round the front. --o is the seat's place in the list on a narrow screen. */
+    .stage [data-seat="xylophone"]           { --x: 11;   --y: 23;   --w: 10;  --h: 12; --z: 1; --o: 23; }
+    .stage [href="triangle/index.html"]      { --x: 20.6; --y: 21.8; --w: 7;   --h: 13; --z: 1; --o: 19; }
+    .stage [href="woodblocks/index.html"]    { --x: 29.6; --y: 20.9; --w: 7;   --h: 13; --z: 1; --o: 20; }
+    .stage [data-seat="bass-drum"]           { --x: 38.8; --y: 20.3; --w: 7;   --h: 13; --z: 1; --o: 17; }
+    .stage [href="timpani/index.html"]       { --x: 50;   --y: 20;   --w: 14;  --h: 13; --z: 1; --o: 15; }
+    .stage [href="snare-drum/index.html"]    { --x: 61.2; --y: 20.3; --w: 7;   --h: 13; --z: 1; --o: 16; }
+    .stage [data-seat="cymbals"]             { --x: 70.4; --y: 20.9; --w: 7;   --h: 13; --z: 1; --o: 18; }
+    .stage [href="castanets/index.html"]     { --x: 79.4; --y: 21.8; --w: 7;   --h: 13; --z: 1; --o: 21; }
+    .stage [href="tambourine/index.html"]    { --x: 88.6; --y: 23;   --w: 7;   --h: 13; --z: 1; --o: 22; }
+
+    .stage [data-seat="piano"]               { --x: 18;   --y: 48;   --w: 12;  --h: 14; --z: 3; --o: 24; }
+    .stage [href="horn/index.html"]          { --x: 31;   --y: 45.5; --w: 9;   --h: 19; --z: 3; --o: 11; }
+    .stage [href="trumpet/index.html"]       { --x: 41;   --y: 44.3; --w: 9;   --h: 15; --z: 3; --o: 12; }
+    .stage [href="trombone/index.html"]      { --x: 50.5; --y: 44;   --w: 5;   --h: 19.4; --z: 3; --o: 13; }
+    .stage [data-seat="tuba"]                { --x: 62;   --y: 44.7; --w: 9;   --h: 19; --z: 3; --o: 14; }
+
+    .stage [href="clarinet/index.html"]      { --x: 46;   --y: 65;   --w: 9;   --h: 15.6; --z: 4; --o: 8; }
+    .stage [data-seat="bassoon"]             { --x: 56.5; --y: 65;   --w: 5;   --h: 17; --z: 4; --o: 9; }
+
+    .stage [href="recorder/index.html"]      { --x: 30;   --y: 86;   --w: 5;   --h: 17; --z: 5; --o: 10; }
+    .stage [href="flute/index.html"]         { --x: 38;   --y: 86;   --w: 7;   --h: 18; --z: 5; --o: 6; }
+    .stage [href="oboe/index.html"]          { --x: 61.5; --y: 86;   --w: 6;   --h: 17; --z: 5; --o: 7; }
+
+    .stage [data-seat="harp"]                { --x: 8.5;  --y: 72;   --w: 10;  --h: 31; --z: 3; --o: 5; }
+    .stage [href="violin/index.html"]        { --x: 20;   --y: 94;   --w: 12;  --h: 38; --z: 6; --o: 1; }
+    .stage [href="viola/index.html"]         { --x: 69;   --y: 92;   --w: 12;  --h: 36; --z: 6; --o: 2; }
+    .stage [href="cello/index.html"]         { --x: 81.5; --y: 94;   --w: 9;   --h: 44; --z: 6; --o: 3; }
+    .stage [href="bass/index.html"]          { --x: 93;   --y: 79;   --w: 9;   --h: 51; --z: 3; --o: 4; }
+
+    .family.strings-l   { --x: 8.5; --y: 88; }
+    .family.strings-r   { --x: 93;  --y: 90; }
+    .family.woodwinds   { --x: 37;  --y: 60; }
+    .family.brass       { --x: 73;  --y: 38; }
+    .family.percussion  { --x: 50;  --y: 3.5; }
 
     @media (hover: hover) {
-      .seats:hover .seat:not(:hover) .art { filter: brightness(.66); }
-      .seat:hover .beam { opacity: 1; }
-      .seat:hover .art::after { opacity: 1; }
-      .seat:hover .art svg { transform: translateY(-1.2vh) scale(1.05); }
-      .seat:hover .plaque { filter: brightness(1.1); transform: translateY(-2px); }
+      .stage:has(a.seat:hover) .seat:not(:hover) .art { filter: brightness(.62); }
+      a.seat:hover { z-index: 9; }
+      a.seat:hover .beam { opacity: 1; }
+      a.seat:hover .art::after { opacity: 1; }
+      a.seat:hover .art svg { transform: translateY(-.8cqh) scale(1.07); }
+      a.seat:hover .plaque { filter: brightness(1.1); transform: translateY(-2px); }
     }
-    .seat:focus-visible .beam, .seat:focus-visible .art::after { opacity: 1; }
-    .seat:focus-visible .art svg { transform: translateY(-1.2vh) scale(1.05); }
-    .seat:focus-visible .plaque { outline: 3px solid #fff3c4; outline-offset: 3px; }
-    .seat:active .plaque { transform: translateY(1px); filter: brightness(.95); }
+    a.seat:focus-visible { z-index: 9; }
+    a.seat:focus-visible .beam, a.seat:focus-visible .art::after { opacity: 1; }
+    a.seat:focus-visible .art svg { transform: translateY(-.8cqh) scale(1.07); }
+    a.seat:focus-visible .plaque { outline: 3px solid #fff3c4; outline-offset: 3px; }
+    a.seat:active .plaque { transform: translateY(1px); filter: brightness(.95); }
+    .empty { cursor: default; }
 
     /* ---------- The rail and its footlights ---------- */
     .footlights {
@@ -209,21 +273,25 @@
       border-top: 2px solid #b98a30; box-shadow: 0 -12px 34px rgba(255, 200, 100, .2);
     }
 
-    /* ---------- Narrow screens: rows of two, and the page may scroll ---------- */
+    /* ---------- Narrow screens: no chart, but a list two to a row, family by family; the page may scroll ---------- */
     @media (max-width: 860px), (max-aspect-ratio: 4 / 5) {
       .hall { height: auto; min-height: 100vh; min-height: 100dvh; }
-      .seats { grid-template-columns: repeat(2, 1fr); row-gap: clamp(18px, 4vh, 34px); flex: none; }
-      .seat:nth-child(n+2):nth-child(-n+9) { transform: none; }
-      .seat:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: 50%; }   /* an odd one out sits in the middle */
-      .plaque { min-width: min(100%, 9.5em); padding: .42em 1.5em .46em; font-size: clamp(14px, min(2.6vw, 3.3vh), 22px); }   /* two to a row: room for a bigger plate */
-      .art { flex: none; height: min(54vw, 38vh, 330px); min-height: 150px; --beam: 135%; }
+      .stage-wrap { flex: none; display: block; container-type: normal; margin-top: clamp(14px, 3vh, 28px); padding-bottom: clamp(8px, 2.6vh, 26px); }
+      .stage { width: auto; height: auto; container-type: normal; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 4vh, 34px) clamp(6px, 2vw, 16px); }
+      .stage > .seats { display: contents; }
+      .risers, .podium, .family { display: none; }
+      .seat { position: relative; left: auto; top: auto; width: auto; height: auto; order: var(--o); display: flex; flex-direction: column; align-items: center; }
+      .art { position: relative; inset: auto; width: 100%; height: min(54vw, 38vh, 330px); min-height: 150px; --beam: 135%; }
+      .beam { opacity: .55; }
+      .art svg { filter: drop-shadow(0 12px 10px rgba(0, 0, 0, .5)); }
+      .art::after { opacity: .7; }
+      .empty .art::after { opacity: .25; }
+      .plaque { position: relative; top: auto; left: auto; translate: none; margin-top: clamp(6px, 1.6vh, 14px); min-width: min(100%, 9.5em); padding: .42em 1.5em .46em; font-size: clamp(14px, min(2.6vw, 3.3vh), 22px); white-space: normal; }
+      .plaque .sub { display: block; }
       .floor { height: 100%; top: clamp(150px, 32vh, 260px); bottom: 0; }
-      /* the percussion come after the other seats, two to a row like them, a little smaller */
-      .seats.back { order: 0; display: grid; grid-template-columns: repeat(2, 1fr); row-gap: clamp(18px, 4vh, 34px); gap: clamp(18px, 4vh, 34px) clamp(3px, .8vw, 16px); margin-top: clamp(18px, 4vh, 34px); padding-bottom: clamp(8px, 2.6vh, 26px); }
-      .seats.back::after { display: none; }
-      .seats.back .seat:nth-child(n) { flex-direction: column; align-items: center; gap: 0; }
-      .back .art { width: 100%; height: min(36vw, 26vh, 220px); min-height: 110px; }
-      .back .plaque { margin: clamp(4px, 1.4vh, 14px) 0 0; min-width: min(100%, 9.5em); padding: .42em 1.5em .46em; font-size: clamp(14px, min(2.6vw, 3.3vh), 22px); }
+    }
+    @media (max-width: 860px) and (hover: hover), (max-aspect-ratio: 4 / 5) and (hover: hover) {
+      a.seat:hover .art svg { transform: translateY(-1.2vh) scale(1.05); }
     }
 
     /* The Eagle View Music back button, as on every app (hidden when the page is framed) */
@@ -303,6 +371,42 @@
       <p class="ask">Choose your instrument</p>
     </header>
 
+    <!-- THE STAGE: a seating chart. Every seat is placed on it by CSS (see "Where each seat stands"), so the seats'
+         markup below stays in the order the seat scripts expect. -->
+    <div class="stage-wrap"><div class="stage">
+
+    <!-- The risers: three steps up toward the back, each an arc round the conductor's podium -->
+    <svg class="risers" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="gRiserTop" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="14"><stop offset="0" stop-color="#966034" stop-opacity="0"/><stop offset="1" stop-color="#80502a" stop-opacity=".55"/></linearGradient></defs>
+      <path class="level top" d="M-30,-2H130V200H-30Z M-10,104A60,78 0 1 0 110,104A60,78 0 1 0 -10,104Z"/>
+      <path class="face" d="M-10,104A60,78 0 1 0 110,104A60,78 0 1 0 -10,104Z M-10,105.8A60,78 0 1 0 110,105.8A60,78 0 1 0 -10,105.8Z"/>
+      <path class="level" d="M-10,105.8A60,78 0 1 0 110,105.8A60,78 0 1 0 -10,105.8Z M4,104A46,54 0 1 0 96,104A46,54 0 1 0 4,104Z"/>
+      <path class="face" d="M4,104A46,54 0 1 0 96,104A46,54 0 1 0 4,104Z M4,105.8A46,54 0 1 0 96,105.8A46,54 0 1 0 4,105.8Z"/>
+      <path class="level" d="M4,105.8A46,54 0 1 0 96,105.8A46,54 0 1 0 4,105.8Z M10,104A40,32 0 1 0 90,104A40,32 0 1 0 10,104Z"/>
+      <path class="face" d="M10,104A40,32 0 1 0 90,104A40,32 0 1 0 10,104Z M10,105.8A40,32 0 1 0 90,105.8A40,32 0 1 0 10,105.8Z"/>
+      <path class="edge" d="M-10,104A60,78 0 1 1 110,104 M4,104A46,54 0 1 1 96,104 M10,104A40,32 0 1 1 90,104"/>
+    </svg>
+
+    <!-- The families' names, on the floor beside them -->
+    <span class="family percussion">Percussion</span>
+    <span class="family brass">Brass</span>
+    <span class="family woodwinds">Woodwinds</span>
+    <span class="family strings-l">Strings</span>
+    <span class="family strings-r">Strings</span>
+
+    <!-- The conductor's podium, with the score on its stand -->
+    <span class="podium" aria-hidden="true"><svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMax meet" focusable="false">
+      <path d="M80,18 V56" stroke="#1d1714" stroke-width="3.2"/>
+      <path d="M68,56 L80,48 L92,56" fill="none" stroke="#1d1714" stroke-width="2.6"/>
+      <path d="M50,4 H110 L114,20 H46 Z" fill="#1a1512" stroke="#4a3a2c" stroke-width="1"/>
+      <path d="M55,6.5 H105 L108,17 H52 Z" fill="#efe4c8"/><path d="M80,6.5 V17" stroke="#b9a983" stroke-width="1"/>
+      <path d="M58,10 H77 M83,10 H102 M57,13.5 H77 M83,13.5 H104" stroke="#8a7b5c" stroke-width=".7"/>
+      <path d="M32,54 H128 L136,64 H24 Z" fill="#7d1622" stroke="#3a060c" stroke-width="1"/>
+      <rect x="24" y="64" width="112" height="33" fill="url(#gWood)" stroke="#2a170b" stroke-width="1"/>
+      <path d="M24,65.5 H136" stroke="#e3b95a" stroke-width="2"/>
+      <path d="M30,64 V36 H130 V64" fill="none" stroke="url(#gBrassV)" stroke-width="3.2" stroke-linejoin="round"/>
+    </svg></span>
+
     <nav class="seats" aria-label="Instruments">
 
       <!-- FLUTE -->
@@ -333,6 +437,22 @@
         <span class="plaque"><span class="name">Flute</span><span class="sub">Woodwinds</span></span>
       </a>
 
+      <!-- OBOE: a conservatoire oboe, reed up. Made from the drawing's own millimetres by virtual-oboe/_tools/seat.mjs: do not edit by hand -->
+      <a class="seat" href="oboe/index.html">
+        <span class="art"><i class="beam"></i><svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+          <g transform="translate(106 291) rotate(-4) scale(0.44) translate(0 -600)">
+            <path d="M3.5,-50L3.6,-48.5L3.3,-44L2.9,-37L2.5,-30L2.3,-25L-2.2,-25L-2.5,-30L-2.9,-37L-3.3,-44L-3.5,-48.5L-3.5,-50Z" fill="#ecd592" stroke="#a98748" stroke-width="1"/><rect x="-3.4" y="-25" width="6.8" height="14" fill="#c0392b"/><rect x="-3.45" y="-11" width="6.9" height="12" fill="#b98a54"/>
+            <path d="M4.5,0L4.7,0.5L4.9,1L5.2,1.5L5.4,1.9L5.7,2.3L6.1,2.7L6.4,3L6.8,3.4L7.3,3.7L7.7,4L8.1,4.2L8.5,4.4L9,5.4L9.4,5.6L9.8,5.9L10.3,6.2L10.7,6.5L11.2,6.8L11.5,7.1L11.8,7.5L12.1,8L12.3,8.4L12.5,8.9L12.6,9.5L12.8,10L12.9,10.6L12.9,11.1L13,11.6L13,12.1L13,12.6L13,13L13,13.6L12.9,14.1L12.9,14.6L12.5,15L10.7,15.3L10.5,15.9L10.3,16.4L10.2,16.8L10.2,17.2L10.2,17.6L10.4,18.1L10.6,18.3L10.9,18.6L11.1,18.9L11.2,19.3L11.1,19.7L10.9,20L10.6,20.3L10.4,20.5L10.2,20.8L10.1,21.2L10,21.7L9.9,22.2L9.9,22.8L9.9,25.8L9.9,28.7L9.9,31.6L9.9,34.6L10,37.5L10,40.4L10,43.3L10,46.2L10,49.1L10,52L10,54.9L10,57.8L10.1,60.8L10.1,63.8L10.1,66.8L10.1,69.8L10.1,72.9L10.1,76L10.1,79.1L10.2,82.3L10.2,85L10.2,87.9L10.2,90.8L10.2,93.9L10.2,97L10.2,100.2L10.2,103.4L10.2,106.7L10.2,110L10.2,113.4L10.2,116.7L10.1,120L10.1,123.4L10.1,126.7L10.1,129.9L10.2,133.1L10.2,136.3L10.2,139.4L10.2,142.4L10.2,145.3L10.2,148.1L10.3,150.7L10.3,153.3L10.4,155.7L10.4,158L10.5,160.1L10.6,162L10.7,163.7L10.7,164.5L10.7,165.3L10.8,166.1L10.8,166.8L10.9,167.4L11,168L11,168.6L11.1,169.2L11.1,169.8L11.2,170.3L11.3,170.8L11.3,171.3L11.4,171.8L11.5,172.3L11.5,172.9L11.6,173.4L11.6,173.9L11.7,174.4L11.8,175L11.8,175.6L11.9,176.2L12,176.8L12,177.3L12.1,177.9L12.1,178.4L12.2,179L12.2,179.5L12.3,180.1L12.4,180.6L12.4,181.2L12.5,181.7L12.6,182.3L12.6,182.9L12.7,183.4L12.7,184L12.8,184.6L12.9,185.2L12.9,185.7L13,186.3L13,186.9L13.1,187.5L13.2,188.1L13.2,188.7L13.3,189.4L13.3,190L13.4,190.6L13.4,191.3L13.5,191.9L13.5,192.4L13.5,193L13.6,193.5L13.6,194.1L13.6,194.6L13.6,195.2L13.7,195.8L13.7,196.4L13.7,197L13.8,197.6L13.8,198.2L13.8,198.8L13.9,199.4L13.9,200L13.9,200.6L13.9,201.3L14,201.9L14,202.5L14,203.1L14,203.8L14.1,204.4L14.1,205L14.1,205.7L14.1,206.3L14.1,206.9L14.2,207.5L14.2,208.2L14.2,208.8L14.2,209.4L14.2,210L14.2,210.6L14.2,211.2L14.2,211.8L14.2,212.4L14.2,213L14.3,213.6L14.3,214.2L14.3,214.7L14.3,215.3L14.3,215.8L14.3,216.4L14.3,216.9L14.2,217.5L14.2,218.2L14.2,218.8L14.2,219.4L14.2,220L14.2,220.6L14.1,221.2L14.1,221.8L14.1,222.4L14,223L14,223.6L14,224.1L13.9,224.7L13.9,225.3L13.9,225.8L13.8,226.4L13.8,226.9L13.8,227.5L13.7,228.1L13.7,228.6L13.7,229.2L13.6,229.7L13.6,230.3L13.5,230.9L13.5,231.5L13.5,232L13.5,232.6L13.5,238.5L-13.4,238.5L-13.4,232.6L-13.5,232L-13.5,231.5L-13.5,230.9L-13.6,230.3L-13.6,229.7L-13.7,229.2L-13.7,228.6L-13.7,228.1L-13.8,227.5L-13.8,226.9L-13.8,226.4L-13.9,225.8L-13.9,225.3L-13.9,224.7L-14,224.1L-14,223.6L-14,223L-14.1,222.4L-14.1,221.8L-14.1,221.2L-14.2,220.6L-14.2,220L-14.2,219.4L-14.2,218.8L-14.2,218.2L-14.2,217.5L-14.2,216.9L-14.3,216.4L-14.3,215.8L-14.3,215.3L-14.3,214.7L-14.3,214.2L-14.3,213.6L-14.2,213L-14.2,212.4L-14.2,211.8L-14.2,211.2L-14.2,210.6L-14.2,210L-14.2,209.4L-14.2,208.8L-14.2,208.2L-14.1,207.5L-14.1,206.9L-14.1,206.3L-14.1,205.7L-14.1,205L-14.1,204.4L-14,203.8L-14,203.1L-14,202.5L-14,201.9L-13.9,201.3L-13.9,200.6L-13.9,200L-13.9,199.4L-13.8,198.8L-13.8,198.2L-13.8,197.6L-13.7,197L-13.7,196.4L-13.7,195.8L-13.6,195.2L-13.6,194.6L-13.6,194.1L-13.6,193.5L-13.5,193L-13.5,192.4L-13.4,191.9L-13.4,191.3L-13.4,190.6L-13.3,190L-13.3,189.4L-13.2,188.7L-13.2,188.1L-13.1,187.5L-13,186.9L-13,186.3L-12.9,185.7L-12.9,185.2L-12.8,184.6L-12.7,184L-12.7,183.4L-12.6,182.9L-12.6,182.3L-12.5,181.7L-12.4,181.2L-12.4,180.6L-12.3,180.1L-12.2,179.5L-12.2,179L-12.1,178.4L-12.1,177.9L-12,177.3L-12,176.8L-11.9,176.2L-11.8,175.6L-11.8,175L-11.7,174.4L-11.6,173.9L-11.6,173.4L-11.5,172.9L-11.5,172.3L-11.4,171.8L-11.3,171.3L-11.3,170.8L-11.2,170.3L-11.1,169.8L-11.1,169.2L-11,168.6L-11,168L-10.9,167.4L-10.8,166.8L-10.8,166.1L-10.7,165.3L-10.7,164.5L-10.6,163.7L-10.6,162L-10.5,160.1L-10.4,158L-10.4,155.7L-10.3,153.3L-10.3,150.7L-10.2,148.1L-10.2,145.3L-10.2,142.4L-10.2,139.4L-10.2,136.3L-10.2,133.1L-10.1,129.9L-10.1,126.7L-10.1,123.4L-10.1,120L-10.1,116.7L-10.2,113.4L-10.2,110L-10.2,106.7L-10.2,103.4L-10.2,100.2L-10.2,97L-10.2,93.9L-10.2,90.8L-10.2,87.9L-10.2,85L-10.1,82.3L-10.1,79.1L-10.1,76L-10.1,72.9L-10.1,69.8L-10.1,66.8L-10.1,63.8L-10,60.8L-10,57.8L-10,54.9L-10,52L-10,49.1L-10,46.2L-10,43.3L-10,40.4L-10,37.5L-9.9,34.6L-9.9,31.6L-9.9,28.7L-9.9,25.8L-9.9,22.8L-9.9,22.2L-10,21.7L-10,21.2L-10.2,20.8L-10.3,20.5L-10.6,20.3L-10.9,20L-11.1,19.7L-11.2,19.3L-11.1,18.9L-10.9,18.6L-10.6,18.3L-10.3,18.1L-10.1,17.6L-10.1,17.2L-10.2,16.8L-10.3,16.4L-10.5,15.9L-10.7,15.3L-12.5,15L-12.9,14.6L-12.9,14.1L-13,13.6L-13,13L-13,12.6L-13,12.1L-13,11.6L-12.9,11.1L-12.8,10.6L-12.8,10L-12.6,9.5L-12.5,8.9L-12.3,8.4L-12.1,8L-11.8,7.5L-11.5,7.1L-11.2,6.8L-10.7,6.5L-10.3,6.2L-9.8,5.9L-9.4,5.6L-8.9,5.4L-8.5,4.4L-8.1,4.2L-7.7,4L-7.3,3.7L-6.8,3.4L-6.4,3L-6.1,2.7L-5.7,2.3L-5.4,1.9L-5.1,1.5L-4.9,1L-4.7,0.5L-4.5,0Z" fill="url(#gEbony)"/><path d="M13.5,238.5L13.5,245.1L13.4,245.7L13.4,246.3L13.4,246.9L13.4,247.5L13.4,248.1L13.4,248.7L13.4,249.3L13.3,249.8L13.3,250.4L13.3,251L13.3,251.6L13.3,252.2L13.3,252.8L13.3,253.3L13.3,253.9L13.2,254.5L13.2,255.1L13.2,255.7L13.2,256.3L13.2,256.8L13.2,257.4L13.2,258L13.1,258.6L13.1,259.2L13.1,259.8L13.1,260.4L13.1,261L13.1,261.6L13.1,262.1L13.1,262.7L13,263.3L13,263.9L13,264.5L13,265.1L13,265.7L13,266.3L13,267L13,267.6L12.9,268.2L12.9,268.8L12.9,269.4L12.9,270L12.9,270.7L12.9,271.3L12.9,271.9L12.9,272.6L12.9,273.2L12.8,275.9L12.8,278.6L12.7,281.4L12.6,284.2L12.6,287L12.6,289.8L12.5,292.7L12.5,295.6L12.4,298.6L12.4,301.6L12.4,304.6L12.4,307.7L12.4,310.8L12.4,313.5L12.4,316.3L12.4,319.1L12.4,321.9L12.4,324.8L12.5,327.7L12.5,330.6L12.6,333.6L12.6,336.6L12.7,339.6L12.7,342.6L12.8,345.6L12.8,348.7L12.9,351.7L12.9,354.8L12.9,357.9L13,360.9L13,364L13,366.9L13,369.8L13.1,372.8L13.1,375.7L13.1,378.7L13.1,381.8L13.1,384.8L13.1,387.8L13.1,390.9L13.1,394L13.1,397L13.1,400.1L13.1,403.1L13.1,406.1L13.1,409.2L13.1,412.1L13.1,415.1L13.1,418L13.1,420.9L13.1,423.8L13.2,426.6L13.2,429.6L13.2,432.6L13.2,435.5L13.2,438.4L13.2,441.3L13.2,444.2L13.2,447L13.2,449.8L13.2,452.6L13.2,455.4L13.2,458.2L13.2,461L13.2,463.8L13.2,466.6L13.2,469.4L13.2,472.3L13.2,475.1L-13.1,475.1L-13.1,472.3L-13.2,469.4L-13.2,466.6L-13.2,463.8L-13.2,461L-13.2,458.2L-13.2,455.4L-13.2,452.6L-13.2,449.8L-13.2,447L-13.2,444.2L-13.2,441.3L-13.2,438.4L-13.2,435.5L-13.2,432.6L-13.2,429.6L-13.1,426.6L-13.1,423.8L-13.1,420.9L-13.1,418L-13.1,415.1L-13.1,412.1L-13.1,409.2L-13.1,406.1L-13.1,403.1L-13.1,400.1L-13.1,397L-13.1,394L-13.1,390.9L-13.1,387.8L-13.1,384.8L-13.1,381.8L-13.1,378.7L-13.1,375.7L-13.1,372.8L-13,369.8L-13,366.9L-13,364L-13,360.9L-12.9,357.9L-12.9,354.8L-12.9,351.7L-12.8,348.7L-12.8,345.6L-12.7,342.6L-12.7,339.6L-12.6,336.6L-12.6,333.6L-12.5,330.6L-12.5,327.7L-12.4,324.8L-12.4,321.9L-12.4,319.1L-12.4,316.3L-12.4,313.5L-12.3,310.8L-12.4,307.7L-12.4,304.6L-12.4,301.6L-12.4,298.6L-12.5,295.6L-12.5,292.7L-12.5,289.8L-12.6,287L-12.6,284.2L-12.7,281.4L-12.8,278.6L-12.8,275.9L-12.8,273.2L-12.9,272.6L-12.9,271.9L-12.9,271.3L-12.9,270.7L-12.9,270L-12.9,269.4L-12.9,268.8L-12.9,268.2L-13,267.6L-13,267L-13,266.3L-13,265.7L-13,265.1L-13,264.5L-13,263.9L-13,263.3L-13.1,262.7L-13.1,262.1L-13.1,261.6L-13.1,261L-13.1,260.4L-13.1,259.8L-13.1,259.2L-13.1,258.6L-13.2,258L-13.2,257.4L-13.2,256.8L-13.2,256.3L-13.2,255.7L-13.2,255.1L-13.2,254.5L-13.3,253.9L-13.3,253.3L-13.3,252.8L-13.3,252.2L-13.3,251.6L-13.3,251L-13.3,250.4L-13.3,249.8L-13.4,249.3L-13.4,248.7L-13.4,248.1L-13.4,247.5L-13.4,246.9L-13.4,246.3L-13.4,245.7L-13.4,245.1L-13.4,238.5Z" fill="url(#gEbony)"/><path d="M13.2,475.1L13.5,482.9L13.5,485.9L13.6,488.9L13.6,492.1L13.7,495.3L13.7,498.5L13.8,501.7L13.9,504.8L13.9,507.9L14,510.8L14,513.5L14.1,516.1L14.2,518.4L14.3,520.5L14.3,521.3L14.3,522L14.3,522.7L14.4,523.3L14.4,523.9L14.4,524.5L14.5,525.1L14.5,525.6L14.6,526.1L14.6,526.7L14.6,527.2L14.7,527.7L14.7,528.2L14.7,528.8L14.8,529.3L14.8,529.9L15.3,531.9L16.6,532.3L16.9,532.6L17.2,532.9L17.3,533.4L17.4,534L17.3,534.5L17.2,535L17,535.3L16.9,535.6L16.9,536.2L16.9,536.7L16.9,537.3L16.9,537.8L16.9,538.3L16.9,538.9L16.9,539.4L16.9,540L16.9,540.6L16.9,541.2L16.9,541.8L16.9,542.4L16.9,542.9L16.9,543.5L16.9,544L16.9,544.6L16.9,545.1L16.9,545.7L17,546.3L17,546.9L17,547.5L17,548.1L17,548.7L17,549.3L17,549.9L17,550.6L17,551.2L17.1,551.8L17.1,552.4L17.1,553L17.1,553.6L17.1,554.2L17.6,554.4L18,554.6L18.2,554.9L18.4,555.3L18.5,555.7L18.5,556.2L18.4,556.6L18.2,557L17.9,557.3L17.6,557.5L17.4,558L17.4,558.3L17.3,558.6L17.3,559.1L17.3,559.6L17.3,560.1L17.3,560.7L17.4,561.4L17.4,562.1L17.4,562.8L17.4,563.5L17.5,564.2L17.5,564.9L17.6,565.6L17.6,566.2L17.7,566.8L17.7,567.4L17.8,568L17.8,568.7L17.9,569.3L18,569.9L18.1,570.5L18.1,571.1L18.2,571.6L18.3,572.2L18.4,572.7L18.5,573.2L18.6,573.7L18.7,574.3L18.8,574.8L19,575.3L19.1,575.8L19.2,576.3L19.4,576.8L19.6,577.3L19.8,577.9L19.9,578.4L20.1,579L20.4,579.5L20.6,580L20.9,580.5L21.2,581.1L21.5,581.6L21.8,582.1L22.1,582.6L22.4,583.1L22.7,583.6L22.9,584.1L23.1,584.6L23.3,585L23.5,585.5L23.7,586.1L23.8,586.6L23.9,587.2L24,587.8L24,588.3L24.1,588.8L24,589.4L24,589.9L24,590.5L24,591L23.9,591.5L23.8,592L23.8,592.5L23.7,593L23.6,593.5L23.5,594L23.3,594.5L23.1,595.1L22.9,595.6L22.7,596L22.4,596.5L22.1,596.9L21.8,597.3L21.4,597.7L21.1,598.1L20.7,598.4L20.3,598.7L19.8,599L19.4,599.3L19,599.5L18.6,599.7L18.2,599.9L17.8,600L-17.8,600L-18.2,599.9L-18.6,599.7L-19,599.5L-19.4,599.3L-19.8,599L-20.3,598.7L-20.7,598.4L-21.1,598.1L-21.4,597.7L-21.8,597.3L-22.1,596.9L-22.4,596.5L-22.7,596L-22.9,595.6L-23.1,595.1L-23.3,594.5L-23.4,594L-23.6,593.5L-23.7,593L-23.8,592.5L-23.8,592L-23.9,591.5L-23.9,591L-24,590.5L-24,589.9L-24,589.4L-24.1,588.8L-24,588.3L-24,587.8L-23.9,587.2L-23.8,586.6L-23.7,586.1L-23.5,585.5L-23.3,585L-23.1,584.6L-22.9,584.1L-22.7,583.6L-22.4,583.1L-22.1,582.6L-21.8,582.1L-21.5,581.6L-21.2,581.1L-20.9,580.5L-20.6,580L-20.4,579.5L-20.1,579L-19.9,578.4L-19.8,577.9L-19.6,577.3L-19.4,576.8L-19.2,576.3L-19.1,575.8L-19,575.3L-18.8,574.8L-18.7,574.3L-18.6,573.7L-18.5,573.2L-18.4,572.7L-18.3,572.2L-18.2,571.6L-18.1,571.1L-18.1,570.5L-18,569.9L-17.9,569.3L-17.8,568.7L-17.8,568L-17.7,567.4L-17.7,566.8L-17.6,566.2L-17.6,565.6L-17.5,564.9L-17.5,564.2L-17.4,563.5L-17.4,562.8L-17.4,562.1L-17.4,561.4L-17.3,560.7L-17.3,560.1L-17.3,559.6L-17.3,559.1L-17.3,558.6L-17.4,558.3L-17.4,558L-17.6,557.5L-17.9,557.3L-18.2,557L-18.4,556.6L-18.4,556.2L-18.5,555.7L-18.4,555.3L-18.2,554.9L-18,554.6L-17.6,554.4L-17.1,554.2L-17.1,553.6L-17.1,553L-17.1,552.4L-17.1,551.8L-17,551.2L-17,550.6L-17,549.9L-17,549.3L-17,548.7L-17,548.1L-17,547.5L-17,546.9L-17,546.3L-16.9,545.7L-16.9,545.1L-16.9,544.6L-16.9,544L-16.9,543.5L-16.9,542.9L-16.9,542.4L-16.9,541.8L-16.9,541.2L-16.9,540.6L-16.9,540L-16.9,539.4L-16.9,538.9L-16.9,538.3L-16.9,537.8L-16.9,537.3L-16.9,536.7L-16.9,536.2L-16.8,535.6L-17,535.3L-17.2,535L-17.3,534.5L-17.3,534L-17.3,533.4L-17.2,532.9L-16.9,532.6L-16.6,532.3L-15.3,531.9L-14.8,529.9L-14.8,529.3L-14.7,528.8L-14.7,528.2L-14.7,527.7L-14.6,527.2L-14.6,526.7L-14.6,526.1L-14.5,525.6L-14.5,525.1L-14.4,524.5L-14.4,523.9L-14.4,523.3L-14.3,522.7L-14.3,522L-14.3,521.3L-14.2,520.5L-14.2,518.4L-14.1,516.1L-14,513.5L-14,510.8L-13.9,507.9L-13.9,504.8L-13.8,501.7L-13.7,498.5L-13.7,495.3L-13.6,492.1L-13.6,488.9L-13.5,485.9L-13.4,482.9L-13.1,475.1Z" fill="url(#gEbony)"/>
+            <rect x="-14.5" y="232.8" width="29.1" height="5.7" rx="1.2" fill="url(#gSilver)"/><rect x="-14.5" y="238" width="29.1" height="4.6" rx="1.2" fill="url(#gSilver)"/><rect x="-14.3" y="471.4" width="28.7" height="7.2" rx="1.2" fill="url(#gSilver)"/>
+            <path d="M11.4,34.5V93M-15.8,69.3V228.4M14.8,97.5V178M-15.2,243V284M1.7,333.4V460.3M-4.4,341.2V418M12.5,243V345M14.6,243V312M18.1,256.8V462.4M1.6,476.5V526.2" fill="none" stroke="#c9d1d9" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M9.9,94L19.4,94M18.9,93L18.6,97.6M13.4,47.5L2.6,47.5M13.6,37.3L-0.1,37.3L-0.1,31.6M-17.8,73.4L0.3,73.4M0.2,73.4L0.2,77.2M16.4,102.6L-0.4,102.6L-5,107.4M16.2,114.7L-0.4,114.7L-5,119.4M-17.6,217.3L10.6,217.3M18.2,220.4L18.2,252.6M22,217.2L22,254.2M25.6,227.6L24.9,232.5L25.1,238L25.1,260.6M-17.8,224.9L-6.8,224.9L-3.4,226.4M-24.4,225.8L-15.4,225.8M-14,242.8L-9,240.9L-4,240.7L-0.2,238.8M-24.2,293.3L-15,293.3M12.4,312.6L14.2,315.4L14.8,319.5L13.2,323.6L11.7,327.6L12,332L12.5,338L12.4,344.5M-2.6,346.5L-6,344.8L-11.8,342.4M8.8,362.6L9.4,372L10.4,378.5L11.2,390.4M-9.4,386.5L-4.4,386.5M9.6,425L10.4,435.6L11,449.4M-9.4,452.5L1.7,452.5M-9.6,497.6L4.8,497.6M-1.8,479.3L11.2,479.3L11.2,471M-1.8,521.8L9.6,521.8" fill="none" stroke="#dfe5ea" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <g fill="url(#gKey)" stroke="#4d565f" stroke-width="1.2"><ellipse cx="-0.2" cy="29.2" rx="4" ry="4"/><ellipse cx="0.2" cy="79.6" rx="4.1" ry="4.1"/><ellipse cx="-8.3" cy="93.3" rx="4.2" ry="4.2"/><ellipse cx="-6.3" cy="108.4" rx="4.3" ry="4.3"/><ellipse cx="-6.3" cy="120.3" rx="4.4" ry="4.4"/><ellipse cx="0.3" cy="150.4" rx="4.2" ry="4.2"/><ellipse cx="0.3" cy="179.7" rx="4.2" ry="4.2"/><ellipse cx="-0.3" cy="227.3" rx="4" ry="4"/><ellipse cx="0.5" cy="273" rx="4.9" ry="4.9"/><ellipse cx="9.2" cy="357.6" rx="6.1" ry="6.1"/><ellipse cx="-15.8" cy="357.3" rx="2" ry="6.3"/><ellipse cx="-14.4" cy="386" rx="5.9" ry="8"/><ellipse cx="9.4" cy="419.6" rx="5.9" ry="5.9"/><ellipse cx="-14.6" cy="452.6" rx="5.9" ry="8"/><ellipse cx="-15.2" cy="497.4" rx="6.2" ry="8.4"/><ellipse cx="13.6" cy="521.6" rx="4.3" ry="5.8"/></g>
+            <g fill="url(#gKey)" stroke="#4d565f" stroke-width="1.3"><circle cx="0.4" cy="133.8" r="6.5"/><circle cx="0" cy="164.3" r="6.6"/><circle cx="0" cy="197.9" r="6.5"/><circle cx="0" cy="256.3" r="6.4"/><circle cx="0.7" cy="290.9" r="6.9"/><circle cx="0.6" cy="320.4" r="6.8"/><circle cx="0.6" cy="320.4" r="2.7" fill="#0b0b0d" stroke="none"/></g>
+            <g fill="url(#gKey)" stroke="#4d565f" stroke-width="1.2" stroke-linejoin="round"><path d="M17.7,96.4C17.3,97 16.8,98.1 16.4,100C16,101.9 15.8,105.3 15.6,108C15.4,110.7 15.1,113.7 15,116C14.9,118.3 14.7,120 14.8,122C14.9,124 15.1,126.4 15.5,128C15.9,129.6 16.7,131.1 17.2,131.8C17.7,132.6 18,132.7 18.5,132.5C19,132.3 19.9,131.7 20.4,130.6C20.9,129.5 21.4,127.6 21.6,126C21.8,124.4 21.9,123 21.8,121C21.7,119 21.4,116.5 21.2,114C21,111.5 20.7,108.4 20.4,106C20.1,103.6 19.8,101.1 19.6,99.5C19.4,97.9 19.4,97.1 19.1,96.6C18.8,96.1 18.2,95.8 17.7,96.4Z"/><path d="M6.6,150.4C6.6,149.9 7.5,149 8.2,148.4C8.9,147.8 10,147.4 11,147C12,146.6 13.4,146.5 14.4,146.2C15.4,145.9 16.5,145.3 17,145.4C17.5,145.5 17.7,146.1 17.5,146.6C17.3,147.1 16.6,148 16,148.7C15.4,149.4 14.6,150.3 13.8,150.8C13,151.3 11.9,151.7 11,151.8C10.1,151.9 8.9,151.8 8.2,151.6C7.5,151.4 6.6,150.9 6.6,150.4Z"/><path d="M6.6,177.6C6.6,177.1 7.5,176.2 8.2,175.6C8.9,175 10,174.5 11,174.2C12,173.9 13.4,173.7 14.4,173.5C15.4,173.3 16.5,172.8 17,172.9C17.5,173 17.7,173.6 17.5,174.1C17.3,174.6 16.6,175.3 16,175.9C15.4,176.5 14.6,177.4 13.8,177.9C13,178.4 11.9,178.8 11,178.9C10.1,179.1 8.9,179 8.2,178.8C7.5,178.6 6.6,178.1 6.6,177.6Z"/><path d="M2.6,209.2C3,208.1 4.4,207.8 5.6,206.8C6.8,205.8 8.3,204.4 10,203.4C11.7,202.4 14,201.3 16,200.6C18,200 20.4,199.5 22,199.5C23.6,199.5 24.8,200 25.6,200.5C26.4,201 26.8,201.8 26.8,202.6C26.8,203.4 26.6,204.6 25.6,205.4C24.6,206.2 22.8,207 21,207.6C19.2,208.2 16.8,208.5 15,208.9C13.2,209.3 11.5,209.4 10,209.8C8.5,210.3 7.1,211 6,211.6C4.9,212.2 4,213.6 3.4,213.2C2.8,212.8 2.2,210.3 2.6,209.2Z"/><path d="M10.8,215.5C10.9,214.6 11.2,213.3 11.8,212.6C12.4,211.9 13.5,211.4 14.5,211.4C15.5,211.4 16.8,211.8 17.6,212.4C18.5,213 19.3,214.1 19.6,215.2C19.9,216.3 19.8,217.8 19.6,219C19.4,220.2 19.1,222.1 18.6,222.4C18.1,222.7 17.3,221.1 16.4,220.6C15.5,220.1 13.9,219.9 13,219.4C12.1,218.9 11.6,218.5 11.2,217.8C10.8,217.2 10.7,216.4 10.8,215.5Z"/><path d="M20.8,216.4C20.8,215.5 21.3,214.1 22,213.2C22.7,212.3 23.9,211.6 25,211C26.1,210.4 27.3,209.9 28.5,209.5C29.7,209.1 30.9,208.7 32,208.5C33.1,208.3 34.2,208.3 34.9,208.4C35.6,208.5 36.1,208.7 36.2,209.2C36.3,209.7 35.9,210.4 35.5,211.2C35.1,212 34.4,213.1 33.6,214C32.8,214.9 31.7,215.8 30.6,216.4C29.5,217 28.1,217.4 27,217.8C25.9,218.2 24.8,218.7 24,218.8C23.2,218.9 22.5,219 22,218.6C21.5,218.2 20.8,217.3 20.8,216.4Z"/><path d="M25,227.4C24.6,226.3 25.1,224 26,222.6C26.9,221.2 28.9,219.8 30.4,218.8C31.9,217.9 33.5,217.3 35,216.9C36.5,216.5 38.3,216.4 39.4,216.5C40.5,216.6 41.2,216.8 41.5,217.3C41.8,217.8 41.5,218.5 41.1,219.3C40.8,220.1 40.2,221.2 39.4,222.2C38.7,223.2 37.7,224.3 36.6,225.2C35.5,226.1 34.3,227 33,227.6C31.7,228.2 29.9,229 28.6,229C27.3,229 25.4,228.5 25,227.4Z"/><path d="M-20.4,226.4C-20,226.8 -20.5,228.4 -20.6,230C-20.7,231.6 -21.2,233.8 -21.3,236C-21.4,238.2 -21.1,240.7 -21.2,243C-21.3,245.3 -21.5,247.7 -21.9,249.6C-22.3,251.5 -23.1,253.6 -23.6,254.6C-24.1,255.6 -24.6,255.9 -25,255.6C-25.4,255.3 -25.8,254.3 -26.2,253C-26.6,251.7 -27.2,249.8 -27.4,247.6C-27.6,245.4 -27.8,242.4 -27.6,240C-27.4,237.6 -26.8,235.1 -26,233C-25.2,230.9 -23.7,228.7 -22.8,227.6C-21.9,226.5 -20.8,226 -20.4,226.4Z"/><ellipse cx="-23.6" cy="225" rx="2.4" ry="2.4"/><ellipse cx="0.3" cy="265.2" rx="5.2" ry="2.8"/><path d="M-11,305C-10.5,304.5 -9,304.5 -8,304.2C-7,303.9 -6.3,303.5 -5,303.4C-3.7,303.3 -1.7,303.3 0,303.3C1.7,303.3 4.2,303.3 5.4,303.5C6.6,303.7 7,304.1 7.4,304.6C7.8,305.1 7.8,305.8 7.6,306.4C7.4,307 6.9,307.8 6,308.4C5.1,309 3.7,309.6 2.4,309.8C1.1,310 -0.6,309.9 -2,309.6C-3.4,309.3 -4.8,308.6 -6,308.2C-7.2,307.8 -8.2,307.6 -9,307.4C-9.8,307.2 -10.7,307.6 -11,307.2C-11.3,306.8 -11.5,305.5 -11,305Z"/><path d="M0.6,314.2C-0.6,313.2 -3.2,314.2 -5,314.2C-6.8,314.2 -8.3,314.2 -10,314.2C-11.7,314.2 -13.7,314.1 -15,314.2C-16.3,314.3 -17.2,314.3 -18,314.6C-18.8,314.9 -19.3,315.6 -19.6,316.2C-19.9,316.8 -19.8,317.4 -19.8,318.4C-19.8,319.4 -19.8,321.4 -19.8,322.4C-19.8,323.4 -19.9,324 -19.6,324.6C-19.3,325.2 -18.8,325.9 -18,326.2C-17.2,326.5 -16.3,326.5 -15,326.6C-13.7,326.7 -11.7,326.6 -10,326.6C-8.3,326.6 -6.8,326.6 -5,326.6C-3.2,326.6 -0.6,327.6 0.6,326.6C1.8,325.6 2,322.5 2,320.4C2,318.3 1.8,315.2 0.6,314.2Z"/><path d="M-5.2,334.4C-5.6,333.8 -6.7,334.3 -8,333.6C-9.3,332.9 -11.3,331.2 -13,330C-14.7,328.8 -16.3,327 -18,326.2C-19.7,325.4 -21.3,324.9 -23,325C-24.7,325.1 -26.8,325.6 -28,326.6C-29.2,327.6 -30.1,329.5 -30.2,331C-30.3,332.5 -29.6,334.5 -28.6,335.6C-27.6,336.7 -25.6,337.1 -24,337.4C-22.4,337.7 -20.7,337.4 -19,337.2C-17.3,337 -15.7,336.1 -14,336C-12.3,335.9 -10.4,336.6 -9,336.7C-7.6,336.8 -6,337.3 -5.4,336.9C-4.8,336.5 -4.8,335 -5.2,334.4Z"/><ellipse cx="-16.4" cy="341" rx="5.3" ry="5.3"/><path d="M-2.4,352.6C-3.3,351.9 -6.1,351.7 -8,351.2C-9.9,350.7 -12.2,350.3 -14,349.6C-15.8,348.9 -17.7,348.2 -19,347C-20.3,345.8 -20.6,343.8 -21.6,342.6C-22.6,341.4 -23.6,340.3 -25,339.8C-26.4,339.3 -28.6,339.3 -30,339.8C-31.4,340.3 -32.9,341.5 -33.6,342.6C-34.3,343.7 -34.6,345.2 -34.4,346.4C-34.2,347.6 -33.5,349.1 -32.4,350C-31.3,350.9 -29.7,351.4 -28,351.8C-26.3,352.2 -24.3,352 -22,352.2C-19.7,352.4 -16.3,352.4 -14,352.8C-11.7,353.2 -9.9,354 -8,354.4C-6.1,354.8 -3.5,355.5 -2.6,355.2C-1.7,354.9 -1.5,353.3 -2.4,352.6Z"/></g>
+          </g>
+        </svg></span>
+        <span class="plaque"><span class="name">Oboe</span><span class="sub">Woodwinds</span></span>
+      </a>
       <!-- CLARINETS: E♭, B♭ and bass share one seat, as they share one app -->
       <a class="seat" href="clarinet/index.html">
         <span class="art"><i class="beam"></i><svg viewBox="0 0 220 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
@@ -645,8 +765,7 @@
 
     </nav>
 
-    <!-- THE PERCUSSION: on a riser at the back. Each has ten rhythms instead of notes.
-         (This row is written after the front row and moved above it by CSS: see the note at the top of the page.) -->
+    <!-- THE PERCUSSION: on the top riser at the back. Each has ten rhythms instead of notes. -->
     <nav class="seats back" aria-label="Percussion">
 
       <!-- TRIANGLE -->
@@ -724,6 +843,87 @@
       </a>
 
     </nav>
+
+    <!-- THE EMPTY SEATS: instruments an orchestra has and this one does not have yet. They keep their places on the
+         stage (outlined, with a plate that says so) so the gaps show. To fill one: build the instrument, add its
+         <a class="seat"> above, give it this seat's place in the CSS, and delete the empty seat here. -->
+    <div class="seats empties" role="group" aria-label="Empty seats: instruments this orchestra does not have yet">
+
+      <div class="seat empty" data-seat="harp" title="No harp in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 100 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <rect x="15" y="16" width="8" height="122" rx="3"/>
+          <path d="M10,138 H54 V146 H10 Z"/>
+          <path d="M26,138 L84,26 L92,32 L36,140 Z"/>
+          <path d="M19,17 C33,2 50,28 64,22 C76,17 82,12 90,28"/>
+          <path class="thin" d="M32,14 V134 M40,16 V119 M48,20 V103 M56,22 V88 M64,22 V73 M72,19 V57 M80,17 V42"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Harp</span><span class="sub">Empty seat</span></span>
+      </div>
+
+      <div class="seat empty" data-seat="piano" title="No piano in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 140 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <path d="M12,50 L108,10 L116,14 L30,52 Z"/>
+          <path d="M66,51 L86,23"/>
+          <path d="M6,52 H100 Q132,52 132,62 V70 H6 Z"/>
+          <path d="M14,70 V92 M90,70 V92 M122,70 V90 M10,92 H18 M86,92 H94 M118,90 H126"/>
+          <path d="M44,70 V84 H54 V70"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Piano</span><span class="sub">Empty seat</span></span>
+      </div>
+
+      <div class="seat empty" data-seat="bassoon" title="No bassoon in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 60 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <rect x="29" y="4" width="11" height="124" rx="4"/>
+          <path d="M29,11 H40"/>
+          <rect x="20" y="46" width="9" height="82" rx="3"/>
+          <path d="M17,118 H42 V136 Q42,146 32,146 H27 Q17,146 17,136 Z"/>
+          <path d="M24,46 C24,32 14,27 6,31 L1,28"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Bassoon</span><span class="sub">Empty seat</span></span>
+      </div>
+
+      <div class="seat empty" data-seat="tuba" title="No tuba in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 100 130" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <ellipse cx="62" cy="10" rx="22" ry="5"/>
+          <path d="M40,10 C45,28 54,36 55,52 V96 M84,10 C79,28 70,36 69,52 V96"/>
+          <path d="M69,96 C69,122 26,122 26,98 V66 C26,57 40,57 40,66 V98 C40,108 55,108 55,96"/>
+          <path d="M42.5,64 H45.5 V86 H42.5 Z M47,62 H50 V86 H47 Z M51.5,64 H54.5 V86 H51.5 Z"/>
+          <path d="M26,82 C16,80 8,72 10,58"/>
+          <path d="M6.5,52 H13.5 L12,58 H8 Z"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Tuba</span><span class="sub">Empty seat</span></span>
+      </div>
+
+      <div class="seat empty" data-seat="xylophone" title="No xylophone in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 140 90" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <path d="M10,36h7v32h-7z M20,36.9h7v30.4h-7z M30,37.8h7v28.8h-7z M40,38.7h7v27.2h-7z M50,39.6h7v25.6h-7z M60,40.5h7v24h-7z M70,41.4h7v22.4h-7z M80,42.3h7v20.8h-7z M90,43.2h7v19.2h-7z M100,44.1h7v17.6h-7z M110,45h7v16h-7z M120,45.9h7v14.4h-7z"/>
+          <path d="M6,71 L131,63 M12,71 L8,90 M125,63 L130,90 M10,82 H128"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Xylophone</span><span class="sub">Empty seat</span></span>
+      </div>
+
+      <div class="seat empty" data-seat="bass-drum" title="No bass drum in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <path d="M40,8 H64 A13,36 0 0 1 64,80 H40"/>
+          <ellipse cx="40" cy="44" rx="13" ry="36"/>
+          <path d="M28,72 L20,97 M76,72 L84,97 M24,86 H80"/>
+          <path d="M10,12 L27,38"/><circle cx="29" cy="41" r="4.5"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Bass Drum</span><span class="sub">Empty seat</span></span>
+      </div>
+
+      <div class="seat empty" data-seat="cymbals" title="No cymbals in the orchestra yet">
+        <span class="art"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="ghost">
+          <ellipse cx="50" cy="34" rx="40" ry="8"/>
+          <path d="M43,31 Q50,22 57,31"/>
+          <path d="M50,42 V88 M50,88 L32,98 M50,88 L68,98 M50,88 V98"/>
+        </g></svg></span>
+        <span class="plaque"><span class="name">Cymbals</span><span class="sub">Empty seat</span></span>
+      </div>
+
+    </div>
+
+    </div></div>
   </main>
 
   <div class="footlights" aria-hidden="true"></div>

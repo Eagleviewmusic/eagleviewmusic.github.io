@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Oboe</title>
+  <!-- The picture in the browser tab (icon.svg), and on a tablet's home screen (icon-180.png). -->
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: sans-serif;
+      background: white;
+      width: 100vw;
+      min-height: 100vh;
+    }
+    body {
+      min-height: 100vh;
+      min-width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      overflow: clip;   /* (clip: nothing may scroll it, not even a button taking the keyboard's focus: the layout box is wider than a narrow window) */
+    }
+    .app-center-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      min-width: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      overflow: clip;
+      box-sizing: border-box;
+    }
+    .scaling-outer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+    /* Three columns: the staff and the chart, the oboe, the notes */
+    .scaling-wrapper {
+      width: 1200px;
+      height: 800px;
+      display: grid;
+      grid-template-columns: 390px 570px 240px;
+      align-items: stretch;
+    }
+    .left-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-width: 0;
+    }
+    #staff { width: 390px; height: 300px; display: block; }
+    #chart { width: 390px; height: 330px; display: block; }
+    .centre-col { position: relative; min-width: 0; }
+    #oboe { width: 570px; height: 800px; display: block; overflow: hidden; }   /* the close view crops the instrument at its own edges */
+    /* The oboe in 3D (oboe-3d.js) takes the drawing's place; the 3D button in the top bar swaps them
+       (also Settings → Oboe picture). The drawing keeps its room, so nothing else moves. */
+    #oboe3d { position: absolute; inset: 0; display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .centre-col.d3 #oboe3d { display: block; }
+    .centre-col.d3 #oboe { visibility: hidden; }
+    .centre-col:not(.d3) .view-bar, .centre-col:not(.d3) .c-hint, .centre-col:not(.d3) .c-note { display: none; }
+    .c-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #6b7280; pointer-events: none; }
+    .c-hint { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font-size: 12px; color: #7b8794; pointer-events: none; transition: opacity 0.6s; }
+    .c-hint.used { opacity: 0; }
+    .view-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 3px 6px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    .view-bar button {
+      height: 24px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font: 600 12px/1 system-ui, -apple-system, sans-serif;
+      color: #4b5563;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .view-bar button:hover { background: rgba(79, 122, 40, 0.12); }
+    .view-bar button[aria-pressed="true"] { background: #4f7a28; color: #ffffff; }
+    .view-bar .sep { width: 1px; margin: 3px 2px; background: #d1d5db; }
+    .view-bar .vrow { display: flex; gap: 3px; }
+    /* Up and down the oboe (3D only): press for a step, hold to glide */
+    .pan-bar {
+      position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 6px; padding: 4px;
+      border-radius: 9999px; background: rgba(255, 255, 255, 0.82); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .pan-bar button {
+      width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+      background: transparent; color: #4f7a28; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .pan-bar button:hover { background: rgba(79, 122, 40, 0.12); }
+    .pan-bar button:active, .pan-bar button.held { background: #4f7a28; color: #ffffff; }
+    .pan-bar button:disabled { opacity: 0.3; cursor: default; background: transparent; color: #4f7a28; }
+    .pan-bar svg { width: 16px; height: 16px; }
+    .centre-col:not(.d3) .pan-bar { display: none; }
+    .right-col { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+    /* The notes, laid out like a piano standing on its end: low B♭ at the bottom,
+       the sharps and flats in their own column between the letters they sit between */
+    .note-pad {
+      position: relative;
+      width: 214px;
+      height: 792px;
+    }
+    .note-btn {
+      position: absolute;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 7px 0 9px;
+      border: 1px solid rgba(0, 0, 0, 0.28);
+      border-radius: 7px;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      transition: transform 0.08s ease, filter 0.08s ease;
+    }
+    .note-btn.natural {
+      left: 0;
+      width: 112px;
+      height: 33px;
+      font-size: 18px;
+    }
+    .note-btn.sharp {
+      left: 120px;
+      width: 94px;
+      height: 28px;
+      padding-left: 7px;
+    }
+    .note-btn .names {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      line-height: 1;
+    }
+    .note-btn.sharp .names b { font-size: 14px; }
+    .note-btn.sharp .names small { font-size: 11px; opacity: 0.8; }
+    .note-btn .acc { margin-left: -0.16em; }
+    .note-btn .key {
+      font: 11px monospace;
+      opacity: 0.6;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .note-btn.selected {
+      outline: 3px solid #1f2937;
+      outline-offset: 1px;
+      z-index: 2;
+    }
+    .note-btn.active {
+      transform: scale(1.06);
+      filter: brightness(1.12);
+      z-index: 3;
+    }
+    .note-btn:focus { outline: none; }
+    .note-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+    .note-btn.selected:focus-visible { outline-color: #1f2937; }
+    @media (hover: none) and (pointer: coarse) {
+      .note-btn .key { display: none; }
+    }
+
+    /* First notes: ten big buttons in one column */
+    .note-pad.first {
+      width: 170px;
+      height: 760px;
+    }
+    .note-btn.scale-note {
+      left: 0;
+      width: 170px;
+      height: 70px;
+      font-size: 26px;
+      padding: 0 14px;
+    }
+    .note-btn.scale-note .names b { font-size: 26px; }
+    .note-btn.scale-note .names small { font-size: 15px; }
+    /* The scale (Settings → Key and scale): every note of it the oboe plays, low at the bottom, shorter when there are many */
+    .note-pad.scale { width: 170px; height: 760px; }
+    .note-btn.scale-note.narrow { font-size: 18px; padding: 0 10px; }
+    .note-btn.scale-note.narrow .names b { font-size: 17px; }
+    .note-btn.scale-note.narrow .names small { font-size: 12px; }
+
+    .tip-area {
+      width: 370px;
+      min-height: 110px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 7px;
+      text-align: center;
+      font-size: 13.5px;
+      line-height: 1.35;
+      color: #374151;
+    }
+    /* A tall window (a phone held upright, a tablet): the staff and the chart across the top, the oboe and the notes below */
+    @media (max-aspect-ratio: 1/1) {
+      .scaling-wrapper { width: 640px; height: 1316px; grid-template-columns: 410px 230px; grid-template-rows: 356px 960px; }
+      .left-col { grid-column: 1 / 3; display: grid; grid-template-columns: 320px 320px; grid-template-rows: 246px 110px; justify-items: center; align-items: start; }
+      #staff { width: 320px; height: 246px; grid-column: 1; grid-row: 1; }
+      #chart { width: 320px; height: 271px; grid-column: 2; grid-row: 1 / 3; }
+      .tip-area { width: 310px; min-height: 0; grid-column: 1; grid-row: 2; font-size: 13px; gap: 5px; }
+      #oboe { width: 410px; height: 960px; }
+      .note-pad { height: 960px; }
+      .note-btn.natural { height: 40px; font-size: 20px; }
+      .note-btn.sharp { height: 34px; }
+      .note-pad.first { height: 760px; }
+    }
+    .tip-area .hint { color: #6b7280; }
+    .tip-area .fl { margin-left: -0.22em; }
+    .alt-btn {
+      font: 700 12px/1 sans-serif;
+      padding: 6px 11px;
+      border-radius: 9999px;
+      border: 1.5px solid #4f7a28;
+      background: #eef5e2;
+      color: #34521a;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .alt-btn:hover { background: #e0edcc; }
+
+    /* ----- the top bar ----- */
+    #app-header { box-sizing: border-box; }
+    .gear-btn {
+      position: absolute;
+      top: 50%;
+      right: 10px;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88);
+      color: #f1f5f9;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .gear-btn:hover, .gear-btn[aria-expanded="true"] { background: #334155; color: #d6ecb8; }
+    /* Cycles what the oboe's keys say: Keys (nothing), Fingers, Names; and the whole instrument or close on the keys */
+    .labels-btn {
+      position: absolute;
+      top: 50%;
+      right: 52px;
+      transform: translateY(-50%);
+      min-width: 76px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88);
+      color: #f1f5f9;
+      font: 600 13px/1 Montserrat, system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .labels-btn:hover { background: #334155; color: #d6ecb8; }
+    .view-btn { right: 136px; min-width: 70px; }
+    .gear-btn svg { width: 19px; height: 19px; }
+    /* Opens the whole fingering chart (it is in Settings too, so it goes first when the bar gets crowded) */
+    .chart-btn { right: 214px; min-width: 64px; }
+    /* 3D on/off: dark = the flat drawing, lit = the turnable 3D oboe (also in Settings → Oboe picture) */
+    .d3-btn { right: 286px; min-width: 52px; padding: 0 12px; }
+    .d3-btn[aria-pressed="true"] { background: #74B9FF; border-color: #74B9FF; color: #0f172a; }
+    .d3-btn[aria-pressed="true"]:hover { background: #9ccbff; color: #0f172a; }
+    .d3-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .title-link h1 { font-family: 'Lobster', cursive; margin: 0; font-size: clamp(15px, 4.4vw, 24px); white-space: nowrap; font-weight: normal; }
+    /* narrower: the 3D button moves over beside the back button, so the title keeps the middle */
+    @media (max-width: 940px) { .d3-btn { right: auto; left: 172px; } }
+    @media (max-width: 760px) { .chart-btn { display: none; } }
+    @media (max-width: 640px) { .d3-btn { left: 56px; } }
+    /* a phone: the title moves left of the three buttons that stay; 3D and Whole / Close are in Settings and under the oboe */
+    @media (max-width: 520px) {
+      .d3-btn { display: none; }
+      .labels-btn { min-width: 58px; padding: 0 8px; right: 48px; font-size: 12px; }
+      .view-btn { right: 110px; min-width: 52px; }
+      #app-header { justify-content: flex-start !important; padding-left: 54px !important; }
+    }
+
+    /* ----- the whole fingering chart, the page a band book prints ----- */
+    .chart-sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 10001;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 56px 12px 16px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      background: rgba(31, 41, 55, 0.55);
+    }
+    .chart-sheet.open { display: flex; }
+    .chart-card {
+      width: min(1120px, 100%);
+      box-sizing: border-box;
+      padding: 14px 18px 18px;
+      border-radius: 14px;
+      background: #ffffff;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+    }
+    .chart-head { display: flex; align-items: center; gap: 10px; }
+    .chart-head h2 { margin: 0; flex: 1; font: normal 26px 'Lobster', cursive; color: #4f7a28; }
+    .chart-key { margin: 2px 0 10px; font-size: 12.5px; color: #4b5563; }
+    .chart-key svg { vertical-align: -3px; }
+    .chart-key .fl { margin-left: -0.2em; }
+    /* Columns --u chart units wide drawn at --cs px a unit. A note with --n fingerings is a cell as wide as --n cells
+       and the gaps between them, so the columns line up (buildChartSheet's CHART_GAP is that gap plus a cell's
+       padding and border, 15 px, in chart units) */
+    .chart-grid { display: flex; flex-wrap: wrap; --gap: 8px; gap: var(--gap); --cs: 1; }
+    .chart-cell {
+      flex: 0 0 auto;
+      width: calc(var(--n) * (var(--u) * var(--cs) * 1px + 7px) + (var(--n) - 1) * var(--gap));
+      max-width: 100%;
+      box-sizing: border-box;
+      display: flex;
+      justify-content: center;
+      padding: 4px 2px 6px;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      background: #ffffff;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      break-inside: avoid;
+    }
+    .chart-cell:hover, .chart-cell:focus-visible { border-color: #4f7a28; background: #f6faee; outline: none; }
+    .chart-cell svg { display: block; width: 100%; height: auto; }
+    .chart-cell .hit { fill: transparent; }
+    .chart-cell.multi [data-f]:hover .hit { fill: rgba(79, 122, 40, 0.13); }   /* which of its fingerings a press plays */
+    @media print {
+      body > *:not(.chart-sheet) { display: none !important; }
+      html, body { background: #fff; overflow: visible; height: auto; display: block; }
+      .chart-sheet { position: static; display: block; padding: 0; background: none; overflow: visible; }
+      .chart-card { width: 100%; box-shadow: none; padding: 0; }
+      .chart-head button { display: none; }
+      .chart-grid { --gap: 3px; --cs: 0.667; }   /* 3 px = CHART_GAP × 0.667 − 7, so the wide cells draw at the same size */
+    }
+
+    /* ----- settings ----- */
+    .settings-panel {
+      position: fixed;
+      top: 44px;
+      right: 0;
+      bottom: 0;
+      width: min(360px, 100vw);
+      z-index: 9998;
+      box-sizing: border-box;
+      padding: 12px 16px 28px;
+      overflow-y: auto;
+      background: #ffffff;
+      border-left: 1px solid #e5e7eb;
+      box-shadow: -6px 0 24px rgba(0, 0, 0, 0.15);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+      visibility: hidden;
+      transform: translateX(105%);
+      transition: transform 0.2s ease, visibility 0s 0.2s;
+    }
+    .settings-panel.open {
+      visibility: visible;
+      transform: none;
+      transition: transform 0.2s ease;
+    }
+    .sp-head { display: flex; align-items: center; justify-content: space-between; }
+    .sp-head h2 { margin: 0; font: normal 24px 'Lobster', cursive; color: #4f7a28; }
+    .sp-close { border: 0; background: none; padding: 2px 6px; font-size: 28px; line-height: 1; color: #6b7280; cursor: pointer; }
+    .sp-section { margin-top: 16px; }
+    .sp-section h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #6b7280;
+    }
+    .sp-group {
+      margin: 18px 0 4px;
+      padding-top: 10px;
+      border-top: 1px solid #f3f4f6;
+      font-weight: 800;
+      font-size: 13px;
+      color: #34521a;
+    }
+    .view-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .view-choice.three { grid-template-columns: 1fr; }
+    .view-choice button {
+      padding: 10px;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      background: #ffffff;
+      font: inherit;
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+    }
+    .view-choice button b { display: block; font-size: 15px; }
+    .view-choice button small { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; }
+    .view-choice button[aria-checked="true"] { border-color: #4f7a28; background: #eef5e2; }
+    .sp-row { margin: 12px 0; }
+    .sp-row.off { opacity: 0.45; }
+    .sp-label { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13.5px; }
+    .sp-value { font-weight: 600; color: #34521a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sp-row input[type="range"] { width: 100%; margin: 6px 0 1px; accent-color: #4f7a28; }
+    .sp-ends { display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af; }
+    .sp-hint { margin-top: 3px; font-size: 11.5px; color: #6b7280; }
+    .seg { display: flex; margin-top: 6px; border: 1.5px solid #d1d5db; border-radius: 9px; overflow: hidden; }
+    .seg[hidden] { display: none; }
+    .seg button {
+      flex: 1;
+      padding: 7px 4px;
+      border: 0;
+      border-left: 1px solid #e5e7eb;
+      background: #ffffff;
+      font: 600 13px system-ui, -apple-system, sans-serif;
+      color: #374151;
+      cursor: pointer;
+    }
+    .seg button:first-child { border-left: 0; }
+    .seg button[aria-checked="true"] { background: #4f7a28; color: #ffffff; }
+    .seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .sp-btn {
+      padding: 7px 13px;
+      border-radius: 9999px;
+      border: 1.5px solid #4f7a28;
+      background: #eef5e2;
+      font: 700 13px system-ui, -apple-system, sans-serif;
+      color: #34521a;
+      cursor: pointer;
+    }
+    .sp-btn:hover { background: #e0edcc; }
+    .sp-btn.primary { background: #4f7a28; color: #ffffff; }
+    .sp-btn.primary:hover { background: #3f641e; }
+  </style>
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#d6ecb8}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; height: 44px; z-index: 9999; background-color: #4f7a28; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" class="title-link" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1>Virtual Oboe</h1>
+    </a>
+    <button type="button" class="labels-btn d3-btn" id="d3Btn" aria-pressed="false" aria-label="3D oboe" title="3D off: the flat drawing. On: the oboe you can turn round">3D</button>
+    <button type="button" class="labels-btn chart-btn" id="chartBtn" title="The whole fingering chart">Chart</button>
+    <button type="button" class="labels-btn view-btn" id="viewBtn" aria-label="Oboe view: Whole">Whole</button>
+    <button type="button" class="labels-btn" id="labelsBtn" aria-label="Oboe labels: Keys">Keys</button>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="scaling-wrapper" id="scaling-wrapper">
+        <div class="left-col">
+          <svg id="staff" viewBox="0 0 390 300" role="img" aria-label="Staff"></svg>
+          <svg id="chart" viewBox="0 0 390 330" role="img" aria-label="Fingering chart"></svg>
+          <div class="tip-area" id="tipArea" aria-live="polite"></div>
+        </div>
+        <div class="centre-col" id="oboeBox">
+          <svg id="oboe" viewBox="-112 -60 224 672" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Oboe"></svg>
+          <div id="oboe3d" role="img" aria-label="An oboe you can turn around"></div>
+          <div class="c-note" id="oboeNote">Loading the oboe…</div>
+          <div class="c-hint" id="oboeHint">Drag to turn the oboe · scroll or pinch to zoom in where you point · ▲ ▼ or two fingers to move up and down · tap a key to see its name · double-click to put it back</div>
+          <div class="pan-bar" id="panBar" role="group" aria-label="Move up and down the oboe">
+            <button type="button" id="panUp" title="Move up the oboe, toward the reed (hold to keep going · Shift + ↑)" aria-label="Move up the oboe, toward the reed"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5 13.5 11h-11z" fill="currentColor"/></svg></button>
+            <button type="button" id="panDown" title="Move down the oboe, toward the bell (hold to keep going · Shift + ↓)" aria-label="Move down the oboe, toward the bell"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5 2.5 5h11z" fill="currentColor"/></svg></button>
+          </div>
+          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the oboe from">
+           <div class="vrow">
+            <button type="button" data-look="front" aria-pressed="true">Front</button>
+            <button type="button" data-look="left" aria-pressed="false" title="From the player's left">Left</button>
+            <button type="button" data-look="back" aria-pressed="false" title="The thumbs' side">Back</button>
+            <button type="button" data-look="right" aria-pressed="false" title="From the player's right">Right</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" id="spinBtn" aria-pressed="false" title="Turn slowly by itself">⟳ Spin</button>
+            <button type="button" id="apartBtn" aria-pressed="false" title="Take the oboe apart: reed, upper joint, lower joint, bell">⇕ Apart</button>
+           </div>
+           <div class="vrow">
+            <button type="button" data-look="reed" aria-pressed="false" title="Close-up: the reed and the top of the oboe">Reed</button>
+            <button type="button" data-look="lh" aria-pressed="false" title="Close-up: the left hand's keys">Left hand</button>
+            <button type="button" data-look="rh" aria-pressed="false" title="Close-up: the right hand's keys">Right hand</button>
+            <button type="button" data-look="bell" aria-pressed="false" title="Close-up: the low keys and the bell">Bell</button>
+           </div>
+          </div>
+        </div>
+        <div class="right-col"><div class="note-pad" id="notePad"></div></div>
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings">
+    <div class="sp-head">
+      <h2>Settings</h2>
+      <button type="button" class="sp-close" id="settingsClose" aria-label="Close settings">×</button>
+    </div>
+    <div class="sp-section" id="keyScaleSection"></div>
+    <div class="sp-section">
+      <h3>Notes to show</h3>
+      <div class="view-choice three" role="radiogroup" aria-label="Notes to show">
+        <button type="button" role="radio" data-view="first"><b>First notes</b><small>Low D up to E♭, keys 1 to 0</small></button>
+        <button type="button" role="radio" data-view="scale"><b>The scale</b><small id="scaleViewHint">The notes of the key and scale above, low to high</small></button>
+        <button type="button" role="radio" data-view="chromatic"><b>Every note</b><small>Low B♭ to high A, with every sharp and flat</small></button>
+      </div>
+    </div>
+    <div class="sp-section" id="pictureSection">
+      <h3>Oboe picture</h3>
+      <div class="seg" role="radiogroup" aria-label="Oboe picture" id="pictureSeg">
+        <button type="button" role="radio" data-picture="drawing">Flat drawing</button>
+        <button type="button" role="radio" data-picture="3d">3D: turn it round</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="3D detail" id="detailSeg" style="margin-top: 8px" hidden>
+        <button type="button" role="radio" data-detail="high">Mirror reflections</button>
+        <button type="button" role="radio" data-detail="low">Simple (faster)</button>
+      </div>
+      <div class="sp-hint">Both show which keys go down in the note’s colour, and which pads open and close with them. The 3D one can be turned round and taken apart.</div>
+    </div>
+    <div class="sp-section">
+      <h3>Fingering chart</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn" id="chartBtn2">Open the whole chart</button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Sound</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn primary" id="tuneBtn">▶ Try it: Hot Cross Buns</button>
+        <button type="button" class="sp-btn" id="resetSoundBtn">Reset sound</button>
+      </div>
+      <div id="soundControls"></div>
+    </div>
+  </aside>
+  <div class="chart-sheet" id="chartSheet" role="dialog" aria-label="Oboe fingering chart">
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Oboe Fingering Chart</h2>
+        <button type="button" class="sp-btn" id="chartPrint">Print</button>
+        <button type="button" class="sp-close" id="chartClose" aria-label="Close the chart">×</button>
+      </div>
+      <div class="chart-key" id="chartKey"></div>
+      <div class="chart-grid" id="chartGrid"></div>
+    </div>
+  </div>
+  <script src="orchestra-keys.js"></script>
+  <script src="oboe-synth.js"></script>
+  <!-- The oboe's shape (oboe-shape.js), read by both pictures: the flat drawing (oboe-2d.js) and the 3D model (oboe-3d.js, loaded only when wanted) -->
+  <script src="oboe-shape.js"></script>
+  <script src="oboe-2d.js"></script>
+  <script>
+    // Fingerings for the conservatoire oboe (semi-automatic octave keys, with a 3rd octave key), as written: the oboe
+    // is in C, so it sounds what is written. B♭3 to F6 are the Woodwind Fingering Guide's basic chart, checked against
+    // Yamaha's oboe fingering table; F♯6 to A6 from A Guide to the Oboe and English Horn. The first fingering is the
+    // usual one, the others alternates. Each lists the keys that go down, by the names in oboe-shape.js:
+    //   OCT1  thumb octave key     OCT2  side octave key     OCT3  3rd octave key (above the thumb's)
+    //   L1 L2 L3  the left hand's plates     L1h  the half-hole: the first finger rolled down onto the ledge, its small hole open
+    //   R1 R2 R3  the right hand's plates (R3 is the open ring)
+    //   TRD  the C–D trill key (left hand)     FK  the F key     BAN  the banana key (low C, for the right third finger)
+    //   LGs LEb LB LBb  left little finger: G♯, E♭, low B, low B♭     RGs  the side G♯ key (right first finger)
+    //   RC RCs REb  right little finger: C, C♯, E♭
+    const CHART = [
+      ['A#3', 'L1 L2 L3 LBb R1 R2 R3 RC'],
+      ['B3',  'L1 L2 L3 LB R1 R2 R3 RC'],
+      ['C4',  'L1 L2 L3 R1 R2 R3 RC', 'L1 L2 L3 R1 R2 R3 BAN'],
+      ['C#4', 'L1 L2 L3 R1 R2 R3 RCs', 'L1 L2 L3 R1 R2 R3 BAN RCs'],
+      ['D4',  'L1 L2 L3 R1 R2 R3'],
+      ['D#4', 'L1 L2 L3 R1 R2 R3 REb', 'L1 L2 L3 LEb R1 R2 R3'],
+      ['E4',  'L1 L2 L3 R1 R2'],
+      ['F4',  'L1 L2 L3 R1 R2 FK', 'L1 L2 L3 R1 R3'],
+      ['F#4', 'L1 L2 L3 R1'],
+      ['G4',  'L1 L2 L3'],
+      ['G#4', 'L1 L2 L3 LGs', 'L1 L2 L3 RGs'],
+      ['A4',  'L1 L2'],
+      ['A#4', 'L1 L2 R1'],
+      ['B4',  'L1'],
+      ['C5',  'L1 R1'],
+      ['C#5', 'L1h L2 L3 R1 R2 R3 RCs'],
+      ['D5',  'L1h L2 L3 R1 R2 R3'],
+      ['D#5', 'L1h L2 L3 R1 R2 R3 REb', 'L1h L2 L3 LEb R1 R2 R3'],
+      ['E5',  'OCT1 L1 L2 L3 R1 R2'],
+      ['F5',  'OCT1 L1 L2 L3 R1 R2 FK', 'OCT1 L1 L2 L3 R1 R3'],
+      ['F#5', 'OCT1 L1 L2 L3 R1'],
+      ['G5',  'OCT1 L1 L2 L3'],
+      ['G#5', 'OCT1 L1 L2 L3 LGs', 'OCT1 L1 L2 L3 RGs'],
+      ['A5',  'OCT2 L1 L2'],
+      ['A#5', 'OCT2 L1 L2 R1'],
+      ['B5',  'OCT2 L1'],
+      ['C6',  'OCT2 L1 R1'],
+      ['C#6', 'L2 L3 R1 RC'],
+      ['D6',  'L1h L2 L3 RC', 'L1h L2 L3 R2 RC'],
+      ['D#6', 'L1h L2 L3 LB R2 R3', 'L1h L2 L3 R2 R3 REb'],
+      ['E6',  'OCT1 L1h L2 L3 LGs R2 R3 REb', 'OCT1 L1h L2 L3 LGs LEb R2 R3'],
+      ['F6',  'OCT1 L1h L2 LGs R2 R3 REb', 'OCT1 L1h L2 LGs LEb R2 R3'],
+      ['F#6', 'OCT1 L1h L2 R1 R3 RC', 'OCT3 L1 L2 R1 R2 RC', 'OCT1 L1 L2 R1 R2 R3 RC'],
+      ['G6',  'OCT1 L1h L2 R1', 'OCT3 L1 LGs R1 R2 RC'],
+      ['G#6', 'OCT1 L1h R1 TRD'],
+      ['A6',  'OCT1 L1h L3 R2'],
+    ];
+
+    // Computer keys (by position, so they work on any keyboard layout), laid out like a piano. The bottom row plays
+    // the octave from middle C, the top row the next one. Shift moves the bottom row DOWN an octave (low B♭ and B)
+    // and the top row UP an octave (the notes up to high A).
+    const Z_ROW = {
+      KeyZ: 'C4', KeyS: 'C#4', KeyX: 'D4', KeyD: 'D#4', KeyC: 'E4', KeyV: 'F4', KeyG: 'F#4',
+      KeyB: 'G4', KeyH: 'G#4', KeyN: 'A4', KeyJ: 'A#4', KeyM: 'B4',
+      Comma: 'C5', KeyL: 'C#5', Period: 'D5', Semicolon: 'D#5', Slash: 'E5',   // the bottom row carries on too
+    };
+    const Q_ROW = {
+      KeyQ: 'C5', Digit2: 'C#5', KeyW: 'D5', Digit3: 'D#5', KeyE: 'E5', KeyR: 'F5', Digit5: 'F#5',
+      KeyT: 'G5', Digit6: 'G#5', KeyY: 'A5', Digit7: 'A#5', KeyU: 'B5',
+      KeyI: 'C6', Digit9: 'C#6', KeyO: 'D6', Digit0: 'D#6', KeyP: 'E6', BracketLeft: 'F6', Equal: 'F#6', BracketRight: 'G6',
+    };
+    const KEY_CODES = Object.assign({}, Z_ROW, Q_ROW);
+    const KEY_LABELS = {
+      KeyZ: 'z', KeyS: 's', KeyX: 'x', KeyD: 'd', KeyC: 'c', KeyV: 'v', KeyG: 'g', KeyB: 'b', KeyH: 'h',
+      KeyN: 'n', KeyJ: 'j', KeyM: 'm', Comma: ',', KeyL: 'l', Period: '.', Semicolon: ';', Slash: '/',
+      KeyQ: 'q', Digit2: '2', KeyW: 'w', Digit3: '3', KeyE: 'e', KeyR: 'r', Digit5: '5', KeyT: 't', Digit6: '6',
+      KeyY: 'y', Digit7: '7', KeyU: 'u', KeyI: 'i', Digit9: '9', KeyO: 'o', Digit0: '0', KeyP: 'p',
+      BracketLeft: '[', Equal: '=', BracketRight: ']',
+    };
+
+    const LETTER_COLORS = {
+      C: '#FF3B30', D: '#FF8A00', E: '#FFF200', F: '#34C759',
+      G: '#30C0C6', A: '#007AFF', B: '#AF52DE'
+    };
+    const LETTERS = 'CDEFGAB';
+    // Sharps and flats: the name most band music uses first, then the other name
+    const ACCIDENTAL_NAMES = {
+      C: ['C♯', 'D♭'], D: ['E♭', 'D♯'], F: ['F♯', 'G♭'], G: ['A♭', 'G♯'], A: ['B♭', 'A♯']
+    };
+
+    // 'C#4' -> 61
+    function pitchToMidi(pitch) {
+      const semitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const [, letter, sharp, octave] = pitch.match(/^([A-G])(#?)(\d)$/);
+      return (Number(octave) + 1) * 12 + semitones[letter] + (sharp ? 1 : 0);
+    }
+    const parseFingering = code => new Set(code.split(/\s+/));
+
+    const notes = CHART.map(([pitch, ...fingerings]) => {
+      const letter = pitch[0];
+      const sharp = pitch[1] === '#';
+      const octave = Number(pitch.slice(-1));
+      const upper = LETTERS[(LETTERS.indexOf(letter) + 1) % 7];
+      const name = sharp ? ACCIDENTAL_NAMES[letter][0] : letter;
+      return {
+        pitch, midi: pitchToMidi(pitch), fingerings: fingerings.map(parseFingering), sharp, octave,
+        name, otherName: sharp ? ACCIDENTAL_NAMES[letter][1] : '',
+        // Where it sits on the staff: the letter of its first name (E♭ on E's line), in steps from C4
+        step: (octave - 4) * 7 + LETTERS.indexOf(name[0]),
+        accidental: name[1] || '',
+        // A sharp's colour runs from the letter below it to the letter above it
+        color: LETTER_COLORS[letter],
+        upperColor: sharp ? LETTER_COLORS[upper] : LETTER_COLORS[letter],
+      };
+    });
+    const notesByPitch = Object.fromEntries(notes.map(n => [n.pitch, n]));
+
+    // The first-notes view: where a beginner's book spends its first weeks (D up to the E♭ above), on the number keys
+    const FIRST = ['D4', 'E4', 'F4', 'G4', 'A4', 'A#4', 'B4', 'C5', 'D5', 'D#5'];
+    const FIRST_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
+    const FIRST_LABELS = '1234567890';
+
+    // ----- saved settings (this browser only) -----
+    const STORE_KEY = 'virtual-oboe-settings';
+    function loadSettings() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+    }
+    function saveSettings() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, zoom: zoomView, picture, detail, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
+    }
+    const saved = loadSettings();
+    let view = ['first', 'scale'].includes(saved.view) ? saved.view : 'chromatic';
+    let labelView = ['fingers', 'names'].includes(saved.labels) ? saved.labels : 'keys';   // what the oboe's keys say
+    let zoomView = saved.zoom === 'close' ? 'close' : 'whole';   // the whole instrument, or close on the keys
+    let picture = saved.picture === '3d' ? '3d' : 'drawing';     // the flat drawing, or the 3D oboe
+    let detail = saved.detail === 'low' ? 'low' : 'high';        // 3D: the oboe mirrored in itself, or the studio only (slow computers)
+    let keyMap = {};   // e.code -> pitch, for the view on screen
+
+    // Settings → Key and scale (orchestra-keys.js, shared by the orchestra's instruments): a key, a scale and the
+    // Virtual Keyboard's Flex computer keys, which play only the scale's notes, the same keys in every key.
+    const keyScale = OrchestraKeys.create({
+      mount: document.getElementById('keyScaleSection'),
+      low: notes[0].midi, high: notes[notes.length - 1].midi,
+      saved: saved.keyScale,
+      defaults: { key: 0, scale: 'major', keys: 'flex' },   // C major
+      instrument: 'the oboe', firstNotes: 'First notes',
+      colors: LETTER_COLORS, accent: '#4f7a28',
+      onChange: keyScaleChanged,
+    });
+    keyScale.respell(notes);
+    const flexKeys = () => view !== 'first' && keyScale.flex;   // First notes keeps its own keys, 1 to 0
+
+    // Which fingering each note shows, when it has more than one (kept while the page is open)
+    const chosenFingering = {};
+    let shownNote = null;
+
+    // ----- colours -----
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function rgbToHex(rgb) {
+      return '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    }
+    function mix(a, b, t) {
+      const ra = hexToRgb(a), rb = hexToRgb(b);
+      return rgbToHex(ra.map((v, i) => v + (rb[i] - v) * t));
+    }
+    function darken(hex, amount) {
+      return rgbToHex(hexToRgb(hex).map(v => v * (1 - amount)));
+    }
+    function luminance(hex) {
+      const [r, g, b] = hexToRgb(hex).map(v => {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    function textColorOn(hex) {
+      return luminance(hex) > 0.3 ? '#1f2937' : '#ffffff';
+    }
+    function noteMid(note) {
+      return note.sharp ? mix(note.color, note.upperColor, 0.5) : note.color;
+    }
+
+    // ----- the note buttons -----
+    const notePad = document.getElementById('notePad');
+
+    // Pulls ♯ / ♭ in against the letter (their fallback font leaves a gap)
+    function accidentalHtml(name) {
+      return `${name[0]}<span class="acc">${name[1]}</span>`;
+    }
+    const tallWindow = window.matchMedia('(max-aspect-ratio: 1/1)');
+    const ROW = () => tallWindow.matches ? 44 : 36;   // one letter's height, gap included
+
+    function addNoteButton(note, label, kind, top) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'note-btn ' + kind;
+      btn.dataset.pitch = note.pitch;
+      btn.style.top = top + 'px';
+      btn.setAttribute('aria-label', note.sharp
+        ? `${note.name} / ${note.otherName} (${note.pitch.replace('#', '♯')})`
+        : note.pitch);
+      btn.title = label ? `Press ${label.toUpperCase()} to play ${note.sharp ? note.name + ' / ' + note.otherName : note.name}` : note.name;
+      if (note.sharp) {
+        btn.style.background = `linear-gradient(to right, ${note.color}, ${note.upperColor})`;
+        btn.style.color = textColorOn(noteMid(note));
+      } else {
+        btn.style.background = note.color;
+        btn.style.color = textColorOn(note.color);
+      }
+      const names = note.sharp
+        ? `<b>${accidentalHtml(note.name)}</b><small>${accidentalHtml(note.otherName)}</small>`
+        : note.name;
+      btn.innerHTML = `<span class="names">${names}</span>` + (label ? `<span class="key">${label}</span>` : '');
+
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        press(note);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(type =>
+        btn.addEventListener(type, () => release(note)));
+      // Enter or Space on a focused button plays a short note
+      btn.addEventListener('click', e => {
+        if (e.detail !== 0) return;
+        press(note);
+        setTimeout(() => release(note), 400);
+      });
+      btn.addEventListener('contextmenu', e => e.preventDefault());
+      notePad.appendChild(btn);
+    }
+
+    // The label shown on a note's button: its own key, or ⇧ plus the bottom-row key an octave above it (Shift takes
+    // the bottom row down), or ⇧ plus the top-row key an octave below it (Shift takes the top row up)
+    const octaveAway = (pitch, by) => pitch.slice(0, -1) + (Number(pitch.slice(-1)) + by);
+    const codeOf = (row, pitch) => Object.keys(row).find(c => row[c] === pitch);
+    function chromaticLabel(pitch) {
+      const code = codeOf(KEY_CODES, pitch);
+      if (code) return KEY_LABELS[code];
+      const lower = codeOf(Z_ROW, octaveAway(pitch, 1));
+      if (lower) return '⇧' + KEY_LABELS[lower];
+      const upper = codeOf(Q_ROW, octaveAway(pitch, -1));
+      return upper ? '⇧' + KEY_LABELS[upper] : '';
+    }
+    // A button's key: its Flex key (none when the note is not in the scale), or its Chromatic one
+    function padLabel(pitch) {
+      return flexKeys() ? keyScale.labelFor(OrchestraKeys.pitchToMidi(pitch)) : chromaticLabel(pitch);
+    }
+
+    function buildNotePad() {
+      notePad.innerHTML = '';
+      notePad.className = 'note-pad ' + view;
+      keyMap = {};
+      if (view === 'first') {
+        // Low notes at the bottom
+        FIRST.forEach((pitch, i) => {
+          addNoteButton(notesByPitch[pitch], FIRST_LABELS[i], 'scale-note', (FIRST.length - 1 - i) * 76);
+          keyMap[FIRST_CODES[i]] = pitch;
+        });
+      } else if (view === 'scale') {
+        // First notes' buttons, low at the bottom, as many as fit: the column stays 760 px however many notes the scale has
+        const pitches = keyScale.scaleMidis().map(OrchestraKeys.midiToPitch).filter(p => notesByPitch[p]);
+        const row = Math.min(76, Math.floor(760 / pitches.length));
+        pitches.forEach((pitch, i) => {
+          addNoteButton(notesByPitch[pitch], padLabel(pitch), 'scale-note' + (row < 50 ? ' narrow' : ''), (pitches.length - 1 - i) * row);
+          notePad.lastChild.style.height = (row - 6) + 'px';
+        });
+        Object.assign(keyMap, KEY_CODES);
+      } else {
+        const naturals = notes.filter(n => !n.sharp).length;
+        const row = ROW(), halfSharp = tallWindow.matches ? 17 : 14;
+        // The oboe's lowest note, B♭, sits below low B: half a row lower than the pad's last letter
+        const below = notes[0].sharp ? halfSharp + 2 : 0;
+        const padHeight = naturals * row;
+        notePad.style.height = (padHeight + below) + 'px';
+        let naturalIndex = -1;
+        notes.forEach(note => {
+          if (note.sharp) {
+            // Sits over the line between the letter below and the letter above
+            addNoteButton(note, padLabel(note.pitch), 'sharp', padHeight - (naturalIndex + 1) * row - halfSharp - 1);
+          } else {
+            naturalIndex++;
+            addNoteButton(note, padLabel(note.pitch), 'natural', padHeight - (naturalIndex + 1) * row);
+          }
+        });
+        Object.assign(keyMap, KEY_CODES);
+      }
+      if (view !== 'chromatic') notePad.style.height = '';
+    }
+
+    // ----- the oboe -----
+    // oboe-2d.js draws the oboe flat (an SVG); oboe-3d.js builds the same oboe in 3D (three.js, kept in lib/ so nothing
+    // loads from another site), to turn round and take apart. Both take their shape from oboe-shape.js, which also
+    // works out which pads open and close with the keys. This page only tells them which keys are down.
+    const oboeSvg = document.getElementById('oboe');
+    // A picture may be missing while the page is being built (or fail to start): ask before calling
+    function call(pic, method, ...args) {
+      if (!pic || typeof pic[method] !== 'function') return undefined;
+      try { return pic[method](...args); }
+      catch (err) { console.warn(`[Virtual Oboe] ${method} failed:`, err); return undefined; }
+    }
+    let art = null;
+    try { if (window.Oboe2D && window.OboeShape) art = Oboe2D.create(oboeSvg); }
+    catch (err) { console.warn('[Virtual Oboe] the drawing could not start:', err); }
+    window.oboe2d = art;
+    let oboe3d = null, oboe3dFailed = false, lastDrawn = { note: null, keys: null };   // (the 3D oboe starts further down)
+    function drawOboe(note, keys) {
+      let paint = null;
+      if (note) paint = { color: note.color, upperColor: note.upperColor, edge: darken(noteMid(note), 0.62), mid: noteMid(note) };
+      call(art, 'setKeys', keys || new Set(), paint);
+      lastDrawn = { note, keys };
+      call(oboe3d, 'setKeys', keys || new Set(), note ? note.color : null, note ? note.upperColor || null : null);
+      oboeSvg.setAttribute('aria-label', note ? `Oboe: fingering for ${note.name}` : 'Oboe');
+    }
+
+    // ----- the printed chart's symbol for the same fingering -----
+    // Laid out the way oboe fingering charts draw it (Yamaha's, and most band books'): six circles for the six finger
+    // plates with a short line between the hands; the thumb's octave key a drop up at the left, the 3rd octave key a
+    // smaller drop above it; the side octave key a long key beside the first circle; the two little trill keys beside
+    // the gaps; the left little finger's four keys to the right of the third circle; the side G♯ key left of the line;
+    // the F key between the right hand's second and third circles, the banana key beside the third; the right little
+    // finger's three keys at the bottom.
+    const CH = (() => {
+      const x = 195, top = 78, gap = 34.8, mid = 57.2;
+      const y = [top, top + gap, top + 2 * gap, top + 2 * gap + mid, top + 3 * gap + mid, top + 4 * gap + mid];
+      return { x, y, hole: 13.5 };
+    })();
+    // A teardrop, point up
+    function dropPath(cx, top, w, h) {
+      const r = w / 2, b = top + h - r;
+      return `M${cx} ${top}C${cx + r * .5} ${top + h * .3} ${cx + r} ${b - r * .9} ${cx + r} ${b}A${r} ${r} 0 0 1 ${cx - r} ${b}C${cx - r} ${b - r * .9} ${cx - r * .5} ${top + h * .3} ${cx} ${top}Z`;
+    }
+    const CHART_KEYS = (() => {
+      const { x, y } = CH, L3 = y[2], R3 = y[5];
+      return {
+        OCT3: { path: dropPath(x - 48, 14, 12, 22) },
+        OCT1: { path: dropPath(x - 48, 40, 16, 29) },
+        OCT2: { rot: 10, o: [x + 30, y[0] - 8, 5.2, 13.5] },
+        TRD: { rot: -24, o: [x + 27, (y[0] + y[1]) / 2 + 1, 8.5, 4.2] },
+        TRC: { rot: -24, o: [x + 27, (y[1] + y[2]) / 2 + 1, 8.5, 4.2] },
+        // Left little finger: G♯ the long top key, E♭ the small one inside, low B and low B♭ fanning out below
+        LGs: { rot: -20, o: [x + 35, L3 + 3, 14, 5.6] },
+        LEb: { o: [x + 26, L3 + 18, 5.4, 5.8] },
+        LB: { rot: -18, o: [x + 49, L3 + 15, 10.5, 5.2] },
+        LBb: { rot: -18, o: [x + 55, L3 + 28, 10.5, 5.2] },
+        // The side G♯ key, for the right first finger's side
+        RGs: { rot: 6, o: [x - 37, (L3 + y[3]) / 2 + 6, 4.8, 14.5] },
+        TRD2: { o: [x, (y[3] + y[4]) / 2, 9.5, 3.3] },
+        FK: { o: [x + 1, (y[4] + y[5]) / 2, 12.5, 3.3] },
+        BAN: { rot: -8, o: [x + 27, R3 + 5, 4.2, 13.5] },
+        // Right little finger: C above, the round C♯ in the middle, E♭ below
+        RC: { rot: 14, o: [x - 25, R3 + 22.5, 11.5, 6] },
+        RCs: { o: [x - 4, R3 + 31, 6.6, 6.6] },
+        REb: { rot: 14, o: [x - 27, R3 + 38.5, 11.5, 6] },
+      };
+    })();
+    // The symbol in the page chart's units (its 390 × 330 box); the whole chart draws it smaller, with thicker lines (thick)
+    function chartMarkup(keys, thick = 1) {
+      keys = keys || new Set();
+      const ink = '#1f2937', line = '#6b7280';
+      const paint = on => `fill="${on ? ink : '#fff'}" stroke="${on ? ink : line}"`;
+      let out = `<line x1="${CH.x - 19}" y1="${(CH.y[2] + CH.y[3]) / 2}" x2="${CH.x + 19}" y2="${(CH.y[2] + CH.y[3]) / 2}" stroke="${line}" stroke-width="${1.6 * thick}" stroke-linecap="round"/>`;
+      // The six finger plates
+      ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'].forEach((k, i) => {
+        const half = k === 'L1' && keys.has('L1h');
+        out += `<circle cx="${CH.x}" cy="${CH.y[i]}" r="${CH.hole}" ${paint(keys.has(k) && !half)} stroke-width="${1.5 * thick}"/>`;
+        // The half-hole: the lower half of the first circle filled (the finger rolled down), its small hole open
+        if (half) out += `<path d="M${CH.x - CH.hole} ${CH.y[i]}A${CH.hole} ${CH.hole} 0 0 0 ${CH.x + CH.hole} ${CH.y[i]}Z" fill="${ink}" stroke="${ink}" stroke-width="${1.5 * thick}"/>` +
+          `<circle cx="${CH.x}" cy="${CH.y[i]}" r="${CH.hole}" fill="none" stroke="${ink}" stroke-width="${1.5 * thick}"/>` +
+          `<circle cx="${CH.x}" cy="${CH.y[i] - CH.hole * .42}" r="${CH.hole * .2}" fill="#fff" stroke="${ink}" stroke-width="${thick}"/>`;
+      });
+      // Everything else
+      Object.entries(CHART_KEYS).forEach(([k, v]) => {
+        const on = keys.has(k);
+        if (v.path) out += `<path d="${v.path}" ${paint(on)} stroke-width="${1.3 * thick}" stroke-linejoin="round"/>`;
+        else {
+          const [cx, cy, rx, ry] = v.o;
+          out += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${paint(on)} stroke-width="${1.3 * thick}"${v.rot ? ` transform="rotate(${v.rot} ${cx} ${cy})"` : ''}/>`;
+        }
+      });
+      return out;
+    }
+    function drawChart(keys) {
+      document.getElementById('chart').innerHTML = chartMarkup(keys);
+    }
+
+    // ----- drawing the staff -----
+    // Leland music glyphs (SIL Open Font Licence), 360 units to a staff space
+    const GLYPHS = {
+      gClef: 'M 809 30 C 809 132 768 238 665 279 C 635 107 596 -122 586 -186 C 716 -186 809 -98 809 30 Z M 605 297 C 576 302 549 305 521 305 C 315 305 140 161 140 -56 C 140 -232 264 -389 390 -498 C 415 -520 438 -540 459 -562 C 472 -484 482 -416 492 -357 C 361 -318 272 -180 272 -45 C 272 56 351 194 467 194 C 478 194 491 189 491 176 C 491 163 477 156 459 144 C 403 109 372 72 372 1 C 372 -86 436 -157 521 -177 Z M 478 -1184 C 491 -1241 557 -1392 632 -1392 C 654 -1392 688 -1322 688 -1223 C 688 -1073 577 -960 478 -863 C 469 -920 462 -976 462 -1037 C 462 -1090 467 -1139 478 -1184 Z M 176 739 C 176 834 249 959 444 959 C 511 959 570 942 622 910 C 700 855 720 760 720 670 C 720 613 711 549 697 467 C 693 438 684 395 675 338 C 816 292 922 145 922 -3 C 922 -220 768 -367 557 -367 C 543 -454 528 -539 516 -619 C 668 -779 773 -959 773 -1188 C 773 -1319 733 -1426 710 -1477 C 675 -1551 634 -1601 608 -1601 C 598 -1601 553 -1584 505 -1528 C 413 -1418 387 -1234 387 -1113 C 387 -1035 395 -965 419 -804 C 418 -802 343 -726 312 -701 C 181 -579 0 -405 0 -117 C 0 153 235 364 503 364 C 544 364 583 360 616 354 C 644 492 660 593 660 670 C 660 819 583 899 438 899 C 403 899 373 891 370 891 C 369 890 366 888 366 887 C 366 884 369 883 373 881 C 441 871 508 814 508 721 C 508 644 449 562 341 562 C 240 562 176 644 176 739 Z',
+      noteheadBlack: 'M 0 60 C 0 122 45 192 161 192 C 311 192 468 69 468 -58 C 468 -143 396 -190 307 -190 C 167 -190 0 -72 0 60 Z',
+      sharp: 'M 336 -151 C 344 -153 351 -163 351 -171 L 351 -256 C 351 -268 343 -276 331 -276 C 330 -276 330 -276 328 -276 L 281 -266 L 281 -481 L 240 -481 L 240 -258 L 112 -232 L 112 -435 L 72 -435 L 72 -223 L 16 -212 C 7 -210 0 -200 0 -192 L 0 -189 L 0 -105 L 0 -108 C 0 -96 9 -88 20 -88 C 22 -88 23 -88 24 -88 L 72 -98 L 72 140 L 16 151 C 7 153 0 163 0 171 L 0 255 C 0 266 9 275 20 275 C 22 275 23 275 24 275 L 72 265 L 72 480 L 112 480 L 112 256 L 240 230 L 240 433 L 281 433 L 281 222 L 336 212 C 344 210 351 200 351 192 L 351 107 C 351 95 343 86 331 86 C 330 86 330 86 328 86 L 281 96 L 281 -141 Z M 112 -107 L 240 -132 L 240 105 L 112 132 Z',
+      flat: 'M 289 -114 C 281 -170 246 -223 173 -223 C 101 -223 59 -179 52 -170 L 58 -632 C 58 -644 49 -652 37 -652 L 20 -652 C 9 -652 0 -644 0 -632 L 7 233 C 7 245 16 253 27 253 C 30 253 36 252 39 251 C 45 248 138 202 216 114 C 271 52 292 -19 292 -78 C 292 -91 291 -102 289 -114 Z M 190 -58 C 190 -36 184 30 148 85 C 124 122 75 161 48 183 L 52 -98 C 55 -111 76 -153 134 -153 C 186 -153 190 -104 190 -73 C 190 -66 190 -62 190 -58 Z',
+    };
+    const SS = 13;                       // one staff space
+    const GS = SS / 360;                 // glyph units -> px
+    const STAFF_LEFT = 24, STAFF_RIGHT = 366;
+    const BOTTOM_LINE = 212;             // E4's line (the top A needs the room above)
+    const yOfStep = step => BOTTOM_LINE - (step - 2) * (SS / 2);   // step: C4 = 0, D4 = 1 ...
+
+    function drawStaff(note) {
+      const svg = document.getElementById('staff');
+      let out = '<g stroke="#1f2937" stroke-width="1.1">';
+      for (let i = 0; i < 5; i++) {
+        const y = BOTTOM_LINE - i * SS;
+        out += `<line x1="${STAFF_LEFT}" y1="${y}" x2="${STAFF_RIGHT}" y2="${y}" />`;
+      }
+      out += `<line x1="${STAFF_LEFT}" y1="${BOTTOM_LINE - 4 * SS}" x2="${STAFF_LEFT}" y2="${BOTTOM_LINE}" stroke-width="1.4" />`;
+      out += `<line x1="${STAFF_RIGHT}" y1="${BOTTOM_LINE - 4 * SS}" x2="${STAFF_RIGHT}" y2="${BOTTOM_LINE}" stroke-width="1.4" />`;
+      out += '</g>';
+      out += `<path fill="#1f2937" transform="translate(${STAFF_LEFT + 12} ${yOfStep(4)}) scale(${GS})" d="${GLYPHS.gClef}" />`;
+      if (note) {
+        const x = (STAFF_LEFT + STAFF_RIGHT) / 2 - 18, y = yOfStep(note.step);
+        const headW = 468 * GS;
+        // Ledger lines, out from the staff as far as the note
+        out += '<g stroke="#1f2937" stroke-width="1.1">';
+        for (let s = 12; s <= note.step; s += 2) out += `<line x1="${x - headW / 2 - 6}" y1="${yOfStep(s)}" x2="${x + headW / 2 + 6}" y2="${yOfStep(s)}" />`;
+        for (let s = 0; s >= note.step; s -= 2) out += `<line x1="${x - headW / 2 - 6}" y1="${yOfStep(s)}" x2="${x + headW / 2 + 6}" y2="${yOfStep(s)}" />`;
+        out += '</g>';
+        const mid = noteMid(note);
+        const fill = note.sharp ? `url(#staffFill)` : note.color;
+        if (note.sharp) {
+          out += `<defs><linearGradient id="staffFill" gradientUnits="userSpaceOnUse" x1="${x - headW / 2}" y1="0" x2="${x + headW / 2}" y2="0">
+            <stop offset="0" stop-color="${note.color}" /><stop offset="1" stop-color="${note.upperColor}" /></linearGradient></defs>`;
+        }
+        // Stem up below the middle line, down from it
+        const stemUp = note.step < 6;
+        const stemX = stemUp ? x + headW / 2 - 0.8 : x - headW / 2 + 0.8;
+        out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? y - 3.5 * SS : y + 3.5 * SS}" stroke="#1f2937" stroke-width="1.5" />`;
+        out += `<path fill="${fill}" stroke="${darken(mid, 0.62)}" stroke-width="${1 / GS * 0.9}" transform="translate(${x - headW / 2} ${y}) scale(${GS})" d="${GLYPHS.noteheadBlack}" />`;
+        if (note.accidental) {
+          const g = note.accidental === '♯' ? 'sharp' : 'flat';
+          const w = (g === 'sharp' ? 351 : 292) * GS;
+          out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - w - 5} ${y}) scale(${GS})" d="${GLYPHS[g]}" />`;
+        }
+        // The note's name beside it
+        const tight = t => t.replace(/([♭♯])/g, '<tspan dx="-1.5">$1</tspan><tspan dx="1"></tspan>');
+        const label = note.sharp ? `${tight(note.name)}  ·  ${tight(note.otherName)}` : note.name;
+        const bw = note.sharp ? 86 : 40;
+        out += `<rect x="${x + 36}" y="${y - 13}" width="${bw}" height="26" rx="7" fill="${fill}" stroke="${darken(mid, 0.62)}" stroke-width="1.5" />
+          <text x="${x + 36 + bw / 2}" y="${y + 6}" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="16"
+          text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>`;
+      }
+      svg.innerHTML = out;
+      svg.setAttribute('aria-label', note ? `${note.name}${note.octave} on the treble staff` : 'Staff');
+    }
+
+    // ----- what's shown under the chart -----
+    const tipArea = document.getElementById('tipArea');
+
+    function showTips(note) {
+      if (!note) {
+        tipArea.innerHTML = view === 'first'
+          ? '<span class="hint">Press a note to see how to play it.</span>'
+          : flexKeys()
+            ? '<span class="hint">Press a note to see how to play it. Hold Shift and the Z row plays an octave lower, the 1 row an octave higher.</span>'
+            : '<span class="hint">Press a note to see how to play it. Hold Shift with the bottom row of keys for the lowest notes, with the top row for the highest.</span>';
+        return;
+      }
+      const which = chosenFingering[note.pitch] || 0;
+      const keys = note.fingerings[which];
+      const tips = [];
+      if (keys.has('L1h')) tips.push('<b>Half-hole:</b> the left first finger rolls down onto the ledge under its plate. The plate stays down and the small hole in it opens.');
+      if (!keys.has('L1') && !keys.has('L1h')) tips.push('The left first finger lifts right off its plate.');
+      if (keys.has('OCT1')) tips.push('<b>Thumb octave key:</b> the left thumb presses the key on the back.');
+      if (keys.has('OCT2')) tips.push('<b>Side octave key:</b> the side of the left first finger presses the long key. The thumb may stay on its own key: the side key shuts that vent by itself.');
+      if (keys.has('OCT3')) tips.push('<b>3rd octave key:</b> the left thumb rolls up to the key above the thumb octave key.');
+      if (keys.has('FK')) tips.push('<b>F key:</b> the right third finger lifts off its ring and moves up onto the long key between the second and third fingers.');
+      if (/^F[45]$/.test(note.pitch) && keys.has('R3') && !keys.has('R2')) tips.push('<b>Forked F:</b> first and third fingers down, second up. This oboe opens a small vent by itself to keep it in tune.');
+      if (keys.has('BAN')) tips.push('<b>Banana key:</b> the right third finger slides onto the curved key beside its ring. It closes the same pad as the little finger’s C key.');
+      if (keys.has('TRD')) tips.push('<b>C–D trill key:</b> the small key between the left first and second fingers.');
+      if (keys.has('LGs')) tips.push('<b>G♯ key:</b> the left little finger’s top, longest key.');
+      if (keys.has('RGs')) tips.push('<b>Side G♯ key:</b> the side of the right first finger, on the long key at the joint. It opens the same pad as the left little finger’s G♯ key.');
+      if (keys.has('LEb')) tips.push('<b>Left E♭ key:</b> the left little finger’s small inner key. It opens the same pad as the right little finger’s E♭ key.');
+      if (keys.has('LB')) tips.push('<b>Low B key:</b> the left little finger’s middle key.');
+      if (keys.has('LBb')) tips.push('<b>Low B♭ key:</b> the left little finger’s outer key. It closes the last pad, on the bell.');
+      const right = [['RC', 'C key: the upper one'], ['RCs', 'C♯ key: the round one in the middle'], ['REb', 'E♭ key: the lower, longest one']].filter(([k]) => keys.has(k));
+      if (right.length) tips.push(`<b>Right little finger:</b> ${right.map(r => r[1]).join(', and the ')}.`);
+      if (note.midi >= 91) tips.push('One of the oboe’s extreme top notes: players use several fingerings for it.');
+      let html = tips.slice(0, 3).map(t => `<div>${t}</div>`).join('');
+      if (note.fingerings.length > 1) {
+        html += `<button type="button" class="alt-btn" id="altBtn">⇄ Other fingering (${which + 1} of ${note.fingerings.length})</button>`;
+      }
+      if (!html) html = '<span class="hint">The plain fingering: only the fingers shown, no extra keys.</span>';
+      tipArea.innerHTML = html.replace(/♭/g, '<span class="fl">♭</span>');
+    }
+
+    tipArea.addEventListener('click', e => {
+      if (!e.target.closest('#altBtn') || !shownNote) return;
+      const count = shownNote.fingerings.length;
+      chosenFingering[shownNote.pitch] = ((chosenFingering[shownNote.pitch] || 0) + 1) % count;
+      showNote(shownNote);
+    });
+
+    function showNote(note) {
+      shownNote = note;
+      const keys = note ? note.fingerings[chosenFingering[note.pitch] || 0] : null;
+      drawOboe(note, keys);
+      drawChart(keys);
+      drawStaff(note);
+      showTips(note);
+      document.querySelectorAll('.note-btn.selected').forEach(b => b.classList.remove('selected'));
+      if (note) buttonFor(note.pitch)?.classList.add('selected');
+    }
+
+    function buttonFor(pitch) {
+      return notePad.querySelector(`.note-btn[data-pitch='${pitch}']`);
+    }
+
+    // ----- sound -----
+    // oboe-synth.js: a double reed on a narrow cone, worked out in an AudioWorklet. The oboe is in C: it is given the
+    // note as written.
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioContext();
+    const SOUND_DEFAULTS = Object.assign({}, window.OboeSynth ? OboeSynth.DEFAULTS : {});
+
+    const pct = v => Math.round(v * 100) + '%';
+    const ms = v => Math.round(v * 1000) + ' ms';
+    // The Tone choices are the synth's own timbres (what each one is like, in TONE_HINTS)
+    const TONE_HINTS = {
+      full: 'A full, round, dark oboe: the modern orchestral sound.',
+      reedy: 'Brighter, more nasal and buzzy, like a harder reed.',
+      mellow: 'Soft and covered, with the buzz tucked in.',
+    };
+    const TONES = window.OboeSynth ? OboeSynth.TIMBRES || [] : [], TONE_LABELS = window.OboeSynth ? OboeSynth.TIMBRE_LABELS || {} : {};
+    const SOUND_CHOICES = [
+      { key: 'timbre', label: 'Tone', options: TONES.map(k => [k, TONE_LABELS[k] || k, TONE_HINTS[k] || '']) },
+      { key: 'mono', label: 'One note at a time', options: [
+        [true, 'On', 'Like a real oboe. Going from one held key to the next slurs.'],
+        [false, 'Off', 'Hold several keys to play several notes at once.'],
+      ] },
+    ].filter(c => c.options.length);
+    const SOUND_SLIDERS = [
+      { group: 'Breath and tone' },
+      { key: 'volume', label: 'Volume', min: 0, max: 1.5, step: 0.05, show: pct },
+      { key: 'breath', label: 'Breath', min: 0.1, max: 1, step: 0.01, show: pct, ends: ['Gentle', 'Strong'],
+        hint: 'An oboe stays reedy even when it is soft: more breath is louder and a little brighter.' },
+      { key: 'attack', label: 'Tonguing', min: 0.005, max: 0.12, step: 0.005, show: ms, ends: ['"Tu" (crisp)', '"Du" (soft)'] },
+      { key: 'tongue', label: 'Tongue', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'The little tick of the tongue leaving the reed at the start of each note.' },
+      { key: 'noise', label: 'Air noise', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'Air you can hear along with the tone.' },
+      { group: 'Vibrato' },
+      { key: 'vibrato', label: 'Vibrato', min: 0, max: 1, step: 0.01, show: pct, ends: ['None', 'Lots'],
+        hint: 'Oboists use vibrato on held notes, as singers do.' },
+      { key: 'vibratoRate', label: 'Vibrato speed', min: 2, max: 9, step: 0.1, show: v => v.toFixed(1) + ' per second' },
+      { key: 'vibratoDelay', label: 'Vibrato starts after', min: 0, max: 1, step: 0.05, show: v => v.toFixed(2) + ' s' },
+      { group: 'Room and feel' },
+      { key: 'reverb', label: 'Room', min: 0, max: 1, step: 0.01, show: pct, ends: ['Dry', 'Big room'] },
+      { key: 'drift', label: 'Wobble', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'Slow, tiny changes in pitch and tone, like a real player.' },
+      { key: 'release', label: 'Note ending', min: 0.02, max: 0.5, step: 0.01, show: ms, ends: ['Short', 'Long'] },
+      { key: 'glide', label: 'Slur speed', min: 0.005, max: 0.2, step: 0.005, show: ms, onlyIf: s => s.mono,
+        hint: 'How quickly one note flips to the next. Needs "One note at a time".' },
+    ].filter(s => s.group || s.key in SOUND_DEFAULTS || !window.OboeSynth);
+
+    // Saved values are only used when they are still one of the choices or inside a slider's range
+    const soundSettings = Object.assign({}, SOUND_DEFAULTS);
+    const savedSound = Object.assign({}, saved.sound);
+    SOUND_CHOICES.forEach(c => {
+      if (c.options.some(o => o[0] === savedSound[c.key])) soundSettings[c.key] = savedSound[c.key];
+    });
+    SOUND_SLIDERS.forEach(s => {
+      const v = savedSound[s.key];
+      if (s.key && typeof v === 'number' && v >= s.min && v <= s.max) soundSettings[s.key] = v;
+    });
+
+    let synth = null;
+    const synthReady = window.OboeSynth
+      ? OboeSynth.create(audioCtx, soundSettings).then(s => { s.connect(audioCtx.destination); synth = s; })
+      : new Promise(() => console.warn('[Virtual Oboe] oboe-synth.js is missing, so there is no sound'));
+    const heldNotes = new Map();   // pitch -> the note number the synth was given for it
+
+    function startNote(pitch) {
+      if (heldNotes.has(pitch)) return;
+      const n = pitchToMidi(pitch);
+      heldNotes.set(pitch, n);
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      synthReady.then(() => synth.noteOn(n));
+    }
+
+    function stopNote(pitch) {
+      if (!heldNotes.has(pitch)) return;
+      const n = heldNotes.get(pitch);
+      heldNotes.delete(pitch);
+      synthReady.then(() => synth.noteOff(n));
+    }
+
+    function press(note) {
+      startNote(note.pitch);
+      showNote(note);
+      buttonFor(note.pitch)?.classList.add('active');
+    }
+
+    function release(note) {
+      stopNote(note.pitch);
+      buttonFor(note.pitch)?.classList.remove('active');
+    }
+
+    // ----- keys -----
+    const codesDown = {};   // e.code -> the pitch it started, so Shift can change mid-hold without stranding a note
+
+    function pitchForCode(code, shift) {
+      if (flexKeys()) {
+        const midi = keyScale.midiForCode(code, shift);
+        const flexPitch = midi == null ? null : OrchestraKeys.midiToPitch(midi);
+        return notesByPitch[flexPitch] ? flexPitch : null;
+      }
+      let pitch = keyMap[code];
+      if (!pitch) return null;
+      if (shift && view !== 'first') {
+        // Shift: the bottom row an octave down, the top row an octave up. A note the oboe does not have stays silent.
+        pitch = octaveAway(pitch, code in Z_ROW ? -1 : 1);
+        if (!notesByPitch[pitch]) return null;
+      }
+      return pitch;
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { closeChartSheet(); return closeSettings(); }
+      if (e.target.closest && e.target.closest('input, textarea, select')) return;
+      if (e.target.closest && e.target.closest('#oboe3d') && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // (moving along the 3D oboe)
+      const pitch = pitchForCode(e.code, e.shiftKey);
+      if (!pitch) return;
+      e.preventDefault();
+      codesDown[e.code] = pitch;
+      press(notesByPitch[pitch]);
+    });
+
+    window.addEventListener('keyup', e => {
+      const pitch = codesDown[e.code];
+      if (!pitch) return;
+      delete codesDown[e.code];
+      release(notesByPitch[pitch]);
+    });
+
+    function releaseAll() {
+      Object.keys(codesDown).forEach(c => delete codesDown[c]);
+      notes.forEach(release);
+    }
+
+    // Let go of every note if the page loses focus mid-note
+    window.addEventListener('blur', releaseAll);
+
+    // Clicking anywhere else puts the oboe back to rest (and closes the settings)
+    document.body.addEventListener('pointerdown', e => {
+      if (e.target.closest('.settings-panel, #app-header, .chart-sheet')) return;
+      if (!e.target.closest('.note-btn')) closeSettings();
+      if (!e.target.closest('.note-btn, .alt-btn, #oboe3d, .view-bar, .pan-bar')) showNote(null);   // (turning the 3D oboe keeps the note)
+    });
+
+    // ----- the Keys / Fingers / Names button -----
+    const LABEL_VIEWS = { keys: 'Keys', fingers: 'Fingers', names: 'Names' };
+    const LABEL_MODES = { keys: 'off', fingers: 'fingers', names: 'names' };   // what the 3D oboe calls them
+    const labelsBtn = document.getElementById('labelsBtn');
+    function showLabelButton() {
+      labelsBtn.textContent = LABEL_VIEWS[labelView];
+      labelsBtn.setAttribute('aria-label', `Oboe labels: ${LABEL_VIEWS[labelView]}`);
+    }
+    labelsBtn.addEventListener('click', () => {
+      const order = Object.keys(LABEL_VIEWS);
+      labelView = order[(order.indexOf(labelView) + 1) % order.length];
+      showLabelButton();
+      saveSettings();
+      call(art, 'setLabels', labelView);
+      call(oboe3d, 'setLabels', LABEL_MODES[labelView]);
+    });
+    showLabelButton();
+    call(art, 'setLabels', labelView);
+
+    // ----- the Whole / Close button -----
+    const viewBtn = document.getElementById('viewBtn');
+    function showViewButton() {
+      const text = zoomView === 'close' ? 'Close' : 'Whole';
+      viewBtn.textContent = text;
+      viewBtn.setAttribute('aria-label', `Oboe view: ${text}`);
+    }
+    viewBtn.addEventListener('click', () => {
+      zoomView = zoomView === 'close' ? 'whole' : 'close';
+      showViewButton();
+      saveSettings();
+      call(art, 'setView', zoomView);
+      // in 3D: the whole oboe, or close on the keys, from the front
+      if (oboe3d && picture === '3d') { call(oboe3d, 'setView', zoomView === 'close' ? 'keys' : 'front'); markLook(zoomView === 'close' ? null : 'front'); }
+    });
+    showViewButton();
+    call(art, 'setTall', tallWindow.matches);
+    call(art, 'setView', zoomView, true);
+    tallWindow.addEventListener('change', () => {
+      buildNotePad();
+      showNote(shownNote);
+      call(art, 'setTall', tallWindow.matches);
+      call(art, 'setView', zoomView, true);
+      updateScale();
+    });
+
+    // ----- the whole fingering chart -----
+    // One cell a note: its name, the note on a small staff, and the chart's symbol for each way to finger it.
+    const chartSheet = document.getElementById('chartSheet');
+    const chartGrid = document.getElementById('chartGrid');
+    // The symbol's ink in the page chart's units
+    const SYM_BOX = { x: 133, y: 12, w: 136, h: 316 }, SYM_SCALE = 0.5, UNIT = 76;
+    // The note on a small staff, 70 wide: the clef, the note with its sharp or flat and any ledger lines
+    function miniStaff(note) {
+      const ss = 7, gs = ss / 360, bottom = 66, left = 3, right = 67, x = 48;
+      const y = bottom - (note.step - 2) * (ss / 2), headW = 468 * gs;
+      let out = '<g stroke="#1f2937" stroke-width="0.8">';
+      for (let i = 0; i < 5; i++) out += `<line x1="${left}" y1="${bottom - i * ss}" x2="${right}" y2="${bottom - i * ss}" />`;
+      const ledger = s => `<line x1="${x - headW / 2 - 4}" y1="${bottom - (s - 2) * (ss / 2)}" x2="${x + headW / 2 + 4}" y2="${bottom - (s - 2) * (ss / 2)}" />`;
+      for (let s = 12; s <= note.step; s += 2) out += ledger(s);
+      for (let s = 0; s >= note.step; s -= 2) out += ledger(s);
+      out += '</g>';
+      out += `<path fill="#1f2937" transform="translate(${left + 5} ${bottom - ss}) scale(${gs})" d="${GLYPHS.gClef}" />`;
+      const stemUp = note.step < 6, stemX = stemUp ? x + headW / 2 - 0.5 : x - headW / 2 + 0.5;
+      out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? y - 3.5 * ss : y + 3.5 * ss}" stroke="#1f2937" stroke-width="1" />`;
+      out += `<path fill="#1f2937" transform="translate(${x - headW / 2} ${y}) scale(${gs})" d="${GLYPHS.noteheadBlack}" />`;
+      if (note.accidental) {
+        const g = note.accidental === '♯' ? 'sharp' : 'flat';
+        out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - (g === 'sharp' ? 351 : 292) * gs - 3} ${y}) scale(${gs})" d="${GLYPHS[g]}" />`;
+      }
+      return out;
+    }
+    // A cell: the note's name and the note on a small staff, then a column for each way to finger it, "or" between
+    // them. A column is o.unit wide; the gap between two is what lies between two cells on the sheet, so a cell with
+    // three fingerings lines up with three cells.
+    let CHART_GAP = 15;   // set from the sheet's --cs when it is built
+    function chartCell(note, o) {
+      const fs = note.fingerings, n = fs.length;
+      const W = n * o.unit + (n - 1) * CHART_GAP, H = o.top + o.h + 6;
+      const staffW = 70, sx = (W - staffW) / 2, bx = sx + 3;
+      const mid = noteMid(note), tight = t => t.replace(/([♭♯])/g, '<tspan dx="-1">$1</tspan>');
+      const label = note.sharp ? `${tight(note.name)} · ${tight(note.otherName)}` : note.name, bw = note.sharp ? 58 : 26;
+      let svg = `<rect x="${bx}" y="3" width="${bw}" height="17" rx="5" fill="${mid}" stroke="${darken(mid, 0.62)}" stroke-width="1" />
+        <text x="${bx + bw / 2}" y="16" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>
+        <g transform="translate(${sx} ${o.staffY})">${miniStaff(note)}</g>`;
+      fs.forEach((f, i) => {
+        const x0 = i * (o.unit + CHART_GAP), x = x0 + (o.unit - o.w) / 2;
+        if (i) svg += `<text x="${x0 - CHART_GAP / 2}" y="${o.top + o.h / 2 + 3}" font-family="Arial, Helvetica, sans-serif" font-size="9" fill="#6b7280" text-anchor="middle">or</text>`;
+        svg += `<g data-f="${i}"><rect class="hit" x="${x0 + 1}" y="${o.top - 5}" width="${o.unit - 2}" height="${o.h + 9}" rx="6" />
+          <g transform="translate(${x} ${o.top})">${o.draw(f)}</g></g>`;
+      });
+      return { svg, W, H };
+    }
+    function buildChartSheet() {
+      chartGrid.innerHTML = '';
+      CHART_GAP = 15 / (parseFloat(getComputedStyle(chartGrid).getPropertyValue('--cs')) || 1);
+      notes.forEach(note => {
+        const { svg, W, H } = chartCell(note, {
+          unit: UNIT, staffY: 26, top: 118, w: SYM_BOX.w * SYM_SCALE, h: SYM_BOX.h * SYM_SCALE,   // the staff clears the name above the top A
+          draw: keys => `<g transform="scale(${SYM_SCALE}) translate(${-SYM_BOX.x} ${-SYM_BOX.y})">${chartMarkup(keys, 1.7)}</g>`,
+        });
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'chart-cell' + (note.fingerings.length > 1 ? ' multi' : '');
+        cell.style.cssText = `--n: ${note.fingerings.length}; --u: ${UNIT}`;
+        const label = note.sharp ? `${note.name} · ${note.otherName}` : note.name;
+        cell.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}${note.octave}${note.fingerings.length > 1 ? `, ${note.fingerings.length} fingerings` : ''}">${svg}</svg>`;
+        cell.addEventListener('click', e => {
+          const f = e.target.closest('[data-f]');
+          closeChartSheet();
+          chosenFingering[note.pitch] = f ? Number(f.dataset.f) : 0;
+          press(note);
+          setTimeout(() => release(note), 600);
+        });
+        chartGrid.appendChild(cell);
+      });
+      document.getElementById('chartKey').innerHTML =
+        `<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="#1f2937" stroke="#1f2937" stroke-width="1.6"/><circle cx="25" cy="8" r="6.2" fill="#fff" stroke="#6b7280" stroke-width="1.6"/></svg>
+        Black means cover the plate or press the key. The six circles are the six finger plates, left hand above the line.
+        A first circle filled only in its lower half is the half-hole: roll the finger down, so the small hole opens.
+        The drop at the top left is the thumb’s octave key, the small drop above it the 3rd octave key, and the long key
+        beside the first circle the side octave key. The two small keys beside the left hand are the trill keys. To the
+        right of the third circle are the left little finger’s keys (G♯ on top, the small E♭, low B, low B♭); the long
+        key left of the line is the side G♯ key; the flat key between the right hand’s second and third circles is the
+        F key, with the banana key beside the third. At the bottom are the right little finger’s C, C♯ (round) and E♭ keys.
+        “or” shows another way to finger the same note. The oboe is in C: it sounds what is written.
+        Press a note to hear it and see it on the oboe.`.replace(/♭/g, '<span class="fl">♭</span>');
+    }
+    function openChartSheet() {
+      if (!chartGrid.children.length) buildChartSheet();
+      closeSettings();
+      chartSheet.classList.add('open');
+    }
+    function closeChartSheet() { chartSheet.classList.remove('open'); }
+    document.getElementById('chartBtn').addEventListener('click', openChartSheet);
+    document.getElementById('chartBtn2').addEventListener('click', openChartSheet);
+    document.getElementById('chartClose').addEventListener('click', closeChartSheet);
+    document.getElementById('chartPrint').addEventListener('click', () => window.print());
+    chartSheet.addEventListener('pointerdown', e => { if (e.target === chartSheet) closeChartSheet(); });
+
+    // ----- the settings panel -----
+    const settingsPanel = document.getElementById('settingsPanel');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const soundControls = document.getElementById('soundControls');
+
+    function openSettings() {
+      settingsPanel.classList.add('open');
+      settingsBtn.setAttribute('aria-expanded', 'true');
+    }
+    function closeSettings() {
+      settingsPanel.classList.remove('open');
+      settingsBtn.setAttribute('aria-expanded', 'false');
+    }
+    settingsBtn.addEventListener('click', () =>
+      settingsPanel.classList.contains('open') ? closeSettings() : openSettings());
+    document.getElementById('settingsClose').addEventListener('click', closeSettings);
+
+    function setView(v) {
+      if (v === view) return;
+      releaseAll();
+      view = v;
+      saveSettings();
+      buildNotePad();
+      showNote(shownNote && buttonFor(shownNote.pitch) ? shownNote : null);
+      refreshViewChoice();
+    }
+    function refreshViewChoice() {
+      settingsPanel.querySelectorAll('[data-view]').forEach(b =>
+        b.setAttribute('aria-checked', String(b.dataset.view === view)));
+      document.getElementById('scaleViewHint').textContent = `The notes of ${keyScale.title()}, low to high`;
+    }
+    // A new key, scale or computer keys (Settings → Key and scale)
+    function keyScaleChanged() {
+      releaseAll();
+      keyScale.respell(notes);
+      chartGrid.innerHTML = '';   // the chart sheet spells its sharps and flats again when it next opens
+      saveSettings();
+      buildNotePad();
+      showNote(shownNote && buttonFor(shownNote.pitch) ? shownNote : null);
+      refreshViewChoice();
+    }
+    settingsPanel.querySelectorAll('[data-view]').forEach(b =>
+      b.addEventListener('click', () => setView(b.dataset.view)));
+
+    function setSound(key, value) {
+      soundSettings[key] = value;
+      saveSettings();
+      if (synth) synth.set(key, value);   // takes effect on the next note (volume, room and tone right away)
+      refreshSoundControls();
+    }
+
+    function buildSoundControls() {
+      let html = '';
+      SOUND_CHOICES.forEach(c => {
+        html += `<div class="sp-row" data-row="${c.key}"><div class="sp-label">${c.label}</div>
+          <div class="seg" role="radiogroup" aria-label="${c.label}">` +
+          c.options.map(([value, label], i) =>
+            `<button type="button" role="radio" data-choice="${c.key}" data-index="${i}">${label}</button>`).join('') +
+          `</div><div class="sp-hint" data-hint="${c.key}"></div></div>`;
+      });
+      SOUND_SLIDERS.forEach(s => {
+        if (s.group) { html += `<div class="sp-group">${s.group}</div>`; return; }
+        html += `<div class="sp-row" data-row="${s.key}">
+          <label class="sp-label" for="sl-${s.key}">${s.label}<span class="sp-value" data-value="${s.key}"></span></label>
+          <input type="range" id="sl-${s.key}" data-slider="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}">` +
+          (s.ends ? `<div class="sp-ends"><span>${s.ends[0]}</span><span>${s.ends[1]}</span></div>` : '') +
+          (s.hint ? `<div class="sp-hint">${s.hint}</div>` : '') + '</div>';
+      });
+      soundControls.innerHTML = html;
+
+      soundControls.querySelectorAll('[data-choice]').forEach(b => b.addEventListener('click', () => {
+        const c = SOUND_CHOICES.find(c => c.key === b.dataset.choice);
+        setSound(c.key, c.options[b.dataset.index][0]);
+      }));
+      soundControls.querySelectorAll('[data-slider]').forEach(input => input.addEventListener('input', () =>
+        setSound(input.dataset.slider, Number(input.value))));
+    }
+
+    function refreshSoundControls() {
+      SOUND_CHOICES.forEach(c => {
+        const current = c.options.find(o => o[0] === soundSettings[c.key]);
+        soundControls.querySelectorAll(`[data-choice="${c.key}"]`).forEach(b =>
+          b.setAttribute('aria-checked', String(c.options[b.dataset.index] === current)));
+        soundControls.querySelector(`[data-hint="${c.key}"]`).textContent = current ? current[2] : '';
+      });
+      SOUND_SLIDERS.forEach(s => {
+        if (s.group) return;
+        const v = soundSettings[s.key];
+        soundControls.querySelector(`[data-slider="${s.key}"]`).value = v;
+        soundControls.querySelector(`[data-value="${s.key}"]`).textContent = s.show(v);
+        soundControls.querySelector(`[data-row="${s.key}"]`).classList.toggle('off', !!s.onlyIf && !s.onlyIf(soundSettings));
+      });
+    }
+
+    document.getElementById('resetSoundBtn').addEventListener('click', () => {
+      Object.assign(soundSettings, SOUND_DEFAULTS);
+      saveSettings();
+      if (synth) Object.keys(SOUND_DEFAULTS).forEach(k => synth.set(k, SOUND_DEFAULTS[k]));
+      refreshSoundControls();
+    });
+
+    // A short tune to hear the settings: Hot Cross Buns on B, A and G, in beats
+    const TEST_TUNE = [
+      ['B4', 1], ['A4', 1], ['G4', 2], ['B4', 1], ['A4', 1], ['G4', 2],
+      ['G4', 0.5], ['G4', 0.5], ['G4', 0.5], ['G4', 0.5], ['A4', 0.5], ['A4', 0.5], ['A4', 0.5], ['A4', 0.5],
+      ['B4', 1], ['A4', 1], ['G4', 2],
+    ];
+    const BEAT = 0.42;   // seconds
+    const tuneBtn = document.getElementById('tuneBtn');
+    const tuneLabel = tuneBtn.textContent;
+    let tuneTimers = [];
+
+    function stopTune() {
+      tuneTimers.forEach(clearTimeout);
+      tuneTimers = [];
+      releaseAll();
+      tuneBtn.textContent = tuneLabel;
+    }
+    function playTune() {
+      stopTune();
+      tuneBtn.textContent = '■ Stop';
+      let at = 0;
+      TEST_TUNE.forEach(([pitch, beats]) => {
+        const note = notesByPitch[pitch];
+        const start = at * BEAT * 1000, end = (at + beats * 0.85) * BEAT * 1000;   // a little gap to re-tongue
+        tuneTimers.push(setTimeout(() => press(note), start), setTimeout(() => release(note), end));
+        at += beats;
+      });
+      tuneTimers.push(setTimeout(stopTune, at * BEAT * 1000 + 100));
+    }
+    tuneBtn.addEventListener('click', () => tuneTimers.length ? stopTune() : playTune());
+
+    buildSoundControls();
+    refreshSoundControls();
+    refreshViewChoice();
+    buildNotePad();
+    showNote(null);
+
+    // ----- the 3D oboe (oboe-3d.js) -----
+    const oboeBox = document.getElementById('oboeBox');
+    const viewBar = document.getElementById('viewBar');
+    const spinBtn = document.getElementById('spinBtn');
+    const d3Btn = document.getElementById('d3Btn');
+    let spinning = false, loading3d = null;
+    const in3d = () => picture === '3d' && !oboe3dFailed;
+    function markLook(name) {
+      viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
+    }
+    // Two ways in. On a web address the page loads oboe-3d.js itself (an ES module). A page opened by double-click
+    // (file://) is not allowed to load modules, so there, and anywhere the module fails, it loads oboe-3d.bundle.js:
+    // the same code and three.js as ONE ordinary script. Rebuild it after every edit of oboe-3d.js
+    // (sh _tools/build-bundle.sh).
+    function loadBundle() {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'oboe-3d.bundle.js';
+        s.onload = () => (window.Oboe3D && window.Oboe3D.createOboe)
+          ? resolve(window.Oboe3D) : reject(new Error('oboe-3d.bundle.js loaded without createOboe'));
+        s.onerror = () => reject(new Error('oboe-3d.bundle.js could not be loaded'));
+        document.head.appendChild(s);
+      });
+    }
+    // The 3D oboe is only loaded once it is wanted: someone who keeps the flat drawing never downloads three.js.
+    function start3d() {
+      if (oboe3d || oboe3dFailed || loading3d) return;
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./oboe-3d.js').catch(loadBundle)).then(m => {
+        oboe3d = m.createOboe(document.getElementById('oboe3d'), { labels: LABEL_MODES[labelView], view: zoomView === 'close' ? 'keys' : 'front', reflections: detail });
+        loading3d = null;
+        const note = document.getElementById('oboeNote'); if (note) note.remove();
+        call(oboe3d, 'onViewChange', () => {
+          markLook(null);
+          document.getElementById('oboeHint').classList.add('used');
+          clearTimeout(oboeBox._pe); oboeBox._pe = setTimeout(() => panEnds(), 450);   // (the ▲ ▼ buttons' ends)
+        });
+        markLook(zoomView === 'close' ? null : 'front');
+        window.oboe3d = oboe3d;
+        call(oboe3d, 'setKeys', lastDrawn.keys || new Set(), lastDrawn.note ? lastDrawn.note.color : null, lastDrawn.note ? lastDrawn.note.upperColor || null : null);
+        setTimeout(panEnds, 60);
+        showPicture();
+      }).catch(err => {
+        // no WebGL (or the files would not load): the flat drawing stays, and the 3D button is greyed out
+        console.warn('[Virtual Oboe] the 3D oboe could not start:', err);
+        oboe3dFailed = true; loading3d = null;
+        showPicture();
+      });
+    }
+    // which picture is on the page, and what the buttons say about it
+    function showPicture() {
+      const on = in3d();
+      oboeBox.classList.toggle('d3', on);
+      document.body.classList.toggle('d3-on', on);
+      d3Btn.setAttribute('aria-pressed', String(on));
+      d3Btn.disabled = oboe3dFailed;
+      d3Btn.title = oboe3dFailed ? 'The 3D oboe cannot start on this computer, so the flat drawing is shown'
+        : on ? '3D is on: click for the flat drawing' : '3D is off: click for the oboe you can turn round';
+      settingsPanel.querySelectorAll('[data-picture]').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.picture === (on ? '3d' : 'drawing')));
+        if (b.dataset.picture === '3d') b.disabled = oboe3dFailed;
+      });
+      settingsPanel.querySelectorAll('[data-detail]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.detail === detail)));
+      document.getElementById('detailSeg').hidden = !on;
+      if (on) start3d();
+      if (oboe3d) { call(oboe3d, 'setAutoRotate', on && spinning); if (on) call(oboe3d, 'resize'); }
+      else if (!on) call(art, 'fitLighting');
+    }
+    function setPicture(p) {
+      picture = p === '3d' ? '3d' : 'drawing';
+      showPicture();
+      saveSettings();
+    }
+    d3Btn.addEventListener('click', () => setPicture(in3d() ? 'drawing' : '3d'));
+    settingsPanel.querySelectorAll('[data-picture]').forEach(b => b.addEventListener('click', () => setPicture(b.dataset.picture)));
+    // 3D detail: the slower computers can turn the mirror reflections off (the 3D oboe also does so by itself if it gets slow)
+    settingsPanel.querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => {
+      detail = b.dataset.detail === 'low' ? 'low' : 'high';
+      call(oboe3d, 'setQuality', detail);
+      showPicture();
+      saveSettings();
+    }));
+    viewBar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !oboe3d) return;
+      if (b.id === 'apartBtn') {
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', String(on));
+        call(oboe3d, 'setApart', on);
+        return;
+      }
+      if (b === spinBtn) {
+        spinning = !spinning;
+        spinBtn.setAttribute('aria-pressed', String(spinning));
+        call(oboe3d, 'setAutoRotate', spinning);
+        if (spinning) markLook(null);
+        return;
+      }
+      call(oboe3d, 'setView', b.dataset.look);
+      markLook(b.dataset.look);
+    });
+    // Up and down the oboe: a press moves a step, holding glides until let go; Enter / Space (no pointer) steps.
+    // Each button greys out at its end of the instrument.
+    const panUp = document.getElementById('panUp'), panDown = document.getElementById('panDown');
+    let panHold = 0, panDir = 0, panWatch = 0;
+    function panEnds() {
+      if (!oboe3d) return;
+      const a = oboe3d.along;
+      panUp.disabled = a > 0.995; panDown.disabled = a < 0.005;
+    }
+    function watchEnds() { if (!panWatch) panWatch = setInterval(() => { panEnds(); if (!panDir) { clearInterval(panWatch); panWatch = 0; } }, 120); }
+    function panStop() {
+      clearTimeout(panHold); panHold = 0;
+      if (panDir && oboe3d) call(oboe3d, 'glide', 0);
+      panDir = 0; panUp.classList.remove('held'); panDown.classList.remove('held');
+      setTimeout(panEnds, 350);
+    }
+    for (const [btn, dir] of [[panUp, 1], [panDown, -1]]) {
+      btn.addEventListener('pointerdown', e => {
+        if (!oboe3d || btn.disabled || e.button > 0) return;
+        e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (er) { /* (a synthetic or already-ended pointer) */ }
+        panDir = dir; btn.classList.add('held');
+        call(oboe3d, 'moveAlong', dir);
+        panHold = setTimeout(() => { if (panDir === dir) call(oboe3d, 'glide', dir); }, 320);
+        watchEnds();
+      });
+      btn.addEventListener('pointerup', panStop);
+      btn.addEventListener('pointercancel', panStop);
+      btn.addEventListener('lostpointercapture', panStop);
+      btn.addEventListener('pointerleave', e => { if (!btn.hasPointerCapture || !btn.hasPointerCapture(e.pointerId)) panStop(); });
+      btn.addEventListener('click', e => { if (e.detail === 0 && oboe3d) { call(oboe3d, 'moveAlong', dir); setTimeout(panEnds, 350); } });
+    }
+    // the oboe itself can move too (a drag, a zoom, a view button): keep the buttons' ends right
+    oboeBox.addEventListener('pointerup', () => setTimeout(panEnds, 400));
+    oboeBox.addEventListener('wheel', () => { clearTimeout(oboeBox._pe); oboeBox._pe = setTimeout(panEnds, 300); }, { passive: true });
+    viewBar.addEventListener('click', () => setTimeout(panEnds, 800));
+    // Double-click on the oboe puts it back to the front view (oboe-3d.js does the move)
+    oboeBox.addEventListener('dblclick', e => { if (!e.target.closest('.view-bar') && in3d()) markLook('front'); });
+    oboeBox.addEventListener('keydown', e => { if (e.key === 'Home' && e.target.closest('#oboe3d')) markLook('front'); });
+    showPicture();
+
+    // Responsive scaling: shrink (or grow) the whole app proportionally to fit the window
+    function updateScale() {
+      const outer = document.getElementById('scaling-outer');
+      const wrapper = document.getElementById('scaling-wrapper');
+      const header = document.getElementById('app-header');
+      const container = document.querySelector('.app-center-container');
+      const headerHeight = header ? header.offsetHeight : 0;
+      if (container) container.style.paddingTop = headerHeight + 'px';
+      document.getElementById('settingsPanel').style.top = headerHeight + 'px';
+
+      const designHeight = wrapper.offsetHeight || 800;
+      const designWidth = wrapper.offsetWidth || 1200;
+      const availableHeight = window.innerHeight - headerHeight - 16;
+      const availableWidth = window.innerWidth - 16;
+      const scale = Math.min(availableHeight / designHeight, availableWidth / designWidth);
+      outer.style.transform = `scale(${Math.max(0.1, scale)})`;
+      call(art, 'fitLighting');
+      call(oboe3d, 'resize');
+    }
+    window.addEventListener('resize', updateScale);
+    window.addEventListener('load', updateScale);
+    updateScale();
+  </script>
+</body>
+</html>
