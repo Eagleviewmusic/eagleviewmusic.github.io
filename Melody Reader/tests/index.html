@@ -15,9 +15,10 @@
 <body>
   <!-- The engine's own checks (IMPLEMENTATION.md, phases 2 and 5): the
        generator, the Songbook, the levels, the engraver, practices, lesson
-       links, melody sets under the family library rules, the points
-       (1–20 a melody, POINTS-AND-COUNT-IN.md), and My stats' history
-       and charts (2026-10-07).
+       links, melody sets under the family library rules, the rhythm and
+       — since 2026-12-17 — every melody scored the Classroom's way (out of
+       100, assign.js scoreMelody), and My stats' history and charts
+       (2026-10-07).
        Open through the server: http://localhost:8816/tests/  -->
   <h1>Melody Reader — tests</h1>
   <div class="sum" id="sum">Running…</div>
@@ -238,68 +239,66 @@
       check('Sets: a Librarian envelope comes back as the same set, shared', S.key(round) === S.key(lib.set_100_aaaa) && round.received === true && env.kind === 'set');
     })();
 
-    // 8. the points: 1–20 a melody (points.js)
+    // 8. the rhythm (points.js) and — since 2026-12-17 — every melody scored the Classroom's way, out of 100
+    //    (assign.js scoreMelody; the 1–20 points, points.js score / reading / starsFor, are gone)
     (function () {
-      const P = RR.Points;
-      check('Points, tier 1: first try 1, second ½ → ⌊8 × credit ÷ notes⌋, never below 1',
-        P.reading([0, 0, 0, 0]) === 8 && P.reading([0, 1, 0, 0]) === 7 && P.reading([1, 1, 1, 1]) === 4 && P.reading([2, 3, 2]) === 1 && P.reading([0, 0, 0, 1, 0, 0, 0, 0]) === 7,
-        [P.reading([0, 0, 0, 0]), P.reading([0, 1, 0, 0]), P.reading([1, 1, 1, 1]), P.reading([2, 3, 2]), P.reading([0, 0, 0, 1, 0, 0, 0, 0])].join(' '));
+      const P = RR.Points, A = RR.Assign;
       const starts = [0, 4, 8, 16, 20, 24];                    // q q h q q (+ a note on beat 7): a rhythm with a long note in it
       const at = (bpm, off) => starts.map((s, i) => s * 15 / bpm + (off ? off[i] : 0) * 60 / bpm);
       const exact = P.rhythm(starts, at(80)), slowE = P.rhythm(starts, at(50));
       const wobble = k => P.rhythm(starts, at(80, [0, k, -k, k, -k, 0]));
       const even = P.rhythm([0, 4, 8, 16], [0, 1, 2, 3].map(x => x * 0.75));
       const crawl = P.rhythm(starts, at(24));
-      check('Points, tier 2: the right spacing at any steady tempo is 12', exact.grade === 12 && slowE.grade === 12 && Math.abs(exact.bpm - 80) < 0.01, exact.err.toFixed(3) + ' at ' + exact.bpm.toFixed(0));
+      check('Rhythm: the right spacing at any steady tempo is 12', exact.grade === 12 && slowE.grade === 12 && Math.abs(exact.bpm - 80) < 0.01, exact.err.toFixed(3) + ' at ' + exact.bpm.toFixed(0));
       const g = [0.03, 0.1, 0.16, 0.24, 0.4].map(k => wobble(k));
-      check('Points, tier 2: the further from the spacing, the fewer points (12 → 8)', g.every((x, i) => !i || x.grade <= g[i - 1].grade) && g[0].grade === 12 && g[4].grade === 8,
+      check('Rhythm: the further from the spacing, the lower the grade (12 → 8)', g.every((x, i) => !i || x.grade <= g[i - 1].grade) && g[0].grade === 12 && g[4].grade === 8,
         g.map(x => x.grade + ' (' + x.err.toFixed(2) + ')').join(' · '));
-      check('Points, tier 2: q q h q played evenly (no long note) is 8', even.grade === 8, 'off by ' + even.err.toFixed(2) + ' of a beat');
-      check('Points, tier 2: slower than 30 BPM is finding, not a beat → 8', crawl.grade === 8);
-      check('Points, tier 2: fewer than three notes have no rhythm to judge → 12', P.rhythm([0, 8], [0, 3]).grade === 12);
-      // the score (2026-10-13, the user's): the same with the metronome or without — every note first time and in
-      // rhythm goes by the player's tempo: about 100 or faster up to 20, 70–100 up to 17, under 70 up to 15
-      const sc = (bpm, o) => P.score(Object.assign({ tries: starts.map(() => 0), starts, times: at(bpm) }, o || {}));
-      const s104 = sc(104), s100 = sc(100), s98 = sc(98), s96 = sc(96), s80 = sc(80), s70 = sc(70), s69 = sc(69), s56 = sc(56);
-      check('Every note first time, in rhythm, on your own: by the tempo — 100 or faster 20, 70–99 17, under 70 15',
-        s104.pts === 20 && s100.pts === 20 && s98.pts === 20 && s96.pts === 17 && s80.pts === 17 && s70.pts === 17 && s69.pts === 15 && s56.pts === 15 && s80.tier === 3 && s80.pace === 'moderate' && s104.pace === 'fast',
-        [s104, s100, s98, s96, s80, s70, s69, s56].map(x => x.pts).join(' · '));
-      check('The same with the metronome: playing along at its tempo scores as on your own (80 → 17, 104 → 20)',
-        sc(80, { metro: 80 }).pts === 17 && sc(104, { metro: 104 }).pts === 20 && sc(60, { metro: 60 }).pts === 15);
-      check('With the metronome at 100, a player a little behind it (96) is still "around 100": 20; without it 96 is 17; far from it, their own tempo counts',
-        sc(96, { metro: 100 }).pts === 20 && sc(96).pts === 17 && sc(80, { metro: 100 }).pts === 17 && sc(104, { metro: 96 }).pts === 20);
-      const loose = k => sc(80, { times: at(80, [0, k, -k, k, -k, 0]) });
-      check('A looser rhythm is a point or two under the top (17 → 16 → 15 at 80); too loose is not in rhythm: every note right is 8',
-        loose(0.03).pts === 17 && loose(0.1).pts === 16 && loose(0.16).pts === 15 && loose(0.24).pts === 15 && loose(0.4).pts === 8 && loose(0.4).tier === 1,
-        [0.03, 0.1, 0.16, 0.24, 0.4].map(k => loose(k).pts + ' (' + loose(k).rhythm.err.toFixed(2) + ')').join(' · '));
-      const w1 = sc(104, { tries: [0, 1, 0, 0, 0, 0] }), w2 = sc(80, { tries: [1, 0, 0, 1, 0, 0] }), w3 = sc(60, { tries: [0, 2, 0, 0, 1, 0] });
-      check('In rhythm with wrong bars: 2 points off each (104 one wrong → 18; 80 two → 13; 60 three → 9), tier 2',
-        w1.pts === 18 && w1.tier === 2 && w2.pts === 13 && w3.pts === 9 && /wrong bar/.test(w1.detail), [w1.pts, w2.pts, w3.pts].join(' · '));
-      const many = sc(60, { tries: [1, 1, 1, 1, 1, 0] });
-      check('…never under what the notes alone are worth (60, five wrong: 15 − 10 = 5, more than the notes’ 4; ten wrong: the notes’ 1)',
-        many.pts === 5 && sc(60, { tries: [2, 2, 2, 2, 2, 0] }).pts === P.reading([2, 2, 2, 2, 2, 0]) && sc(60, { tries: [2, 2, 2, 2, 2, 0] }).tier === 1);
-      const off = sc(80, { times: at(80, [0, 0.4, -0.4, 0.4, -0.4, 0]), tries: [0, 1, 0, 0, 0, 0] });
-      check('Not in rhythm with a wrong bar: the notes, as before (first try 1, second ½ → 7); slower than 30 BPM is finding, not a beat (8)',
-        off.pts === 7 && off.tier === 1 && sc(24).pts === 8 && sc(24).tier === 1);
-      check('Where the player came in doesn’t matter: late by two beats, or between two clicks, the same',
-        sc(80, { metro: 80, times: at(80).map(t => t + 1.5) }).pts === 17 && sc(80, { metro: 80, times: at(80).map(t => t + 2.67) }).pts === 17);
-      const q3 = P.score({ starts: [0, 4, 8], times: [0, 0.3, 0.9], tries: [0, 0, 0] }), q3ok = P.score({ starts: [0, 4, 8], times: [0, 0.4, 0.82], tries: [0, 0, 0] });
-      check('Three notes: q q q played short-long (1 : 2) isn’t in rhythm (8); nearly even is (13 and up)',
-        q3.pts === 8 && q3.tier === 1 && q3ok.tier === 3 && q3ok.pts >= 13, q3.rhythm.err.toFixed(3) + ' · ' + q3ok.pts + ' (' + q3ok.rhythm.err.toFixed(3) + ')');
-      check('Two notes: no rhythm to judge, but their spacing is a tempo (a beat apart at 0.6 s → 100: 20)',
-        P.score({ starts: [0, 4], times: [1, 1.6], tries: [0, 0] }).pts === 20 && P.score({ starts: [0, 4], times: [1, 2], tries: [0, 0] }).pts === 15);
+      check('Rhythm: q q h q played evenly (no long note) is 8', even.grade === 8, 'off by ' + even.err.toFixed(2) + ' of a beat');
+      check('Rhythm: slower than 30 BPM is finding, not a beat → 8', crawl.grade === 8);
+      check('Rhythm: fewer than three notes have no rhythm to judge → 12', P.rhythm([0, 8], [0, 3]).grade === 12);
+      check('The old 1–20 points are gone: points.js keeps the rhythm, tempoCheck and the paces only',
+        !('score' in P) && !('reading' in P) && !('starsFor' in P) && P.PACES.every(x => !('top' in x)));
+      // one melody, the Classroom's way: what the Classroom's own scoreOf says for the same numbers
+      const sm = (bpm, o) => A.scoreMelody(Object.assign({ starts, times: at(bpm), tries: starts.map(() => 0), beat: 4, len: 32 }, o || {}));
+      const m72 = sm(72), m96 = sm(96), m132 = sm(132), m56 = sm(56);
+      check('Every note right, steady: 83 + rhythm 12 + tempo by the player’s own (72 → 95, 96 → 97, 132 → 100, 56 → 95)',
+        m72.sc === 95 && m96.sc === 97 && m132.sc === 100 && m56.sc === 95 && m72.on === 100 && m72.tp === 72 && m72.mn === 0 && m72.st === 0,
+        [m72, m96, m132, m56].map(x => x.sc).join(' · '));
+      check('…exactly the Classroom’s score (scoreOf) and its parts adding up to it (scoreParts)',
+        [m72, m96, sm(80, { tries: [0, 1, 0, 0, 2, 0] })].every(x => x.sc === A.scoreOf(x) && x.parts.sc === x.sc &&
+          x.parts.notes + x.parts.rhythm + x.parts.tempo + x.parts.stops + x.parts.end === x.sc));
+      const w1 = sm(96, { tries: [0, 1, 0, 0, 0, 0] }), w2 = sm(96, { tries: [1, 0, 0, 2, 0, 0] });
+      check('Wrong notes: a note with a slip counts once however many bars (two notes → 83 − 6, rhythm and tempo ±2)',
+        w1.mn === 1 && w2.mn === 2 && w1.sc === A.scoreOf({ on: w1.on, tp: 96, mn: 1, st: 0 }) && w2.sc >= 75 && w2.sc <= 79 && w1.word === 'Found them all!' && m72.word === 'Every note right!',
+        w1.sc + ' · ' + w2.sc);
+      check('With the metronome and with it, the tempo is the metronome’s (playing at 98 with it at 100 → 100 BPM)', sm(98, { metro: 100 }).tp === 100 && sm(98).tp === 98);
+      const gap = sm(72, { times: at(72).map((t, i) => t + (i >= 3 ? 3 : 0)) });
+      check('A stop — a wait of more than two beats — takes 2 off', gap.st === 1 && gap.sc === m72.sc - 2, gap.sc + ', ' + gap.st + ' stop');
+      // short melodies (Levels 1–3 are one bar): On time judged against the other notes
+      const q4 = [0, 4, 8, 12], tq = (bpm, off) => q4.map((s, i) => s * 15 / bpm + (off ? off[i] : 0) * 60 / bpm);
+      const s4 = A.scoreMelody({ starts: q4, times: tq(72), tries: [0, 0, 0, 0], beat: 4, len: 16 });
+      const s4off = A.scoreMelody({ starts: q4, times: tq(72, [0, 0.35, -0.3, 0]), tries: [0, 0, 0, 0], beat: 4, len: 16 });
+      check('One bar of four quarters: steady is all on time; rushed and dragged notes are off time (the Classroom’s check needs five notes)',
+        s4.on === 100 && s4.sc === 95 && s4off.on < 100 && s4off.sc < s4.sc && A.measure([{ len: 16, beat: 4, notes: q4.map((s, i) => ({ s, t: tq(72, [0, 0.35, -0.3, 0])[i] })) }]).on === null,
+        s4off.on + '% → ' + s4off.sc);
+      const two = A.scoreMelody({ starts: [0, 8], times: [1, 2.2], tries: [0, 0], beat: 4, len: 16 });
+      check('Two notes: nothing to judge for rhythm, but their spacing is a tempo (two beats in 1.2 s → 100 BPM)', two.tp === 100 && two.on === null && two.sc === A.scoreOf({ on: null, tp: 100, mn: 0, st: 0 }));
+      check('Stars: ★ 50–74 · ★★ 75–84 · ★★★ 85–100 (the Score goal’s old stars)', [49, 50, 74, 75, 84, 85, 100].map(A.starsOf).join('') === '0112233' &&
+        A.STAR_AT.join() === '50,75,85' && m72.stars === 3 && w2.stars === 2);
+      const sum = A.addParts([m72.parts, w1.parts, gap.parts]);
+      check('A round’s parts add up to its points (the scores added up), and what each could have been',
+        sum.sc === m72.sc + w1.sc + gap.sc && sum.notes + sum.rhythm + sum.tempo + sum.stops + sum.end === sum.sc && sum.max.notes === 3 * 83 && sum.mn === 1 && sum.st === 1 && sum.n === 3);
+      check('The parts in words', A.partsWords(m72.parts) === 'Correct notes 83 + Rhythm 12 + Tempo 0 = 95' && /− Stops 2/.test(A.partsWords(gap.parts)), A.partsWords(gap.parts));
       const tc = P.tempoCheck(starts, at(72), 80);
       check('tempoCheck (Practice’s gold star): the player’s own tempo against the metronome’s (72 vs 80 → 0.9, within 15%)',
         Math.abs(tc.ratio - 0.9) < 1e-9 && tc.ok && !P.tempoCheck(starts, at(66), 80).ok && P.tempoCheck([0, 4], [5, 9], 80).ok && !('follower' in P) && !('countIn' in P));
-      check('Stars follow the points: ★ 1–7 · ★★ 8–12 · ★★★ 13–20',
-        [0, 1, 7, 8, 12, 13, 20].map(P.starsFor).join('') === '0112233');
       // the tempo dial (2026-10-13): 56 → 132 on a classic metronome's marks, 72 to begin with
       const T = RR.TEMPO;
       check('The tempo dial: 56 to 132 on a classic metronome’s marks, 72 to begin with; anything snaps to the nearest mark',
         T.MIN === 56 && T.MAX === 132 && T.DEFAULT === 72 && T.MARKS.includes(72) && T.MARKS.includes(100) && T.MARKS.every((m, i) => !i || m > T.MARKS[i - 1]) &&
         RR.snapTempo(71) === 72 && RR.snapTempo(10) === 56 && RR.snapTempo(500) === 132 && RR.snapTempo('x') === 72 && RR.snapTempo(98) === 96 && RR.snapTempo(99) === 100);
-      check('The dial’s colours are the points’: under 70 Slow (15), 70–99 Moderate (17), 100 and up Fast (20)',
-        T.MARKS.filter(m => P.paceAt(m).id === 'slow').join() === '56,58,60,63,66,69' && P.paceAt(72).top === 17 && P.paceAt(96).id === 'moderate' && P.paceAt(100).top === 20);
+      check('The dial’s colours are the paces: under 70 Slow, 70–99 Moderate, 100 and up Fast',
+        T.MARKS.filter(m => P.paceAt(m).id === 'slow').join() === '56,58,60,63,66,69' && P.paceAt(72).id === 'moderate' && P.paceAt(96).id === 'moderate' && P.paceAt(100).id === 'fast');
       check('6/8 clicks on the dotted quarter: 72 → 48', RR.beatTempo(72, [6, 8]) === 48 && RR.beatTempo(72, [4, 4]) === 72);
     })();
 
@@ -369,8 +368,9 @@
       // the session page's rules (2026-10-06): Song plays any number of songs; a session never ends on Do or mixes the Songbook
       check('Song: any number of songs and My melodies sets, in order, nothing else', JSON.stringify(RR.sanitize({ songPicks: ['ode', 'nope', 'set:set_1_ab', 'ode', 5, 'twinkle'] }).songPicks) === JSON.stringify(['ode', 'set:set_1_ab', 'twinkle']) &&
         RR.sanitize({}).songPicks.length === 0 && RR.gameText({ game: 'song', songPicks: ['ode', 'twinkle'] }) === '2 songs' && RR.gameText({ game: 'song', songPicks: [] }) === 'a song');
-      check('The gold star comes from over 10 by default, and only from its marks', RR.DEFAULTS.gold === 11 &&
-        RR.sanitize({ gold: 13 }).gold === 13 && RR.sanitize({ gold: 12 }).gold === 11 && RR.sanitize({ gold: '16' }).gold === 11);
+      check('The gold star comes from 85 (of 100) by default, only from its marks; the old 1–20 marks become their scores',
+        RR.DEFAULTS.gold === 85 && RR.GOLDS.map(x => x[0]).join() === '75,80,85,90' && RR.sanitize({ gold: 80 }).gold === 80 && RR.sanitize({ gold: 82 }).gold === 85 &&
+        RR.sanitize({ gold: '90' }).gold === 85 && [8, 11, 13, 16].map(v => RR.sanitize({ gold: v }).gold).join() === '75,85,85,90' && RR.sanitize({}).gold === 85);
       // run against this page's own storage, put back afterwards
       const K = [RR.KEY.sessions, RR.KEY.mine], keep = K.map(k => localStorage.getItem(k));
       try {
@@ -385,7 +385,7 @@
         check('A session keeps its name, its choices and its game — never a melody set laid over it', got.name === 'Week 3' &&
           got.practice.colour === 'black' && got.practice.game === 'round10' && got.practice.set === null && a.id !== b.id &&
           RR.Sessions.list().map(x => x.name).slice(0, 3).join('|') === 'Old one|Week 3|Week 4');
-        RR.Sessions.update(a.id, Object.assign(RR.clone(got.practice), { gold: 16 }));
+        RR.Sessions.update(a.id, Object.assign(RR.clone(got.practice), { gold: 90 }));
         RR.Sessions.rename(a.id, 'Week 3 — lines');
         const rn = RR.Sessions.rename(b.id, '   ');
         RR.Sessions.remove(moved[0].id);
@@ -397,7 +397,7 @@
         check('A battle is saved with the sessions, labelled, with its teams', btx.kind === 'battle' && btx.battle.teams[0].name === 'Eagles' &&
           btx.battle.teams.length === 2 && btx.battle.per === 2 && btx.battle.rounds === 5 && !RR.Sessions.get(a.id).kind &&
           RR.Sessions.updateBattle(a.id, { rounds: 2 }) === null);
-        check('Sessions change, rename (never to nothing) and delete', RR.Sessions.get(a.id).practice.gold === 16 &&
+        check('Sessions change, rename (never to nothing) and delete', RR.Sessions.get(a.id).practice.gold === 90 &&
           RR.Sessions.get(a.id).name === 'Week 3 — lines' && rn === false && RR.Sessions.get(b.id).name === 'Week 4' && !RR.Sessions.get(moved[0].id));
       } finally {
         K.forEach((k, i) => { if (keep[i] == null) localStorage.removeItem(k); else localStorage.setItem(k, keep[i]); });
@@ -420,9 +420,16 @@
         check('A session saved before formats takes one from what it was: Rounds, Games, Songs (its first song), Battle',
           f('ses_a').format === 'rounds' && f('ses_b').format === 'games' && f('ses_c').format === 'songs' && f('ses_c').song.id === 'M:set_q' &&
           f('ses_e').song.id === 'S:ode' && f('ses_d').format === 'battle' && f('ses_d').kind === 'battle' && f('ses_d').battle.rounds === 4 && !f('ses_a').kind);
-        check('Points come with the format: off for Practice and Songs, on for Rounds, Games and Battles',
-          f('ses_a').points && f('ses_b').points && f('ses_d').points && f('ses_c').points === false &&
-          RR.formatPoints('practice') === false && RR.formatPoints('songs') === false && RR.formatPoints('rounds') && RR.formatPoints('games') && RR.formatPoints('battle'));
+        check('Points come with the format: off for Practice, on for Songs (its score at the end, 2026-12-17), Rounds, Games and Battles',
+          f('ses_a').points && f('ses_b').points && f('ses_d').points && f('ses_c').points === true &&
+          RR.formatPoints('practice') === false && RR.formatPoints('songs') === true && RR.formatPoints('rounds') && RR.formatPoints('games') && RR.formatPoints('battle'));
+        // a Songs session saved with points off before Songs had any: on, once; turned off by hand after, it stays off
+        const kept = JSON.parse(localStorage.getItem(RR.KEY.sessions));
+        kept.push({ id: 'ses_s', name: 'Songs, off', format: 'songs', points: false, practice: {}, song: { id: 'S:ode' } });
+        localStorage.setItem(RR.KEY.sessions, JSON.stringify(kept));
+        const sOn = f('ses_s').points;
+        RR.Sessions.setPoints('ses_s', false);
+        check('A Songs session saved with points off (Songs had none) comes on once; off by hand after, it stays off', sOn === true && f('ses_s').points === false);
         // a format chosen sets the points; the points can be changed after; what the format needs is filled in
         RR.Sessions.setPoints('ses_a', false);
         const offRound = f('ses_a').points;
@@ -495,7 +502,7 @@
           RR.sanitize({ from: 'set' }).from === 'set');
 
         // a link: every field, the source set, the Song format's sets, a battle
-        const p = Object.assign(RR.clone(RR.DEFAULTS), { from: 'set', set: set.id, colour: 'black', labels: 'solfege', gold: 13, auto: false,
+        const p = Object.assign(RR.clone(RR.DEFAULTS), { from: 'set', set: set.id, colour: 'black', labels: 'solfege', gold: 90, auto: false,
           game: 'song', songPicks: ['ode', 'set:' + set.id, 'set:set_gone_x'] });
         const link = RR.Lesson.link('Week 3', p, set, { teams: [{ name: 'Eagles', colour: '#a855f7' }, {}], per: 2, rounds: 4 });
         const back = RR.Lesson.parse(link);
@@ -522,15 +529,16 @@
       const me = H.ready({ totals: { melodies: 40, notes: 300, first: 250 } });
       check('History is added to an old player’s record without losing what was there', me.totals.melodies === 40 && me.totals.notes === 300 &&
         me.totals.points === 0 && me.since === t && Array.isArray(me.log) && typeof me.days === 'object');
-      const h1 = H.addMelody(me, { pts: 15, tier: 3, gold: true, made: true, pace: 'slow' }, at(t));
-      const h2 = H.addMelody(me, { pts: 6, tier: 1, gold: false, made: true }, at(t) + 1000);
+      // a melody's score out of 100 (2026-12-17): its stars from the score (★ 50 · ★★ 75 · ★★★ 85), pk = every note right
+      const h1 = H.addMelody(me, { pts: 95, gold: true, made: true, pace: 'slow', mn: 0 }, at(t));
+      const h2 = H.addMelody(me, { pts: 60, gold: false, made: true, pace: 'slow', mn: 4 }, at(t) + 1000);
       let d = me.days[t];
-      const ok1 = d.m === 2 && d.p === 21 && d.g === 1 && d.k === 2 && d.t.join() === '1,0,1' && d.pc.join() === '1,0,0' && d.pk.join() === '1,0,0' && me.totals.points === 21 && me.log.length === 2;
+      const ok1 = d.m === 2 && d.p === 155 && d.q === 2 && d.g === 1 && d.k === 2 && d.t.join() === '1,0,1' && d.pc.join() === '2,0,0' && d.pk.join() === '1,0,0' && me.totals.points === 155 && me.log.length === 2;
       H.removeMelody(me, h2);
-      H.addMelody(me, { pts: 10, tier: 2, gold: false, made: true }, at(t) + 2000);
+      H.addMelody(me, { pts: 80, gold: false, made: true, mn: 1 }, at(t) + 2000);
       d = me.days[t];
-      check('A melody counts once: a try again takes the old one back, as in the round', ok1 && d.m === 2 && d.p === 25 && d.t.join() === '0,1,1' &&
-        me.totals.points === 25 && me.log.length === 2 && me.log.every(x => x.at !== h2.at));
+      check('A melody counts once: a try again takes the old one back, as in the round', ok1 && d.m === 2 && d.p === 175 && d.q === 2 && d.t.join() === '0,1,1' &&
+        d.pc.join() === '1,0,0' && me.totals.points === 175 && me.log.length === 2 && me.log.every(x => x.at !== h2.at));
       H.addNote(me, 'E4', true, at(t)); H.addNote(me, 'E4', false, at(t)); H.addNote(me, 'C4', true, at(t));
       check('Notes are kept by the day, each bar with its first-try count', d.n === 3 && d.f === 2 && d.nt.E4.join() === '2,1' && d.nt.C4.join() === '1,1');
       void h1;
@@ -564,9 +572,24 @@
       check('Records keep the best: a round’s points, Beat the clock’s notes for each length, the longest Endless run, the longest streak',
         r.rec.round.pts === 60 && r.rec.round.label === 'Level 2' && r.rec.clock[60].notes === 20 && r.rec.clock[30].notes === 9 &&
         r.rec.endless.n === 12 && r.rec.streak === 6 && r.totals.rounds === 5 && r.games.length === 5);
-      for (let i = 0; i < 260; i++) H.addMelody(r, { pts: 5, tier: 1 }, Date.now() + i);
+      for (let i = 0; i < 260; i++) H.addMelody(r, { pts: 50 }, Date.now() + i);
       for (let i = 0; i < 70; i++) H.addGame(r, { game: 'round5', pts: 1 });
-      check('The melody log keeps the last 200, the game list the last 60', r.log.length === 200 && r.games.length === 60 && r.totals.points === 1300);
+      check('The melody log keeps the last 200, the game list the last 60', r.log.length === 200 && r.games.length === 60 && r.totals.points === 13000);
+
+      // ONE SCORE (2026-12-17): the old 1–20 points moved aside once — kept, out of the score charts
+      const o = H.ready({ totals: { melodies: 12, notes: 90, first: 70, points: 140, gold: 3 } });
+      o.days[t] = { m: 12, p: 140, g: 3, k: 12, n: 90, f: 70, s: 600, r: 2, t: [2, 4, 6], pc: [1, 2, 3], pk: [0, 1, 2], nt: { C4: [5, 4] } };
+      o.log = [{ at: 1, p: 15, t: 3 }]; o.games = [{ game: 'round5', pts: 70, n: 5 }];
+      o.rec = { round: { pts: 70, n: 5 }, endless: { n: 9, pts: 100 }, clock: { 60: { notes: 30, pts: 40 } }, streak: 4 };
+      H.to100(o);
+      const od = o.days[t];
+      const aside = o.totals.points === 0 && o.old20.points === 140 && od.p === 0 && od.p20 === 140 && od.q === 0 && od.t.join() === '0,0,0' && od.t20.join() === '2,4,6' &&
+        o.log.length === 0 && o.old20.log.length === 1 && o.games[0].p20 === 1 && !o.rec.round && o.old20.round.pts === 70 && o.rec.endless.p20 === 1 && o.rec.clock[60].p20 === 1;
+      const kept = o.totals.melodies === 12 && o.totals.gold === 3 && od.m === 12 && od.g === 3 && od.n === 90 && od.s === 600 && od.pc.join() === '1,2,3' && o.rec.streak === 4 && o.scale === 100;
+      H.addMelody(o, { pts: 88, mn: 0 }, at(t));
+      H.to100(o);
+      check('The old 1–20 points go aside once (to100): melodies, notes, gold stars, days and time stay; scores start fresh; never twice',
+        aside && kept && o.totals.points === 88 && o.days[t].p === 88 && o.days[t].q === 1 && o.days[t].p20 === 140 && o.log.length === 1);
 
       const C = RR.Charts, data = [3, 0, 7, 12].map((v, i) => ({ v, x: 'd' + i, tv: v + ' points', tl: 'Day ' + i }));
       const svg = C.bars(400, data);

@@ -109,7 +109,7 @@
     const lk = k => RR.Assign.locked(k), rule = RR.Assign.tempoRule();
     const dial = RR.Assign.tempoLocked() ? '<p class="tl-fixed">Tempo: <b>' + G.tempo + ' BPM</b> — set by your teacher</p>'
       : RR.Dial.html({ tempo: G.tempo, time: card.time, points: !!RR.device.points && !teach() }) + (rule ? '<p class="tl-fixed">Your teacher set ' + rule.min + '–' + rule.max + ' BPM.</p>' : '');
-    // the dial (dial.js) and Start / Stop; the points a tempo is worth where there are points
+    // the dial (dial.js) and Start / Stop; what a tempo adds to the score where there are points
     const metro = (lk('beat') ? '' : RR.Dial.soundHtml(look.beat, card.time)) + dial +
       '<button type="button" class="tl-go' + (on ? ' on' : '') + '" data-tl="metro" data-v="' + (on ? 'off' : 'on') + '">' + (on ? '■ Stop the metronome' : '▶ Start the metronome') + '</button>';
     const say = teach() && G.mode.song ? (on ? 'The click goes on from slide to slide, all through the song.' : 'Start it: it counts in, then keeps the beat from slide to slide.')

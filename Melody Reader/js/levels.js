@@ -48,7 +48,7 @@
     times: [[4, 4]], pickup: false,                                    // times: each melody's meter, one of these (time = the first); pickup: half the melodies start with one
     leaps: ['P4', 'P5'], endLa: false, focus: [],                      // leaps (with Leaps too): 'P4' 'P5' 'M6'; endLa: half the melodies La-based; focus: a level's new notes and rhythms, more often
     practice: true, practiceStart: 'off', oneGo: false, flash: 0,     // practiceStart: 'off' = each melody starts in Test — live — and Practice (the pause) is a press away; Off since 2026-10-19, the user's: "turn off the pause button so it defaults as live. Let the user press pause if they want it" (the metronome's tempo is the dial's, not a practice's: 2026-10-13)
-    gold: 11,                                                          // a gold star from this many points (of 20): over 10
+    gold: 85,                                                          // a gold star from this score (of 100) — 2026-12-17, the user's 85 (it was 11 of 20)
     game: 'round5', clockSecs: 60, song: null, songPicks: [], from: 'both', auto: true,   // songPicks: the Song format's songs ('ode', 'set:<id>'), in order
     colour: 'always', letters: true, nums: true, glow: 'after2', labels: 'none',   // colour: 'solid' · 'always' (transparent until played) · 'lit' · 'black'; labels: 'none' · 'letters' · 'solfege'
     staff: 'plain',             // Staff Color (2026-10-12, Tools): 'plain' black lines · 'notes' its notes' lines lit · 'all' five in colour
@@ -109,13 +109,17 @@
     return n ? n + (n === 1 ? ' melody' : ' melodies') : p.game === 'song' ? (songs === 1 ? 'a song' : songs + ' songs') : p.game === 'clock' ? 'Beat the clock' : 'Endless';
   };
 
-  /* the gold star's marks: [points, the button, what it means] */
+  /* the gold star's marks: [the score (of 100, the Classroom's), the button, what it means] — 2026-12-17; the user's
+     curve: 85 "the notes are all correct, the rhythms are mostly there", 80 "it's ok to miss a note", 75 "two or
+     three wrong notes", 90 "if I just played it without drilling it" */
   RR.GOLDS = [
-    [8, '8 or more', 'every note right first time, or in rhythm'],
-    [11, 'Over 10', 'more than half the points'],
-    [13, '13 or more', 'every note right first time, in rhythm'],
-    [16, '16 or more', 'in rhythm at 70 BPM or faster']
+    [75, '75 or more', 'two or three wrong notes'],
+    [80, '80 or more', 'a wrong note'],
+    [85, '85 or more', 'every note right, the rhythm mostly there'],
+    [90, '90 or more', 'every note right, steady, at a good tempo']
   ];
+  // a mark from the 1–20 points (a saved practice, a link made before): to the score that means about the same
+  const GOLD_FROM_20 = { 8: 75, 11: 85, 13: 85, 16: 90 };
 
   /* ---- making any practice safe ---- */
   const oneOf = (v, list, d) => list.includes(v) ? v : d;
@@ -141,7 +145,7 @@
     // old practices and links carried judge, tempo, click… and three tempos (Slow · Moderate · Fast, until the dial
     // of 2026-10-13): those are dropped
     p.flash = oneOf(raw.flash, [0, 2, 3, 4, 6], D.flash);
-    p.gold = oneOf(raw.gold, RR.GOLDS.map(g => g[0]), D.gold);
+    p.gold = oneOf(raw.gold in GOLD_FROM_20 ? GOLD_FROM_20[raw.gold] : raw.gold, RR.GOLDS.map(g => g[0]), D.gold);
     p.game = RR.roundLen(raw.game) ? 'round' + RR.roundLen(raw.game) : oneOf(raw.game, ['song', 'clock', 'endless'], D.game);
     p.clockSecs = oneOf(raw.clockSecs, [30, 60, 120], D.clockSecs);
     p.song = RR.SONGS[raw.song] ? raw.song : null;
@@ -284,13 +288,14 @@
                   Songs card's way, slide by slide
        games      Beat the Clock or Endless (its practice's game: 'clock' / 'endless')
        battle     teams in turns (kind: 'battle', its `battle`)
-     and whether it shows points (`points`): a format chosen sets it — off for Practice and Songs, which
-     have none to count, on for the rest — and it can be changed any time after (the user's rule). A
+     and whether it shows points (`points`): a format chosen sets it — off for Practice, which has none to
+     count (Songs too until 2026-12-17, when its end card got the score), on for the rest — and it can be
+     changed any time after (the user's rule). A
      session saved before formats takes one from what it was: a battle, a Song (its first song, the
      Songs way), Beat the Clock or Endless, else Rounds. ---- */
   RR.SESSION_FORMATS = [['practice', 'Practice'], ['rounds', 'Rounds'], ['songs', 'Songs'], ['games', 'Games'], ['battle', 'Battle']];
   const FORMATS = RR.SESSION_FORMATS.map(f => f[0]);
-  RR.formatPoints = f => f !== 'practice' && f !== 'songs';
+  RR.formatPoints = f => f !== 'practice';           // Songs too since 2026-12-17: their end card's score out of 100
   function formatOf(x) {
     if (FORMATS.includes(x.format)) return x.format;
     if (x.kind === 'battle') return 'battle';
@@ -320,9 +325,12 @@
     return v.filter(x => x && typeof x.id === 'string' && typeof x.name === 'string')
       .map(x => {
         const practice = own(x.practice), format = formatOf(x);
+        // Songs had no points until 2026-12-17 (now: the score at the end), so a Songs session's "off" was the format's,
+        // not a choice: on, once (`s100` marks a session read since — turned off by hand after, it stays off)
+        const songsOn = format === 'songs' && x.points === false && !x.s100;
         // the battle is kept when the format moves away from it, so coming back finds the same teams
         return Object.assign({ id: x.id, name: x.name.slice(0, 40) || 'My session', practice, format,
-          points: typeof x.points === 'boolean' ? x.points : RR.formatPoints(format), teach: cleanTeach(x.teach), song: cleanSong(x.song, practice) },
+          points: songsOn ? true : typeof x.points === 'boolean' ? x.points : RR.formatPoints(format), s100: 1, teach: cleanTeach(x.teach), song: cleanSong(x.song, practice) },
         format === 'battle' ? { kind: 'battle', battle: RR.cleanBattle(x.battle) } : x.battle ? { battle: RR.cleanBattle(x.battle) } : {},
         typeof x.legacy === 'string' ? { legacy: x.legacy } : {});
       });
@@ -338,7 +346,7 @@
     get: id => readSessions().find(x => x.id === id) || null,
     /* `battle`: a battle session; `extra`: { format, teach, song } — a session made from Practice or a song */
     add(name, practice, battle, extra) {
-      const list = readSessions(), rec = { id: newId(), name: String(name).trim().slice(0, 40), practice: own(practice) };
+      const list = readSessions(), rec = { id: newId(), name: String(name).trim().slice(0, 40), practice: own(practice), s100: 1 };
       if (battle) { rec.kind = 'battle'; rec.battle = RR.cleanBattle(battle); }
       rec.format = battle ? 'battle' : formatOf(Object.assign({}, rec, extra && FORMATS.includes(extra.format) ? { format: extra.format } : {}));
       rec.points = RR.formatPoints(rec.format);

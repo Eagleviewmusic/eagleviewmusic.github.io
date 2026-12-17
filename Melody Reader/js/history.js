@@ -5,14 +5,24 @@
    (2026-10-07). Kept inside the player's scores (rainbow_reader_scores_v1),
    beside the best rounds, tricky notes and totals that were there already:
 
-     days     { 'YYYY-MM-DD': a day — m melodies, p points, g gold stars,
-              k checks (played through), n notes read, f of them first
-              time, s seconds playing, r rounds finished, t [tier 1, 2, 3]
-              melodies, pc [Slow, Moderate, Fast] melodies in rhythm by
-              the player's tempo (2026-10-13; before, Tests with the
-              metronome at that pace) and pk of those with every note
-              first time too (tier 3), nt { C4: [read, first time] } }
-     log      the last 200 melodies: { at, p, t, g, k, pc }
+     days     { 'YYYY-MM-DD': a day — m melodies, p points (the scores out
+              of 100 added up), q the melodies those are from, g gold
+              stars, k checks (played through), n notes read, f of them
+              first time, s seconds playing, r rounds finished, t [★, ★★,
+              ★★★] melodies (a score 50–74 · 75–84 · 85 and up), pc [Slow,
+              Moderate, Fast] melodies by the player's tempo and pk of
+              those with every note right first time, nt { C4: [read,
+              first time] } }
+     log      the last 200 melodies: { at, p (the score), t, g, k, pc }
+
+   2026-12-17, ONE SCORE (the user: the Classroom's score everywhere): a
+   melody scores out of 100 (assign.js scoreMelody), not 1–20. The old
+   points can't be turned into scores (they kept no On time), so to100()
+   moves them aside, once — days' p → p20 and t → t20, the log → old20.log,
+   the best round → old20.round, the old games and the clock's and
+   Endless's records marked p20 (shown without points) — and the score
+   charts start fresh from `scaleSince`. Melodies, notes, gold stars, days
+   and time all stay.
      games    the last 60 rounds, Songs and Beat the clocks finished
      rec      records: the best round, Beat the clock (per length), the
               longest Endless run, the longest streak
@@ -52,27 +62,49 @@
     if (!isDay(me.since)) me.since = today();
     return me;
   }
+  /* the old 1–20 points moved aside, once (2026-12-17, the user's: "Keep them; score charts start fresh") — pure;
+     game.js Scores.load runs it on every player when the scores file goes to v 3. A record begun on the new scale
+     is marked too, so it is never run twice. */
+  function to100(me) {
+    ready(me);
+    if (me.scale === 100) return me;
+    const old = me.old20 = me.old20 && typeof me.old20 === 'object' ? me.old20 : {};
+    old.points = me.totals.points; me.totals.points = 0;
+    Object.keys(me.days).forEach(k => {
+      const d = me.days[k];
+      if (!d || typeof d !== 'object') return;
+      d.p20 = num(d.p); d.p = 0; d.q = 0;
+      if (Array.isArray(d.t)) { d.t20 = d.t; d.t = [0, 0, 0]; }
+    });
+    old.log = me.log; me.log = [];
+    me.games.forEach(g => { if (g && typeof g === 'object') g.p20 = 1; });
+    if (me.rec.round) { old.round = me.rec.round; delete me.rec.round; }
+    if (me.rec.endless && typeof me.rec.endless === 'object') me.rec.endless.p20 = 1;
+    if (me.rec.clock && typeof me.rec.clock === 'object') Object.keys(me.rec.clock).forEach(k => { const c = me.rec.clock[k]; if (c && typeof c === 'object') c.p20 = 1; });
+    me.scale = 100; me.scaleSince = today();
+    return me;
+  }
   /* one day's bucket, made safe */
   function dayOf(me, k) {
     const d = me.days[k] = me.days[k] && typeof me.days[k] === 'object' ? me.days[k] : {};
-    ['m', 'p', 'g', 'k', 'n', 'f', 's', 'r'].forEach(x => { d[x] = num(d[x]); });
+    ['m', 'p', 'q', 'g', 'k', 'n', 'f', 's', 'r'].forEach(x => { d[x] = num(d[x]); });
     ['t', 'pc', 'pk'].forEach(x => { if (!Array.isArray(d[x]) || d[x].length !== 3) d[x] = [0, 0, 0]; else d[x] = d[x].map(num); });
     if (!d.nt || typeof d.nt !== 'object' || Array.isArray(d.nt)) d.nt = {};
     return d;
   }
 
   /* ---------------- recording (pure: `me` is a player's record) ---------------- */
-  /* a melody finished in a Test: o = { pts (1–20, before Points off), tier 1–3, gold, made, pace (the player's, in
-     rhythm: 'slow' · 'moderate' · 'fast'; else none) } —
+  /* a melody finished in a Test: o = { pts (its score out of 100, before Points off), gold, made, pace (by the
+     player's tempo: 'slow' · 'moderate' · 'fast'; else none), mn (wrong notes) } —
      returns its handle, kept on the round's entry so a try again can take it back */
   function addMelody(me, o, at) {
     ready(me);
     at = at || Date.now();
     const k = dayKey(new Date(at)), d = dayOf(me, k);
-    const tier = Math.max(1, Math.min(3, o.tier | 0 || 1)), pi = o.pace in PACE_I ? PACE_I[o.pace] : -1;
-    const h = { d: k, at, p: Math.max(0, o.pts | 0), t: tier, g: o.gold ? 1 : 0, k: o.made ? 1 : 0, pc: pi };
-    d.m++; d.p += h.p; d.g += h.g; d.k += h.k; d.t[tier - 1]++;
-    if (pi >= 0) { d.pc[pi]++; if (tier === 3) d.pk[pi]++; }
+    const p = Math.max(0, Math.min(100, o.pts | 0)), tier = Math.max(1, RR.Assign.starsOf(p)), pi = o.pace in PACE_I ? PACE_I[o.pace] : -1;
+    const h = { d: k, at, p, t: tier, g: o.gold ? 1 : 0, k: o.made ? 1 : 0, pc: pi, ok: o.mn ? 0 : 1 };
+    d.m++; d.p += h.p; d.q++; d.g += h.g; d.k += h.k; d.t[tier - 1]++;
+    if (pi >= 0) { d.pc[pi]++; if (h.ok) d.pk[pi]++; }
     me.totals.points += h.p; me.totals.gold += h.g; me.totals.made += h.k;
     me.log.push({ at, p: h.p, t: h.t, g: h.g, k: h.k, pc: pi });
     if (me.log.length > LOG_MAX) me.log.splice(0, me.log.length - LOG_MAX);
@@ -83,9 +115,9 @@
     if (!h || !me.days || !me.days[h.d]) return;
     ready(me);
     const d = dayOf(me, h.d), pi = h.pc;
-    d.m = Math.max(0, d.m - 1); d.p = Math.max(0, d.p - h.p); d.g = Math.max(0, d.g - h.g); d.k = Math.max(0, d.k - h.k);
+    d.m = Math.max(0, d.m - 1); d.p = Math.max(0, d.p - h.p); d.q = Math.max(0, d.q - 1); d.g = Math.max(0, d.g - h.g); d.k = Math.max(0, d.k - h.k);
     d.t[h.t - 1] = Math.max(0, d.t[h.t - 1] - 1);
-    if (pi >= 0) { d.pc[pi] = Math.max(0, d.pc[pi] - 1); if (h.t === 3) d.pk[pi] = Math.max(0, d.pk[pi] - 1); }
+    if (pi >= 0) { d.pc[pi] = Math.max(0, d.pc[pi] - 1); if (h.ok) d.pk[pi] = Math.max(0, d.pk[pi] - 1); }
     me.totals.points = Math.max(0, me.totals.points - h.p); me.totals.gold = Math.max(0, me.totals.gold - h.g); me.totals.made = Math.max(0, me.totals.made - h.k);
     const i = me.log.findIndex(x => x.at === h.at);
     if (i >= 0) me.log.splice(i, 1);
@@ -142,10 +174,10 @@
     while (days && active(days[k])) { cur++; k = addDays(k, -1); }
     return { current: cur, best };
   }
-  const EMPTY = () => ({ m: 0, p: 0, g: 0, k: 0, n: 0, f: 0, s: 0, r: 0, t: [0, 0, 0], pc: [0, 0, 0], pk: [0, 0, 0], nt: {} });
+  const EMPTY = () => ({ m: 0, p: 0, q: 0, g: 0, k: 0, n: 0, f: 0, s: 0, r: 0, t: [0, 0, 0], pc: [0, 0, 0], pk: [0, 0, 0], nt: {} });
   function addInto(a, d) {
     if (!d) return a;
-    ['m', 'p', 'g', 'k', 'n', 'f', 's', 'r'].forEach(x => { a[x] += num(d[x]); });
+    ['m', 'p', 'q', 'g', 'k', 'n', 'f', 's', 'r'].forEach(x => { a[x] += num(d[x]); });
     ['t', 'pc', 'pk'].forEach(x => { for (let i = 0; i < 3; i++) a[x][i] += Array.isArray(d[x]) ? num(d[x][i]) : 0; });
     if (d.nt && typeof d.nt === 'object') Object.keys(d.nt).forEach(id => {
       const v = d.nt[id]; if (!Array.isArray(v)) return;
@@ -201,7 +233,7 @@
   const me = () => ready(RR.Scores.me());
   const save = () => RR.Scores.save();
   const H = RR.History = {
-    ready, dayOf, addMelody, removeMelody, addNote, addTime, addGame, addEndless, addStreak,
+    ready, to100, dayOf, addMelody, removeMelody, addNote, addTime, addGame, addEndless, addStreak,
     dayStreak, series, total, between, EMPTY,
     dayKey, today, addDays, parseDay, weekOf, isDay,
     me,

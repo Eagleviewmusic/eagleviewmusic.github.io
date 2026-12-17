@@ -11,8 +11,9 @@
    notes are simply live — the first bar struck starts a try on your own
    (judgeFind); with the metronome on the family count-in starts at once
    and the run is the try (beat.js). Either way the try is scored the same
-   (2026-10-13, points.js score: the notes and the player's own rhythm and
-   tempo). A try done → finish(): RR.Points, stars, the streak, the
+   — since 2026-12-17 out of 100, the Classroom's way (assign.js
+   scoreMelody: Correct notes + Rhythm + Tempo − Stops; a round's points
+   are its scores added up). A try done → finish(): the score, stars, the streak, the
    praise, then the next card (by itself, or the Next button glows), or
    Round done. The metronome: started in Tools (beside the music in a
    battle) at the tempo dial's tempo (2026-10-13: 56–132, 72 to begin
@@ -73,7 +74,8 @@
     data: null,
     load() {
       const d = RR.load(RR.KEY.scores, null);
-      this.data = d && (d.v === 1 || d.v === 2) && d.players && typeof d.players === 'object' && !Array.isArray(d.players) ? d : { v: 2, players: {} };
+      this.data = d && (d.v === 1 || d.v === 2 || d.v === 3) && d.players && typeof d.players === 'object' && !Array.isArray(d.players) ? d : { v: 3, players: {} };
+      const was = this.data.v;
       if (this.data.v === 1) {
         // points became 1–20 a melody (2026-10-04): best rounds on the old scale would never be beaten.
         // The ladder's stars, tricky notes, mix-ups and totals stay.
@@ -82,8 +84,25 @@
           if (L && typeof L === 'object') Object.keys(L).forEach(l => { if (L[l] && typeof L[l] === 'object') L[l].bests = []; });
         });
         this.data.v = 2;
-        RR.save(RR.KEY.scores, this.data);
       }
+      if (this.data.v === 2) {
+        // ONE SCORE (2026-12-17): a melody scores out of 100, the Classroom's way. The old 1–20 points go aside
+        // (history.js to100: kept, out of the score charts); best rounds on the old scale to `bests20`. The ladder's
+        // stars, tricky notes, mix-ups, melodies, notes, gold stars and time stay.
+        Object.keys(this.data.players).forEach(k => {
+          const p = this.data.players[k];
+          if (!p || typeof p !== 'object') return;
+          const L = p.levels;
+          if (L && typeof L === 'object') Object.keys(L).forEach(l => {
+            const e = L[l];
+            if (e && typeof e === 'object' && Array.isArray(e.bests) && e.bests.length) { e.bests20 = e.bests; e.bests = []; }
+          });
+          if (!p.totals || typeof p.totals !== 'object') p.totals = { melodies: 0, notes: 0, first: 0 };
+          RR.History.to100(p);
+        });
+        this.data.v = 3;
+      }
+      if (this.data.v !== was) RR.save(RR.KEY.scores, this.data);
     },
     me() {
       const k = RR.device.player || '';
@@ -453,7 +472,7 @@
       G.roundN = RR.battleTotal(G.battle);
       // a battle left part-way (a reload, the row picked again): carry on from where it was
       const saved = RR.device.battle;
-      if (saved && saved.id === G.mode.id && saved.shape === battleShape() && Array.isArray(saved.round) &&
+      if (saved && saved.id === G.mode.id && saved.s === 100 && saved.shape === battleShape() && Array.isArray(saved.round) &&
         saved.round.length > 0 && saved.round.length < G.roundN) {
         G.round = saved.round.map(e => Object.assign({}, e));
         G.battleResume = true;
@@ -500,7 +519,8 @@
   };
   function saveBattle() {
     if (!G.battle || G.mode.kind !== 'session') return;
-    RR.device.battle = { id: G.mode.id, shape: battleShape(), key: planKey(), plan: G.battlePlan || null,
+    // s: 100 — its points are scores out of 100 (2026-12-17); a battle saved on the old 1–20 points starts again
+    RR.device.battle = { id: G.mode.id, s: 100, shape: battleShape(), key: planKey(), plan: G.battlePlan || null,
       round: G.round.map(e => ({ team: e.team, pts: e.pts, stars: e.stars, made: !!e.made, gold: !!e.gold, skip: !!e.skip, label: e.label })) };
     RR.saveDevice();
   }
@@ -891,13 +911,14 @@
     }, ms);
   }
 
-  /* the try, worth 1–20 (points.js score — the same with the metronome or without it since 2026-10-13: the
-     notes, and the rhythm at the player's own tempo; the metronome's tempo only when they were with it) */
+  /* the try, scored out of 100 the Classroom's way (2026-12-17, assign.js scoreMelody — it was points.js score, 1–20):
+     Correct notes + Rhythm (On time) + Tempo (the player's own; the metronome's when they were with it) − Stops */
   function noteIdx() { return G.evs.map((e, i) => e.rest ? -1 : i).filter(i => i >= 0); }
   function scoreTry() {
     const idx = noteIdx();
-    return RR.Points.score({ starts: idx.map(i => G.evs[i].start), times: idx.map(i => G.firstAt[i] != null ? G.firstAt[i] : G.times[i]),
-      tries: idx.map(i => G.tries[i]), metro: G.run ? G.run.tempo : null });
+    return RR.Assign.scoreMelody({ starts: idx.map(i => G.evs[i].start), times: idx.map(i => G.firstAt[i] != null ? G.firstAt[i] : G.times[i]),
+      tries: idx.map(i => G.tries[i]), metro: G.run ? G.run.tempo : null, beat: RR.meter(G.card.time).beatTicks,
+      len: G.evs.reduce((a, e) => a + e.t, 0) });
   }
 
   /* ---------------- a melody done ---------------- */
@@ -913,13 +934,13 @@
     }
     const r = scoreTry();
     G.result = r;
-    let pts = r.pts;
-    const stars = RR.Points.starsFor(pts);                 // 1–3: the ladder's (the level list, Level n+1)
+    let pts = r.sc;                             // the score out of 100; a round's points are its melodies' scores added up
+    const stars = r.stars;                      // 1–3: the ladder's (the level list, Level n+1) — ★ 50 · ★★ 75 · ★★★ 85
     // what the player sees: a green check — played through (with the metronome: no note missed) —
-    // and a gold star from the practice's mark (over 10 points of 20, unless it says otherwise)
+    // and a gold star from the practice's mark (85 of 100, unless it says otherwise)
     const made = true;                          // every note was found to get here (nothing is missed by the clock since 2026-10-12)
-    const gold = made && pts >= (s.gold || 11);
-    G.clean = pts >= 8;                         // the streak: 8 and up (every note first time, or in rhythm)
+    const gold = made && pts >= (s.gold || RR.DEFAULTS.gold);
+    G.clean = !r.mn;                            // the streak: every note right first time
     // a card counts once in the round: tried again (Start over, or back to Practice), the new try replaces it
     const again = G.cardEntry >= 0, old = again ? G.round[G.cardEntry] : null;
     if (!again) G.cardStreak = G.streak;
@@ -928,12 +949,12 @@
     if (G.clock && !again) { G.clock.melodies++; if (G.clean) G.clock.clean++; }
     if (!RR.device.points) pts = 0;
     const c = G.card;
-    const entry = { stars, pts, made, gold, label: c.set ? '#' + c.part : c.title ? c.title.split(/[ ,]/)[0] + ' ' + c.part : 'Made up' };
-    if (G.battle) { entry.team = G.battleNow().team; pts = r.pts; entry.pts = pts; }   // a battle's points go to the team, even with points off
+    const entry = { stars, pts, made, gold, parts: r.parts, on: r.on, tp: r.tp, label: c.set ? '#' + c.part : c.title ? c.title.split(/[ ,]/)[0] + ' ' + c.part : 'Made up' };
+    if (G.battle) { entry.team = G.battleNow().team; pts = r.sc; entry.pts = pts; }   // a battle's points go to the team, even with points off
     else {
-      // My stats (history.js): the try, its points before Points off; a try again takes the old one back
+      // My stats (history.js): the try, its score before Points off; a try again takes the old one back
       if (old && old.h) RR.History.unmelody(old.h);
-      entry.h = RR.History.melody({ pts: r.pts, tier: r.tier, gold, made, pace: r.pace });   // pace: the player's, when in rhythm
+      entry.h = RR.History.melody({ pts: r.sc, gold, made, pace: r.pace, mn: r.mn });   // pace: the player's tempo
       RR.History.streak(G.streak);
     }
     if (again) {
@@ -949,7 +970,7 @@
     Scores.save();
     RR.Xylo.setGlow(null);
     showMark(made, gold, pts);
-    announce(r.word + ' ' + (r.detail ? r.detail + '. ' : '') + (gold && RR.device.stars ? 'A gold star! ' : '') + (RR.device.points && pts ? pts + ' points.' : ''));
+    announce(r.word + ' ' + (RR.device.points ? RR.Assign.partsWords(r.parts) + '. ' : '') + (gold && RR.device.stars ? 'A gold star! ' : ''));
     if (RR.device.celebrate && made) RR.Sound.celebrate(gold ? 3 : 2);
     draw();
     if (G.clock) { G.autoT = setTimeout(() => nextCard(), 700); return; }

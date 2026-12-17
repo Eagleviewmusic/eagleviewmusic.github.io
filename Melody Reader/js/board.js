@@ -4,11 +4,13 @@
    RR.Board — the Score board window (the score chip opens it), and the
    cards over the music at the end of a round:
 
-     Round done   each melody's check or gold star (2026-10-05) and points
-                  (each melody 1–20), the round's gold stars, best
+     Round done   each melody's check or gold star (2026-10-05) and score
+                  (out of 100 since 2026-12-17, the Classroom's: assign.js
+                  scoreMelody), the round's points — its scores added up,
+                  in the Classroom's parts (Correct notes + Rhythm + Tempo
+                  − Stops = the round's points) — gold stars, best
                   streak, the tricky note, Play again · Settings ·
-                  Level n+1 ▸ (four in five ★★ or better — every note
-                  first time; the count-in is for points, not the climb)
+                  Level n+1 ▸ (four in five ★★ or better — 75 and up)
                   — for a Song: "You played all of …" and Hear your song
      Time's up    Beat the clock's notes, melodies and clean melodies
      Battle Mode  (2026-10-05) the start (the teams, who goes first) or
@@ -124,6 +126,19 @@
     if (RR.device.celebrate) RR.Sound.celebrate(3);
   }
 
+  /* the round's points in the Classroom's parts (2026-12-17): each melody's Correct notes, Rhythm, Tempo and Stops added
+     up — they make the round's points exactly, as a melody's make its score. Out of 100 a melody */
+  function roundParts(r) {
+    const scored = r.filter(c => c.parts);
+    if (!scored.length) return '';
+    const sum = RR.Assign.addParts(scored.map(c => c.parts));      // a skipped melody adds nothing
+    const ons = scored.filter(c => c.on != null), tps = scored.filter(c => c.tp);
+    const avg = (a, k) => Math.round(a.reduce((x, c) => x + c[k], 0) / a.length);
+    return '<div class="rd-parts">' + RR.Assign.partsHtml(sum, {
+      rhythm: ons.length ? (scored.length > 1 ? 'on average ' : '') + avg(ons, 'on') + '% on time' : '',
+      tempo: tps.length ? (scored.length > 1 ? 'about ' : '') + avg(tps, 'tp') + ' BPM' : '',
+      end: 'the lowest is 50 a melody', of: 'points of ' + r.length * 100 }) + '</div>';
+  }
   function roundDone() {
     if (G.battle) { battleDone(); return; }
     G.stopHear(true); RR.Beat.stop();
@@ -144,7 +159,8 @@
     show('<div class="rd-card"><h3>' + (whole ? 'You played all of ' + RR.esc(whole) + '!' : 'Round done!') + '</h3>' +
       '<div class="rd-sub">' + RR.esc(G.modeLabel()) + (rank === 0 && RR.device.points ? ' · <b class="new-best">a new best!</b>' : '') + '</div>' +
       '<div class="rd-rows">' + r.map(c => '<div class="rd-c"><b>' + RR.esc(c.label) + '</b><span>' + RR.markHtml(c) + '</span>' + (RR.device.points ? '<i>' + c.pts + '</i>' : '') + '</div>').join('') + '</div>' +
-      '<div class="rd-stats">' + (RR.device.points ? '<div><b>' + total + '</b>points</div>' : '') + (RR.device.stars ? '<div><b class="t-star">★ ' + golds + '</b>gold stars</div>' : '') +
+      (RR.device.points ? roundParts(r) : '') +
+      '<div class="rd-stats">' + (RR.device.points && !r.some(c => c.parts) ? '<div><b>' + total + '</b>points</div>' : '') + (RR.device.stars ? '<div><b class="t-star">★ ' + golds + '</b>gold stars</div>' : '') +
       '<div><b>' + G.bestStreak + '</b>best streak</div></div>' +
       (tricky ? '<div class="rd-tricky">Your tricky note: <b class="lpill" style="--c:' + BAR[tricky].colour + '">' + tricky[0] + '</b> — it shows on the Score board</div>' : '<div class="rd-tricky">No tricky notes this round.</div>') +
       (ready ? '<div class="rd-ready">Ready for the next level!</div>' : '') +

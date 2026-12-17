@@ -10,11 +10,12 @@
                      12 weeks · All time — and under it:
                        Activity            points, melodies or minutes, a column a day (or week)
                        First try           how many notes were right first time, as a line
-                       How melodies scored the three kinds of score, one bar
+                       Average score       out of 100 (the Classroom's score, 2026-12-17)
+                       How melodies scored ★ 50–74 · ★★ 75–84 · ★★★ 85–100, one bar
                        Note by note        each bar's first-try share, and the change
-                       Your tempo          melodies played in rhythm, Slow · Moderate · Fast by the
-                                           player's tempo, and how many with every note too (2026-10-13;
-                                           it was Tests with the metronome at each pace)
+                       Your tempo          melodies, Slow · Moderate · Fast by the player's tempo, and
+                                           how many with every note right too (2026-12-17; before, only
+                                           the melodies in rhythm)
      Recent          the last 50 melodies (columns by kind of score, the
                      average of the last ten as a line) · the calendar
      All time        the ladder's stars · records · mix-ups · the last games
@@ -22,6 +23,10 @@
    Every chart has a Table button: the same numbers as a table (for a
    screen reader, a keyboard, or a printout). With Points off nothing shows
    a number of points; with Gold stars off, no gold stars.
+
+   2026-12-17 ONE SCORE: a melody scores out of 100 (assign.js scoreMelody);
+   the old 1–20 points were moved aside (history.js to100), so the points,
+   the scores and the best rounds here count from `scaleSince`.
    ========================================================================== */
 (function () {
   'use strict';
@@ -55,11 +60,11 @@
     if (b.unit === 'week') return 'Week of ' + dateWords(b.key);
     return b.key === H().today() ? 'Today' : dateWords(b.key, true);
   }
-  /* the three kinds of score (points.js score, 2026-10-13 — the same with the metronome or without it) */
+  /* the three kinds of score — the stars a score is worth (2026-12-17, assign.js starsOf: ★ 50 · ★★ 75 · ★★★ 85) */
   const TIER_NAMES = () => [
-    ['Found the notes', RR.device.points ? '1–8 points' : 'the rhythm not yet'],
-    ['In rhythm, with wrong bars', RR.device.points ? '2 points off a wrong bar' : 'a wrong bar or two'],
-    ['Every note, in rhythm', RR.device.points ? '13–20 points' : 'every note first time']
+    ['★', RR.device.points ? 'a score of 50–74' : 'reached the end'],
+    ['★★', RR.device.points ? 'a score of 75–84' : 'a wrong note or two'],
+    ['★★★', RR.device.points ? 'a score of 85 and up' : 'every note right, the rhythm mostly there']
   ];
 
   /* ---------------- pieces ---------------- */
@@ -107,7 +112,8 @@
       tile(timeWords(tot.secs), 'time playing') +
       tile(tot.rounds.toLocaleString(), 'rounds finished') +
       tile('<span class="t-fire">🔥</span> ' + streak.current, (streak.current === 1 ? 'day' : 'days') + ' in a row · best ' + streak.best) + '</div>' +
-      RR.note('st-since', 'Points, gold stars and time playing are counted from ' + dateWords(me.since) + ', when Melody Reader began keeping them; melodies and notes from the start. Battles count for the teams, not here.');
+      RR.note('st-since', 'Points, gold stars and time playing are counted from ' + dateWords(me.since) + ', when Melody Reader began keeping them; melodies and notes from the start. Battles count for the teams, not here.' +
+        (me.scaleSince ? ' Since ' + dateWords(me.scaleSince) + ' each melody scores out of 100, the way the Classroom scores a song; the points and scores here count from then (the old points, out of 20, are kept aside).' : ''));
 
     // ---- Over time ----
     const B = h.series(me.days, range), sum = h.total(B), n = B.length;
@@ -136,14 +142,15 @@
         [['When', 'Notes', 'First time', '%'], B.filter(b => b.n).map(b => [bucketName(b), String(b.n), String(b.f), pct(b.f, b.n) + '%'])])
         : empty('Read a few notes in a Test and this line starts.'), { table: true, wide: !pts });
 
-    // Average score: points a melody, as a line (the volume can't hide whether they're getting better)
+    // Average score: a melody's score out of 100, as a line (the volume can't hide whether they're getting better) —
+    // from the melodies scored out of 100 (`q`; the old 1–20 ones are kept aside, 2026-12-17)
     if (pts) {
-      const avgPts = B.map(b => ({ v: b.m ? b.p / b.m : null, x: bucketX(b, n), tv: b.m ? (b.p / b.m).toFixed(1) + ' points a melody' : '', tl: bucketName(b) + ' · ' + plural(b.m, 'melody', 'melodies') }));
-      const avgAll = sum.m ? sum.p / sum.m : 0;
-      out += cardHtml('avg', 'Average score', sum.m ? '<b>' + avgAll.toFixed(1) + '</b> points a melody, out of 20' : '',
-        sum.m ? chartSlot('avg', 'Average points a melody, ' + rangeName + ': ' + avgAll.toFixed(1), w => C().line(w, avgPts, { max: 20, ticks: [0, 5, 10, 15, 20], suffix: '', color: C().COL.bar }),
-          [['When', 'Melodies', 'Points', 'A melody'], B.filter(b => b.m).map(b => [bucketName(b), String(b.m), String(b.p), (b.p / b.m).toFixed(1)])])
-          : empty('Finish a melody in a Test and this line starts.'), { table: !!sum.m });
+      const avgPts = B.map(b => ({ v: b.q ? b.p / b.q : null, x: bucketX(b, n), tv: b.q ? (b.p / b.q).toFixed(1) + ' a melody' : '', tl: bucketName(b) + ' · ' + plural(b.q, 'melody', 'melodies') }));
+      const avgAll = sum.q ? sum.p / sum.q : 0;
+      out += cardHtml('avg', 'Average score', sum.q ? '<b>' + avgAll.toFixed(1) + '</b> a melody, out of 100' : '',
+        sum.q ? chartSlot('avg', 'Average score a melody, out of 100, ' + rangeName + ': ' + avgAll.toFixed(1), w => C().line(w, avgPts, { max: 100, ticks: [0, 25, 50, 75, 100], suffix: '', color: C().COL.bar }),
+          [['When', 'Melodies', 'Points', 'A melody'], B.filter(b => b.q).map(b => [bucketName(b), String(b.q), String(b.p), (b.p / b.q).toFixed(1)])])
+          : empty('Finish a melody in a Test and this line starts.'), { table: !!sum.q });
     }
 
     // Note by note
@@ -161,18 +168,19 @@
           (stars ? '<div><span class="mk-i">' + RR.STAR_SVG + '</span><b>' + sum.g + '</b> gold stars</div>' : '') + '</div>'
         : empty('Finish a melody in a Test to see how it scored.'), { table: !!tsum });
 
-    // Your tempo (2026-10-13): the melodies played in rhythm, by the player's own tempo — the points go by it
+    // Your tempo (2026-10-13; 2026-12-17 every melody with a tempo, not only those in rhythm): by the player's own
+    // tempo — the score's Tempo part goes by it
     const paceSum = sum.pc[0] + sum.pc[1] + sum.pc[2], maxPc = Math.max(1, ...sum.pc), PACES = RR.Points.PACES;
-    out += cardHtml('metro', 'Your tempo', paceSum ? plural(paceSum, 'melody', 'melodies') + ' in rhythm · darker = every note right first time too' : '',
-      paceSum ? (tables.metro ? tableHtml(['Tempo', 'In rhythm', 'Every note too'], PACES.map((p, i) => [p.name + ' (' + p.words + ')', String(sum.pc[i]), String(sum.pk[i])]))
+    out += cardHtml('metro', 'Your tempo', paceSum ? plural(paceSum, 'melody', 'melodies') + ' by your tempo · darker = every note right first time too' : '',
+      paceSum ? (tables.metro ? tableHtml(['Tempo', 'Melodies', 'Every note too'], PACES.map((p, i) => [p.name + ' (' + p.words + ')', String(sum.pc[i]), String(sum.pk[i])]))
         : '<div class="hbars">' + PACES.map((p, i) => {
           const all = sum.pc[i], ok = sum.pk[i];
           return '<div class="hbar"><span class="hb-l"><b>' + p.name + '</b><small>' + p.words + '</small></span><span class="hb-track">' +
-            (ok ? '<i class="hb-ok" style="width:' + (100 * ok / maxPc) + '%" data-tv="' + ok + ' with every note" data-tl="' + p.name + ' · every note right first time, in rhythm"></i>' : '') +
-            (all - ok ? '<i class="hb-rest" style="width:' + (100 * (all - ok) / maxPc) + '%" data-tv="' + (all - ok) + ' with wrong bars" data-tl="' + p.name + ' · in rhythm, with a wrong bar or two"></i>' : '') +
+            (ok ? '<i class="hb-ok" style="width:' + (100 * ok / maxPc) + '%" data-tv="' + ok + ' with every note" data-tl="' + p.name + ' · every note right first time"></i>' : '') +
+            (all - ok ? '<i class="hb-rest" style="width:' + (100 * (all - ok) / maxPc) + '%" data-tv="' + (all - ok) + ' with wrong notes" data-tl="' + p.name + ' · with a wrong note or more"></i>' : '') +
             '</span><span class="hb-v">' + ok + ' of ' + all + '</span></div>';
         }).join('') + '</div>')
-        : empty('Play a melody in rhythm in a Test — with the metronome or without it — and your tempo shows here.'), { table: !!paceSum });
+        : empty('Play a melody in a Test — with the metronome or without it — and your tempo shows here.'), { table: !!paceSum });
     out += '</div>';
 
     // ---- Recent ----
@@ -180,15 +188,15 @@
     if (pts) {
       const log = me.log.slice(-50);
       const avg = log.map((_, i) => { const w = log.slice(Math.max(0, i - 9), i + 1); return i < 2 ? null : w.reduce((a, x) => a + x.p, 0) / w.length; });
-      const data = log.map((x, i) => ({ v: Math.max(0.4, x.p), c: tc[x.t - 1], x: i === log.length - 1 ? 'latest' : i === 0 ? (log.length === 50 ? '50 ago' : 'first') : '',
-        tv: plural(x.p, 'point'), tl: new Date(x.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + tn[x.t - 1][0] + (x.g && stars ? ' · ★ gold' : '') }));
+      const data = log.map((x, i) => ({ v: Math.max(2, x.p), c: tc[x.t - 1], x: i === log.length - 1 ? 'latest' : i === 0 ? (log.length === 50 ? '50 ago' : 'first') : '',
+        tv: 'Score ' + x.p, tl: new Date(x.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + tn[x.t - 1][0] + (x.g && stars ? ' · ★ gold' : '') }));
       const last10 = log.slice(-10), prev10 = log.slice(-20, -10);
       const a10 = last10.length ? last10.reduce((a, x) => a + x.p, 0) / last10.length : 0, p10 = prev10.length ? prev10.reduce((a, x) => a + x.p, 0) / prev10.length : null;
-      out += cardHtml('last', 'Your last ' + (log.length >= 50 ? '50 ' : '') + 'melodies', log.length ? 'Points for each melody · the line is the average of the last ten: <b>' + a10.toFixed(1) + '</b>' +
+      out += cardHtml('last', 'Your last ' + (log.length >= 50 ? '50 ' : '') + 'melodies', log.length ? 'Each melody’s score, out of 100 · the line is the average of the last ten: <b>' + a10.toFixed(1) + '</b>' +
         (p10 != null ? (a10 > p10 + 0.05 ? ' <span class="up">▲ up from ' + p10.toFixed(1) + '</span>' : a10 < p10 - 0.05 ? ' <span class="down">▼ from ' + p10.toFixed(1) + '</span>' : ' (steady)') : '') : '',
-        log.length ? chartSlot('last', 'Points for your last ' + log.length + ' melodies; the average of the last ten is ' + a10.toFixed(1),
-          w => C().bars(w, data, { h: 190, max: 20, avg, labelEvery: 1, noPeak: true }),
-          [['#', 'When', 'Points', 'Kind of score'], log.map((x, i) => [String(i + 1), new Date(x.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }), String(x.p), tn[x.t - 1][0]])])
+        log.length ? chartSlot('last', 'Scores for your last ' + log.length + ' melodies; the average of the last ten is ' + a10.toFixed(1),
+          w => C().bars(w, data, { h: 190, max: 100, avg, labelEvery: 1, noPeak: true }),
+          [['#', 'When', 'Score', 'Stars'], log.map((x, i) => [String(i + 1), new Date(x.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }), String(x.p), tn[x.t - 1][0]])])
           + '<ul class="st-legend inline">' + tn.map((t, i) => '<li><i style="background:' + tc[i] + '"></i><span>' + t[0] + '</span></li>').join('') + '<li><i class="line"></i><span>average of ten</span></li></ul>'
           : empty('Your melodies will line up here, newest on the right.'), { wide: true, table: !!log.length });
     }
@@ -261,7 +269,7 @@
   function ladderHtml() {
     const got = RR.LEVELS.reduce((a, l) => a + RR.Scores.levelStars(RR.levelKey(l.n)), 0);
     const ses = RR.Sessions.list().filter(x => x.kind !== 'battle');
-    return cardHtml('ladder', 'The levels', '<b>★ ' + got + '</b> of ' + RR.LEVELS.length * 3 + ' stars — a round of 5 or more with ★★ or better in 4 of 5 melodies opens the next level',
+    return cardHtml('ladder', 'The levels', '<b>★ ' + got + '</b> of ' + RR.LEVELS.length * 3 + ' stars — a round of 5 or more with ★★ or better (a score of 75 and up) in 4 of 5 melodies opens the next level',
       '<div class="st-ladder">' + RR.LEVELS.map(l => {
         const st = RR.Scores.levelStars(RR.levelKey(l.n)), b = RR.bandOf(l.n);
         return '<div class="sl" style="--bc:' + b.colour + '" data-tv="' + st + ' of 3 stars" data-tl="Level ' + l.n + ' · ' + esc(l.name) + '"><b class="' + (st ? 'got' : '') + '">' + l.n + '</b><span>' + RR.starsHtml(st, 3) + '</span></div>';
@@ -277,7 +285,7 @@
     const bestDay = days.reduce((a, k) => ((me.days[k].m | 0) > (a ? me.days[a].m | 0 : 0) ? k : a), null);
     if (R.round) rows.push(['🏆', 'Best round', pts ? plural(R.round.pts, 'point') : RR.device.stars ? '★ ' + R.round.gold : plural(R.round.n, 'melody', 'melodies'), R.round.label + ' · ' + plural(R.round.n, 'melody', 'melodies') + ' · ' + dateWords(R.round.d)]);
     [30, 60, 120].forEach(s => { const c = R.clock && R.clock[s]; if (c) rows.push(['⏱️', 'Beat the clock, ' + (s === 120 ? '2 min' : s + ' s'), plural(c.notes, 'note'), plural(c.n, 'melody', 'melodies') + ' · ' + dateWords(c.d)]); });
-    if (R.endless) rows.push(['∞', 'Longest Endless run', plural(R.endless.n, 'melody', 'melodies'), (pts ? plural(R.endless.pts, 'point') + ' · ' : '') + dateWords(R.endless.d)]);
+    if (R.endless) rows.push(['∞', 'Longest Endless run', plural(R.endless.n, 'melody', 'melodies'), (pts && !R.endless.p20 ? plural(R.endless.pts, 'point') + ' · ' : '') + dateWords(R.endless.d)]);
     if (R.streak) rows.push(['🔥', 'Longest streak', plural(R.streak, 'melody', 'melodies') + ' in a row', 'every note right first time']);
     if (bestDay && me.days[bestDay].m) rows.push(['📅', 'Busiest day', plural(me.days[bestDay].m | 0, 'melody', 'melodies'), dateWords(bestDay, true)]);
     return cardHtml('records', 'Records', '', rows.length ? '<ul class="st-records">' + rows.map(r => '<li><span class="ri" aria-hidden="true">' + r[0] + '</span><span class="rn">' + r[1] + '<small>' + esc(r[3]) + '</small></span><b>' + r[2] + '</b></li>').join('') + '</ul>'
@@ -298,7 +306,8 @@
   function gamesHtml(me) {
     const list = me.games.slice(-8).reverse(), pts = RR.device.points;
     const what = g => RR.roundLen(g.game) ? 'Round of ' + RR.roundLen(g.game) : g.game === 'song' ? 'Song' : g.game === 'clock' ? 'Beat the clock ' + (g.secs === 120 ? '2 min' : g.secs + ' s') : g.game;
-    const result = g => g.game === 'clock' ? plural(g.notes || 0, 'note') : pts ? plural(g.pts, 'point') : RR.device.stars ? '★ ' + g.gold : plural(g.n, 'melody', 'melodies');
+    // a game from before the score out of 100 (p20, 2026-12-17): its old points aren't shown beside the new
+    const result = g => g.game === 'clock' ? plural(g.notes || 0, 'note') : pts && !g.p20 ? plural(g.pts, 'point') : RR.device.stars ? '★ ' + g.gold : plural(g.n, 'melody', 'melodies');
     return cardHtml('games', 'Last games', '', list.length ? '<ul class="st-games">' + list.map(g => '<li><span class="gd">' + dateWords(g.d) + '</span><span class="gw"><b>' + esc(what(g)) + '</b><small>' + esc(g.label) + '</small></span><b class="gr">' + result(g) + '</b></li>').join('') + '</ul>'
       : empty('Rounds, Songs and Beat the clocks you finish are listed here.'));
   }

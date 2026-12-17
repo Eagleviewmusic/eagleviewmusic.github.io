@@ -213,7 +213,7 @@
     return '<section class="h-sec" aria-labelledby="h-how"><div class="h-head"><h2 id="h-how">How to play</h2></div><div class="mode-grid">' +
       card('teach', 'Practice', 'Lessons, songs and your own exercises — their lines lit, round and round. A check for each, a gold star with the metronome.', '', RR.Teach.progressWords(), '<button type="button" class="mc-play" data-h="teach">▶ Play</button>') +
       card('round', 'Rounds', 'Read a round of melodies for points, then see how you did.', stepper, roundBest, playBtn('round')) +
-      card('song', 'Songs', 'A whole song, slide after slide — keep a steady beat all the way through. No points: just the music.', '', lastSong ? 'Last: <b>' + esc(lastSong.title) + '</b>' : '', '<button type="button" class="mc-play" data-h="songs">▶ Play</button>') +
+      card('song', 'Songs', 'A whole song, slide after slide — keep a steady beat all the way through. Scored out of 100 at the end.', '', lastSong ? 'Last: <b>' + esc(lastSong.title) + '</b>' : '', '<button type="button" class="mc-play" data-h="songs">▶ Play</button>') +
       card('games', 'Games', 'Beat the Clock or Endless — how many melodies can you read?', '', gameRec, '<button type="button" class="mc-play" data-h="games">▶ Play</button>') +
       card('battle', 'Battle Mode', 'Teams take turns at the xylophone, for points — a class or a family.', '', battles.length ? plural(battles.length, 'battle') : '', '<button type="button" class="mc-play" data-h="battles">▶ Play</button>') +
       '</div></section>';

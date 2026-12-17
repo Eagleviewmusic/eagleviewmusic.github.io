@@ -158,8 +158,8 @@
       (s.game !== 'endless' ? row('How long', seg('clockSecs', [['30', '30 s'], ['60', '60 s'], ['120', '2 min']], s.clockSecs)) : '');
     h += '<div class="row sf-points"><span class="lbl">Points</span><div class="seg" role="group" aria-label="Points">' + [[true, 'On'], [false, 'Off']].map(([v, w]) =>
       '<button type="button" data-spts="' + v + '" class="' + (x.points === v ? 'on' : '') + '" aria-pressed="' + (x.points === v) + '">' + w + '</button>').join('') + '</div></div>' +
-      RR.note('sf-pts', 'Choosing a format sets the points: off for Practice and Songs, on for Rounds, Games and Battles. Change it any time — the session keeps what you choose.' +
-        (f === 'practice' || f === 'songs' ? ' (Practice and Songs don’t count points yet, so On shows nothing there.)' : '')) + '</div>';
+      RR.note('sf-pts', 'Choosing a format sets the points: off for Practice, on for Songs, Rounds, Games and Battles. Change it any time — the session keeps what you choose.' +
+        (f === 'practice' ? ' (Practice gives checks and gold stars, not points, so On shows nothing there.)' : f === 'songs' ? ' (Songs: the score out of 100 at the end of the song.)' : '')) + '</div>';
     if (f === 'battle') h += battlePage();
     return h;
   }
@@ -264,7 +264,7 @@
     },
     points() {
       return '<div class="sec">' + swRow('Points', '@points', RR.device.points) +
-        RR.note('pt-how', 'Each melody earns 1 to 20 — the same with the metronome or without it. Every note right first time, in rhythm: by your tempo — about 100 BPM or faster up to 20, 70 to 100 up to 17, slower than 70 up to 15 (a point or two less when the rhythm is looser). In rhythm with a wrong bar: 2 points off for each. Every note right but not in rhythm: 8. Not in rhythm, with wrong bars: the notes — a note right first time counts 1, second time ½ (1–8). Stars: ★ 1–7 · ★★ 8–12 · ★★★ 13–20.') +
+        RR.note('pt-how', 'Each melody scores out of 100 — the same score the Classroom gives a song, with the metronome or without it. Correct notes: 83, less 3 for each of the first three wrong notes and 2 for each after. Rhythm: up to 12 more, for the share of notes on time. Tempo: up to 5 more — 1 for every 12 BPM above 72, all 5 at 132. With a wrong note, rhythm and tempo only move the score 2 either way. Each stop (a wait of more than two beats) takes 2 off, and reaching the end is always worth 50. A round’s points are its melodies’ scores added up. Gold star: 85 or more. Stars: ★ 50–74 · ★★ 75–84 · ★★★ 85–100.') +
         RR.note('pt', 'With points off there are no numbers anywhere. The lights, sparkles and stars stay.') +
         swRow('Gold stars', '@stars', RR.device.stars) +
         swRow('Celebration sounds', '@celebrate', RR.device.celebrate) + '</div>' +

@@ -184,6 +184,29 @@
     });
     return n ? ok / n : null;
   };
+  /* ON TIME FOR A FEW NOTES (2026-12-17, the Rounds: Levels 1–3 are one bar — two to four notes, too few for A.onTime,
+     which needs four neighbours): one line through each stretch of three or more notes; while a note is off it by more
+     than a tenth of a quarter (and more than two are left), the one furthest off is dropped and the line drawn again.
+     The notes left on it are on time — one late note of four is 75 %, not its neighbours too. Only when A.onTime can
+     judge nothing (A.measure `short`), so the Classroom's play-throughs are as they were. → 0–1, or null */
+  A.onTimeFew = function (stretches) {
+    let ok = 0, n = 0;
+    stretches.forEach(seg => {
+      if (seg.length < 3) return;
+      let keep = seg.slice();
+      while (keep.length > 2) {
+        const f = lineThrough(keep);
+        if (!(f.b > 0)) { keep = []; break; }
+        const tol = SCORE.onTime * 4 * f.b;
+        let worst = -1, far = tol;
+        keep.forEach((x, i) => { const d = Math.abs(x.t - f.at(x.s)); if (d > far) { far = d; worst = i; } });
+        if (worst < 0) break;
+        keep.splice(worst, 1);
+      }
+      n += seg.length; ok += keep.length;
+    });
+    return n ? ok / n : null;
+  };
   /* STEADY BEAT as a share (2026-12-09, the user: "steady beat (and can we get that as a percentage?)"): each note
      against the note about two beats before it — the tempo between the two within a tenth of the player's own (the
      middle of all of them) is steady. On time asks whether a note sits right among its neighbours; this asks whether
@@ -239,7 +262,11 @@
     return { notes, rhythm, tempo, stops, end: sc - raw, sc, max: { notes: S.base, rhythm: rMax, tempo: tMax }, mn: m, st };
   };
 
-  A.measure = function (slides) {
+  /* opts.short (2026-12-17, the Rounds' melodies — A.scoreMelody): a melody too short for On time (no stretch of five
+     notes) is judged by A.onTimeFew instead, and two notes give their tempo. The Classroom's play-throughs never pass
+     it, so their scores are as they were. */
+  A.measure = function (slides, opts) {
+    const short = !!(opts && opts.short);
     const notes = [];
     let at = 0;
     slides.forEach(sl => { sl.notes.forEach(n => { if (n.t != null && isFinite(n.t)) notes.push({ s: at + n.s, t: n.t }); }); at += sl.len; });
@@ -276,6 +303,10 @@
     }
     // the metronome: on through every slide — with it (its tempo within 15 %, and a steady beat) or drifted away
     let mt = 'off', mtT = null, tp = all.bpm ? Math.round(all.bpm) : null;
+    if (tp == null && short && notes.length >= 2 && !st) {                 // two notes: their spacing is a tempo
+      const a = notes[0], b = notes[notes.length - 1], bpm = b.t > a.t && b.s > a.s ? 15 * (b.s - a.s) / (b.t - a.t) : 0;
+      if (bpm >= 30) tp = Math.round(bpm);
+    }
     if (slides.length && slides.every(sl => sl.metro)) {
       mtT = slides[0].metro;
       const near = all.bpm && Math.abs(all.bpm / mtT - 1) <= 0.15;
@@ -288,11 +319,52 @@
     // the score (2026-12-09): wrong notes = the notes a wrong bar was struck for (a slide's miss; before that, its
     // wrong bars), On time, the score
     const mn = slides.reduce((a, sl) => a + (sl.miss != null ? sl.miss | 0 : sl.wrong | 0), 0);
-    const share = A.onTime(stretches), on = share == null ? null : Math.round(share * 100);
+    let share = A.onTime(stretches);
+    if (share == null && short) share = A.onTimeFew(stretches);
+    const on = share == null ? null : Math.round(share * 100);
     const sc = A.scoreOf({ on, tp, mn, st });
     // steady beat as a share (2026-12-09): not in the score, shown beside it
     const steady = A.steadyShare(notes, beat), sp = steady == null ? null : Math.round(steady * 100);
     return { w, ws, st, sb: all.err == null ? null : Math.round(all.err * 1000) / 1000, tp, ev, mt, mtT, pt, d, mn, on, sc, sp };
+  };
+
+  /* ONE MELODY, SCORED THE CLASSROOM'S WAY (2026-12-17, the user: "I want the scoring mechanism used in the Classroom
+     version of Melody Reader to be applied to the other score-related systems in melody reader so it's more
+     consistent"): a melody in a Round, a Game, Endless, Beat the clock or a Battle is a play-through of one slide —
+     A.measure (short melodies allowed) → A.scoreOf, out of 100, its parts adding up to it (A.scoreParts). It replaced
+     points.js score (1–20). Pure. o = { starts (ticks), times (seconds; a note with a slip: the first bar struck for
+     it), tries (the slips on each note), metro (the metronome's tempo while it went, or null), beat (a beat's ticks),
+     len (the melody's ticks) } → { sc, on, tp, mn, st, sp, parts, stars (1–3), pace ('slow'|'moderate'|'fast', by
+     the player's tempo, or null), word } */
+  A.scoreMelody = function (o) {
+    const notes = [];
+    o.starts.forEach((s, k) => { const t = o.times[k]; if (t != null && isFinite(t)) notes.push({ s, t }); });
+    const tries = o.tries || [], mn = tries.filter(t => t > 0).length, wrong = tries.reduce((a, t) => a + (t | 0), 0);
+    const m = A.measure([{ len: o.len || 0, beat: o.beat || 4, notes, wrong, miss: mn, metro: o.metro || null }], { short: true });
+    return { sc: m.sc, on: m.on, tp: m.tp, mn: m.mn, st: m.st, sp: m.sp, parts: A.scoreParts(m), stars: A.starsOf(m.sc),
+      pace: m.tp ? RR.Points.paceAt(m.tp).id : null, word: m.mn ? 'Found them all!' : 'Every note right!' };
+  };
+  /* the stars a score is worth (the level ladder, a round's ★★ for the next level): ★ 50 · ★★ 75 · ★★★ 85 — the same
+     marks a Score goal of 1–3 stars became (GOALS.score) */
+  const STAR_AT = A.STAR_AT = [50, 75, 85];
+  A.starsOf = sc => (sc >= STAR_AT[2] ? 3 : sc >= STAR_AT[1] ? 2 : sc >= STAR_AT[0] ? 1 : 0);
+  /* a score's parts as words, for a screen reader and a toast: "Correct notes 83 + Rhythm 5 + Tempo 2 = 90" */
+  A.partsWords = function (p) {
+    if (!p) return '';
+    return 'Correct notes ' + p.notes + ' + Rhythm ' + p.rhythm + ' + Tempo ' + p.tempo + (p.stops ? ' − Stops ' + -p.stops : '') +
+      (p.end ? ' + Reached the end ' + p.end : '') + ' = ' + p.sc;
+  };
+  /* parts added together (a round's melodies: the round's score is their sum, 2026-12-17, the user's "Add them up") —
+     each part, and what it could have been, summed; still adds up to the sum of the scores */
+  A.addParts = function (list) {
+    const out = { notes: 0, rhythm: 0, tempo: 0, stops: 0, end: 0, sc: 0, max: { notes: 0, rhythm: 0, tempo: 0 }, mn: 0, st: 0, n: 0 };
+    (list || []).forEach(p => {
+      if (!p) return;
+      ['notes', 'rhythm', 'tempo', 'stops', 'end', 'sc', 'mn', 'st'].forEach(k => { out[k] += p[k] | 0; });
+      ['notes', 'rhythm', 'tempo'].forEach(k => { out.max[k] += p.max ? p.max[k] | 0 : 0; });
+      out.n++;
+    });
+    return out;
   };
 
   /* ---------------- judging (pure) ---------------- */
@@ -517,7 +589,7 @@
 
   // a wrong bar (game.js judgeFind): counted for the slide on screen, through ↻ too
   A.wrong = function () {
-    if (!open || !RR.Teach.songMode()) return;
+    if (!RR.Teach.songMode()) return;        // Songs with no assignment too (2026-12-17: their end card's score)
     if (wrongAt !== RR.Teach.at) { wrongAt = RR.Teach.at; wrongHere = 0; missHere = new Set(); }
     wrongHere++;
     if (RR.Game.idx >= 0) missHere.add(RR.Game.idx);
@@ -536,9 +608,17 @@
     return h;
   };
   function broke() {
-    if (cur && cur.slides.length) change(open.a.id, r => { r.stopped = (r.stopped | 0) + 1; });
+    if (open && cur && cur.slides.length) change(open.a.id, r => { r.stopped = (r.stopped | 0) + 1; });
     cur = null;
   }
+  /* Songs with no assignment (2026-12-17, the user's: Songs' end card shows the Classroom's score): the same
+     play-through, measured the same way, but kept nowhere — A.lastRun, for the end card. A song started afresh
+     (teach.js T.start) begins with nothing under way */
+  A.lastRun = null;
+  A.songReset = function () {
+    if (open) return;
+    cur = null; wrongHere = 0; wrongAt = -1; missHere = new Set(); A.lastRun = null;
+  };
   /* THE SCORE LAB (2026-12-09): each play-through's notes as played — every slide's notes (written start in ticks,
      when it was struck in ms from the first note, a wrong bar first or not), its wrong bars and metronome — the
      newest LAB_KEEP on this device, so the score can be tuned on real hands (the teacher's cold play-throughs:
@@ -571,28 +651,29 @@
   /* a slide played through the Songs way (teach.js songAdvance, before it moves on). running: with the metronome.
      → the newest row, when this finished a play-through */
   A.slideDone = function (running) {
-    if (!open || !RR.Teach.songMode()) return null;
+    if (!RR.Teach.songMode()) return null;
     A.lastRow = null;                       // set again below only when this slide finished a play-through
-    const G = RR.Game, i = RR.Teach.at;
+    A.lastRun = null;
+    const G = RR.Game, i = RR.Teach.at, from = open ? open.from : RR.Teach.range()[0], to = open ? open.to : RR.Teach.range()[1];
     const wrong = wrongAt === i ? wrongHere : 0, missed = wrongAt === i ? missHere : new Set();
     wrongHere = 0; wrongAt = -1; missHere = new Set();
     if (G.mode.practice || RR.Tools.kbdOn()) { broke(); return null; }      // Practice on: practising, not a play-through
-    if (i === open.from) { if (cur && cur.slides.length) broke(); cur = { next: i, slides: [], helps: new Set(), t0: Date.now() }; }
+    if (i === from) { if (cur && cur.slides.length) broke(); cur = { next: i, slides: [], helps: new Set(), t0: Date.now() }; }
     if (!cur || i !== cur.next) { broke(); return null; }                     // skipped, or went back: not straight through
     const idx = G.evs.map((e, k) => (e.rest ? -1 : k)).filter(k => k >= 0);
     const time = k => (G.firstAt[k] != null ? G.firstAt[k] : G.times[k]);
-    let pts = null;
-    try { pts = RR.Points.score({ starts: idx.map(k => G.evs[k].start), times: idx.map(time), tries: idx.map(k => G.tries[k]), metro: running && G.run ? G.run.tempo : null }).pts; } catch (e) { /* no points */ }
+    // (each slide's 1–20 points, `pts`, went 2026-12-17 with points.js score: nothing showed them since the score)
     cur.slides.push({
       len: G.evs.reduce((a, e) => a + e.t, 0), beat: RR.meter(G.card.time).beatTicks,
       notes: idx.map(k => ({ s: G.evs[k].start, t: time(k), m: missed.has(k) ? 1 : 0 })), wrong, miss: missed.size,
-      metro: running && G.run ? G.run.tempo : null, pts
+      metro: running && G.run ? G.run.tempo : null
     });
     helpsNow().forEach(h => cur.helps.add(h));
     cur.next = i + 1;
-    if (i < open.to) return null;
+    if (i < to) return null;
     // the last slide: a play-through — a row
     const row = Object.assign({ at: Date.now() }, A.measure(cur.slides), { h: HELPS.filter(h => cur.helps.has(h)), li: listened ? 1 : 0 });
+    if (!open) { cur = null; listened = false; A.lastRun = row; return null; }    // no assignment: for the end card only
     lab(cur.slides, row);
     cur = null; listened = false;
     change(open.a.id, r => { r.rows.push(row); });
@@ -644,23 +725,11 @@
     const shownN = newest > 0 && rows[newest - 1].sc != null ? newest : best ? best.n : -1, shown = shownN > 0 ? rows[shownN - 1] : null;
     const parts = shown && shown.sc != null ? A.scoreParts(shown) : null;
     if (parts && parts.sc === shown.sc) {
-      const signed = v => (v < 0 ? '−' + -v : '+' + v), pct = (v, m) => Math.max(0, Math.min(100, m ? v / m * 100 : 0));
-      const tile = (c, label, v, max, cap) => '<span class="as-tile as-part k-' + c + '"><small>' + label + '</small><b>' + signed(v) +
-        (max != null ? '<em> of ' + max + '</em>' : '') + '</b>' + (max != null ? '<i style="--v:' + pct(v, max) + '%"></i>' : '') +
-        (cap ? '<u>' + esc(cap) + '</u>' : '') + '</span>';
       const isNow = shownN === newest, isBest = best && best.n === shownN;
       h += '<div class="as-bestrun as-parts"><div class="as-bestrun-head">' + (isNow ? '<b>Your score</b>' : '🏆 <b>Best run</b>') +
         '<span>Play-through #' + shownN + (shown.at ? ' · ' + esc(A.when(shown.at, now)) : '') + (isNow ? ' · just now' : '') + '</span>' +
         (isNow && best ? '<span class="as-besttag">🏆 ' + (isBest ? 'Your best run' : 'Your best: ' + best.sc) + '</span>' : '') + '</div>' +
-        '<div class="as-run as-sum">' +
-          tile('notes', 'Correct notes', parts.notes, parts.max.notes, parts.mn ? parts.mn + (parts.mn === 1 ? ' wrong note' : ' wrong notes') : 'every note right') +
-          tile('ontime', 'Rhythm', parts.rhythm, parts.max.rhythm, shown.on != null ? shown.on + '% on time' : '') +
-          tile('tempo', 'Tempo', parts.tempo, parts.max.tempo, shown.tp != null ? shown.tp + ' BPM' : '') +
-          (parts.st ? tile('stops', 'Stops', parts.stops, null, parts.st + (parts.st === 1 ? ' stop' : ' stops')) : '') +
-          (parts.end ? tile('end', 'Reached the end', parts.end, null, 'lowest score ' + parts.sc) : '') +
-          '<span class="as-eq" aria-hidden="true">=</span>' +
-          '<span class="as-tile as-total k-score"><small>Score</small><b>' + parts.sc + '</b><u>of 100</u></span></div>' +
-        (parts.mn ? '<p class="as-parthint">Wrong notes shrink what rhythm and tempo can add.</p>' : '') + '</div>';
+        A.partsHtml(parts, A.partsCaps(shown)) + '</div>';
     } else if (best) {
       const b = runs.find(r => r.n === best.n) || best;
       h += '<div class="as-bestrun"><div class="as-bestrun-head">🏆 <b>Best run</b><span>Play-through #' + best.n +
@@ -678,6 +747,27 @@
         }).join('') + '</tbody></table></div>';
     } else h += '<p class="as-none">No runs yet.</p>';
     return h;
+  };
+  /* A SCORE'S PARTS AS TILES adding up to it — Correct notes + Rhythm + Tempo (− Stops, + Reached the end) = Score —
+     the top of the Classroom's song-end pop (above), and since 2026-12-17 the same tiles wherever Melody Reader scores:
+     Songs' end card (teach.js), a round's end (board.js, the parts added up). p: A.scoreParts or A.addParts;
+     caps: { rhythm, tempo, end, of } the words under those tiles (A.partsCaps: a row's On time and tempo) */
+  A.partsCaps = r => ({ rhythm: r && r.on != null ? r.on + '% on time' : '', tempo: r && r.tp != null ? r.tp + ' BPM' : '' });
+  A.partsHtml = function (p, caps) {
+    caps = caps || {};
+    const signed = v => (v < 0 ? '−' + -v : '+' + v), pct = (v, m) => Math.max(0, Math.min(100, m ? v / m * 100 : 0));
+    const tile = (c, label, v, max, cap) => '<span class="as-tile as-part k-' + c + '"><small>' + label + '</small><b>' + signed(v) +
+      (max != null ? '<em> of ' + max + '</em>' : '') + '</b>' + (max != null ? '<i style="--v:' + pct(v, max) + '%"></i>' : '') +
+      (cap ? '<u>' + esc(cap) + '</u>' : '') + '</span>';
+    return '<div class="as-run as-sum">' +
+        tile('notes', 'Correct notes', p.notes, p.max.notes, p.mn ? p.mn + (p.mn === 1 ? ' wrong note' : ' wrong notes') : 'every note right') +
+        tile('ontime', 'Rhythm', p.rhythm, p.max.rhythm, caps.rhythm || '') +
+        tile('tempo', 'Tempo', p.tempo, p.max.tempo, caps.tempo || '') +
+        (p.st ? tile('stops', 'Stops', p.stops, null, p.st + (p.st === 1 ? ' stop' : ' stops')) : '') +
+        (p.end ? tile('end', 'Reached the end', p.end, null, caps.end || 'lowest score ' + p.sc) : '') +
+        '<span class="as-eq" aria-hidden="true">=</span>' +
+        '<span class="as-tile as-total k-score"><small>Score</small><b>' + p.sc + '</b><u>' + esc(caps.of || 'of 100') + '</u></span></div>' +
+      (p.mn ? '<p class="as-parthint">Wrong notes shrink what rhythm and tempo can add.</p>' : '');
   };
   /* the end card's table: the goal row and the newest row only */
   A.newestHtml = function () {

@@ -9,9 +9,11 @@
    hand their panel to bind() once.
 
      the dial      a half circle, Easy on the left, Hard on the right, in
-                   the colours of the points (points.js PACES): green under
-                   70 BPM (15 at the top), amber 70–99 (17), red 100 and up
-                   (20). It stops on a classic metronome's marks (RR.TEMPO:
+                   the colours of the paces (points.js PACES): green under
+                   70 BPM, amber 70–99, red 100 and up — and under it what
+                   the tempo adds to a score (2026-12-17, the Classroom's:
+                   +1 for every 12 BPM above 72, +5 at 132). It stops on a
+                   classic metronome's marks (RR.TEMPO:
                    56 58 60 63 66 69 72 76 … 120 126 132). Drag the knob
                    round it, or tap the arc; − and + a mark at a time; the
                    arrow keys, Page Up / Down, Home / End. The middle (the
@@ -41,8 +43,11 @@
   const paceAt = i => RR.Points.paceAt(MARKS[i]);
   const clampI = i => Math.max(0, Math.min(LAST, Math.round(i)));
 
-  /* the band's words under the dial: "Moderate", and under it "up to 17 points" */
-  const bandHtml = (i, points) => { const p = paceAt(i); return '<b>' + p.name + '</b>' + (points ? '<small>up to ' + p.top + ' points</small>' : ''); };
+  /* the band's words under the dial: "Moderate", and under it what the tempo adds to a score (2026-12-17, the
+     Classroom's score: assign.js SCORE — nothing at 72, a point every 12 BPM, 5 at 132) */
+  const tempoPts = bpm => { const S = RR.Assign.SCORE; return Math.floor(Math.max(0, Math.min(S.tempoMax, (bpm - S.tempoFrom) / S.tempoPer)) + 1e-9); };
+  RR.tempoPoints = tempoPts;
+  const bandHtml = (i, points) => { const p = paceAt(i); return '<b>' + p.name + '</b>' + (points ? '<small>Tempo +' + tempoPts(MARKS[i]) + ' of ' + RR.Assign.SCORE.tempoMax + ' in the score</small>' : ''); };
   /* compound meters click on the dotted quarter */
   const beatLine = (i, beatTicks) => beatTicks === 6 ? 'In 6/8 it clicks on the dotted quarter: ' + Math.round(MARKS[i] * 4 / 6) + ' a minute.' : '';
 

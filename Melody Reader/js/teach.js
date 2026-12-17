@@ -3,8 +3,9 @@
    --------------------------------------------------------------------------
    RR.Teach — Practice (called Teach Me to Read until 2026-10-12, when the
    user renamed it: its window has Lessons · Songs · Exercises) and Songs
-   (the landing page's Songs card: a song straight through, no points —
-   G.mode.song; songMode, songAdvance, songEnd, the Songs window below).
+   (the landing page's Songs card: a song straight through, its score out
+   of 100 at the end since 2026-12-17 — G.mode.song; songMode, songAdvance,
+   songEnd, the Songs window below).
    The data is teach-data.js; 2026-10-11, the user's design. A level is played on the music card like any other
    (G.mode = { kind: 'teach', id }), with these differences:
 
@@ -64,8 +65,9 @@
   const lv = () => RR.teachLevel(T.id) || RR.TEACH[0];
   T.level = lv;
   const on = () => G.mode.kind === 'teach';
-  /* Songs (2026-10-12, the user's): a song played straight through — no points, no marks, the slides handing on so
-     the beat is kept — the whole song or a section of it (G.mode.song, from, to, practice, auto) */
+  /* Songs (2026-10-12, the user's): a song played straight through — no marks, the slides handing on so the beat is
+     kept — the whole song or a section of it (G.mode.song, from, to, practice, auto). Since 2026-12-17 a play-through
+     (first slide to last, Practice off) gets the Classroom's score out of 100 on the end card (assign.js lastRun) */
   const songMode = () => on() && !!G.mode.song;
   T.songMode = songMode;
   function range() {
@@ -125,6 +127,7 @@
       Object.assign(mode, { song: true, from: a, to: b, practice: !!song.practice, auto: song.auto !== false });
       T.at = typeof at === 'number' && at >= a && at <= b ? at | 0 : a;
       T.songStats = { slides: 0, slips: 0, metro: true };
+      RR.Assign.songReset();                                 // no assignment: nothing under way from another song
     } else {
       const m = marks();
       T.at = typeof at === 'number' && at >= 0 ? Math.min(at | 0, m.length - 1) : Math.max(0, m.indexOf(0));
@@ -205,6 +208,8 @@
   function songAdvance(running) {
     const row = RR.Assign.slideDone(running);              // an assignment: a play-through done makes a row (assign.js)
     if (row && !whole()) RR.toast(RR.Assign.rowWords(row), 4500);   // a section goes round again: say how that one went
+    // no assignment (2026-12-17): the section's score, the Classroom's way, as it goes round again
+    else if (!row && !whole() && RR.Assign.lastRun && RR.device.points) RR.toast('That time through: ' + RR.Assign.partsWords(RR.Assign.scoreParts(RR.Assign.lastRun)), 4500);
     const r = range(), st = T.songStats || (T.songStats = { slides: 0, slips: 0, metro: true });
     st.slides++; st.slips += G.slips; if (!running) st.metro = false;
     if (!autoOn()) { $('#btn-next').classList.add('ready'); return; }
@@ -390,9 +395,15 @@
     if (inClass) { statsPop(L, row); return; }        // the song's stats, and nothing else (below)
     const as = row ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
     const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
-    el.innerHTML = '<div class="rd-card te-card song-card' + (as ? ' as-card' : '') + '"><div class="te-kicker">' + (asOn ? esc(RR.Assign.get().name) : 'Songs') + '</div>' +
+    // THE SCORE (2026-12-17, the user's: Songs' end card shows the Classroom's score): the play-through's parts adding
+    // up to its score out of 100 — the same tiles as the Classroom's song-end pop. With Points off, no numbers
+    const run = asOn ? row : RR.Assign.lastRun, parts = run && run.sc != null && RR.device.points ? RR.Assign.scoreParts(run) : null;
+    const score = parts && parts.sc === run.sc ? '<div class="as-bestrun as-parts te-score"><div class="as-bestrun-head"><b>Your score</b><span>out of 100, the way the Classroom scores a song</span></div>' +
+      RR.Assign.partsHtml(parts, RR.Assign.partsCaps(run)) + '</div>' : '';
+    const noScore = !asOn && !score && RR.device.points ? '<p class="te-hint">For a score out of 100, play it from the first slide to the last, without skipping, with Practice off.</p>' : '';
+    el.innerHTML = '<div class="rd-card te-card song-card' + (as || score ? ' as-card' : '') + '"><div class="te-kicker">' + (asOn ? esc(RR.Assign.get().name) : 'Songs') + '</div>' +
       '<h3>You played ' + esc(L.title) + '!</h3>' + (asOn ? '<p class="te-say">' + esc(asSay) + '</p>' +
-        (best ? '<p class="as-best' + (best.isNew ? ' new' : '') + '">' + esc(best.text) + '</p>' : '') + as : '<p class="te-say">' + say + '</p>') +
+        (best ? '<p class="as-best' + (best.isNew ? ' new' : '') + '">' + esc(best.text) + '</p>' : '') + score + as : '<p class="te-say">' + say + '</p>' + score + noScore) +
       '<div class="rd-btns">' + (asOn && !inClass ? '<button type="button" class="pill-btn" data-songend="table">📊 My table</button>' : '') +
         '<button type="button" class="pill-btn go" data-songend="hear" data-label="▶ Hear your song">▶ Hear your song</button>' +
         '<button type="button" class="pill-btn primary" data-songend="again">↻ Play it again</button>' +
@@ -403,7 +414,7 @@
     float(true);
     if (RR.device.celebrate) RR.Sound.celebrate(3);
     const f = el.querySelector('[data-songend="again"]'); if (f) f.focus();
-    G.announce('You played ' + L.title + '! ' + say);
+    G.announce('You played ' + L.title + '! ' + say + (parts ? ' Your score: ' + RR.Assign.partsWords(parts) + '.' : ''));
   }
   T.songEnd = songEnd;
   /* THE SONG'S STATS, inside the Classroom (2026-12-09, the user: "show the stats for that song … The user can press x
@@ -756,7 +767,7 @@
       '<header class="sheet-head"><span class="mc-ico">' + SONG_ICON + '</span><h2 id="sw-title">Songs</h2>' +
       '<button class="icon-btn close" data-sw="close" type="button" aria-label="Close">×</button></header>' +
       '<div class="pick-body">' +
-        RR.note('sw', 'A song, all the way through: each slide hands on to the next the moment you finish it, so you can keep a steady beat — with the metronome (in Tools) too. No points: the celebration comes at the end. To work on one part, pick a section and turn Practice on.') +
+        RR.note('sw', 'A song, all the way through: each slide hands on to the next the moment you finish it, so you can keep a steady beat — with the metronome (in Tools) too. The celebration — and your score out of 100, the way the Classroom scores a song — comes at the end. To work on one part, pick a section and turn Practice on.') +
         '<h3 class="w-q">Which song?</h3><div class="mc-list sw-list">' + songs.map(row).join('') + '</div>' +
         (sets.length ? '<h4 class="sw-sub">My melodies</h4><div class="mc-list sw-list">' + sets.map(row).join('') + '</div>' : '') +
         '<h3 class="w-q">What to play</h3><div class="sw-what">' + seg('part', [['whole', 'The whole song'], ['part', 'A section']], SW.part ? 'part' : 'whole') +

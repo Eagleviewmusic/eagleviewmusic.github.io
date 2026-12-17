@@ -66,6 +66,39 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 
 ## What's built (all six phases)
 
+- **One score: the Classroom's, everywhere** (2026-12-17, the user's: "I want the scoring mechanism used in the
+  Classroom version of Melody Reader to be applied to the other score-related systems in melody reader so it's more
+  consistent"; asked and decided: totals **add up**, gold star **85**, old stats **kept aside, score charts start
+  fresh**, **Songs' end card** gets the score; Practice's checks and gold stars unchanged).
+  - **Each melody** in a Round, Games (Beat the clock, Endless) or a Battle scores out of 100 the Classroom's way:
+    `RR.Assign.scoreMelody` (assign.js) → `A.measure` → `A.scoreOf`, parts by `A.scoreParts` — Correct notes 83 (− 3
+    a wrong note for three, − 2 after) + Rhythm (On time, up to 12) + Tempo (+1 every 12 BPM over 72, 5 at 132)
+    − 2 a stop, never under 50. points.js `score` / `reading` / `starsFor` (1–20) are gone; points.js keeps
+    `rhythm`, `tempoCheck`, the paces and the dial's marks.
+  - **Short melodies** (Levels 1–3 are one bar: 2–4 notes) are too short for On time (it needs four neighbours):
+    `A.measure(slides, { short: true })` falls back to `A.onTimeFew` (a line through the stretch, the note furthest
+    off dropped while one is off — one late note of four is 75 %) and two notes give their tempo. The Classroom never
+    passes `short`: 400 random play-throughs measure identically before and after, and its pop's HTML is the same.
+  - **Totals add up**: a round's points, the score chip, a battle team, Beat the clock, Endless = the scores added up.
+    The round's end card shows the round's points in the Classroom's parts (`A.addParts` → `A.partsHtml`,
+    "points of 500"). The melody's float shows +score; the screen reader hears its parts (`A.partsWords`).
+  - **Stars and gold**: ★ 50–74 · ★★ 75–84 · ★★★ 85+ (`A.starsOf`, the old Score goal stars) — the ladder, Level n+1
+    (4 of 5 at ★★), My stats' "How your melodies scored". Gold star 85 by default (`RR.GOLDS` 75 / 80 / 85 / 90; an old
+    mark maps 8→75, 11→85, 13→85, 16→90, so links and saved practices read). The streak: every note right.
+  - **My stats**: scores file v 3 — `History.to100` moves each player's old 1–20 points aside once (days' `p`→`p20`,
+    `t`→`t20`; the log and best round → `old20`; levels' `bests`→`bests20`; old games and the clock's / Endless's
+    records marked `p20`, shown without points). Days gain `q` (melodies scored out of 100) for Average score.
+    Melodies, notes, gold stars, days, time and the ladder's stars stay. A battle saved before (no `s: 100`) starts again.
+  - **Songs**: a play-through (first slide to last, Practice off) gets the same parts tiles on the end card, with or
+    without an assignment (`A.lastRun` — measured, kept nowhere); a skipped run says how to get a score; a section's
+    time round is a toast. Songs sessions now come with points on (`RR.formatPoints`); a Songs session saved with
+    points off before (the format's, not a choice) is on once (`s100`). Points off = no numbers, as ever.
+  - **The dial**: "Moderate · Tempo +2 of 5 in the score" (`RR.tempoPoints`). Settings → Points explains the score.
+  - Tests 207 (new: scoreMelody = scoreOf, parts adding up, short melodies, stars, gold marks, `to100`, Songs points).
+    Tried on 8816: a Level 1 round (96 · 81 · 83 · 93 · 77 = 430 of 500, parts on the card, a new best), My stats after
+    the move, Hot Cross Buns' end card (81), a skipped run's hint, the dial, a two-team battle (97 vs 80).
+    `?v=score100` on style.css and the 12 changed scripts.
+
 - **Sharps and flats** (2026-12-09, the user's: "along with the rhythms, give the chance to make a note flat or sharp.
   The will change the bar color a little, and make a sharp or flat in the music. Rainbow Xylophone does this as well").
   Make a melody's dock has a **♯/♭** button (or the # key) beside the note values: every bar then shows a ♯ over its
@@ -964,7 +997,8 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
   matched to the note its click said was due — `RR.Points.follower`, gone —
   so coming in two beats late made the first strike note 3.) Practice has no
   count-in run (it had a "That would be 14 points" one until 2026-10-05).
-- **Points: 1–20 a melody** (`js/points.js`) — *since 2026-10-13 one score
+- **Points: 1–20 a melody** (`js/points.js`) — *GONE 2026-12-17: every melody scores out of 100 the Classroom's way
+  (One score, at the top). Since 2026-10-13 it had been one score
   for every Test, by the player's own tempo: see* The tempo dial and one
   score for every Test *at the top. What follows is how it was:* **1–8** finding the notes
   (first try 1, second ½); **9–12** every note first time in your own steady
@@ -1195,7 +1229,7 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 | `js/levels.js` | the ladder, the defaults, `sanitize`, the gold star's marks, My sessions (their Format, points, picks — `RR.SESSION_FORMATS`, `RR.formatPoints`, `setFormat`; `RR.sessionName`) |
 | `js/game.js` | the card, Find the notes / No slips, scoring, rounds, games, Play; `RR.Scores` |
 | `js/beat.js` | Count me in: the count-in, the metronome (at `G.tempo`) |
-| `js/points.js` | what a try is worth (1–20, `score`: the notes, the rhythm and the player's tempo), the stars, the paces (Slow · Moderate · Fast by tempo), the dial's marks (`RR.TEMPO`, `RR.snapTempo`, `RR.beatTempo`) |
+| `js/points.js` | the rhythm (`rhythm`: a least-squares line, the player's tempo), Practice's `tempoCheck`, the paces (Slow · Moderate · Fast by tempo), the dial's marks (`RR.TEMPO`, `RR.snapTempo`, `RR.beatTempo`) — what a melody is worth is assign.js `scoreMelody` since 2026-12-17 |
 | `js/dial.js` | the metronome's tempo dial (2026-10-13): drawn in Tools and the battle's pop-up, its pointer, keys and − / + (`RR.Dial.html/bind`) → `G.setTempo`; Click · Drum beat above it (`RR.Dial.soundHtml`) → `G.setBeatSound` |
 | `js/drums.js` | the drum beat (2026-10-13): the user's beats per meter (`RR.DRUM_BEATS`), a meter's bar of hits (`RR.Drums.bar`), an Ostinato Builder song read as lines (`fromOstinato`) |
 | `lib/instruments/` | Ostinato Builder's drum kit (the shared `virtual-instruments.js`, vendored 2026-10-13) |
@@ -1212,7 +1246,7 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 | `js/home.js` | the home page, and the three views (`RR.View`: home · play · stats) with the browser's Back |
 | `js/drop.js` | the level box's drop-down: what can be changed about what is playing (2026-10-08) |
 | `js/teach-data.js` | Teach Me to Read's six levels and their exercises, the staff's lit lines, the gold-star rule, each player's marks; your units (`RR.TeachUnits`, a unit built from its set); the look (`RR.teachLook`, `RR.teachStaff`) (pure, tested) |
-| `js/assign.js` | assignments (2026-12-07): the assignment made safe, a play-through measured, rows judged against the goal row, the counts, the CARD the Classroom draws; the tracker (slideDone, wrong, listen); the record; `window.MelodyReaderWork` |
+| `js/assign.js` | assignments (2026-12-07): the assignment made safe, a play-through measured, rows judged against the goal row, the counts, the CARD the Classroom draws; the tracker (slideDone, wrong, listen); the record; `window.MelodyReaderWork`; since 2026-12-17 THE score for every melody (`scoreMelody`, `starsOf`, `addParts`, `partsHtml`, `partsWords`, `onTimeFew`) and Songs' run without an assignment (`lastRun`, `songReset`) |
 | `js/setup.js` | Library → Set up for students (2026-12-07): the four-part page, the table builder, My assignments |
 | `js/tools.js` | Tools, in every mode: the panel (metronome, Computer Keyboard, Auto-Next Slide, Note Colors, Staff Color, Text Below the Notes), where its changes are kept, the staff's lines (`RR.Tools.staff`), the computer keyboard picture (2026-10-12) |
 | `js/teach.js` | Teach Me to Read on the music card: checks and gold stars, Next, Auto-Next, the end card, the home card's window (levels, your units, Make a unit) and the drop-down |
@@ -1230,7 +1264,9 @@ changes to the levels, `{ n: practice }`, 2026-10-08), `rainbow_reader_scores_v1
 rounds, the ladder's stars, first-try counts per note, mix-ups, totals —
 and since 2026-10-07 My stats' `days`, `log`, `games`, `rec`, `since`, with
 totals `points` `gold` `made` `rounds` `secs` beside the old three; an
-older file just lacks them and gains them on first use, so no new key),
+older file just lacks them and gains them on first use, so no new key;
+v 3 since 2026-12-17: points are scores out of 100, the old 1–20 ones kept
+aside — `p20`, `t20`, `old20`, `bests20`, `scale: 100`, `scaleSince`),
 `rainbow_reader_teach_v1` (Teach Me to Read's marks per player, `{ L1: [0|1|2 × 5] … }`, 2026-10-11; a unit's
 as `{ 'U:<set id>': { <melody key>: 1|2 } }`, 2026-10-12), `rainbow_reader_teach_units_v1` (your units: `{ v: 1,
 units: [{ set, at }] }`, this browser's, 2026-10-12; the device keeps `teachLook` beside it),

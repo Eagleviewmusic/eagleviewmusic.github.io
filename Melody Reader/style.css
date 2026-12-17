@@ -1981,3 +1981,14 @@ html.as-class .brand:hover .brand-name { text-shadow: none; }
 /* what an assignment turns off goes away (the controls, not greyed) */
 html.as-no-listen #btn-play:not(.metro-stop) { visibility: hidden; }
 html.as-no-practice #btn-mode { display: none; }
+
+/* (2026-12-17) ONE SCORE: the Classroom's score parts (assign.js partsHtml) on Songs' end card and at a round's end */
+.te-score { margin: 0 0 14px; text-align: left; }
+.te-hint { margin: -6px auto 14px; max-width: 460px; color: var(--ink-soft); font-size: 14.5px; font-weight: 600; }
+.rd-parts { margin: 0 0 12px; }
+.rd-parts .as-run { justify-content: center; }
+.rd-parts .as-tile { min-width: 84px; padding: 6px 10px 7px; }
+.rd-parts .as-part { min-width: 100px; }
+.rd-parts .as-tile b { font-size: 20px; }
+.rd-parts .as-total b { font-size: 28px; }
+.rd-parts .as-parthint { margin: 6px 0 0; text-align: center; }
