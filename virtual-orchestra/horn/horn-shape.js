@@ -61,14 +61,18 @@
     return out;
   }
   // A hoop round the coil's centre: keys [angle (degrees, 0 = right, 90 = top), radius from the centre, z, tube r]
+  // Between its keys each value (radius, depth, tube radius) runs on a smooth curve through them (Catmull-Rom over the
+  // angle), never a straight line from key to key: straight lines made a corner at every key, and a hoop is one bend.
   const O = [0, 2];
   function hoop(keys, every) {
-    const out = [];
-    for (let i = 0; i < keys.length - 1; i++) {
-      const a = keys[i], b = keys[i + 1], n = Math.max(1, Math.round(Math.abs(b[0] - a[0]) / (every || 7)));
+    const out = [], last = keys.length - 1;
+    const slope = (i, k) => { const a = keys[Math.max(0, i - 1)], b = keys[Math.min(last, i + 1)]; return (b[k] - a[k]) / (b[0] - a[0]); };
+    for (let i = 0; i < last; i++) {
+      const a = keys[i], b = keys[i + 1], h = b[0] - a[0], n = Math.max(1, Math.round(Math.abs(h) / (every || 7)));
       for (let s = i ? 1 : 0; s <= n; s++) {
-        const t = s / n, th = rad(a[0] + (b[0] - a[0]) * t), R = a[1] + (b[1] - a[1]) * t;
-        out.push([O[0] + R * Math.cos(th), O[1] + R * Math.sin(th), a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]);
+        const t = s / n, t2 = t * t, t3 = t2 * t, v = [a[0] + h * t];
+        for (let k = 1; k < 4; k++) v.push((2 * t3 - 3 * t2 + 1) * a[k] + (t3 - 2 * t2 + t) * h * slope(i, k) + (3 * t2 - 2 * t3) * b[k] + (t3 - t2) * h * slope(i + 1, k));
+        out.push([O[0] + v[1] * Math.cos(rad(v[0])), O[1] + v[1] * Math.sin(rad(v[0])), v[2], v[3]]);
       }
     }
     return out;
@@ -132,9 +136,12 @@
 
   // 4. Return loop: from the upper tube down the right side, along the bottom, up the left as the inner left arc,
   //    over into rotor 1 from the left
+  //    It leaves the upper tube in one even elbow and comes forward as it goes, so that along the bottom and up the
+  //    left it lies in FRONT of the body's first lap (which dives behind it: the two share one track seen from the front).
   const ret = tube('return', 'return', 'return', 'brass', [
-    [72, mUp(72), Z_MAIN, BORE_R], [88, -2, Z_MAIN], [99, -10, Z_MAIN], [104, -24, Z_MAIN],
-    ...hoop([[-22, 112, Z_MAIN, BORE_R], [-45, 118, -18, BORE_R], [-70, 124.5, -10, BORE_R], [-80, 124.2, -6, 6.6], [-90, 124, -2, 6.6], [-100, 125.9, -1, 6.6], [-112, 133.5, 0, 6.7], [-135, 140, -1, 6.8], [-160, 136, -1, 6.9], [-180, 133, -1, 7], [-198, 132, -1, 7]]),
+    [72, mUp(72), Z_MAIN, BORE_R], [84, -0.5, -18.5], [94, -6.5, -15], [100.5, -16, -10], [103.8, -28, -5.5],
+    ...hoop([[-22, 112, -3.5, BORE_R], [-35, 115.5, -2.5, BORE_R], [-50, 119.5, -2, BORE_R], [-65, 122.5, -2, BORE_R], [-80, 124.2, -2, 6.6], [-92, 125.2, -2, 6.6], [-102, 127.5, -2, 6.6], [-112, 131.5, -2, 6.7],
+      [-124, 136.5, -2, 6.7], [-135, 139.5, -2, 6.8], [-147, 139.5, -2, 6.8], [-160, 136.5, -1.5, 6.9], [-180, 133, -1, 7], [-198, 132, -1, 7]]),
     [-121, 52, 0, 7], [-108, 64, 2, 6.9], [-90, 69.5, 5, 6.8], [-72, 66.5, 9, 6.6], [-60, 62.3, Z_PORT, BORE_R], [-52, 60, Z_PORT, BORE_R],
   ]);
   ferrule(ret, -6, 12, 0.8);
@@ -188,36 +195,51 @@
   //    bottom, then ONE WHOLE LAP hidden behind the other hoops (up the left, over the top behind the ring, down the
   //    right behind the bell tail), along the bottom again as the lowest hoop and up the left as the outer ring.
   //    (Without that lap the open horn comes out 0.8 m too short for a horn in F; the close-up of the bottom of the
-  //    coil shows a tube peeping from behind the upper hoop.) It dips back where the bell crosses in front.
+  //    coil shows a tube peeping from behind the upper hoop.)
+  //    Every hoop is one smooth bend (the photo's outline, read pixel by pixel round the coil's centre, is a spiral
+  //    with no flat run and no corner). Depths: the first lap dives behind the return loop as it leaves rotor 3, lies
+  //    at -17 along the bottom, and goes on back to -35.5 up the left, where it must pass BEHIND the main tuning
+  //    slide's crook; it stays there over the top (one flat hoop), then comes forward down the right.
   const body = tube('body', 'body', 'body', 'brass', [
-    [R3[0] + 11, R3[1] + 2, Z_PORT, BORE_R], [61, 44.8, 8, BORE_R], [77, 40.5, 3, 6.6], [93, 31, 0, 6.7], [105, 17, 0, 6.8],
-    ...hoop([[-3.4, 113.5, 0, 6.8], [-25, 116.5, -6, 6.8], [-50, 121.5, -14, 6.8], [-70, 127.5, -16, 6.8], [-80, 128.2, -15.5, 6.8], [-90, 128.5, -15, 6.8], [-100, 130.5, -15, 6.8], [-112, 137, -15, 6.8], [-135, 144, -16, 6.9], [-160, 145, -13, 6.9],
-      [-180, 146, -12, 7], [-205, 146, -13, 7], [-222, 146, -20, 7], [-240, 145, -28, 7], [-255, 143.5, -30, 7], [-270, 143, -31, 7.1], [-285, 141, -33, 7.1], [-300, 137, -35, 7.2], [-315, 132, -29, 7.2],
-      [-330, 129, -18, 7.3], [-345, 128, -11, 7.3], [-360, 128, -12, 7.4], [-385, 131, -16, 7.6], [-410, 143, -20, 7.8], [-422, 149.5, -19, 7.9], [-431, 154.4, -17, 8], [-440, 148.3, -12, 8.1], [-450, 146, -7, 8.2], [-460, 148.3, -3, 8.3], [-469, 154.4, 0, 8.4], [-480, 157.5, 0, 8.5], [-489, 158, 0, 8.6],
-      [-510, 156.5, 0, 8.6], [-526.7, 153.5, 0, 8.6]]),
+    [R3[0] + 11, R3[1] + 2, Z_PORT, BORE_R], [61, 44.8, 9, BORE_R], [77, 40.5, 4, 6.6], [93, 31, -2, 6.7], [105, 17, -7, 6.8],
+    ...hoop([[-3.4, 114, -11, 6.8], [-14, 116.5, -16.5, 6.8], [-25, 117.3, -17.5, 6.8], [-40, 119.5, -17, 6.8], [-55, 122.5, -17, 6.8], [-70, 126, -17, 6.8], [-85, 128.5, -17, 6.8], [-100, 131.5, -18, 6.8], [-112, 136, -20, 6.8],
+      [-124, 140.5, -23, 6.9], [-135, 143.5, -26.5, 6.9], [-148, 145, -30.5, 6.9], [-160, 145.5, -33.5, 6.9], [-170, 145.8, -35, 7], [-180, 146, -35.5, 7], [-205, 146, -35.5, 7], [-222, 146, -35.5, 7], [-240, 145, -35.5, 7],
+      [-255, 143.5, -35.5, 7], [-270, 142.5, -35.5, 7.1], [-285, 140.5, -35.5, 7.1], [-300, 137, -35.5, 7.2], [-315, 132.5, -30, 7.2], [-330, 129.5, -21, 7.3], [-345, 128.5, -15.5, 7.3],
+      // the second lap: inside the bell tail down the right, round the bottom as the lowest hoop, up the left as the outer ring
+      [-360, 129, -14.5, 7.4], [-375, 131, -15, 7.5], [-390, 133, -16.5, 7.6], [-405, 135.5, -18.5, 7.8], [-420, 139.5, -18, 7.9], [-435, 143.8, -14.5, 8], [-450, 147, -9, 8.2], [-460, 148, -7, 8.3], [-468, 149.5, -5.5, 8.4],
+      [-476, 151.5, -4.5, 8.5], [-484, 153.4, -3.8, 8.5], [-495, 155.5, -3.5, 8.6], [-505, 156.5, -3.5, 8.6], [-512, 156.7, -3.5, 8.6], [-520, 155.9, -3.5, 8.6], [-526.7, 155.5, -3.5, 8.6]]),
   ]);
   ferrule(body, 14, 15, 0.8);                                             // the nickel sleeve as it leaves rotor 3
-  // 7. Bell tail: the outer ring carries on over the top and down the right as the fattest tube, comes forward and
+  // 7. Bell tail: the outer ring carries on over the top and down the right as the fattest tube and
   //    leaves the coil at the lower right. It ends at the bell's screw ring.
-  const RIM = [-36, -320, -23], RIM_R = 156;
+  //    Its centre line was taken off the photo's outline (the row-by-row edge, less the tube's radius): from the right
+  //    side of the coil it is ONE circular bend of radius 189.5 mm (centre -41.1, -6.6) that runs out straight along
+  //    the bell's axis from 255 mm back from the rim. In depth it does the same: level beside the coil, then one even
+  //    bend back until it lies along the axis. It never swings forward first: that made a kink above the screw ring.
+  const RIM = [-38, -318.5, -77.5], RIM_R = 156;
   const AX = (() => { const c = Math.cos(rad(13.4)), s = Math.sin(rad(13.4)); return [0.6 * c, 0.8 * c, s]; })();   // from the rim back up the bell
   const back = d => [RIM[0] + AX[0] * d, RIM[1] + AX[1] * d, RIM[2] + AX[2] * d];
   // [mm back from the rim, outside radius], measured across the flare in the photo
   // (smoothed so that it opens faster and faster toward the rim, never slower: a wobble shows as dents in a mirror finish)
-  const FLARE = [[160, 32.4], [154, 33.5], [140, 36.5], [125, 40.3], [110, 44.8], [100, 48.3], [85, 54.8], [70, 63.5], [55, 76], [40, 96], [30, 110.5], [20, 125.5], [12, 137.5], [5, 149], [0, RIM_R + 1]];
+  const FLARE = [[160, 31.1], [154, 32.3], [140, 35.3], [125, 39.2], [110, 44.2], [100, 48.2], [85, 55.6], [70, 64.6], [55, 76], [40, 96], [30, 110.5], [20, 125.5], [12, 137.5], [5, 149], [0, RIM_R + 1]];
   const TAIL_END = [...back(FLARE[0][0]), FLARE[0][1]];
+  const BEND = { c: [-41.1, -6.6], r: 189.5, from: 2.6, to: -36.87 };       // the tail's last bend: degrees round its own centre
+  const bendPts = [[-4, 13.85], [-10, 14.3], [-16, 15], [-22, 16], [-28, 17.4], [-34, 19.1]].map(([a, r]) => {
+    const along = BEND.r * rad(BEND.from - a), all = BEND.r * rad(BEND.from - BEND.to);      // mm round the bend so far, and in all
+    return [BEND.c[0] + BEND.r * Math.cos(rad(a)), BEND.c[1] + BEND.r * Math.sin(rad(a)), -3 - Math.tan(rad(13.4)) * along * along / (2 * all), r];
+  });
   const tail = tube('tail', 'tail', 'tail', 'brass', [
-    ...hoop([[-166.7, 153.5, 0, 8.6], [-200, 153, 0, 8.8], [-228, 151, 0, 9.1], [-250, 147, 0, 9.3], [-270, 144.5, 0, 9.5], [-300, 144, 0, 10.5], [-325, 146, -1, 11.5], [-345, 148, -2, 12.5], [-360, 148.3, -3, 13.6]]),
-    [148.5, -25, -3, 13.9], [147, -50, -2, 14.6], [143, -75, -1, 15.6], [135.5, -100, 2, 17.2], [123.5, -124, 7, 19.5], [106.5, -143, 13, 22.5],
-    [90.5, -157.5, 19.5, 25], [78, -170, 20, 27.5], [...back(176), 29.5], TAIL_END,
+    ...hoop([[-166.7, 155.5, -3.5, 8.6], [-176, 154.3, -3, 8.7], [-188, 153.2, -1.5, 8.8], [-200, 151.7, -0.4, 8.8], [-216, 150.6, 0, 9], [-228, 149.2, 0, 9.1], [-240, 147.3, 0, 9.2], [-256, 145.5, 0, 9.4], [-272, 144.5, 0, 9.6],
+      [-288, 144, 0, 10], [-304, 143.6, 0, 10.7], [-320, 143.9, -0.5, 11.4], [-336, 144.7, -2, 12.2], [-348, 146, -2.8, 12.9], [-360, 148.2, -3, 13.6]]),
+    ...bendPts, [...back(254.6), 19.9], [...back(240), 21.15], [...back(220), 22.9], [...back(205), 24.4], [...back(192), 25.8], [...back(180), 27.4], TAIL_END,
   ]);
-  sleeve([-153.8, -24, 0], [-151.3, -40, 0], 9.6, 'tail', 'tail');           // the joint sleeve on the left
+  ferrule(tail, 2.5, 16, 1);                                                 // the joint sleeve on the left
   // 8. Bell flare: from the screw ring to the rim. Its mouth faces down-left and AWAY from the cap face (about 13
   //    degrees): the catalogue photo shows the outside of the flare.
   const flare = tube('flare', 'flare', 'flare', 'brass', FLARE.map(([d, r]) => [...back(d), r]));
   const bell = {
     c: RIM, n: [-AX[0], -AX[1], -AX[2]], r: RIM_R + 1, bead: 1.9,
-    ring: { c: [TAIL_END[0], TAIL_END[1], TAIL_END[2]], n: [-AX[0], -AX[1], -AX[2]], r: 32.5, len: 9 },   // the knurled screw ring
+    ring: { c: [TAIL_END[0], TAIL_END[1], TAIL_END[2]], n: [-AX[0], -AX[1], -AX[2]], r: FLARE[0][1] + 0.1, len: 9 },   // the knurled screw ring
     profile: FLARE,                                              // [mm back from the rim, outside radius]
   };
 
@@ -246,18 +268,21 @@
       pts: [[-156, 126, -12], [-140, 125.3, -11], [-126, 122.5, -8], [-118.5, 113.5, 2], [-118.5, 101.5, 9.6], [-125.5, 89, 10], [-134, 76.5, 10]] },
     // the guard under the coil: a long thin strip soldered flat to the underside of the lowest hoop
     { id: 'guard', metal: 'brass', part: 'body', width: 5, thick: 1, face: [0, -1, 0],
-      pts: [[-36, -153.9, -2], [-21, -154.9, -4], [-6, -155.1, -6]] },
+      pts: [-36, -22, -8, 5, 17].map(x => { const p = body.pts.filter(q => q[1] < -120 && Math.abs(q[0] - x) < 1.5).reduce((a, b) => (b[1] < a[1] ? b : a)); return [p[0], p[1] - p[3] - 0.5, p[2]]; }) },
   ];
   const ring = { c: [-32, -70, -8], r: 10, tubeR: 2, from: [-32, mLow(-32) - 3, Z_MAIN + 5] };   // the small fixed ring under the 2nd slide
   post([-146.5, 80, 0], [-131, 76, -3], 1.8, 'body');                        // ring to inner arc, upper
-  post([-150.5, -55, 0], [-133.5, -51, -5], 1.8, 'body');                    // ring to inner arc, lower
-  post([136, -5, -3], [119, -4, 0], 1.8, 'body');                          // bell tail to tube A
-  post([31, -149, -9], [45, -164.5, 9], 2, 'body');                          // hoops to the bell tail, above the screw ring (it stays with the body)
-  post([-42.5, -128, -9], [-43, -147, -5], 1.6, 'body');                     // between the two bottom hoops
+  post([-150.5, -55, -3], [-136.5, -52.5, -29], 1.8, 'body');                // ring to the hidden lap behind it, lower
+  post([136, -5, -3], [118.5, -4, -7], 1.8, 'body');                       // bell tail to tube A
+  { // hoops to the bell tail, above the screw ring (it stays with the body): from under the lowest hoop to the nearest side of the tail
+    const a = [31, -146, -13.5], c = back(183), l = Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]), k = 25.5 / l;
+    post(a, [c[0] + (a[0] - c[0]) * k, c[1] + (a[1] - c[1]) * k, c[2] + (a[2] - c[2]) * k], 2, 'body');
+  }
+  post([-42.3, -123, -2.5], [-43.2, -138, -4.5], 1.6, 'body');               // between the two bottom hoops
   post([-66, -3, Z_SLIDE], [-47, -8, Z_SLIDE], 1.5, 'valves', 'nickel');     // between the 1st slide's legs
   post([-26, -8, Z_SLIDE], [-8, -12, Z_SLIDE], 1.5, 'valves', 'nickel');     // between the 1st and 2nd valves' legs
   post([-2, -48, Z_SLIDE], [9, -51, Z_SLIDE], 1.5, 'valves', 'nickel');      // between the 3rd valve's legs
-  post([104, -113, 16], [112, -122, 6], 1.5, 'v3slide');                     // on the big loop
+  post([104, -113, 16], [111.5, -121.5, 0.8], 1.5, 'v3slide');               // on the big loop
 
   // ----- how each part comes off -----
   const parts = {
@@ -283,7 +308,7 @@
     { id: 'v3', text: '3rd valve slide', at: [132, -62, 22], part: 'v3slide' },
     { id: 'tail', text: 'Bell tail', at: [148, 20, -3], part: 'tail' },
     { id: 'bellRing', text: 'Bell ring (the bell screws off)', at: [TAIL_END[0] + 26, TAIL_END[1] - 20, TAIL_END[2]], part: 'tail' },
-    { id: 'flare', text: 'Bell flare', at: [20, -300, 0], part: 'flare' },
+    { id: 'flare', text: 'Bell flare', at: [20, -300, RIM[2] + 22], part: 'flare' },
   ];
 
   // the open horn's length along the air's path (a check: a horn in F is about 3.86 m)
@@ -295,6 +320,6 @@
     tubes, sleeves, posts, saddles, straps, rotors, levers, rod, hooks, ring, mouthpiece, bell, parts, lights, labels,
     centre: O, legLean: 15, lengths: { open: Math.round(open), v1: Math.round(valveLen(1)), v2: Math.round(valveLen(2)), v3: Math.round(valveLen(3)) },
     tubeById: id => tubes.find(t => t.id === id),
-    version: 6,
+    version: 7,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
