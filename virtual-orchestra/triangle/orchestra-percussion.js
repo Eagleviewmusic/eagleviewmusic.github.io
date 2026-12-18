@@ -1,4 +1,4 @@
-// The Virtual Orchestra: what the percussion share (triangle, woodblocks, castanets, tambourine, timpani, snare drum).
+// The Virtual Orchestra: what the percussion share (triangle, woodblocks, castanets, tambourine, timpani, snare drum, xylophone).
 //
 // These instruments have no notes to finger, so instead of a note pad each one has TEN RHYTHMS, one bar long:
 // five in 4/4 and five in 6/8, easy at the top. Press one and it plays once; with Repeat on it goes round until Stop.
@@ -36,6 +36,12 @@
 // the rim). How the drum is set (snares on or off, sticks or brushes, …) is the player's choice, never a rhythm's:
 // every rhythm plays on the drum as it stands. When the brushes are picked up it calls app.renotate(), which also
 // shows the rhythm's words again (its tipText says what the same notes mean for brushes).
+//
+// THE XYLOPHONE has whole tunes' worth of notes, chords and stickings, so it draws its own notation: `notate(r)`
+// (it borrows the glyphs from here: OrchestraPercussion.GLYPHS, .glyph, .SS, .GS). It also has TWO sets of ten
+// examples, one for two mallets and one for four: each rhythm says its `slot` (0 to 9: its key and its number), and
+// `shown(r)` says whether it is on the page now; when the player picks up the other mallets the file calls
+// app.reshow(). Instruments without these hooks are untouched: slot = the rhythm's place in the list, all shown.
 (function (global) {
   'use strict';
 
@@ -551,7 +557,9 @@
 
     // ----- the ten rhythm buttons: 4/4 down the left, 6/8 down the right -----
     const pad = $('rhythmPad');
-    const notate = r => inst.pitched ? engravePitched(r, inst) : engrave(r, inst);
+    const notate = r => inst.notate ? inst.notate(r) : inst.pitched ? engravePitched(r, inst) : engrave(r, inst);
+    // (an instrument with more than one set of ten, the xylophone: which are on the page, and each one's key)
+    const shown = r => !inst.shown || inst.shown(r), slotOf = r => r.slot == null ? r.i : r.slot;
     // every rhythm written again (the timpani, after a drum is tuned to another note); the note sounding stays lit
     function renotate() {
       buttons.forEach((b, i) => {
@@ -564,8 +572,8 @@
     pad.innerHTML = ['4/4', '6/8'].map(m =>
       `<div class="meter-head">${m} time <small>${METERS[m].say}</small></div>` +
       rhythms.filter(r => r.meter === m).map(r =>
-        `<button type="button" class="rhythm-btn" data-r="${r.i}" title="Press ${KEYS[r.i]} to play it" aria-label="Rhythm ${r.i + 1}: ${esc(r.name)}, in ${m} time">
-          <span class="rb-top"><span class="rb-key">${KEYS[r.i]}</span><span class="rb-name">${esc(r.name)}</span><span class="rb-state"></span></span>
+        `<button type="button" class="rhythm-btn" data-r="${r.i}"${shown(r) ? '' : ' hidden'} title="Press ${KEYS[slotOf(r)]} to play it" aria-label="Rhythm ${slotOf(r) + 1}: ${esc(r.name)}, in ${m} time">
+          <span class="rb-top"><span class="rb-key">${KEYS[slotOf(r)]}</span><span class="rb-name">${esc(r.name)}</span><span class="rb-state"></span></span>
           ${notate(r)}</button>`).join('')).join('');
     const buttons = [];
     pad.querySelectorAll('.rhythm-btn').forEach(b => {
@@ -574,6 +582,13 @@
       b.addEventListener('click', () => pressRhythm(i));
       b.addEventListener('contextmenu', e => e.preventDefault());
     });
+
+    // the other set of ten comes onto the page (what was playing stops: its button may be going away)
+    function reshow() {
+      stop();
+      buttons.forEach((b, i) => { b.hidden = !shown(rhythms[i]); });
+      showTip(null);
+    }
 
     // ----- play it yourself: one button for each way to strike it (and the picture itself) -----
     const padRow = $('padRow'), pads = inst.pads || [];
@@ -614,7 +629,7 @@
     function showTip(r) {
       tipFor = r;
       tipArea.innerHTML = r
-        ? `<div><b>${r.i + 1}. ${esc(r.name)}</b> · ${r.meter}</div><div>${esc(inst.tipText ? inst.tipText(r) : r.tip)}</div>`
+        ? `<div><b>${slotOf(r) + 1}. ${esc(r.name)}</b> · ${r.meter}</div><div>${esc(inst.tipText ? inst.tipText(r) : r.tip)}</div>`
         : `<span class="hint">Press a rhythm to hear it once. Turn on Repeat to keep it going round.${pads.length ? '<br>Or play it yourself: press the picture.' : ''}${inst.hint ? '<br>' + inst.hint : ''}</span>`;
     }
     let techTimer = 0;
@@ -766,7 +781,8 @@
       if (e.key === 'Escape') { if (panel.classList.contains('open')) closeSettings(); else stop(); return; }
       if (e.target.closest && e.target.closest('input, select, textarea')) return;
       const k = e.key.toLowerCase(), i = KEYS.indexOf(k);
-      if (k.length === 1 && i >= 0 && rhythms[i]) { e.preventDefault(); pressRhythm(i); return; }
+      const byKey = k.length === 1 && i >= 0 ? rhythms.find(r => slotOf(r) === i && shown(r)) : null;
+      if (byKey) { e.preventDefault(); pressRhythm(byKey.i); return; }
       if (k === 'r') { setRepeat(!repeat); return; }
       const p = pads.find(p => p.key === k);
       if (p) { e.preventDefault(); strike(p); }
@@ -865,11 +881,11 @@
     setPicture(settings.picture, true);
 
     // (for looking at it from the console, and for testing: OrchestraPercussion.app)
-    const app = { inst, play, stop, strike, rhythms, settings, setRepeat, setTempo, setPicture, renotate, showTech, ensureAudio, panel, get view3d() { return solid; }, get playing() { return playing ? playing.r.i : null; }, get audio() { return { ctx, lib, voice }; } };
+    const app = { inst, play, stop, strike, rhythms, settings, setRepeat, setTempo, setPicture, renotate, reshow, showTech, ensureAudio, panel, get view3d() { return solid; }, get playing() { return playing ? playing.r.i : null; }, get audio() { return { ctx, lib, voice }; } };
     global.OrchestraPercussion.app = app;
     if (inst.ready) inst.ready(app);       // the instrument's own part of the page (the timpani's pedals and tuning)
     return app;
   }
 
-  global.OrchestraPercussion = { start, parseRhythm, engrave, engravePitched, makeLib, METERS };
+  global.OrchestraPercussion = { start, parseRhythm, engrave, engravePitched, makeLib, METERS, GLYPHS, glyph, SS, GS };
 })(window);
