@@ -1,12 +1,16 @@
 /* engine.js — Worksheet Builder.
 
-   The library is a list of STYLES (styles/*.js). Each style has default
-   content (`data`), a `render(h, d)` that draws it, an optional `key(h, d)`
-   for the answer key, and an optional `unit` — the array of questions a
-   teacher can pick one by one. Everything a student reads is data, so the
-   same data can be typed over on the page, rewritten by Claude, and printed.
+   The library is a list of STYLES (styles/*.js) filled in by TOPICS
+   (topics/<id>/<id>.js). A style is the layout: a `render(h, d)` that draws
+   it, an optional `key(h, d)` for the answer key, an optional `unit` — the
+   array of questions a teacher can pick one by one — and a `check(d)` that
+   lists what is wrong with a piece of content. A topic is the content: for
+   each style id it covers, the data that style draws (Ballet covers all).
+   Everything a student reads is data, so the same data can be typed over on
+   the page, rewritten by Claude, and printed.
 
-   A worksheet ITEM is { uid, sid, data, pick, pics, hist, lib }:
+   A worksheet ITEM is { uid, topic, sid, data, pick, pics, hist, lib }:
+     topic the topic it was taken from
      sid   the style it comes from
      pick  null = the whole set, or the indexes of the questions picked
      pics  picture overrides by slot: { gone:true } or { img:id, w, h }
@@ -16,10 +20,42 @@
   'use strict';
 
   /* ============================================================ registry */
-  const WS = window.WS = { parts: [], styles: [], byId: {} };
+  const WS = window.WS = { parts: [], styles: [], byId: {}, topics: [], topicById: {} };
   let curPart = null;
   WS.part = p => { curPart = Object.assign({ styles: [] }, p); WS.parts.push(curPart); };
   WS.style = def => { def.partN = curPart.n; curPart.styles.push(def); WS.styles.push(def); WS.byId[def.id] = def; };
+  /* a topic = { id, name, icon, title (the worksheet title it starts with), about, grade, made,
+     ideas (rewrite suggestions), data: { styleId: content } } — see topics/HOW-TO-ADD-A-TOPIC.md.
+     A topic Claude wrote also carries "brief" (the plan it was written from) and "writer".
+     A DRAFT (draft: true) is one Step 1 wrote that is not saved into the folder yet (writer.js). */
+  WS.topic = t => { t.data = t.data || {}; WS.topics.push(t); WS.topicById[t.id] = t; };
+  WS.untopic = id => { const t = WS.topicById[id]; if (!t) return; WS.topics.splice(WS.topics.indexOf(t), 1); delete WS.topicById[id]; };
+  const topicData = (tid, sid) => { const t = WS.topicById[tid]; return t && t.data[sid]; };
+
+  /* Which topics load is listed in topics/topics.js (WS.topicFiles([{ id, v }…])); each one is
+     topics/<id>/<id>.js. The list is fetched fresh every time, so a topic saved a moment ago shows up. */
+  WS.topicFiles = list => { WS.topicList = list; };
+  WS.missingTopics = [];
+  const loadScript = src => new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = false;                   // async=false: they run in the order they were added
+    s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  });
+  WS.loadTopics = async (base) => {
+    base = base || '';
+    WS.topicList = null;
+    try { await loadScript(base + 'topics/topics.js?t=' + Date.now()); } catch (e) { console.warn(e.message); }
+    const list = WS.topicList || [{ id: 'ballet', v: '' }];
+    await Promise.all(list.map(t => loadScript(`${base}topics/${t.id}/${t.id}.js?v=${encodeURIComponent(t.v || '')}`)
+      .catch(e => { console.warn(e.message); WS.missingTopics.push(t.id); })));
+  };
+
+  /* Author mode = this Mac (localhost): Step 1 (Write a topic with AI) shows. On the website
+     teachers get only Choose and Edit & print, and need no API key. ?author turns it on anywhere;
+     ?teacher turns it off here (to see the app the way teachers do). */
+  WS.author = !/[?&]teacher\b/.test(location.search) &&
+    (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || location.protocol === 'file:' || /[?&]author\b/.test(location.search));
 
   /* ============================================================ helpers */
   const $ = (s, el) => (el || document).querySelector(s);
@@ -61,7 +97,8 @@
 
   /* ============================================================ state */
   const LS = 'wsb_state_v1', LSS = 'wsb_settings_v1';
-  const fresh = () => ({ v: 1, title: 'Ballet & The Nutcracker', items: [], opts: { key: true, labels: false } });
+  // title '' = use the topic's own title (set at start, once the topic files have loaded)
+  const fresh = () => ({ v: 2, topic: 'ballet', title: '', items: [], opts: { key: true, labels: false } });
   let state = (() => { try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(LS))); } catch (e) { return fresh(); } })();
   let view = 'choose';
   function save() {
@@ -73,7 +110,8 @@
   }
   const settings = () => Object.assign({ apiKey: '', model: 'claude-opus-5-5' }, (() => { try { return JSON.parse(localStorage.getItem(LSS)) || {}; } catch (e) { return {}; } })());
   const itemBy = u => state.items.find(i => i.uid === u);
-  const libItem = sid => state.items.find(i => i.sid === sid && i.lib);
+  const curTopic = () => WS.topicById[state.topic] || WS.topics[0];
+  const libItem = sid => state.items.find(i => i.sid === sid && i.lib && i.topic === curTopic().id);
 
   /* ============================================================ pictures (IndexedDB) */
   const IMG = (() => {
@@ -147,9 +185,15 @@
       },
       lines: (n, cls) => `<div class="lines ${cls || ''}">${'<div class="ln"></div>'.repeat(Math.max(0, n | 0))}</div>`,
       blank: w => `<span class="blank" style="width:${w || 130}px"></span>`,
+      /* which activity prints a shared reading passage: in the library, the topic's first passage
+         style with the same text ({ sid }); on a worksheet, the first item with it */
       passageOwner(paras) {
         const key = JSON.stringify(paras);
-        return state.items.find(it => WS.byId[it.sid].passage && JSON.stringify(it.data.paras) === key);
+        if (mode === 'browse') {
+          const t = WS.topicById[item.topic], sid = t && WS.styles.find(s => s.passage && t.data[s.id] && JSON.stringify(t.data[s.id].paras) === key);
+          return sid ? { sid: sid.id, uid: 'lib-' + sid.id } : null;
+        }
+        return state.items.find(it => WS.byId[it.sid] && WS.byId[it.sid].passage && JSON.stringify(it.data.paras) === key);
       }
     };
   }
@@ -186,13 +230,20 @@
 
   /* ============================================================ library (Choose) */
   function buildLibrary() {
-    let html = `<div class="libhead"><h1>Pick your activities</h1>
+    const T = curTopic();
+    const parts = WS.parts.map(p => ({ p, styles: p.styles.filter(s => T.data[s.id]) })).filter(x => x.styles.length);
+    const count = parts.reduce((a, x) => a + x.styles.length, 0);
+    let html = `<div class="topicbar" role="group" aria-label="Topic"><b>Topic</b>${WS.topics.map(t =>
+        `<button type="button" class="topicbtn${t === T ? ' on' : ''}${t.draft ? ' isdraft' : ''}" data-topic="${t.id}" aria-pressed="${t === T}">${t.icon || '📚'} ${esc(t.name)} <small>${WS.styles.filter(s => t.data[s.id]).length}</small>${t.draft ? ' <em>draft</em>' : ''}</button>`).join('')}
+        <span class="topicabout">${esc([T.about, T.grade].filter(Boolean).join(' · '))}</span></div>
+      ${T.draft && WS.writer ? WS.writer.bannerHTML(T) : ''}
+      <div class="libhead"><h1>Pick your activities</h1>
       <p>Click an activity's <b class="demo-num">number</b> to take the whole set, or the <b class="demo-plus">＋</b> beside a single question to take just that one. Chosen activities and questions turn <b class="demo-green">green</b>.
       Your picks gather on the right. When you're done, press <b>Done — show my worksheet</b>.</p></div>`;
-    WS.parts.forEach(p => {
+    parts.forEach(({ p, styles }) => {
       html += `<div class="part" id="part${p.n}"><span>Part ${p.n}</span><h2>${p.title}</h2><p>${p.blurb}</p></div>`;
-      p.styles.forEach(def => {
-        const it = { uid: 'lib-' + def.id, sid: def.id, data: def.data, pick: null, pics: {} };
+      styles.forEach(def => {
+        const it = { uid: 'lib-' + def.id, topic: T.id, sid: def.id, data: T.data[def.id], pick: null, pics: {} };
         html += `<div class="card" data-sid="${def.id}">${itemHTML(it, 'browse')}</div>`;
       });
     });
@@ -207,7 +258,10 @@
         (u.tagName === 'TR' ? u.firstElementChild : u).prepend(b);
       });
     });
-    $('#rail').innerHTML = `<b>Library</b>` + WS.parts.map(p => `<a href="#part${p.n}"><small>Part ${p.n}</small>${p.title}<i>${p.styles[0].g}${p.styles.length > 1 ? '–' + p.styles[p.styles.length - 1].g : ''}</i></a>`).join('');
+    $('#rail').innerHTML = `<b>${esc(T.name)} · ${count} activities</b>` + parts.map(({ p, styles }) => `<a href="#part${p.n}"><small>Part ${p.n}</small>${p.title}<i>${styles[0].g}${styles.length > 1 && styles[styles.length - 1].g !== styles[0].g ? '–' + styles[styles.length - 1].g : ''}</i></a>`).join('');
+    $('.appbar .topic').textContent = `Music class · ${T.name} library${T.draft ? ' (draft)' : ''}`;
+    $('.appbar .logo').textContent = T.icon || '📚';
+    if (T.draft && WS.writer) WS.writer.decorateLibrary(T);
     markLibrary();
   }
 
@@ -239,7 +293,7 @@
   }
   function toggleUnit(sid, i) {
     const def = WS.byId[sid], it = libItem(sid);
-    const all = get(def.data, def.unit).map((_, k) => k);
+    const all = get(topicData(curTopic().id, sid), def.unit).map((_, k) => k);
     if (!it) { addItem(sid, [i]); changed(); return; }
     let pick = it.pick ? it.pick.slice() : all.slice();
     pick = pick.includes(i) ? pick.filter(k => k !== i) : pick.concat(i).sort((a, b) => a - b);
@@ -248,8 +302,19 @@
     changed();
   }
   function addItem(sid, pick) {
-    const def = WS.byId[sid];
-    state.items.push({ uid: uid(), sid, data: clone(def.data), pick, pics: {}, hist: [], lib: true });
+    const T = curTopic();
+    state.items.push({ uid: uid(), topic: T.id, sid, data: clone(T.data[sid]), pick, pics: {}, hist: [], lib: true });
+  }
+  /* switching topics: the worksheet keeps what is on it (topics can be mixed); an empty worksheet
+     whose title is still a topic's own title takes the new topic's title */
+  function setTopic(id) {
+    const T = WS.topicById[id];
+    if (!T || T === curTopic()) return;
+    const titles = WS.topics.map(t => t.title);
+    if (!state.items.length && (!state.title || titles.includes(plain(state.title)))) state.title = T.title;
+    state.topic = id;
+    save(); buildLibrary(); buildSide();
+    $('#stage').scrollTop = 0;
   }
   function removeItem(u, quiet) {
     const k = state.items.findIndex(i => i.uid === u);
@@ -312,7 +377,7 @@
       const total = def.unit ? (get(it.data, def.unit) || []).length : 0;
       const info = def.unit ? (it.pick ? ` · ${it.pick.length} of ${total} ${def.unitName || 'question'}s` : ` · all ${total}`) : ' · full set';
       return `<li draggable="true" data-uid="${it.uid}"><span class="grip" title="Drag to reorder">⋮⋮</span><b class="mnum">${k + 1}</b>
-        <span class="mt"><span class="mtitle">${esc(plain(it.data.kid))}</span><small>${def.style}${info}${it.lib ? '' : ' · ✨ your version'}</small></span>
+        <span class="mt"><span class="mtitle">${esc(plain(it.data.kid))}</span><small>${WS.topics.length > 1 && WS.topicById[it.topic] ? esc(WS.topicById[it.topic].name) + ' · ' : ''}${def.style}${info}${it.lib ? '' : ' · ✨ your version'}</small></span>
         <button type="button" class="mx" title="Remove">×</button></li>`;
     }).join('');
     const choose = view === 'choose';
@@ -331,13 +396,22 @@
   function changed() { save(); buildSide(); if (view === 'choose') markLibrary(); else buildSheet(); }
 
   function setView(v) {
+    if (v === 'topic' && !(WS.author && WS.writer)) v = 'choose';
     hidePicTool();
     view = v;
     document.body.dataset.view = v;
     $$('.steps button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-    if (v === 'edit') buildSheet(); else markLibrary();
+    if (v === 'edit') buildSheet();
+    else if (v === 'topic') WS.writer.render();
+    else markLibrary();
     buildSide();
     $('#stage').scrollTop = 0;
+    if (state.view !== v) { state.view = v; save(); }
+  }
+  /* the steps in the top bar: Topic · Choose · Edit & print on this Mac, Choose · Edit & print on the website */
+  function buildSteps() {
+    const steps = (WS.author && WS.writer ? [['topic', 'Topic']] : []).concat([['choose', 'Choose'], ['edit', 'Edit &amp; print']]);
+    $('.steps').innerHTML = steps.map(([v, l], k) => `<button type="button" data-view="${v}">${k + 1} · ${l}</button>`).join('');
   }
 
   /* ============================================================ toast + modal */
@@ -478,12 +552,12 @@
 
   const RHYTHM_RULES = 'Rhythm strings are tokens separated by spaces: q (quarter note, 1 beat), e2 (two beamed eighth notes, 1 beat together), e (one eighth, ½ beat), h (half, 2), dh (dotted half, 3), w (whole, 4), qr (quarter rest, 1), er (eighth rest, ½), hr (half rest, 2). | is a bar line and || is the final bar line. Every measure must add up exactly to its time signature (2/4 = 2 beats, 3/4 = 3, 4/4 = 4).';
   const NOTE_RULES = 'Pitches are letter + octave, like C4 (middle C), E4 (bottom line of the treble staff), F5 (top line). Use only C4 to A5.';
-  const SYSTEM = `You write and revise printable worksheet activities for an elementary music class (students about 8 to 10 years old).
+  const SYSTEM = `You write and revise printable worksheet activities for a school music class.
 You receive one activity as JSON and a teacher's request. Return the complete activity as JSON, in exactly the same shape.
 
 - Do what the teacher asks. When the request is narrow ("make question 2 harder"), change only that and keep everything else as it is.
 - Unless the teacher asks for a different amount, keep the same number of questions or items.
-- Keep the reading level right for 8 to 10 year olds: short sentences, everyday words, music words explained when they first appear.
+- Keep the reading level right for the students the topic is written for (named with the activity; about 8 to 10 years old when none is named): short sentences and everyday words for young students, music words explained when they first appear.
 - Keep every fact accurate. Do not invent facts about composers, pieces, dates, instruments or history; when unsure, use well-known facts.
 - "kid" is the title students see: short and friendly. "dir" is the directions: one or two short sentences.
 - Text may use only <b>, <i> and <u> tags. Write ___ (three or more underscores) where a student writes an answer inside a sentence.
@@ -498,29 +572,120 @@ You receive one activity as JSON and a teacher's request. Return the complete ac
     if (status === 529 || status === 503) return 'Claude is very busy right now. Try again in a minute.';
     return `Claude returned an error (${status}). ${m || ''}`;
   }
-  async function claude(messages, schema) {
-    const s = settings();
-    if (!s.apiKey) { const e = new Error('Add your Claude API key in AI settings first.'); e.needKey = true; throw e; }
+  /* One request to Claude, streamed, so a long answer never times out. Straight from the browser to
+     api.anthropic.com with the teacher's own key (no build step here, so no SDK).
+     opts: system (defaults to the rewrite rules), cache (cache the system text: Step 1 sends the same
+     topic plan with every activity, so it is paid for in full once), effort, maxTokens.
+     Returns { json, usage: { input, output, cacheRead, cacheWrite }, model }. An error carries
+     .retry when trying again later may work, and .fatal when nothing will work until the teacher
+     fixes something (the key, the account's credit). */
+  const oops = (msg, extra) => Object.assign(new Error(msg), extra || {});
+  async function claude(messages, schema, opts) {
+    opts = opts || {};
+    const s = settings(), model = opts.model || s.model;
+    if (!s.apiKey) throw oops('Add your Claude API key in AI settings first.', { needKey: true, fatal: true });
+    const sys = { type: 'text', text: opts.system || SYSTEM };
+    if (opts.cache) sys.cache_control = { type: 'ephemeral' };
     const body = {
-      model: s.model, max_tokens: 16000, system: SYSTEM, messages,
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema } }
+      model, max_tokens: opts.maxTokens || 16000, stream: true, system: [sys], messages,
+      output_config: { effort: opts.effort || 'medium', format: { type: 'json_schema', schema } }
     };
     const headers = {
       'content-type': 'application/json', 'x-api-key': s.apiKey, 'anthropic-version': '2026-10-21',
       'anthropic-dangerous-direct-browser-access': 'true'
     };
-    if (/opus-5-5|sonnet-5-5/.test(s.model)) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+    // a request a safety check turns down is answered by the next model instead of failing
+    if (/opus-5-5|sonnet-5-5/.test(model)) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), opts.timeout || 600000);
+    const lost = e => (e && e.name === 'AbortError' ? oops('Claude took too long to answer.', { retry: true })
+      : oops('Could not reach Claude. Check the internet connection (a school network may block api.anthropic.com).', { retry: true, offline: true }));
     let r;
-    try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body) }); }
-    catch (e) { throw new Error('Could not reach Claude. Check the internet connection (a school network may block api.anthropic.com).'); }
-    const j = await r.json().catch(() => null);
-    if (!r.ok) throw new Error(apiError(r.status, j));
-    if (j.stop_reason === 'refusal') throw new Error('Claude declined this request. Try wording it another way.');
-    if (j.stop_reason === 'max_tokens') throw new Error('The answer was too long and got cut off. Ask for fewer questions.');
-    const txt = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal }); }
+    catch (e) { clearTimeout(timer); throw lost(e); }
+    if (!r.ok) {
+      clearTimeout(timer);
+      const j = await r.json().catch(() => null), m = (j && j.error && j.error.message) || '';
+      throw oops(apiError(r.status, j), {
+        status: r.status, wait: (+r.headers.get('retry-after') || 0) * 1000,
+        retry: [408, 409, 429, 500, 502, 503, 504, 529].includes(r.status),
+        fatal: r.status === 401 || r.status === 403 || /credit balance/i.test(m)
+      });
+    }
+    /* the event stream: text arrives in pieces; usage in message_start and message_delta. If a
+       fallback block arrives, the first model's text (if any) is dropped: the answer starts over. */
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    const take = u => {
+      if (!u) return;
+      usage.input = Math.max(usage.input, u.input_tokens || 0);
+      usage.output = Math.max(usage.output, u.output_tokens || 0);
+      usage.cacheRead = Math.max(usage.cacheRead, u.cache_read_input_tokens || 0);
+      usage.cacheWrite = Math.max(usage.cacheWrite, u.cache_creation_input_tokens || 0);
+    };
+    let text = '', stop = null, served = model, bad = null, buf = '';
+    const onEvent = d => {
+      if (d.type === 'message_start') { served = (d.message && d.message.model) || served; take(d.message && d.message.usage); }
+      else if (d.type === 'content_block_start') {
+        const b = d.content_block || {};
+        if (/fallback/.test(b.type || '')) text = '';
+        else if (b.type === 'text' && b.text) text += b.text;
+      }
+      else if (d.type === 'content_block_delta' && d.delta && d.delta.type === 'text_delta') text += d.delta.text;
+      else if (d.type === 'message_delta') { if (d.delta && d.delta.stop_reason) stop = d.delta.stop_reason; take(d.usage); }
+      else if (d.type === 'error') bad = d.error || {};
+    };
+    try {
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true }).replace(/\r/g, '');
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const data = buf.slice(0, k).split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+          buf = buf.slice(k + 2);
+          if (data) { try { onEvent(JSON.parse(data)); } catch (e) { /* not JSON: skip */ } }
+        }
+      }
+    } catch (e) { throw lost(e); }
+    finally { clearTimeout(timer); }
+    if (bad) throw oops(bad.type === 'overloaded_error' ? 'Claude is very busy right now. Try again in a minute.' : 'Claude stopped with an error: ' + (bad.message || bad.type), { retry: true, status: bad.type === 'overloaded_error' ? 529 : 500 });
+    if (stop === 'refusal') throw oops('Claude declined this request. Try wording it another way.');
+    if (stop === 'max_tokens') throw oops('The answer was too long and got cut off. Ask for fewer questions.');
+    if (!stop) throw oops('The answer stopped part way (the connection dropped).', { retry: true });
     let json;
-    try { json = JSON.parse(txt); } catch (e) { throw new Error('Claude’s answer could not be read. Try again.'); }
-    return { json, content: j.content };
+    try { json = JSON.parse(text); } catch (e) { throw oops('Claude’s answer could not be read. Try again.', { retry: true }); }
+    return { json, usage, model: served };
+  }
+
+  /* What is wrong with a piece of content, the same three ways tools/check-topics.html checks a
+     topic: its shape against the example (ref), its style's own rules, and that it draws on the
+     library page, the worksheet, the printout and the answer key. [] = nothing. */
+  const kindOf = v => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
+  function shapeProblems(ref, v, p, out) {
+    if (kindOf(ref) !== kindOf(v)) { out.push(`${p || 'the activity'} is ${kindOf(v)}, should be ${kindOf(ref)}`); return; }
+    if (kindOf(v) === 'array') {
+      if (ref.length && !v.length && !/(^|\.)extra$/.test(p)) out.push(`${p} is empty`);   // word-bank extras may be empty
+      if (ref.length) v.forEach((x, i) => shapeProblems(ref[0], x, `${p}[${i}]`, out));
+    } else if (kindOf(v) === 'object') {
+      Object.keys(ref).filter(k => !(k in v)).forEach(k => out.push(`${p || 'the activity'} is missing "${k}"`));
+      Object.keys(ref).forEach(k => { if (k in v) shapeProblems(ref[k], v[k], p ? `${p}.${k}` : k, out); });
+    }
+  }
+  function problemsOf(it, ref) {
+    const def = WS.byId[it.sid], out = [];
+    if (ref) shapeProblems(ref, it.data, '', out);
+    if (out.length) return out.slice(0, 8);
+    if (def.check) { try { out.push(...def.check(it.data).filter(Boolean)); } catch (e) { out.push('its rules could not be checked: ' + e.message); } }
+    if (out.length) return out;
+    const item = { uid: 'test-' + it.sid, topic: it.topic, sid: it.sid, data: it.data, pick: null, pics: {}, hist: [] };
+    const errText = html => { const m = String(html).match(/class="err"[^>]*>([\s\S]*?)<\/p>/); return m ? plain(m[1]).trim() : ''; };
+    [['browse', 'the library page'], ['edit', 'the worksheet'], ['print', 'the printout']].forEach(([mode, where]) => {
+      let html = '';
+      try { html = itemHTML(item, mode, 1); } catch (e) { out.push(`it does not draw on ${where}: ${e.message}`); return; }
+      if (/class="err"/.test(html)) out.push(`it does not draw on ${where}: ${errText(html) || 'error'}`);
+    });
+    if (def.key) { const k = keyHTML(item, 1); if (/class="err"/.test(k)) out.push('its answer key does not draw: ' + (errText(k) || 'error')); }
+    return [...new Set(out)];
   }
 
   function subset(it) {
@@ -530,11 +695,13 @@ You receive one activity as JSON and a teacher's request. Return the complete ac
   }
   async function rewrite(it, request) {
     const def = WS.byId[it.sid];
-    const cur = subset(it), schema = schemaOf(def.data);
+    const cur = subset(it), ref = topicData(it.topic, it.sid) || it.data, schema = schemaOf(ref);
+    const T = WS.topicById[it.topic];
     const ask = `Activity style: ${def.style}${def.v ? ' (' + def.v + ')' : ''}
 What students do: ${def.does}
 ${def.guide ? 'Rules for this style: ' + def.guide + '\n' : ''}
-The worksheet's title is "${plain(state.title)}".
+The worksheet's title is "${plain(state.title)}".${T ? `
+The activity comes from the topic "${T.name}"${T.about ? ' (' + T.about + ')' : ''}${T.grade ? ', written for students ' + T.grade : ''}.` : ''}
 
 Current activity:
 ${JSON.stringify(cur, null, 1)}
@@ -542,29 +709,30 @@ ${JSON.stringify(cur, null, 1)}
 Teacher's request: ${request}
 
 Return the whole revised activity as JSON in the same shape.`;
-    const messages = [{ role: 'user', content: ask }];
+    // a version with problems is asked for again in a fresh request that shows it and lists them
+    let json = null, problems = [];
     for (let attempt = 0; attempt < 3; attempt++) {
-      const { json, content } = await claude(messages, schema);
-      const problems = (def.check ? def.check(json) : []).filter(Boolean);
+      const msg = attempt ? `${ask}\n\nA first try came back with these problems: ${problems.join('; ')}.\nHere is that try:\n${JSON.stringify(json)}\n\nFix the problems and return the whole activity again.` : ask;
+      ({ json } = await claude([{ role: 'user', content: msg }], schema));
+      problems = problemsOf({ topic: it.topic, sid: it.sid, data: json }, ref);
       if (!problems.length) return json;
-      if (attempt === 2) throw new Error('Claude’s version still had problems: ' + problems.slice(0, 3).join('; '));
-      messages.push({ role: 'assistant', content }, { role: 'user', content: 'That version has these problems: ' + problems.join('; ') + '. Fix them and return the whole activity again.' });
     }
+    throw new Error('Claude’s version still had problems: ' + problems.slice(0, 3).join('; '));
   }
   function applyRewrite(it, data) {
     it.hist = (it.hist || []).concat([{ data: it.data, pick: it.pick, lib: it.lib }]).slice(-10);
     it.data = data; it.pick = null; it.lib = false;
   }
 
-  const CHIPS = ['Make it easier', 'Make it harder', 'Shorter', 'Brand-new questions, same topic', 'Change the topic to Swan Lake'];
+  const CHIPS = ['Make it easier', 'Make it harder', 'Shorter', 'Brand-new questions, same topic'];
   function openAI(it) {
-    const def = WS.byId[it.sid];
+    const def = WS.byId[it.sid], T = WS.topicById[it.topic], ideas = (T && T.ideas) || [];
     const m = modal(`<button type="button" class="x" aria-label="Close">×</button>
       <h2>✨ Rewrite with AI</h2>
       <p class="sub">${esc(plain(it.data.kid))} · <span class="soft">${def.style}${def.v ? ' · ' + def.v : ''}</span></p>
       <label class="lab" for="aiAsk">What should change?</label>
-      <textarea id="aiAsk" rows="3" placeholder="e.g. Make it about the Waltz of the Flowers · Use 3/4 time · Add two more questions · Make question 2 easier"></textarea>
-      <div class="chips">${CHIPS.map(c => `<button type="button" class="chip">${c}</button>`).join('')}</div>
+      <textarea id="aiAsk" rows="3" placeholder="e.g. ${esc(ideas[1] || ideas[0] || 'Add two more questions')} · Add two more questions · Make question 2 easier"></textarea>
+      <div class="chips">${CHIPS.concat(ideas.slice(0, 1)).map(c => `<button type="button" class="chip">${esc(c)}</button>`).join('')}</div>
       <p class="status" id="aiStatus"></p>
       <div class="mrow"><button type="button" class="btn-ghost x">Cancel</button><button type="button" class="primary" id="aiGo">Rewrite</button></div>`);
     const ta = $('#aiAsk', m);
@@ -592,7 +760,7 @@ Return the whole revised activity as JSON in the same shape.`;
       <h2>✨ Rewrite the whole worksheet</h2>
       <p class="sub">Claude rewrites each activity with the same request, one after another. Every activity keeps its own Undo.</p>
       <label class="lab" for="aiAllAsk">What should change everywhere?</label>
-      <textarea id="aiAllAsk" rows="3" placeholder="e.g. Change everything to be about Swan Lake · Make it all easier for 2nd grade"></textarea>
+      <textarea id="aiAllAsk" rows="3" placeholder="e.g. Make it all easier for 2nd grade · ${esc(((curTopic().ideas || [])[0]) || 'Change everything to be about another piece')}"></textarea>
       <p class="status" id="aiAllStatus"></p>
       <div class="mrow"><button type="button" class="btn-ghost x">Cancel</button><button type="button" class="primary" id="aiAllGo">Rewrite all ${state.items.length}</button></div>`);
     $('#aiAllAsk', m).focus();
@@ -633,10 +801,10 @@ Return the whole revised activity as JSON in the same shape.`;
     const s = settings();
     const m = modal(`<button type="button" class="x" aria-label="Close">×</button>
       <h2>AI settings</h2>
-      <p class="sub">The AI rewrite uses your own Claude API key. It is kept only in this browser and is sent only to Anthropic (api.anthropic.com) when you press Rewrite.</p>
+      <p class="sub">Writing a topic (Step 1) and ✨ Rewrite use your own Claude API key. It is kept only in this browser and is sent only to Anthropic (api.anthropic.com) when Claude is asked to write.</p>
       <label class="lab" for="setKey">Claude API key</label>
       <input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value="${esc(s.apiKey)}">
-      <p class="hint">Get one at <b>platform.claude.com</b> → API keys. Each rewrite is a small charge on that account.</p>
+      <p class="hint">Get one at <b>platform.claude.com</b> → API keys. Each rewrite is a small charge on that account; writing a whole topic is a few dollars.</p>
       <label class="lab" for="setModel">Model</label>
       <select id="setModel">${MODELS.map(([v, l]) => `<option value="${v}"${v === s.model ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <p class="status" id="setStatus"></p>
@@ -695,6 +863,7 @@ Return the whole revised activity as JSON in the same shape.`;
       if (!b) return;
       const card = b.closest('.card'), sec = b.closest('.act[data-uid]'), li = b.closest('#side li');
       if (b.matches('.steps button')) setView(b.dataset.view);
+      else if (b.matches('.topicbtn')) setTopic(b.dataset.topic);
       else if (b.matches('.addset')) toggleSet(card.dataset.sid);
       else if (b.matches('.pickq')) toggleUnit(card.dataset.sid, +b.dataset.u);
       else if (b.matches('.go-edit')) setView('edit');
@@ -716,10 +885,11 @@ Return the whole revised activity as JSON in the same shape.`;
         changed(); toast('Copy added below. Try ✨ Rewrite on the copy for a second version.');
       }
       else if (sec && b.matches('.reset')) {
-        const it = itemBy(sec.dataset.uid);
+        const it = itemBy(sec.dataset.uid), orig = topicData(it.topic, it.sid);
+        if (!orig) { toast('Its topic is not in the library any more, so there is nothing to reset to.'); return; }
         it.hist = (it.hist || []).concat([{ data: it.data, pick: it.pick, lib: it.lib }]).slice(-10);
-        it.data = clone(WS.byId[it.sid].data); it.pics = {}; it.lib = true;
-        if (libItem(it.sid) !== it && state.items.some(o => o !== it && o.sid === it.sid && o.lib)) it.lib = false;
+        it.data = clone(orig); it.pics = {}; it.lib = true;
+        if (state.items.some(o => o !== it && o.sid === it.sid && o.topic === it.topic && o.lib)) it.lib = false;
         save(); buildSide(); rerender(it.uid);
       }
       else if (sec && b.matches('.del')) { removeItem(sec.dataset.uid); changed(); }
@@ -787,7 +957,7 @@ Return the whole revised activity as JSON in the same shape.`;
   function jumpTo(u) {
     const it = itemBy(u);
     if (!it) return;
-    const el = view === 'edit' ? $(`#sheet .act[data-uid="${u}"]`) : (it.lib ? $(`#library .card[data-sid="${it.sid}"]`) : null);
+    const el = view === 'edit' ? $(`#sheet .act[data-uid="${u}"]`) : (it.lib && it.topic === curTopic().id ? $(`#library .card[data-sid="${it.sid}"]`) : null);
     if (!el) { if (view === 'choose') { setView('edit'); jumpTo(u); } return; }
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     el.classList.remove('glow'); void el.offsetWidth; el.classList.add('glow');
@@ -806,15 +976,30 @@ Return the whole revised activity as JSON in the same shape.`;
 
   /* ============================================================ start */
   WS.start = async () => {
+    await WS.loadTopics();
+    if (WS.author && WS.writer) await WS.writer.init();      // drafts kept in this browser, and can we save to the folder?
+    if (!WS.topics.length) { $('#stage').innerHTML = '<p class="err" style="padding:40px">No topics could be loaded (topics/topics.js).</p>'; return; }
     // drop items whose style no longer exists, and fill in fields added since they were saved
+    // (before topics, every item was Ballet's)
     state.items = state.items.filter(it => WS.byId[it.sid]);
-    state.items.forEach(it => { it.pics = it.pics || {}; it.hist = it.hist || []; });
+    state.items.forEach(it => { it.topic = it.topic || 'ballet'; it.pics = it.pics || {}; it.hist = it.hist || []; });
+    if (!WS.topicById[state.topic]) state.topic = WS.topics[0].id;
+    if (!state.title) state.title = curTopic().title;
+    state.v = 2;
     await IMG.loadAll();
+    buildSteps();
     buildLibrary();
     wire();
     fit();
     new ResizeObserver(fit).observe($('#stage'));
-    setView(state.items.length && location.hash === '#edit' ? 'edit' : 'choose');
+    const topicFirst = WS.author && WS.writer && (location.hash === '#topic' || state.view === 'topic');
+    setView(topicFirst ? 'topic' : state.items.length && location.hash === '#edit' ? 'edit' : 'choose');
   };
-  WS.debug = { layoutPrint: () => layoutPrint(), state: () => state, setState: s => { state = Object.assign(fresh(), s); changed(); }, schemaOf, rewrite, subset, setView, claude };
+  /* what writer.js (Step 1) uses */
+  WS.app = {
+    claude, schemaOf, problemsOf, settings, openSettings, toast, modal, setView, setTopic, buildLibrary, buildSide,
+    curTopic, view: () => view, state: () => state, save, MODELS, RHYTHM_RULES, NOTE_RULES
+  };
+  WS.debug = { layoutPrint: () => layoutPrint(), state: () => state, setState: s => { state = Object.assign(fresh(), s); changed(); }, schemaOf, rewrite, subset, setView, setTopic, claude, problemsOf,
+    itemHTML: (it, mode) => itemHTML(it, mode, 1), keyHTML: it => keyHTML(it, 1) };
 })();

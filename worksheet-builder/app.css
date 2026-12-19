@@ -31,6 +31,15 @@ body[data-view="edit"] .rail, body[data-view="edit"] #library, body[data-view="c
 /* ---------- library ---------- */
 #library, #sheetwrap > .paper { zoom: var(--fit, 1); }
 #library { width: 8.5in; margin: 24px auto 80px; background: #fff; padding: .45in .5in .5in .85in; box-shadow: 0 3px 24px rgba(40, 20, 50, .16); }
+/* topics: each is a pill; the open one is filled. A worksheet can mix activities from several topics. */
+.topicbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 22px; padding: 0 0 16px; border-bottom: 1px solid #e6dfea; }
+.topicbar > b { font: 700 11px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: #8b7d92; margin-right: 4px; }
+.topicbtn { font: 600 14px var(--sans); color: var(--ink2); background: #fff; border: 1.5px solid #cfc3d6; padding: 6px 13px; border-radius: 999px; cursor: pointer; }
+.topicbtn small { font-size: 11.5px; font-weight: 700; color: #8b7d92; margin-left: 2px; }
+.topicbtn:hover { background: #f4eef7; }
+.topicbtn.on { background: var(--plum); border-color: var(--plum); color: #fff; cursor: default; }
+.topicbtn.on small { color: #e3d4ea; }
+.topicabout { flex-basis: 100%; font-size: 13px; color: #6d6372; }
 .libhead h1 { margin: 0; font: italic 400 34px var(--serif); }
 .libhead p { margin: 6px 0 8px; color: #444; }
 /* An activity's number badge is its whole-set button: yellow = not chosen, green = chosen.
@@ -210,3 +219,68 @@ td > .pickq, td > .uncut { left: -44px; top: 50%; margin-top: -12px; }
   :root { --side: 220px; }
   .brand b { display: none; }
 }
+
+/* ---------- Step 1 · Topic: write a topic with AI (writer.js; on this Mac only) ---------- */
+body[data-view="topic"] .shell { grid-template-columns: minmax(0, 1fr); }
+body[data-view="topic"] .rail, body[data-view="topic"] .side, body[data-view="topic"] #library, body[data-view="topic"] #sheetwrap { display: none; }
+body:not([data-view="topic"]) #studio { display: none; }
+#studio { max-width: 900px; margin: 24px auto 90px; padding: 0 18px; display: grid; gap: 18px; }
+#studio button, .draftbar button, .wr-redo { font: 600 14px var(--sans); cursor: pointer; }
+.wpanel { background: #fff; border-radius: 16px; padding: 22px 26px; box-shadow: 0 3px 18px rgba(40, 20, 50, .12); }
+.wpanel h1 { margin: 2px 0 6px; font: italic 400 36px/1.1 var(--serif); }
+.wpanel h2 { margin: 0 0 2px; font: italic 400 27px/1.15 var(--serif); }
+.kicker { font: 700 11px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--plum); }
+.lead { margin: 0 0 4px; color: #444; }
+.soft { color: #7d7183; }
+.small { font-size: 13px; }
+#wrForm input[type="text"], #wrForm select, #wrForm textarea { box-sizing: border-box; width: 100%; font: 15px var(--sans); padding: 9px 11px; border: 1.5px solid #cbbfd1; border-radius: 10px; background: #fff; }
+#wrForm select { max-width: 360px; }
+#wrForm input:focus, #wrForm select:focus, #wrForm textarea:focus { outline: 2px solid #d9bfd5; border-color: var(--plum); }
+.wfoot { display: flex; align-items: center; gap: 18px; margin-top: 16px; }
+.wfoot .hint { flex: 1; margin: 0; font-size: 13px; color: #6f6475; }
+.wfoot .primary { font-size: 15.5px; padding: 12px 20px; white-space: nowrap; }
+/* the topic being written: progress bar + one chip per activity style */
+.wrunhead { display: flex; gap: 12px; align-items: center; }
+.wrunhead p { margin: 0; }
+.wbar { height: 8px; border-radius: 99px; background: #eee8f1; overflow: hidden; margin: 8px 0 16px; }
+.wbar i { display: block; height: 100%; background: linear-gradient(90deg, #8a4a7e, #2f9e5b); transition: width .4s; }
+.wchips { display: grid; gap: 6px; }
+.wpart { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wpart > b { width: 58px; font: 700 10.5px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: #8b7d92; }
+#studio .wchip { min-width: 38px; height: 26px; padding: 0 6px; border-radius: 7px; border: 1.5px solid #d6cdda; background: #fff; color: #6d6372; font: 700 12px var(--sans); cursor: default; }
+#studio .wchip.done { background: #2f9e5b; border-color: #23774a; color: #fff; cursor: pointer; }
+#studio .wchip.done:hover { background: #27884d; }
+#studio .wchip.busy { background: #ffe066; border-color: #b89200; color: #3d3000; animation: wpulse .9s ease-in-out infinite alternate; }
+#studio .wchip.bad { background: #fbe2e2; border-color: #c55; color: #8a1f1f; }
+#studio .wchip.skip { background: #f4f1f6; border-style: dashed; color: #b3a9b8; text-decoration: line-through; }
+@keyframes wpulse { to { background: #fff6c7; } }
+.wlegend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; color: #7d7183; margin: 12px 0 0; }
+#studio .wlegend .wchip { display: inline-block; min-width: 0; width: 13px; height: 13px; padding: 0; border-radius: 4px; vertical-align: -2px; margin-right: 4px; animation: none; }
+.wplan { margin-top: 14px; font-size: 14px; }
+.wplan summary { cursor: pointer; font-weight: 700; color: var(--plum); }
+.wplan p { margin: 6px 0; }
+.wrunacts { flex-wrap: wrap; justify-content: flex-start; }
+.wrunacts button, .wacts button { padding: 7px 12px; font-size: 13.5px; }
+/* your topics */
+.wlist { display: grid; gap: 8px; margin-top: 12px; }
+.wrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid #e2dae6; border-radius: 12px; }
+.wrow.isdraft { background: #fffbea; border-color: #ecd98a; }
+.wicon { font-size: 24px; width: 32px; text-align: center; }
+.wicon.big { font-size: 42px; width: 54px; }
+.wname { flex: 1 1 220px; min-width: 0; display: grid; line-height: 1.25; }
+.wname small { color: #7d7183; font-size: 12px; }
+.wstat { font-size: 12.5px; }
+.wacts { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font: 700 11.5px var(--sans); }
+.pill.ok { background: #d8f1e1; color: #1f6b3e; }
+.pill.draft { background: #ffeeb0; color: #6b5300; }
+.pill.busy { background: #efe3f6; color: var(--plum); }
+.pill.stop { background: #f5e1e1; color: #8a2b2b; }
+/* a draft in Choose: dashed topic button, a banner, and ↻ Write again on each card */
+.topicbtn.isdraft { border-style: dashed; }
+.topicbtn em { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #6b5300; background: #ffeeb0; padding: 1px 6px; border-radius: 99px; margin-left: 3px; }
+.draftbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin: -6px 0 22px; padding: 12px 14px; border: 1.5px solid #ecd98a; background: #fffbea; border-radius: 12px; font-size: 14px; }
+.dbacts { display: flex; gap: 8px; flex-wrap: wrap; }
+.dbacts button { padding: 7px 12px; font-size: 13.5px; }
+.wr-redo { margin-left: 10px; vertical-align: 1px; font-size: 11.5px !important; letter-spacing: 0; text-transform: none; color: var(--plum); background: #fff; border: 1.4px solid #d9c6dd; border-radius: 8px; padding: 1px 8px; }
+.wr-redo:hover { background: #f4eef7; }

@@ -6,21 +6,19 @@
 <title>Worksheet Builder</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="lib/worksheet.css?v=2026-12-16">
-<link rel="stylesheet" href="app.css?v=2026-12-16">
+<link rel="stylesheet" href="lib/worksheet.css?v=2026-12-19-writer">
+<link rel="stylesheet" href="app.css?v=2026-12-19-writer">
 </head>
 <body data-view="choose">
 <header class="appbar">
-  <div class="brand"><span class="logo" aria-hidden="true">🩰</span><b>Worksheet Builder</b><span class="topic">Music class · Ballet &amp; The Nutcracker library</span></div>
-  <nav class="steps" aria-label="Steps">
-    <button type="button" data-view="choose">1 · Choose</button>
-    <button type="button" data-view="edit">2 · Edit &amp; print</button>
-  </nav>
+  <div class="brand"><span class="logo" aria-hidden="true">🩰</span><b>Worksheet Builder</b><span class="topic">Music class</span></div>
+  <nav class="steps" aria-label="Steps"><!-- filled by engine.js: Topic · Choose · Edit & print on this Mac, Choose · Edit & print on the website --></nav>
   <div class="tools"><button type="button" id="settingsBtn">⚙︎ AI settings</button></div>
 </header>
 <div class="shell">
   <nav class="rail" id="rail" aria-label="Library parts"></nav>
   <main class="stage" id="stage">
+    <div id="studio"></div>
     <div id="library"></div>
     <div id="sheetwrap"></div>
   </main>
@@ -37,15 +35,17 @@
 <div id="toast" class="toast" role="status" hidden></div>
 <input type="file" id="fileIn" accept="image/*" hidden>
 
-<script src="lib/glyphs-bravura.js?v=2026-12-16"></script>
-<script src="lib/draw.js?v=2026-12-16"></script>
-<script src="lib/pictures.js?v=2026-12-16"></script>
-<script src="lib/puzzles.js?v=2026-12-16"></script>
-<script src="engine.js?v=2026-12-16"></script>
-<script src="styles/part1-2.js?v=2026-12-16"></script>
-<script src="styles/part3-5.js?v=2026-12-16"></script>
-<script src="styles/part6-8.js?v=2026-12-16"></script>
-<script src="styles/part9-11.js?v=2026-12-16"></script>
+<script src="lib/glyphs-bravura.js?v=2026-12-19-writer"></script>
+<script src="lib/draw.js?v=2026-12-19-writer"></script>
+<script src="lib/pictures.js?v=2026-12-19-writer"></script>
+<script src="lib/puzzles.js?v=2026-12-19-writer"></script>
+<script src="engine.js?v=2026-12-19-writer"></script>
+<script src="styles/part1-2.js?v=2026-12-19-writer"></script>
+<script src="styles/part3-5.js?v=2026-12-19-writer"></script>
+<script src="styles/part6-8.js?v=2026-12-19-writer"></script>
+<script src="styles/part9-11.js?v=2026-12-19-writer"></script>
+<script src="writer.js?v=2026-12-19-writer"></script>
+<!-- topics load from the list in topics/topics.js (one folder each; topics/HOW-TO-ADD-A-TOPIC.md) -->
 <script>WS.start();</script>
 </body>
 </html>
