@@ -6,5 +6,9 @@
 WS.topicFiles([
   { id: 'ballet', v: '2026-12-16' },
   { id: 'instruments-of-the-orchestra', v: '2026-12-19-193405' },
-  { id: 'orchestra-k2', v: '2026-12-19-young2' }
+  { id: 'orchestra-k2', v: '2026-12-19-young2' },
+  { id: 'great-composers', v: '2026-12-19-200431' },
+  { id: 'the-notes-of-the-treble-clef', v: '2026-12-19-201701' },
+  { id: 'peter-and-the-wolf', v: '2026-12-19-203052' },
+  { id: 'musical-genres', v: '2026-12-19-204222' }
 ]);
