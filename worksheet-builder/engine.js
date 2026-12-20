@@ -22,8 +22,13 @@
   /* ============================================================ registry */
   const WS = window.WS = { parts: [], styles: [], byId: {}, topics: [], topicById: {} };
   let curPart = null;
-  WS.part = p => { curPart = Object.assign({ styles: [] }, p); WS.parts.push(curPart); };
-  WS.style = def => { def.partN = curPart.n; curPart.styles.push(def); WS.styles.push(def); WS.byId[def.id] = def; };
+  /* A part may set format: 'young' (Picture Pages, styles/young.js: the K–2 styles); the others are 'standard'.
+     A topic is written in one format; each format's styles are checked against its own reference topic. */
+  WS.part = p => { curPart = Object.assign({ styles: [], format: 'standard' }, p); WS.parts.push(curPart); };
+  WS.style = def => { def.partN = curPart.n; def.format = curPart.format; curPart.styles.push(def); WS.styles.push(def); WS.byId[def.id] = def; };
+  WS.formatOf = sid => (WS.byId[sid] && WS.byId[sid].format) || 'standard';
+  /* the topic whose content shows a style's shape: Ballet for the standard styles, Orchestra K–2 for Picture Pages */
+  WS.refOf = sid => WS.topicById[WS.formatOf(sid) === 'young' ? (WS.YOUNG_REF || 'orchestra-k2') : 'ballet'] || null;
   /* a topic = { id, name, icon, title (the worksheet title it starts with), about, grade, made,
      ideas (rewrite suggestions), data: { styleId: content } } — see topics/HOW-TO-ADD-A-TOPIC.md.
      A topic Claude wrote also carries "brief" (the plan it was written from) and "writer".
@@ -206,18 +211,20 @@
     let body;
     try { body = def.render(h, item.data); }
     catch (e) { console.error(def.id, e); body = `<p class="err">This activity could not be drawn (${esc(e.message)}). Undo the last change, or ask Claude to fix it.</p>`; }
-    const labels = mode === 'browse' || state.opts.labels;
+    const labels = mode === 'browse' || state.opts.labels, young = def.format === 'young';
+    // Picture Pages show what to do as small pictures before the directions (circle, color, cut…)
+    const acts = young && def.acts && window.Art ? `<span class="acts">${def.acts.map(a => Art.action(a, 34)).join('')}</span>` : '';
     const tools = mode === 'edit' ? `<div class="itools">
         <button type="button" class="ai" title="Ask Claude to rewrite this activity">✨ Rewrite with AI</button>
         ${item.hist && item.hist.length ? '<button type="button" class="undo" title="Go back one step">↶ Undo</button>' : ''}
         <button type="button" class="dup" title="Add a copy below">⧉ Duplicate</button>
         <button type="button" class="reset" title="Back to the library version">↺ Reset</button>
         <button type="button" class="del" title="Take it off the worksheet">🗑 Remove</button></div>` : '';
-    return `<section class="act" data-uid="${item.uid}" data-sid="${def.id}">${tools}
+    return `<section class="act${young ? ' young' + (def.keep ? ' keep' : '') : ''}" data-uid="${item.uid}" data-sid="${def.id}">${tools}
       <header>${mode === 'browse' ? `<button type="button" class="num addset" aria-pressed="false" title="Click to add the whole set">${def.id}</button>` : `<span class="num">${n}</span>`}<div class="t"><h3>${h.t('kid')}</h3>
       ${labels ? `<div class="style">${def.style}${def.v ? ` <span>· ${def.v}</span>` : ''}</div>` : ''}</div>
       ${labels ? `<div class="needs">${needsHTML(def)}</div>` : ''}</header>
-      <p class="dir">${h.t('dir')}</p><div class="body">${body}</div></section>`;
+      <p class="dir">${acts}${h.t('dir')}</p><div class="body">${body}</div></section>`;
   }
 
   function keyHTML(item, n) {
@@ -324,11 +331,17 @@
   }
 
   /* ============================================================ worksheet (Edit) */
+  /* the name line at the top: a worksheet of only Picture Pages (K–2) gets one big "My name" line */
+  function whoHTML() {
+    const young = state.items.length && state.items.every(it => WS.formatOf(it.sid) === 'young');
+    return young ? '<div class="who y-who"><span>My name <span class="blank" style="width:380px"></span></span></div>'
+      : '<div class="who"><span>Name <span class="blank" style="width:250px"></span></span><span>Date <span class="blank" style="width:120px"></span></span><span>Class <span class="blank" style="width:90px"></span></span></div>';
+  }
   function buildSheet() {
     const items = state.items;
     let html = `<div class="paper sheet" id="sheet">
       <div class="sheethead"><h1 class="wtitle">${`<span class="ed" data-p="__title"${view === 'edit' ? ' contenteditable="true"' : ''}>${fmt(state.title, true)}</span>`}</h1>
-      <div class="who"><span>Name <span class="blank" style="width:250px"></span></span><span>Date <span class="blank" style="width:120px"></span></span><span>Class <span class="blank" style="width:90px"></span></span></div></div>`;
+      ${whoHTML()}</div>`;
     html += items.length ? items.map((it, k) => itemHTML(it, 'edit', k + 1)).join('')
       : `<div class="sheetempty"><p>Your worksheet is empty.</p><button type="button" class="go-choose">← Pick some activities</button></div>`;
     html += '</div>';
@@ -537,18 +550,26 @@
     pose: POSE_LIST, seq: POSE_LIST, nextPose: POSE_LIST, time: ['2/4', '3/4', '4/4'], where: ['a', 'b', 'both'],
     kind: ['dancer', 'note', 'time'], note: ['q', 'e2', 'h', 'dh', 'w', 'qr'], sym: ['q', 'h', 'w', 'qr']
   };
-  function schemaOf(v, key) {
-    if (Array.isArray(v)) return { type: 'array', items: v.length ? schemaOf(v[0], key) : { type: 'string' } };
+  /* the JSON schema of a piece of content, inferred from an example. `en` = the style's own enums
+     (def.enums: Picture Pages list their picture fields there), on top of the shared ENUMS */
+  function schemaOf(v, key, en) {
+    const E = en ? Object.assign({}, ENUMS, en) : ENUMS;
+    if (Array.isArray(v)) return { type: 'array', items: v.length ? schemaOf(v[0], key, en) : { type: 'string' } };
     if (v && typeof v === 'object') {
       const props = {};
-      Object.keys(v).forEach(k => { props[k] = schemaOf(v[k], k); });
+      Object.keys(v).forEach(k => { props[k] = schemaOf(v[k], k, en); });
       return { type: 'object', properties: props, required: Object.keys(v), additionalProperties: false };
     }
     if (typeof v === 'number') return { type: Number.isInteger(v) ? 'integer' : 'number' };
     if (typeof v === 'boolean') return { type: 'boolean' };
-    if (key && ENUMS[key]) return { type: 'string', enum: ENUMS[key] };
+    if (key && E[key]) return { type: 'string', enum: E[key] };
     return { type: 'string' };
   }
+  /* what the AI must know to write a Picture Pages activity (K–2) */
+  const YOUNG_RULES = () => `This is a Picture Pages activity for children aged 4 to 8 who read few words yet: the teacher reads every word aloud and students answer by circling, coloring, crossing out, cutting and gluing, or drawing lines.
+- Keep words very few, short and everyday: questions and sentences 8 words or fewer; "kid" (the title) 2–5 words; "dir" one short sentence the teacher reads aloud.
+- Fields that hold a picture take a picture id. The pictures: ${window.Art ? Art.ids().map(id => `${id} (${Art.name(id)}${Art.info[id].family ? ', ' + Art.info[id].family : ''})`).join(', ') : ''}.
+- Every picture must show what the question says: never ask about something none of the pictures show.`;
 
   const RHYTHM_RULES = 'Rhythm strings are tokens separated by spaces: q (quarter note, 1 beat), e2 (two beamed eighth notes, 1 beat together), e (one eighth, ½ beat), h (half, 2), dh (dotted half, 3), w (whole, 4), qr (quarter rest, 1), er (eighth rest, ½), hr (half rest, 2). | is a bar line and || is the final bar line. Every measure must add up exactly to its time signature (2/4 = 2 beats, 3/4 = 3, 4/4 = 4).';
   const NOTE_RULES = 'Pitches are letter + octave, like C4 (middle C), E4 (bottom line of the treble staff), F5 (top line). Use only C4 to A5.';
@@ -695,11 +716,11 @@ You receive one activity as JSON and a teacher's request. Return the complete ac
   }
   async function rewrite(it, request) {
     const def = WS.byId[it.sid];
-    const cur = subset(it), ref = topicData(it.topic, it.sid) || it.data, schema = schemaOf(ref);
+    const cur = subset(it), ref = topicData(it.topic, it.sid) || it.data, schema = schemaOf(ref, null, def.enums);
     const T = WS.topicById[it.topic];
     const ask = `Activity style: ${def.style}${def.v ? ' (' + def.v + ')' : ''}
 What students do: ${def.does}
-${def.guide ? 'Rules for this style: ' + def.guide + '\n' : ''}
+${def.guide ? 'Rules for this style: ' + def.guide + '\n' : ''}${def.format === 'young' ? YOUNG_RULES() + '\n' : ''}
 The worksheet's title is "${plain(state.title)}".${T ? `
 The activity comes from the topic "${T.name}"${T.about ? ' (' + T.about + ')' : ''}${T.grade ? ', written for students ' + T.grade : ''}.` : ''}
 
@@ -847,7 +868,7 @@ Return the whole revised activity as JSON in the same shape.`;
   function layoutPrint() {
     const oldTitle = document.title, oldView = view;
     const html = `<div class="paper sheet"><div class="sheethead"><h1 class="wtitle">${fmt(state.title)}</h1>
-      <div class="who"><span>Name <span class="blank" style="width:250px"></span></span><span>Date <span class="blank" style="width:120px"></span></span><span>Class <span class="blank" style="width:90px"></span></span></div></div>
+      ${whoHTML()}</div>
       ${state.items.map((it, k) => itemHTML(it, 'print', k + 1)).join('')}</div>`
       + (state.opts.key ? `<div class="paper keysheet"><div class="part"><span>Teacher page</span><h2>Answer Key</h2><p>${fmt(state.title)}</p></div><div class="keys">${state.items.map((it, k) => keyHTML(it, k + 1)).filter(Boolean).join('')}</div></div>` : '');
     $('#printout').innerHTML = html;
@@ -998,7 +1019,7 @@ Return the whole revised activity as JSON in the same shape.`;
   /* what writer.js (Step 1) uses */
   WS.app = {
     claude, schemaOf, problemsOf, settings, openSettings, toast, modal, setView, setTopic, buildLibrary, buildSide,
-    curTopic, view: () => view, state: () => state, save, MODELS, RHYTHM_RULES, NOTE_RULES
+    curTopic, view: () => view, state: () => state, save, MODELS, RHYTHM_RULES, NOTE_RULES, YOUNG_RULES
   };
   WS.debug = { layoutPrint: () => layoutPrint(), state: () => state, setState: s => { state = Object.assign(fresh(), s); changed(); }, schemaOf, rewrite, subset, setView, setTopic, claude, problemsOf,
     itemHTML: (it, mode) => itemHTML(it, mode, 1), keyHTML: it => keyHTML(it, 1) };

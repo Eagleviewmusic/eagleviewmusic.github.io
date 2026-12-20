@@ -22,7 +22,11 @@
       In a browser without folder access the file downloads instead.
 
    A draft lives in this browser (localStorage wsb_drafts_v1) until it is saved or discarded, so a
-   closed tab loses nothing: "Continue writing" picks up the activities still missing. */
+   closed tab loses nothing: "Continue writing" picks up the activities still missing.
+
+   FORMAT: the age decides which styles a topic is written in. Pre-K to 2nd grade gets Picture Pages
+   (format 'young', styles/young.js: 20 picture-based styles, shown Orchestra Instruments · K–2 as the
+   example); 3rd grade and up gets the standard 85 styles (shown Ballet as the example). */
 (function () {
   'use strict';
   const A = () => WS.app;
@@ -41,6 +45,11 @@
     ['hs', 'High school (ages 14–18)']
   ];
   const ageLabel = code => (AGES.find(a => a[0] === code) || AGES[2])[1];
+  /* children who read few words yet get Picture Pages (styles/young.js) */
+  const YOUNG_AGES = ['prek-k', '1-2'];
+  const formatOfAge = code => (YOUNG_AGES.includes(code) ? 'young' : 'standard');
+  const fmtOf = d => d.format || (d.w && d.w.spec ? formatOfAge(d.w.spec.age) : 'standard');
+  const stylesOf = format => WS.styles.filter(s => (s.format || 'standard') === format);
 
   /* styles whose fixed drawings need a particular kind of topic (topics/HOW-TO-ADD-A-TOPIC.md, Pictures) */
   const PICTURES = {
@@ -85,7 +94,7 @@
     while (WS.topicById[id]) id = `${base}-${spec.age}-${n++}`;
     return {
       id, name: spec.topic, icon: '📝', title: spec.topic, about: '', grade: ageLabel(spec.age), made: today(), ideas: [],
-      data: {}, draft: true,
+      format: formatOfAge(spec.age), data: {}, draft: true,
       w: { spec, model: A().settings().model, status: 'new', skip: {}, fails: {}, dance: false, stage: false, cost: { usd: 0, calls: 0 }, started: new Date().toISOString() }
     };
   }
@@ -94,11 +103,11 @@
   const dayOf = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;          // local date, not UTC
   const today = () => dayOf(new Date());
   const stamp = () => { const d = new Date(); return `${dayOf(d)}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`; };   // as tools/serve.js
-  const fits = d => WS.styles.filter(s => !d.w.skip[s.id]);
+  const fits = d => stylesOf(fmtOf(d)).filter(s => !d.w.skip[s.id]);
   const doneCount = d => Object.keys(d.data).length;
 
   /* ============================================================ the plan */
-  const PLAN_SYSTEM = `You plan a topic for a music-class worksheet library. A topic library holds up to 85 printable activities in fixed styles (listed in the request). Each activity is written later, separately, from your plan, so the plan must hold everything the activities need.
+  const PLAN_SYSTEM = format => `You plan a topic for a music-class worksheet library. A topic library holds up to ${stylesOf(format).length} printable activities in fixed styles (listed in the request). Each activity is written later, separately, from your plan, so the plan must hold everything the activities need.
 
 - Write for the students named in the request: their age decides the reading level, how hard the music is, and which activity styles fit.
 - Every fact must be accurate and well established: composers, performers, pieces, dates, instruments, places, history. Never invent a piece, a quote, a date or a number. Prefer famous, easy-to-find recordings for listening.
@@ -109,7 +118,15 @@
 - "passage" is a reading passage of 3–5 short paragraphs for the students' reading level, all accurate, with a short title ("kid"). For students too young to read a passage, leave "paras" empty.
 - "skip" lists the activity styles that do not fit this topic or age, each with a short reason: for example ones that need reading and writing for children who cannot read yet, and ones whose fixed drawings (noted in the list) do not suit the topic. Keep every style that can work. Do not skip a style only because the topic is not about dance or theater unless its note says so.
 - "dance" is true only when the topic is about dance or ballet; "stage" is true when a ballet or opera on a theater stage suits the topic.
-- "name" is the short name on the topic's button; "title" is the worksheet title it starts with; "icon" is one emoji; "about" is one line on what it covers; "ideas" are two short suggestions a teacher could type into "Rewrite with AI" for this topic (like "Make it about the Swan" or "Add more questions about the cello").`;
+- "name" is the short name on the topic's button; "title" is the worksheet title it starts with; "icon" is one emoji; "about" is one line on what it covers; "ideas" are two short suggestions a teacher could type into "Rewrite with AI" for this topic (like "Make it about the Swan" or "Add more questions about the cello").${format === 'young' ? `
+
+THESE STUDENTS ARE 4 TO 8 YEARS OLD AND READ FEW WORDS YET. Their library is PICTURE PAGES: every activity is answered with pictures (circle, color, cross out, cut and glue, draw a line, trace a word), and the teacher reads every word aloud.
+- "facts" are 15–25 very short, true sentences (8 words or fewer each) a 6-year-old can understand.
+- "words" are 8–12 simple key words, each with a meaning of a few everyday words.
+- "music" names the simple ideas to practise: steady beat, high and low, loud and quiet, fast and slow, long and short; at most quarter notes, half notes and quarter rests.
+- "passage": leave "paras" empty (no reading passage at this age).
+- Activities can only show the pictures in this list, so plan facts and questions those pictures can show: ${A().YOUNG_RULES().split('The pictures: ')[1].split('\n')[0]}
+- "skip" lists Picture Pages styles that cannot work for this topic with those pictures (for example "Color by Family" for a topic with no instrument families). Keep every style that can work.` : ''}`;
 
   const PLAN_SCHEMA = (() => {
     const str = { type: 'string' }, list = items => ({ type: 'array', items }), obj = props => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
@@ -139,11 +156,11 @@
 Students: ${ageLabel(spec.age)}
 ${spec.notes ? `The teacher wants it to include: ${spec.notes}\n` : ''}
 The activity styles (id · style: what students do):
-${WS.styles.map(styleLine).join('\n')}
+${stylesOf(fmtOf(d)).map(styleLine).join('\n')}
 
 Plan the topic and return it as JSON.`;
-    const r = await call(d, [{ role: 'user', content: ask }], PLAN_SCHEMA, { system: PLAN_SYSTEM, effort: 'high', maxTokens: 32000 });
-    const p = r.json;
+    const r = await call(d, [{ role: 'user', content: ask }], PLAN_SCHEMA, { system: PLAN_SYSTEM(fmtOf(d)), effort: 'high', maxTokens: 32000 });
+    const p = r.json, young = fmtOf(d) === 'young';
     if (!p.brief || (p.brief.facts || []).length < 8) throw Object.assign(new Error('The plan came back too thin (fewer than 8 facts). Try again.'), { retry: true });
     Object.assign(d, {
       name: (p.name || spec.topic).trim(), icon: [...(p.icon || '📝').trim()].slice(0, 2).join('') || '📝',
@@ -152,7 +169,8 @@ Plan the topic and return it as JSON.`;
     });
     d.w.dance = !!p.dance; d.w.stage = !!p.stage;
     d.w.skip = {};
-    (p.skip || []).forEach(x => { if (WS.byId[x.id]) d.w.skip[x.id] = x.why || 'does not fit'; });
+    (p.skip || []).forEach(x => { if (WS.byId[x.id] && WS.formatOf(x.id) === fmtOf(d)) d.w.skip[x.id] = x.why || 'does not fit'; });
+    if (young) { d.brief.passage.paras = []; return; }            // Picture Pages have no reading passage and no dancer pictures
     if (!d.w.dance) DANCE_ONLY.forEach(id => { d.w.skip[id] = d.w.skip[id] || 'its pictures are ballet dancers'; });
     if (!d.w.stage) STAGE_ONLY.forEach(id => { d.w.skip[id] = d.w.skip[id] || 'its picture is a ballet on stage'; });
     const pa = d.brief.passage.paras.length;
@@ -174,8 +192,13 @@ Plan the topic and return it as JSON.`;
   function writeSystem(d) {
     const b = Object.assign({}, d.brief);
     delete b.passage;
+    const young = fmtOf(d) === 'young';
     return `${WRITE_RULES()}
-
+${young ? `
+PICTURE PAGES (this topic's format)
+${A().YOUNG_RULES()}
+- Fewer, easier items than the example only if the students are in Pre-K; otherwise about as many as the example.
+` : ''}
 THE TOPIC
 Name: ${d.name}
 About: ${d.about}
@@ -184,10 +207,10 @@ ${d.w.spec.notes ? `The teacher wants it to include: ${d.w.spec.notes}\n` : ''}A
 
 THE PLAN (every fact you use must agree with it)
 ${JSON.stringify(b, null, 1)}
-
+${young ? '' : `
 THE READING PASSAGE (used by the reading-passage activities, word for word)
 Title: ${d.brief.passage.kid}
-${d.brief.passage.paras.map((p, k) => `${k + 1}. ${p}`).join('\n')}`;
+${d.brief.passage.paras.map((p, k) => `${k + 1}. ${p}`).join('\n')}`}`;
   }
 
   /* a short list of what is already written, so questions do not repeat (same part first) */
@@ -210,17 +233,17 @@ ${d.brief.passage.paras.map((p, k) => `${k + 1}. ${p}`).join('\n')}`;
   }
 
   function askFor(d, sid, note) {
-    const s = WS.byId[sid], ex = exampleOf(sid), already = written(d, sid);
+    const s = WS.byId[sid], ex = exampleOf(sid), already = written(d, sid), ref = WS.refOf(sid);
     return `Write activity ${sid}: ${s.style}${s.v ? ' — ' + s.v : ''}.
 What students do: ${s.does}
 ${(s.needs || []).length ? `It needs: ${s.needs.map(n => NEEDS[n] || n).join(', ')}.\n` : ''}${s.guide ? `Rules for this style: ${s.guide}\n` : ''}${PICTURES[sid] ? `Pictures: ${PICTURES[sid]}.${d.w.dance ? '' : ' This topic is not about dance: use no dancer pictures (for a dancer pose field, use "stand").'}\n` : ''}${s.passage ? `Use the reading passage from the system prompt word for word: its title as "kid" and its paragraphs as "paras".\n` : ''}${note ? `The teacher’s note for this activity: ${note}\n` : ''}
-The same activity written for another topic (ballet, for 9-year-olds), to show the JSON shape and how much to write:
+The same activity written for another topic (${ref && ref.data[sid] ? `${ref.name}, for ${ref.grade}` : 'another topic'}), to show the JSON shape and how much to write:
 ${JSON.stringify(ex)}
 ${already ? `\nAlready written for this topic (do not repeat these):\n${already}\n` : ''}
 Return the activity for ${d.name} as JSON.`;
   }
   function exampleOf(sid) {
-    const ref = WS.topicById.ballet && WS.topicById.ballet.data[sid];
+    const R = WS.refOf(sid), ref = R && R.data[sid];          // Ballet, or Orchestra K–2 for Picture Pages
     if (ref) return ref;
     const t = WS.topics.find(x => !x.draft && x.data[sid]);
     return t ? t.data[sid] : null;
@@ -242,7 +265,7 @@ Return the activity for ${d.name} as JSON.`;
   async function writeActivity(d, sid, note) {
     const ex = exampleOf(sid);
     if (!ex) throw new Error('there is no example of this style to copy the shape from');
-    const schema = A().schemaOf(ex), base = askFor(d, sid, note);
+    const schema = A().schemaOf(ex, null, WS.byId[sid].enums), base = askFor(d, sid, note);
     let json = null, problems = [];
     for (let attempt = 0; attempt < 3; attempt++) {
       const ask = attempt ? `${base}\n\nA first try came back with these problems: ${problems.join('; ')}.\nHere is that try:\n${JSON.stringify(json)}\n\nFix the problems and return the whole activity again.` : base;
@@ -357,15 +380,15 @@ Return the activity for ${d.name} as JSON.`;
   /* ============================================================ saving */
   function fileText(d) {
     const clean = s => String(s || '').replace(/\*\//g, '* /').replace(/\s+/g, ' ').trim();
-    const left = WS.styles.filter(s => !d.data[s.id]).map(s => s.id);
+    const left = stylesOf(fmtOf(d)).filter(s => !d.data[s.id]).map(s => s.id);
     const topic = {
-      id: d.id, name: d.name, icon: d.icon, title: d.title, about: d.about, grade: d.grade, made: today(), ideas: d.ideas,
+      id: d.id, name: d.name, icon: d.icon, title: d.title, about: d.about, grade: d.grade, ...(fmtOf(d) === 'young' ? { format: 'young' } : {}), made: today(), ideas: d.ideas,
       writer: { by: 'Worksheet Builder · Step 1 (Claude)', model: d.w.model, topic: d.w.spec.topic, age: ageLabel(d.w.spec.age), notes: d.w.spec.notes || '', written: dayOf(new Date(d.w.finished || d.w.started || Date.now())) },
       brief: d.brief,
       data: Object.fromEntries(WS.styles.filter(s => d.data[s.id]).map(s => [s.id, d.data[s.id]]))
     };
     return `/* Topic: ${clean(d.name)} — ${clean(d.about)}
-   Written ${today()} by the Worksheet Builder's topic writer (Step 1, Claude ${clean(d.w.model)}) for ${clean(d.grade)}.
+   Written ${today()} by the Worksheet Builder's topic writer (Step 1, Claude ${clean(d.w.model)}) for ${clean(d.grade)}${fmtOf(d) === 'young' ? ', in the Picture Pages format (K–2)' : ''}.
    ${d.w.spec.notes ? `The teacher asked for: ${clean(d.w.spec.notes)}` : 'No extra notes from the teacher.'}
    ${Object.keys(topic.data).length} activities${left.length ? `; not in this topic: ${left.join(', ')}` : ''}.
 
@@ -559,11 +582,12 @@ WS.topic(${JSON.stringify(topic, null, 2)});
           <label class="lab" for="wrTopic">Topic</label>
           <input id="wrTopic" type="text" maxlength="90" placeholder="e.g. Carnival of the Animals · The instruments of the orchestra · Mozart · Steady beat and rhythm" value="${esc(f.topic || '')}">
           <label class="lab" for="wrAge">Who is it for?</label>
-          <select id="wrAge">${AGES.map(([v, l]) => `<option value="${v}"${v === (f.age || '3-4') ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <select id="wrAge">${AGES.map(([v, l]) => `<option value="${v}"${v === (f.age || '3-4') ? ' selected' : ''}>${l}${YOUNG_AGES.includes(v) ? ' · Picture Pages' : ''}</option>`).join('')}</select>
+          <p class="hint">Pre-K to 2nd grade gets <b>Picture Pages</b>: ${stylesOf('young').length} picture-based activities (circle, color, trace, cut and glue, listen) that the teacher reads aloud, written like the Orchestra Instruments · K–2 topic. 3rd grade and up gets the ${stylesOf('standard').length} written activities, like Ballet.</p>
           <label class="lab" for="wrNotes">Must include <span class="soft">(optional)</span></label>
           <textarea id="wrNotes" rows="2" maxlength="600" placeholder="Pieces, composers, words or facts from your lessons, e.g. “use The Swan and Aquarium; words: tempo, dynamics, timbre”">${esc(f.notes || '')}</textarea>
           <div class="wfoot">
-            <p class="hint">${s.apiKey ? `Uses your API key with <b>${esc(model)}</b> (change it in ⚙︎ AI settings). About 80 requests, ${WORKERS} at a time: usually 10–20 minutes, and roughly $4–8 with Opus (about half with Sonnet). The real cost shows as it goes.` : 'Needs your Claude API key: add it in <button type="button" class="link open-settings">⚙︎ AI settings</button>.'}</p>
+            <p class="hint">${s.apiKey ? `Uses your API key with <b>${esc(model)}</b> (change it in ⚙︎ AI settings). About 80 requests (about 20 for Picture Pages), ${WORKERS} at a time: usually 10–20 minutes, and roughly $4–8 with Opus (about a quarter of that for Picture Pages; about half with Sonnet). The real cost shows as it goes.` : 'Needs your Claude API key: add it in <button type="button" class="link open-settings">⚙︎ AI settings</button>.'}</p>
             <button type="submit" class="primary" id="wrGo">✨ Write the topic</button>
           </div>
         </form>
@@ -596,7 +620,7 @@ WS.topic(${JSON.stringify(topic, null, 2)});
            ${!r && n ? `<button type="button" class="primary wr-save" data-id="${esc(t.id)}">💾 Save</button>` : ''}
            ${!r ? `<button type="button" class="btn-ghost wr-discard" data-id="${esc(t.id)}" title="Throw this draft away">🗑</button>` : ''}`;
       return `<div class="wrow${t.draft ? ' isdraft' : ''}"><span class="wicon">${esc(t.icon || '📚')}</span>
-        <span class="wname"><b>${esc(t.name)}</b><small>${esc(t.grade || '')} · ${n} activities</small></span>
+        <span class="wname"><b>${esc(t.name)}</b><small>${esc(t.grade || '')}${fmtOf(t) === 'young' ? ' · Picture Pages' : ''} · ${n} activities</small></span>
         <span class="wstat">${status}</span><span class="wacts">${acts}</span></div>`;
     }).join('');
   }
@@ -610,7 +634,7 @@ WS.topic(${JSON.stringify(topic, null, 2)});
       : `Writing… ${n} of ${total} done${r.busy.size ? ` · now: ${[...r.busy].join(', ')}` : ''}`)
       : d.w.status === 'ready' ? `Done: ${n} activities written${bad.length ? `, ${bad.length} could not be written` : ''}. Look it over, then save it.`
         : `Stopped: ${n} of ${total || '…'} written.${d.w.error ? ' ' + esc(d.w.error) : ''}`;
-    const chips = WS.parts.map(p => `<div class="wpart"><b>Part ${p.n}</b>${p.styles.map(s => {
+    const chips = WS.parts.filter(p => (p.format || 'standard') === fmtOf(d)).map(p => `<div class="wpart"><b>Part ${p.n}</b>${p.styles.map(s => {
       const st = d.w.skip[s.id] ? 'skip' : d.data[s.id] ? 'done' : r && r.busy.has(s.id) ? 'busy' : d.w.fails[s.id] ? 'bad' : 'wait';
       const tip = `${s.id} · ${s.style}${s.v ? ' — ' + s.v : ''}${st === 'skip' ? ` — left out: ${d.w.skip[s.id]}` : st === 'bad' ? ` — could not be written: ${d.w.fails[s.id]}` : st === 'done' ? ' — click to look at it' : ''}`;
       return `<button type="button" class="wchip ${st}" data-id="${esc(d.id)}" data-sid="${s.id}" title="${esc(tip)}">${s.id}</button>`;
@@ -746,5 +770,5 @@ WS.topic(${JSON.stringify(topic, null, 2)});
     wire();
   }
 
-  WS.writer = { init, render, bannerHTML, decorateLibrary, debug: { drafts: () => drafts, runs: () => runs, fileText, planTopic, writeActivity, askFor, writeSystem, PLAN_SCHEMA, studio: () => studio, folder: () => folder, saveToFolder, folderProblem, start, run } };
+  WS.writer = { init, render, bannerHTML, decorateLibrary, debug: { drafts: () => drafts, runs: () => runs, fileText, planTopic, writeActivity, askFor, writeSystem, PLAN_SCHEMA, PLAN_SYSTEM, formatOfAge, studio: () => studio, folder: () => folder, saveToFolder, folderProblem, start, run } };
 })();

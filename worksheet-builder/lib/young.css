@@ -1,0 +1,139 @@
+/* young.css — Picture Pages, the K–2 activity styles (styles/young.js). Bigger type, big pictures, big
+   targets to circle, and direction icons. Every class starts with y- so nothing clashes with worksheet.css
+   or the app's own app.css. Black and white friendly, like the rest. */
+
+/* ---------- the activity frame ---------- */
+.act.young { break-inside: auto; }                 /* a list may run on to the next page… */
+.act.young.keep { break-inside: avoid; }           /* …a one-piece page (cut and glue, a maze, lines to draw) may not */
+.act.young h3 { font-size: 24px; }
+.act.young > .dir { display: flex; align-items: center; gap: 10px; margin: 10px 0 14px; font-size: 17.5px; line-height: 1.3; }
+.act.young > .dir .acticon { flex: none; padding: 3px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
+.act.young > .dir .acts { display: inline-flex; gap: 5px; flex: none; }
+.who.y-who { font-size: 22px; margin-bottom: 24px; }
+.who.y-who .blank { height: 1.4em; }
+
+/* ---------- shared ---------- */
+ol.y-list { list-style: none; counter-reset: yq; margin: 0; padding: 0; }
+ol.y-list > li { counter-increment: yq; position: relative; padding: 2px 0 0 46px; margin: 0 0 18px; break-inside: avoid; }
+ol.y-list > li::before { content: counter(yq); position: absolute; left: 0; top: 2px; width: 32px; height: 32px; display: grid; place-items: center;
+  border: 2px solid var(--ink); border-radius: 50%; font: 800 17px var(--sans); }
+.y-q { margin: 2px 0 8px; font-size: 20px; font-weight: 600; line-height: 1.25; }
+.y-pics { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 34px; }
+.y-pics > .acticon { align-self: center; margin-right: -8px; }
+.y-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.y-fig figcaption { font-size: 16px; font-weight: 600; }
+.y-boxed { gap: 14px; }
+.y-boxed > div { padding: 6px; border: 1.8px solid #333; border-radius: 14px; }
+.y-two > em { align-self: center; font-style: normal; font-size: 18px; font-weight: 700; color: #555; }
+.y-small { gap: 10px 24px; justify-content: center; }
+.y-cut { display: flex; align-items: center; gap: 6px; margin: 16px 0 10px; }
+.y-cut > span { flex: 1; border-top: 2px dashed #555; }
+.y-cards { display: grid; grid-template-columns: repeat(var(--cols, 4), auto); justify-content: center; }
+.y-cards > div { padding: 6px 10px; border: 1.6px dashed #333; margin: -0.8px; display: grid; place-items: center; }
+.y-nums { display: inline-flex; gap: 8px; }
+.y-nums > b { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1.6px solid #444; border-radius: 50%; font-size: 19px; }
+.art { display: block; }
+
+/* ---------- Part A ---------- */
+.y-yn > li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px; }
+.y-yn .y-q { margin: 0; }
+.y-thumbs { display: inline-flex; gap: 18px; }
+.y-thumbs svg { padding: 4px; }
+
+/* ---------- Part B ---------- */
+.y-mhead { display: grid; grid-template-columns: 1fr 1.6in 1fr; font-size: 17px; margin-bottom: 4px; }
+.y-mhead b:last-child { text-align: left; }
+.y-mhead b:first-child { text-align: right; }
+.y-match { display: grid; grid-template-columns: 1fr 1.6in 1fr; row-gap: 12px; align-items: center; }
+.y-ml { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+.y-mr { display: flex; align-items: center; gap: 12px; }
+.y-ml .dot, .y-mr .dot { width: 13px; height: 13px; }
+.y-word { font-size: 26px; font-weight: 700; letter-spacing: .02em; }
+.y-houses { display: grid; gap: 12px; }
+.y-houses.n2 { grid-template-columns: 1fr 1fr; }
+.y-houses.n3 { grid-template-columns: repeat(3, 1fr); }
+.y-houses.n4 { grid-template-columns: 1fr 1fr; }
+.y-house { border: 2.2px solid #111; border-radius: 0 0 12px 12px; position: relative; margin-top: 30px; padding: 6px 8px 10px; }
+.y-house::before { content: ''; position: absolute; left: -2px; right: -2px; top: -30px; height: 30px; background: #111;
+  clip-path: polygon(50% 0, 100% 100%, calc(100% - 3px) 100%, 50% 4px, 3px 100%, 0 100%); }
+.y-roof { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 20px; }
+.y-glue { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+.y-glue > i { width: 96px; height: 96px; border: 1.6px dashed #888; border-radius: 10px; }
+.y-ckey { display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; gap: 8px 40px; padding: 8px 14px; margin-bottom: 14px; border: 2px solid #111; border-radius: 14px; }
+.y-ckey > span { display: inline-flex; align-items: center; gap: 7px; font-size: 17px; }
+.y-ckey em { font-style: normal; color: #444; font-size: 14px; }
+.y-swatch { display: inline-block; width: 30px; height: 30px; border: 1.8px solid #111; border-radius: 50%; }
+.y-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.y-grid > div { display: flex; flex-direction: column; align-items: center; padding: 6px; border: 1.4px solid #bbb; border-radius: 12px; }
+.y-grid small { font-size: 14px; font-weight: 600; }
+.y-order { display: flex; justify-content: space-around; align-items: flex-end; gap: 14px; }
+.y-order > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.y-op { min-height: 150px; display: flex; align-items: flex-end; }
+.y-order small { font-size: 16px; font-weight: 600; }
+.y-box { display: block; width: 52px; height: 52px; border: 2.2px solid #111; border-radius: 10px; margin-top: 4px; }
+.y-ends { display: flex; align-items: center; gap: 14px; justify-content: center; margin-top: 14px; font-size: 16px; }
+.y-ends b { font-size: 20px; }
+.y-wedge { display: inline-block; width: 160px; height: 22px; background: #ddd; clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%); }
+.y-stage { display: block; }
+
+/* ---------- Part C ---------- */
+.y-trace > li { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.y-trace .tracew { display: block; }
+.y-tr { margin-bottom: 6px; }
+.y-first { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 22px; }
+.y-first > div { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1.6px solid #bbb; border-radius: 14px; flex-wrap: wrap; }
+.y-letters { display: flex; gap: 6px; }
+.y-letters > b { display: inline-grid; place-items: center; min-width: 50px; height: 66px; }
+.letterx { font: 600 36px/1 var(--sans); }
+.y-scene { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(3, 1.05in); padding: 10px; border: 2.4px solid #111; border-radius: 16px; margin-bottom: 14px; }
+.y-scene > div { display: grid; place-items: center; }
+.y-scene span { display: block; }
+.y-count { display: grid; gap: 8px; }
+.y-count > div { display: flex; align-items: center; gap: 16px; }
+.y-pat { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.y-pat > div { width: 70px; height: 70px; display: grid; place-items: center; border: 1.6px solid #333; border-radius: 10px; }
+.y-pat > .y-next { border: 2.4px dashed #111; font: 800 34px var(--sans); color: #777; }
+.y-opts { display: flex; gap: 22px; margin: 8px 0 0 8px; }
+.y-opts::before { content: '→'; font-size: 26px; align-self: center; color: #555; }
+.y-tips { list-style: none; padding: 0; margin: 10px auto 0; max-width: 6in; font-size: 17px; }
+.y-tips li { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.y-pathwrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.y-flag { align-self: flex-start; margin-left: 0.55in; font: 800 15px var(--sans); text-transform: uppercase; letter-spacing: .08em; padding: 2px 10px; border: 2px solid #111; border-radius: 8px; }
+.y-flag.end { align-self: flex-end; margin: 0 0.55in 0 0; }
+table.y-path { border-collapse: collapse; border: 2.6px solid #111; }
+table.y-path td { width: 1.1in; height: 1.0in; border: 1.4px solid #555; text-align: center; vertical-align: middle; }
+table.y-path td .art { margin: 0 auto; }
+table.y-path.key td { width: 54px; height: 50px; }
+table.y-path td.hit { background: #ffd8e8; }
+
+/* ---------- Part D ---------- */
+.y-cue { margin: 4px 0 0; font-size: 13px; color: #6b5f70; display: flex; align-items: center; gap: 6px; }
+.y-cue .acticon { flex: none; }
+ol.y-list.y-cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+.y-cols .y-pics { gap: 8px 14px; }
+.y-small-card { padding: 4px 8px !important; }
+
+/* ---------- Part E ---------- */
+.y-frame { font-size: 22px; font-weight: 600; margin: 14px 0 8px; }
+.y-frame .blank { width: 240px !important; }
+.y-drawbox { position: relative; height: 4.1in; border: 2.4px solid #111; border-radius: 16px; }
+.y-drawbox > span { position: absolute; left: 14px; top: 8px; font-size: 15px; color: #555; }
+.y-cards2 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; }
+.y-vcut { width: 0; height: 3.1in; border-left: 2px dashed #777; margin: 0 6px; }
+table.y-bingo { border-collapse: collapse; }
+table.y-bingo td { width: 1.0in; height: 1.0in; border: 2px solid #111; text-align: center; vertical-align: middle; padding: 2px; }
+table.y-bingo td .art { margin: 0 auto; }
+table.y-bingo td b { font: 800 20px var(--sans); letter-spacing: .06em; }
+.y-self > li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
+.y-self .y-q { margin: 0; }
+.y-faces { display: inline-flex; gap: 12px; }
+
+/* ---------- the answer key ---------- */
+.k .y-pathwrap { align-items: flex-start; }
+.k .y-flag { margin: 0; font-size: 10px; padding: 0 5px; }
+.k .y-flag.end { align-self: flex-start; margin-left: 200px; }
+
+/* ---------- printing: never split a picture block across two pages ---------- */
+.y-scene, table.y-path, .y-pathwrap, .y-cards2, .y-house, .y-stage, .y-drawbox, .y-ckey, .y-grid > div, .y-order, .y-ml, .y-mr,
+.y-first > div, .y-count, .y-cards, .y-pat, .y-opts, .y-tips { break-inside: avoid; }
+.act.young > header, .act.young > .dir { break-after: avoid; }
