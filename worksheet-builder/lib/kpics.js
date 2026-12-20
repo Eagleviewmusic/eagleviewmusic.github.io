@@ -371,6 +371,19 @@
     for (let x = 9; x < 35; x += 4.2) if (Math.round((x - 9) / 4.2) % 7 !== 2 && Math.round((x - 9) / 4.2) % 7 !== 6) s += R(x + 1.6, 58, 2, 4, 0, { fill: '#111', sw: .1 });
     return s;
   };
+  DRAW.guitar = () => {
+    // an acoustic guitar, standing a little tilted
+    let s = P(mirror(50, [50, 43], [[58, 43, 65.6, 45, 65.6, 53.6], [65.6, 60.4, 61, 62.4, 61, 67.4], [61, 72, 72, 74.6, 72, 85], [72, 95.4, 61, 98, 50, 98]]));   // the body
+    s += R(43, 83, 14, 3.6, 1.2, { sw: w });                                                     // the bridge
+    s += C(50, 62.6, 6.6, { sw: w * 1.2 }) + C(50, 62.6, 4.6, { fill: 'none', sw: w * .6 });    // the sound hole and its ring
+    s += P('M46.8 12.6 L53.2 12.6 L53.6 55.4 L46.4 55.4 Z', { sw: w * 1.1 });                   // the neck
+    [17, 21.4, 25.6, 29.4, 33, 36.4, 39.6, 42.6, 45.4, 48, 50.4].forEach(y => { s += L(`M46.6 ${y} H53.4`, w * .5); });   // frets
+    s += P('M45.4 13 L44.2 2.6 Q50 0.4 55.8 2.6 L54.6 13 Z', { sw: w * 1.1 });                  // the head
+    [4.6, 7.6, 10.6].forEach(y => { s += L(`M44.6 ${y} H41.6 M55.4 ${y} H58.4`, w) + C(40.4, y, 1.5, { sw: w * .8 }) + C(59.6, y, 1.5, { sw: w * .8 }); });   // tuning pegs
+    s += L('M46.6 12.8 H53.4', w * 1.2);                                                         // the nut
+    for (let i = 0; i < 6; i++) s += L(`M${f(47.5 + i)} 12.8 L${f(45.6 + i * 1.76)} 84.4`, w * .42);   // six strings
+    return rot(14, s);
+  };
 
   /* ================================================================ PEOPLE AND TOOLS */
   DRAW.conductor = () => {
@@ -506,6 +519,34 @@
     s += L('M34 50 L46 42 L58 50 L56 64 H36 Z M46 42 V34 M34 50 L20 56 M58 50 L72 56 M36 64 L28 76 M56 64 L64 76 M46 64 V76', w);   // shell plates
     return s;
   };
+  DRAW.mouse = () => {
+    // a little mouse, sitting, with a long curly tail
+    let s = L('M22 80 C8 84 2 70 10 62 C16 56 12 46 4 46', w * 1.4);                                   // tail
+    s += C(58, 44, 9.4);                                                                               // the far ear
+    s += P('M18 79 C13 60 28 47 46 47 C56 47 63 50 70 54 C78 58 87 62 91 66 Q93 69 89 71 C81 75 73 81 60 83 C46 86 23 86 18 79 Z');   // body and head
+    s += L('M64 56 Q60 66 66 76', w * .8);                                                             // where the head starts
+    s += C(70, 45, 12.6) + C(70, 45.6, 7.4, { sw: w * .9 });                                         // the near ear, big and round
+    s += dot(79.4, 60, 2.1) + C(91, 67.4, 2.2, { fill: '#111', sw: w * .5 });                        // eye and nose
+    s += L('M86 65 L98 59 M86.6 67.6 L99 68 M86 70 L97 76', w * .55);                                 // whiskers
+    s += E(44, 85, 7, 2.6, { sw: w }) + E(69, 82, 5.6, 2.4, { sw: w });                              // feet
+    return s;
+  };
+  DRAW.cheetah = () => {
+    // a cheetah running as fast as it can, legs stretched out front and back
+    let s = L('M2 30 H12 M4 40 H12 M2 50 H9', w);                                                     // speed lines
+    s += pipe('M26 45 C16 46 12 52 7 48 C3 45 4 39 9 40', 4);                                         // the long tail, its tip curling up
+    s += L('M9.4 45.6 l2.6 -3.4 M5.4 44.6 l3.6 -2', W * .9);                                          // rings on its tail
+    s += pipe('M30 52 L20 63 L8 66', 7.4) + pipe('M38 54 L44 68 L54 74', 7.4);                        // back legs: one stretched behind, one swinging under
+    s += pipe('M70 52 L84 62 L95 62', 7.4) + pipe('M64 55 L60 70 L68 78', 7.4);                       // front legs: one reaching ahead, one tucked
+    s += E(6, 66.4, 4, 2.8, { sw: w }) + E(56, 75, 4, 2.8, { sw: w, rot: 20 }) + E(95.4, 62.4, 4, 2.8, { sw: w }) + E(70.4, 79, 4, 2.8, { sw: w });   // paws
+    s += P('M22 44 C28 35 50 33 64 34 C72 34 78 37 80 44 C80 52 76 57 70 58 C62 58 54 52 46 53 C38 54 32 58 26 56 C20 54 18 49 22 44 Z');   // the long body: deep chest, thin waist
+    [[30, 42], [38, 39], [46, 43], [54, 38], [62, 42], [70, 39], [34, 49], [42, 48], [66, 50], [58, 47], [74, 47], [27, 50]].forEach(([x, y]) => { s += dot(x, y, 1.6); });   // spots
+    s += P('M76.6 29 Q76 24 80 25.4 Z', { sw: w }) + P('M82.4 27 Q83 22.6 86.4 25.4 Z', { sw: w });   // small ears
+    s += E(83, 35, 8, 7.4) + E(90.6, 38.4, 5, 3.8, { sw: w * 1.2 });                                  // small head and muzzle
+    s += dot(86, 32.6, 1.7) + C(94.6, 36.8, 1.5, { fill: '#111', sw: w * .5 });                       // eye and nose
+    s += L('M86.6 34.6 Q85.6 39.6 88.4 42.6', W * .8) + L('M94.6 38.6 Q94 41.6 90.8 41.8', w * .9);    // the black "tear" line and its mouth
+    return s;
+  };
 
   /* ================================================================ LOUD AND QUIET */
   DRAW.loud = () => face(50, 52, 30)
@@ -517,6 +558,60 @@
     + P('M46.4 72 V56 Q46.4 52 50 52 Q53.6 52 53.6 56 V72 Z', { sw: w * 1.2 })                           // one finger on the lips
     + L('M70 30 q5 -3 9 0 M74 22 q5 -3 9 0', w);
 
+  /* ================================================================ HOW TO MOVE TO THE MUSIC (tiptoe and stomp; gentle and crazy) */
+  const kid = (x, y) => C(x, y, 9.6) + L(`M${x - 9.2} ${y - 3} Q${x - 6} ${y - 11} ${x} ${y - 9.6} Q${x + 6} ${y - 11} ${x + 9.2} ${y - 3}`, w * .9);   // a child's head with a fringe of hair
+  DRAW.tiptoe = () => {
+    // a child sneaking on tiptoe: one knee up with the toes pointing down, the other foot up on its toes,
+    // elbows out and hands up, looking around
+    let s = L('M6 96 H94', w * .8);
+    s += pipe('M45 30 L33 39 L37 27', 5.4) + E(38, 24.6, 3, 3.8, { sw: w, rot: 20 });                  // the far arm, hand drooping
+    s += pipe('M46 55 L45 73 L46 86', 6.4) + P('M42.4 84 L49.6 84 L50.2 94.4 Q47.2 97 44.6 94.4 Z', { sw: w * 1.2 });   // standing on tiptoe
+    s += P('M41 29 Q50 24 59 29 L58 57 Q50 60 42 57 Z');                                                // shirt
+    s += pipe('M54 55 L69 56 L69 72', 6.4) + P('M65.4 70 L72.6 70 L73.4 80.4 Q70.6 83 68 80.4 Z', { sw: w * 1.2 });   // the knee up, toes pointing down
+    s += pipe('M56 31 L68 39 L64 27', 5.4) + E(65, 24.6, 3, 3.8, { sw: w, rot: -20 });                 // the near arm, hand drooping
+    s += kid(50, 14) + dot(53, 13.4, 1.5) + dot(58, 13.4, 1.5) + C(56, 19.6, 1.5, { sw: w * .9 });    // head: eyes looking sideways, a little "o" mouth
+    s += L('M74 10 q3 -3 6 0 M76 18 q3 -3 6 0 M20 14 q3 -3 6 0', w);                                  // sneaky lines
+    s += L('M36 91 h4 M56 92 h4 M76 88 l4 2 M78 82 l4 -1', w * .9);                                     // tip, tip
+    return s;
+  };
+  DRAW.stomp = () => {
+    // a child stomping one foot down: BOOM!
+    let s = L('M4 95 H96', w * .9);
+    s += pipe('M44 62 L41 86', 6) + pipe('M57 62 L70 56 L72 70', 6);                                    // one leg down, one knee up
+    s += P('M31 84 H47 Q51 84 51 89 V95 H31 Z') + P('M64 68 H78 Q82 68 82 72.6 V77.6 H64 Z');           // big boots
+    s += L('M24 82 l-8 -5 M22 89 l-10 -1 M58 82 l8 -5 M60 89 l10 -1', w * 1.3);                         // the stomp shakes the ground
+    s += L('M66 50 q4 4 8 0 M80 52 q3 4 7 1', w);                                                       // the other foot, swinging
+    s += pipe('M41 33 L29 42 L28 28', 5.4) + pipe('M59 33 L71 42 L72 28', 5.4);                         // arms up, marching
+    s += C(28, 25, 4.2, { sw: w * 1.2 }) + C(72, 25, 4.2, { sw: w * 1.2 });                            // fists
+    s += P('M39 30 Q50 25 61 30 L63 58 H37 Z') + R(37, 56, 26, 9, 2);                                   // shirt and shorts
+    s += kid(50, 15) + L('M44 11.6 l4 1.6 M56 11.6 l-4 1.6', w * 1.1) + dot(46, 15, 1.4) + dot(54, 15, 1.4);   // head, a strong face
+    s += P('M45.4 19.4 H54.6 Q54.6 24.6 50 24.6 Q45.4 24.6 45.4 19.4 Z', { fill: '#111', sw: w * .8 });   // the shout
+    return s;
+  };
+  DRAW.gentle = () => {
+    // a calm, gentle face, and a feather floating down beside it
+    let s = C(40, 56, 29);
+    s += L('M24 51 q5.4 -5.4 10.8 0 M45.2 51 q5.4 -5.4 10.8 0', w * 1.3);                              // smiling eyes, closed
+    s += L('M31 66 Q40 73 49 66', w * 1.3);                                                             // a soft smile
+    s += C(23, 62, 3.6, { fill: 'none', sw: w * .6 }) + C(57, 62, 3.6, { fill: 'none', sw: w * .6 });   // rosy cheeks
+    s += P('M68 4 C76 4 86 12 91 22 L88.6 23.4 L93 27 C95 33 95 38 93 42 L90 40 L91 45 C86 44 80 40 76 34 L79 33 L73 29 C69 22 67 12 68 4 Z', { sw: w * 1.1 });   // the feather, with little notches in its edge
+    s += L('M68 4 C74 16 82 30 90 42 L97 50', w * 1.1);                                                 // its quill
+    s += L('M74 14 l6 -4 M78 20 l8 -3 M82 26 l9 -1 M86 33 l6 1 M72 18 l-2.6 3.6 M75 24 l-2.4 4 M79 30 l-1 4', w * .5);   // soft lines across it
+    s += L('M86 58 q-4 4 0 8 q4 4 0 8', w * .8);                                                         // drifting down
+    return s;
+  };
+  DRAW.crazy = () => {
+    // a wild, silly face: spinning eyes, hair sticking up, tongue out
+    let s = P('M24 50 L18 26 L32 38 L32 14 L44 32 L50 8 L56 32 L68 14 L68 38 L82 26 L76 50 Z', { sw: W });   // hair sticking up
+    s += C(50, 60, 28);
+    const spiral = (x, y) => L(`M${x} ${y} a1.4 1.4 0 1 1 1.4 1.4 a3 3 0 1 1 -3 -3 a4.8 4.8 0 1 1 4.8 4.8`, w * 1.1);
+    s += spiral(38, 54) + spiral(62, 54);                                                               // spinning eyes
+    s += P('M35 66 Q50 84 65 66 Q50 72 35 66 Z', { sw: W });                                            // a big grin
+    s += P('M48 74 C47 86 59 86 57 74 Z', { sw: w * 1.2 }) + L('M52.6 75 V80', w * .7);                 // tongue out
+    s += L('M8 44 l7 4 l-7 4 l7 4 M92 44 l-7 4 l7 4 l-7 4 M10 82 l6 -4 l2 7 l6 -4 M90 82 l-6 -4 l-2 7 l-6 -4', w * 1.1);   // zigzags
+    return s;
+  };
+
   /* ================================================================ the list */
   const I = (name, family, how, cm) => ({ name, group: 'instrument', family, how, cm });
   const info = {
@@ -527,17 +622,19 @@
     trumpet: I('trumpet', 'brass', 'buzz', 50), horn: I('French horn', 'brass', 'buzz', 60), trombone: I('trombone', 'brass', 'buzz', 110), tuba: I('tuba', 'brass', 'buzz', 100),
     timpani: I('timpani', 'percussion', 'hit', 80), snare: I('snare drum', 'percussion', 'hit', 36), bassdrum: I('bass drum', 'percussion', 'hit', 90),
     cymbals: I('cymbals', 'percussion', 'hit', 50), triangle: I('triangle', 'percussion', 'hit', 20), xylophone: I('xylophone', 'percussion', 'hit', 150),
-    piano: I('piano', 'keyboard', 'press', 200),
+    piano: I('piano', 'keyboard', 'press', 200), guitar: I('guitar', 'strings', 'pluck', 100),
     conductor: { name: 'conductor', group: 'person' },
     bow: { name: 'bow', group: 'tool' }, mallets: { name: 'mallets', group: 'tool' }, sticks: { name: 'drumsticks', group: 'tool' }, baton: { name: 'baton', group: 'tool' },
     blow: { name: 'blow', group: 'how' }, buzz: { name: 'buzz your lips', group: 'how' }, hit: { name: 'hit', group: 'how' },
     pluck: { name: 'pluck', group: 'how' }, bowing: { name: 'bow the strings', group: 'how' }, press: { name: 'press the keys', group: 'how' },
     bird: { name: 'bird', group: 'animal' }, duck: { name: 'duck', group: 'animal' }, cat: { name: 'cat', group: 'animal' }, wolf: { name: 'wolf', group: 'animal' },
     elephant: { name: 'elephant', group: 'animal' }, swan: { name: 'swan', group: 'animal' }, rabbit: { name: 'rabbit', group: 'animal' }, turtle: { name: 'turtle', group: 'animal' },
-    loud: { name: 'loud', group: 'idea' }, quiet: { name: 'quiet', group: 'idea' }
+    mouse: { name: 'mouse', group: 'animal' }, cheetah: { name: 'cheetah', group: 'animal' },
+    loud: { name: 'loud', group: 'idea' }, quiet: { name: 'quiet', group: 'idea' },
+    tiptoe: { name: 'tiptoe', group: 'idea' }, stomp: { name: 'stomp', group: 'idea' }, gentle: { name: 'gentle', group: 'idea' }, crazy: { name: 'crazy', group: 'idea' }
   };
-  // notes and rests, drawn with the same engraved symbols as the rest of the app
-  const NOTES = { 'note-q': ['q', 'quarter note'], 'note-e2': ['e2', 'two eighth notes'], 'note-h': ['h', 'half note'], 'note-w': ['w', 'whole note'], 'note-qr': ['qr', 'quarter rest'] };
+  // notes, rests and the treble clef, drawn with the same engraved symbols as the rest of the app
+  const NOTES = { 'note-q': ['q', 'quarter note'], 'note-e2': ['e2', 'two eighth notes'], 'note-h': ['h', 'half note'], 'note-w': ['w', 'whole note'], 'note-qr': ['qr', 'quarter rest'], treble: ['clef', 'treble clef'] };
   Object.keys(NOTES).forEach(id => { info[id] = { name: NOTES[id][1], group: 'note' }; });
   const FAMILIES = { strings: 'strings', woodwinds: 'woodwinds', brass: 'brass', percussion: 'percussion' };
 
@@ -547,11 +644,12 @@
     W = 2.6 * k; w = 1.5 * k;
     size = size || 100;
     let body;
-    if (NOTES[id] && window.Draw && window.GLYPHS_BRAVURA && id !== 'note-e2') {
+    if (NOTES[id] && window.Draw && typeof GLYPHS_BRAVURA !== 'undefined' && id !== 'note-e2') {     // (a const, so not on window)
       // one note or rest, big and centred, from the same engraved symbols as the rest of the app
       const G = GLYPHS_BRAVURA, ss = 22, gw = n => G[n].w * ss / 360, t = NOTES[id][0];
       let g = '';
-      if (t === 'qr') g = Draw.glyph('restQuarter', 50 - gw('restQuarter') / 2, 52, ss * 1.15);
+      if (t === 'clef') { const cs = 90 * 360 / G.gClef.h; g = Draw.glyph('gClef', 50 - G.gClef.w * cs / 720, 5 - G.gClef.y0 * cs / 360, cs); }   // 90 tall, centred
+      else if (t === 'qr') g = Draw.glyph('restQuarter', 50 - gw('restQuarter') / 2, 52, ss * 1.15);
       else if (t === 'w') g = Draw.glyph('noteheadWhole', 50 - gw('noteheadWhole') / 2, 56, ss);
       else {
         const head = t === 'h' ? 'noteheadHalf' : 'noteheadBlack', hw = gw(head), x0 = 50 - hw / 2, y = 84;
@@ -559,7 +657,7 @@
       }
       return `<svg class="art music" viewBox="0 0 100 100" width="${f(size)}" height="${f(size)}" role="img" aria-label="${info[id].name}"><g fill="#111">${g}</g></svg>`;
     }
-    if (NOTES[id] && window.Draw) {
+    if (NOTES[id] && window.Draw && NOTES[id][0] !== 'clef') {
       const icon = Draw.noteIcon(NOTES[id][0], { ss: 16 });
       const m = icon.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), vw = +m[1], vh = +m[2], sc = Math.min(80 / vw, 80 / vh);
       body = `<g transform="translate(${f(50 - vw * sc / 2)} ${f(50 - vh * sc / 2)}) scale(${f(sc)})">${icon.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`;
@@ -603,14 +701,41 @@
     x: [10, 'M0.6 -10 L9.4 0 M9.4 -10 L0.6 0'],
     y: [10, 'M0.4 -10 L5 0 M9.6 -10 L3 9'],
     z: [9, 'M0.6 -10 H8.6 L0.6 0 H8.6'],
-    ' ': [6, '']
+    ' ': [6, ''],
+    // capitals reach the top line (y = -20), like the tall letters
+    A: [14, 'M7 -20 L0.6 0 M7 -20 L13.4 0 M3.2 -7 H10.8'],
+    B: [12, 'M0.6 -20 V0 M0.6 -20 H6 Q11 -20 11 -15 Q11 -10 6 -10 H0.6 M6 -10 Q11.8 -10 11.8 -5 Q11.8 0 6 0 H0.6'],
+    C: [14, 'M12.4 -17.4 A7 10 0 1 0 12.4 -2.6'],
+    D: [13, 'M0.6 -20 V0 M0.6 -20 H4 Q12.4 -20 12.4 -10 Q12.4 0 4 0 H0.6'],
+    E: [11, 'M0.6 -20 V0 M0.6 -20 H10.4 M0.6 -10 H8.4 M0.6 0 H10.4'],
+    F: [10, 'M0.6 -20 V0 M0.6 -20 H10 M0.6 -10 H8'],
+    G: [15, 'M12.8 -17.2 A7 10 0 1 0 14.6 -8 H9'],
+    H: [13, 'M0.6 -20 V0 M12.4 -20 V0 M0.6 -10 H12.4'],
+    I: [6, 'M3 -20 V0 M0 -20 H6 M0 0 H6'],
+    J: [10, 'M8.6 -20 V-5 Q8.6 0 4.4 0 Q0.8 0 0.4 -4'],
+    K: [12, 'M0.6 -20 V0 M11.4 -20 L0.8 -8 M4.4 -11.6 L11.6 0'],
+    L: [10, 'M0.6 -20 V0 H10'],
+    M: [16, 'M0.6 -20 V0 M0.6 -20 L8 -4 L15.4 -20 V0'],
+    N: [13, 'M0.6 -20 V0 M0.6 -20 L12.4 0 V-20'],
+    O: [16, 'M8 -20 A7.4 10 0 1 0 8 0 A7.4 10 0 1 0 8 -20'],
+    P: [11, 'M0.6 -20 V0 M0.6 -20 H5.6 Q11 -20 11 -15 Q11 -10 5.6 -10 H0.6'],
+    Q: [16, 'M8 -20 A7.4 10 0 1 0 8 0 A7.4 10 0 1 0 8 -20 M10 -5 L15.4 1'],
+    R: [12, 'M0.6 -20 V0 M0.6 -20 H5.6 Q11 -20 11 -15 Q11 -10 5.6 -10 H0.6 M5.6 -10 L11.4 0'],
+    S: [12, 'M11 -17.4 Q9.6 -20.2 6 -20.2 Q1.2 -20.2 1.2 -15.2 Q1.2 -11 6 -10 Q11.4 -9 11.4 -4.8 Q11.4 0.2 6 0.2 Q2 0.2 0.6 -3'],
+    T: [12, 'M0 -20 H12 M6 -20 V0'],
+    U: [13, 'M0.6 -20 V-6 Q0.6 0.2 6.5 0.2 Q12.4 0.2 12.4 -6 V-20'],
+    V: [14, 'M0.4 -20 L7 0 L13.6 -20'],
+    W: [19, 'M0.4 -20 L4.8 0 L9.5 -20 L14.2 0 L18.6 -20'],
+    X: [13, 'M0.6 -20 L12.4 0 M12.4 -20 L0.6 0'],
+    Y: [13, 'M0.6 -20 L6.5 -10 L12.4 -20 M6.5 -10 V0'],
+    Z: [12, 'M0.6 -20 H11.4 L0.6 0 H11.4']
   };
-  const traceable = word => String(word || '').toLowerCase().split('').every(ch => LET[ch]);
-  /* the word in dots on handwriting lines; xh = the x-height in px */
+  const traceable = word => String(word || '').split('').every(ch => LET[ch]);
+  /* the word in dots on handwriting lines; xh = the x-height in px. Small and capital letters both. */
   function trace(word, xh, o) {
     o = o || {};
     xh = xh || 24;
-    const sc = xh / 10, gap = 3.4, chars = String(word || '').toLowerCase().split('').filter(ch => LET[ch]);
+    const sc = xh / 10, gap = 3.4, chars = String(word || '').split('').map(ch => (LET[ch] ? ch : ch.toLowerCase())).filter(ch => LET[ch]);
     let x = 6, s = '';
     chars.forEach(ch => {
       const [cw, d] = LET[ch];
@@ -630,6 +755,79 @@
     xh = xh || 24;
     const sc = xh / 10, wd = width / sc;
     return `<svg class="tracew" viewBox="0 -23 ${f(wd)} 34" width="${f(width)}" height="${f(34 * sc)}" aria-hidden="true"><line x1="0" y1="-20" x2="${f(wd)}" y2="-20" stroke="#777" stroke-width=".35"/><line x1="0" y1="-10" x2="${f(wd)}" y2="-10" stroke="#999" stroke-width=".35" stroke-dasharray="1.6 1.4"/><line x1="0" y1="0" x2="${f(wd)}" y2="0" stroke="#333" stroke-width=".5"/></svg>`;
+  }
+
+  /* ================================================================ MUSIC SYMBOLS TO TRACE
+     Drawn the way a child draws them, one pencil line at a time, so the dotted copy shows the way to go
+     (the big dot is where to start). Units: one staff space is 10; the staff's top line is y = 0 and its
+     bottom line y = 40. Each symbol: its name, width, top and bottom, px per unit, the lines (paths), which
+     of them are filled in on the example (noteheads), and a beam. */
+  function oval(cx, cy, rx, ry, deg) {            // a closed oval that starts at its top and goes round to the left
+    const r = deg * Math.PI / 180, pt = t => [cx + rx * Math.cos(t) * Math.cos(r) - ry * Math.sin(t) * Math.sin(r), cy + rx * Math.cos(t) * Math.sin(r) + ry * Math.sin(t) * Math.cos(r)];
+    const a = pt(-Math.PI / 2), b = pt(Math.PI / 2);
+    return `M${f(a[0])} ${f(a[1])} A${rx} ${ry} ${deg} 1 0 ${f(b[0])} ${f(b[1])} A${rx} ${ry} ${deg} 1 0 ${f(a[0])} ${f(a[1])}`;
+  }
+  const nhead = (cx, cy) => oval(cx, cy, 6.4, 4.6, -20);
+  /* the treble clef: start on the G line (the second line up), curl around it, sweep up across into a loop
+     above the staff, come straight down through the curl, and finish with a hook below the staff */
+  function clefPath() {
+    const cx = 14.4, cy = 31.2, pts = [];
+    for (let a = -200; a <= 200; a += 10) { const t = a * Math.PI / 180, r = 3 + 10.4 * ((a + 200) / 400); pts.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }   // the curl, growing outward, clockwise
+    return `M${pts.map(p => p.map(f).join(' ')).join(' L')}`
+      + ' C2.6 18 12 11 17.4 4.6'                     // up across, to the right
+      + ' C21.2 0 21.6 -9.6 18.6 -13.6'               // up into the loop
+      + ' C16.2 -16.8 12.4 -14.2 12.2 -8.6'           // over the top
+      + ' C12 -3 13.6 2 14.6 8'                       // down its left side
+      + ' L16.6 47'                                   // straight down through the curl
+      + ' C17 54.4 11.6 57.6 8 55.6 C5.4 54.2 5.2 50.6 7.2 49.6';   // the hook at the bottom
+  }
+  const SYM = {
+    staff: { name: 'staff', w: 0, top: -2, bot: 42, k: 1.5, lines: [] },
+    treble: { name: 'treble clef', w: 24, top: -18, bot: 59, k: 1.5, lines: [clefPath()], ball: [6.6, 50.4], onStaff: true },
+    'note-q': { name: 'quarter note', w: 16, top: -1, bot: 41, k: 1.9, lines: [nhead(7, 35), 'M12.9 33.6 V1'], fill: [0] },
+    'note-h': { name: 'half note', w: 16, top: -1, bot: 41, k: 1.9, lines: [nhead(7, 35), 'M12.9 33.6 V1'] },
+    'note-w': { name: 'whole note', w: 19, top: 22, bot: 41, k: 1.9, lines: [oval(9.4, 35, 8.4, 5.4, 0)] },
+    'note-e2': { name: 'two eighth notes', w: 38, top: -1, bot: 41, k: 1.9, lines: [nhead(7, 35), 'M12.9 33.6 V1', nhead(30, 35), 'M35.9 33.6 V1', 'M11.7 3 H37.1'], fill: [0, 2], beam: 4.4 },
+    'note-qr': { name: 'quarter rest', w: 14, top: -1, bot: 41, k: 1.9, thick: 3.4, lines: ['M4 6 L11 14.6 Q7 18.6 5.8 21.6 L12.4 31 C6.4 28.4 3.2 33.4 8.4 39.6'] }
+  };
+  /* one row to trace: the example in solid black, then dotted copies, then room to draw your own.
+     width in px; o.names prints the symbol's name under the example. */
+  function traceRow(id, width, o) {
+    o = o || {};
+    const S = SYM[id];
+    if (!S) return '';
+    const k = S.k, padT = 6, H = (S.bot - S.top) * k, lab = o.names ? 18 : 0, ht = padT + H + lab + 4;
+    const y = v => padT + (v - S.top) * k;                       // a unit's y in px
+    const sw = 2.6 / k, dash = `0.01 ${f(5.2 / k)}`, ink = '#2a2a2a';
+    const model = (x0) => `<g transform="translate(${f(x0)} ${f(y(0))}) scale(${k})" stroke="#111" stroke-linecap="round" stroke-linejoin="round">`
+      + S.lines.map((d, i) => `<path d="${d}" fill="${(S.fill || []).includes(i) ? '#111' : 'none'}" stroke-width="${S.beam && i === S.lines.length - 1 ? `${S.beam}" stroke-linecap="butt` : S.thick || 2.4}"/>`).join('')
+      + (S.ball ? `<circle cx="${S.ball[0]}" cy="${S.ball[1]}" r="2.8" fill="#111" stroke="none"/>` : '') + '</g>';
+    const dotted = (x0) => {
+      const m = S.lines[0].match(/^M(-?[\d.]+) (-?[\d.]+)/);
+      return `<g transform="translate(${f(x0)} ${f(y(0))}) scale(${k})" stroke-linecap="round">`
+        + S.lines.map(d => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${f(sw)}" stroke-dasharray="${dash}"/>`).join('')
+        + (m ? `<circle cx="${m[1]}" cy="${m[2]}" r="${f(2.6 / k)}" fill="#111"/>` : '') + '</g>';
+    };
+    let s = '';
+    const staffLines = (x1, x2, dots) => [0, 10, 20, 30, 40].map(v => dots
+      ? `<line x1="${f(x1)}" y1="${f(y(v))}" x2="${f(x2)}" y2="${f(y(v))}" stroke="${ink}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.01 5.6"/><circle cx="${f(x1)}" cy="${f(y(v))}" r="2.6" fill="#111"/>`
+      : `<line x1="${f(x1)}" y1="${f(y(v))}" x2="${f(x2)}" y2="${f(y(v))}" stroke="${o.solid || '#111'}" stroke-width="${o.solid ? 1 : 2}"/>`).join('');
+    const label = x => (o.names ? `<text x="${f(x)}" y="${f(ht - 5)}" font-size="13" font-weight="700" fill="#333">${S.name}</text>` : '');
+    if (id === 'staff') {
+      const mw = 80;
+      s += staffLines(4, 4 + mw) + label(4);
+      s += `<line x1="${4 + mw + 14}" y1="${padT}" x2="${4 + mw + 14}" y2="${f(padT + H)}" stroke="#bbb" stroke-width="1"/>`;
+      s += staffLines(4 + mw + 32, width - 8, true);
+    } else {
+      const sl = S.w * k, gap = id === 'treble' ? 34 : 30, slot = sl + gap, x0 = 10;
+      if (S.onStaff) s += staffLines(0, width, false).replace(/stroke="#111" stroke-width="2"/g, 'stroke="#999" stroke-width="1.2"');
+      s += model(x0) + label(4);
+      const sep = x0 + sl + gap / 2;
+      s += `<line x1="${f(sep)}" y1="${padT}" x2="${f(sep)}" y2="${f(padT + H)}" stroke="#bbb" stroke-width="1"/>`;
+      const room = width - sep - gap / 2, n = Math.max(2, Math.floor((room - slot * 1.2) / slot));
+      for (let i = 0; i < n; i++) s += dotted(sep + gap / 2 + i * slot);
+    }
+    return `<svg class="tracesym" viewBox="0 0 ${f(width)} ${f(ht)}" width="${f(width)}" height="${f(ht)}" role="img" aria-label="trace: ${S.name}">${s}</svg>`;
   }
 
   /* ================================================================ DIRECTION ICONS
@@ -666,11 +864,11 @@
   }
   /* one print letter, drawn solid the way children learn to write it (for First Sound) */
   function letter(ch, size) {
-    const L = LET[String(ch || '').toLowerCase()];
+    const L = LET[String(ch || '')] || LET[String(ch || '').toLowerCase()];
     if (!L || !L[1]) return `<span class="letterx">${String(ch || '').replace(/</g, '&lt;')}</span>`;
     const wd = L[0];
     return `<svg class="letter" viewBox="-2.5 -22 ${f(wd + 5)} 33" width="${f((wd + 5) * (size || 54) / 33)}" height="${size || 54}" role="img" aria-label="letter ${ch}"><path d="${L[1].replace(/M(-?[\d.]+) (-?[\d.]+) V(-?[\d.]+)$/, (m, x, y, y2) => (Math.abs(+y - +y2) < 1 ? `M${x} ${y} v0.01` : m))}" fill="none" stroke="#111" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   }
 
-  window.Art = { pic, name, info, ids, FAMILIES, trace, traceable, writeLines, action, thumb, letter, ACTIONS: Object.keys(ACT), LETTERS: LET };
+  window.Art = { pic, name, info, ids, FAMILIES, trace, traceable, writeLines, action, thumb, letter, traceRow, SYMBOLS: Object.keys(SYM), symName: id => (SYM[id] ? SYM[id].name : String(id || '')), ACTIONS: Object.keys(ACT), LETTERS: LET };
 })();

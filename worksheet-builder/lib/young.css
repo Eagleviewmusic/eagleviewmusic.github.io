@@ -137,3 +137,7 @@ table.y-bingo td b { font: 800 20px var(--sans); letter-spacing: .06em; }
 .y-scene, table.y-path, .y-pathwrap, .y-cards2, .y-house, .y-stage, .y-drawbox, .y-ckey, .y-grid > div, .y-order, .y-ml, .y-mr,
 .y-first > div, .y-count, .y-cards, .y-pat, .y-opts, .y-tips { break-inside: avoid; }
 .act.young > header, .act.young > .dir { break-after: avoid; }
+
+/* p21 · Trace the Music Symbols: one row per symbol, the example then dotted copies */
+.y-syms > li { margin-bottom: 14px; }
+.y-syms .tracesym { display: block; max-width: 100%; height: auto; }

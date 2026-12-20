@@ -1,7 +1,8 @@
 /* Topic: Orchestra Instruments · K–2 — the instrument families, how each instrument is played, big and
    small, high and low, loud and quiet, all with pictures.
    Written 2026-12-19 by hand (Claude Code) for Kindergarten–2nd grade, in the Picture Pages format (K–2).
-   20 activities: every Picture Pages style (p1–p20), none of the standard ones.
+   21 activities: every Picture Pages style (p1–p21), none of the standard ones. 2026-12-20: + p21 (trace the
+   music symbols), the words Music · Piano · Note · Rest · Guitar in p10, tiptoe/stomp and gentle/crazy in p17.
 
    This is the REFERENCE topic for Picture Pages: every other K–2 topic's content is checked against these
    shapes (WS.YOUNG_REF in styles/young.js), the way the standard styles are checked against Ballet, and
@@ -187,14 +188,33 @@ WS.topic({
       ]
     },
     "p10": {
-      "kid": "Trace the Name",
-      "dir": "Trace each name. Then write it on your own.",
+      "kid": "Trace the Words",
+      "dir": "Trace each word. Then write it on your own.",
       "items": [
+        { "pic": "note-e2", "word": "Music" },
+        { "pic": "piano", "word": "Piano" },
+        { "pic": "note-q", "word": "Note" },
+        { "pic": "note-qr", "word": "Rest" },
+        { "pic": "guitar", "word": "Guitar" },
         { "pic": "snare", "word": "drum" },
         { "pic": "harp", "word": "harp" },
         { "pic": "tuba", "word": "tuba" },
         { "pic": "flute", "word": "flute" },
         { "pic": "violin", "word": "violin" }
+      ]
+    },
+    "p21": {
+      "kid": "Trace the Music Symbols",
+      "dir": "Start at the big dot. Trace each one. Then draw one on your own.",
+      "names": true,
+      "rows": [
+        { "sym": "staff" },
+        { "sym": "note-q" },
+        { "sym": "note-h" },
+        { "sym": "note-e2" },
+        { "sym": "note-w" },
+        { "sym": "note-qr" },
+        { "sym": "treble" }
       ]
     },
     "p11": {
@@ -269,7 +289,11 @@ WS.topic({
         { "cue": "The timpani play a big, loud roll.", "pair": "loud-quiet", "answer": 0 },
         { "cue": "A harp plays very softly.", "pair": "loud-quiet", "answer": 1 },
         { "cue": "Flight of the Bumblebee by Rimsky-Korsakov.", "pair": "fast-slow", "answer": 0 },
-        { "cue": "The Swan by Saint-Saëns.", "pair": "fast-slow", "answer": 1 }
+        { "cue": "The Swan by Saint-Saëns.", "pair": "fast-slow", "answer": 1 },
+        { "cue": "The soft, sneaky start of In the Hall of the Mountain King by Grieg.", "pair": "tiptoe-stomp", "answer": 0 },
+        { "cue": "The big, loud ending of In the Hall of the Mountain King.", "pair": "tiptoe-stomp", "answer": 1 },
+        { "cue": "Clair de Lune by Debussy.", "pair": "gentle-crazy", "answer": 0 },
+        { "cue": "The Can-Can (Galop Infernal) by Offenbach.", "pair": "gentle-crazy", "answer": 1 }
       ]
     },
     "p18": {

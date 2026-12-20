@@ -1,4 +1,4 @@
-/* Picture Pages — the K–2 activity styles (Parts A–E, ids p1…p20).
+/* Picture Pages — the K–2 activity styles (Parts A–E, ids p1…p21; p21 sits in Part C beside p10).
 
    For children who read few words yet (Pre-K to 2nd grade). Every answer is a picture to circle, color,
    cross out, cut and glue, or a line to draw; words are few and short, and the teacher reads them aloud.
@@ -24,7 +24,9 @@
   const PAIRS = {
     'high-low': [['bird', 'high'], ['elephant', 'low']],
     'loud-quiet': [['loud', 'loud'], ['quiet', 'quiet']],
-    'fast-slow': [['rabbit', 'fast'], ['turtle', 'slow']]
+    'fast-slow': [['rabbit', 'fast'], ['turtle', 'slow']],
+    'tiptoe-stomp': [['tiptoe', 'tiptoe'], ['stomp', 'stomp']],
+    'gentle-crazy': [['gentle', 'gentle'], ['crazy', 'crazy']]
   };
   const en = (...keys) => Object.fromEntries(keys.map(k => [k, PICS]));
 
@@ -197,10 +199,21 @@
   S({
     id: 'p10', g: 'p10', style: 'Trace the Name', kind: 'creative', acts: ['trace'], does: 'Trace the dotted name of each instrument, then write it on your own',
     unit: 'items', unitName: 'word', enums: en('pic'),
-    guide: 'Each item is a picture "pic" and its name "word" to trace: lowercase letters a–z only (a space is allowed), 10 letters or fewer, e.g. "drum", "violin", "tuba". Use 3–5 items.',
-    check: d => d.items.flatMap((it, i) => [bad(it.pic, `word ${i + 1}`), A.traceable(it.word) && it.word.length <= 12 ? null : `word ${i + 1} ("${it.word}") must be 12 lowercase letters a–z or fewer`]),
+    guide: 'Each item is a picture "pic" and the "word" to trace: letters only (a space is allowed), 10 letters or fewer. Small letters, or a capital first letter like "Music" or "Piano"; e.g. "drum", "violin", "Note". Use 3–5 items.',
+    check: d => d.items.flatMap((it, i) => [bad(it.pic, `word ${i + 1}`), A.traceable(it.word) && it.word.length <= 12 ? null : `word ${i + 1} ("${it.word}") must be 12 letters (a–z, A–Z) or fewer`]),
     render: (h, d) => `<ol class="y-list y-trace">${h.units('items').map(u => `<li${h.u(u.i)}>${art(h, `items.${u.i}.pic`, u.v.pic, 86)}
       <div><div class="y-tr">${A.trace(U.plain(u.v.word), 24, { minWidth: 330 })}</div>${A.writeLines(Math.max(330, traceW(u.v.word, 24)), 24)}</div>${h.edonly(`word to trace — ${h.t(`items.${u.i}.word`)}`)}</li>`).join('')}</ol>`
+  });
+
+  /* p21 sits here, beside the other tracing page (ids are never renumbered) */
+  const SYMS = A.SYMBOLS;
+  S({
+    id: 'p21', g: 'p21', style: 'Trace the Music Symbols', kind: 'creative', acts: ['trace'], does: 'Start at the big dot and trace a staff, a treble clef, notes and a rest, then draw one on your own',
+    unit: 'rows', unitName: 'symbol', enums: { sym: SYMS },
+    guide: `Each row is one music symbol "sym" to trace: ${SYMS.map(id => `${id} (${A.symName(id)})`).join(', ')}. A row shows a solid example, then dotted copies that start at a big dot, then room to draw one alone. Use 3–6 rows, each symbol once, easiest first (the staff and the notes before the treble clef). "names" true prints each symbol's name under its example.`,
+    check: d => [C.count(d.rows, 1, 7, 'rows'), new Set(d.rows.map(r => r.sym)).size === d.rows.length ? null : 'a symbol is listed twice',
+      ...d.rows.map((r, i) => (SYMS.includes(r.sym) ? null : `row ${i + 1}: "${r.sym}" is not one of the symbols (${SYMS.join(', ')})`))],
+    render: (h, d) => `<ol class="y-list y-syms">${h.units('rows').map(u => `<li${h.u(u.i)}>${A.traceRow(u.v.sym, 600, { names: d.names })}${h.edonly(`symbol — ${h.t(`rows.${u.i}.sym`)}`)}</li>`).join('')}</ol>`
   });
 
   S({
@@ -251,8 +264,8 @@
   S({
     id: 'p14', g: 'p14', keep: true, style: 'Coloring Page', needs: ['crayons'], kind: 'creative', acts: ['color', 'trace'], does: 'Color one big instrument and trace its name',
     enums: en('pic'),
-    guide: 'One big picture "pic" and its name "word" to trace (lowercase a–z, 12 letters or fewer). "tips" are 0–3 short, true coloring hints the teacher reads aloud ("The violin is made of wood. Color it brown.").',
-    check: d => [bad(d.pic, 'the picture'), A.traceable(d.word) && d.word.length <= 12 ? null : `"${d.word}" must be 12 lowercase letters a–z or fewer`, d.tips.length <= 3 ? null : 'at most 3 tips'],
+    guide: 'One big picture "pic" and its name "word" to trace (letters only, 12 or fewer; small letters, or a capital first letter like "Guitar"). "tips" are 0–3 short, true coloring hints the teacher reads aloud ("The violin is made of wood. Color it brown.").',
+    check: d => [bad(d.pic, 'the picture'), A.traceable(d.word) && d.word.length <= 12 ? null : `"${d.word}" must be 12 letters (a–z, A–Z) or fewer`, d.tips.length <= 3 ? null : 'at most 3 tips'],
     render: (h, d) => `<div class="center">${art(h, 'pic', d.pic, 410, { weight: .62 })}</div>
       <div class="center y-tr">${A.trace(U.plain(d.word), 34)}</div>${h.edonly(`word to trace — ${h.t('word')}`)}
       ${d.tips.length ? `<ul class="y-tips">${d.tips.map((_, k) => `<li>${A.action('color', 22)}${h.t(`tips.${k}`)}</li>`).join('')}</ul>` : ''}`
@@ -301,7 +314,7 @@
   S({
     id: 'p17', g: 'p17', style: 'High or Low? Loud or Quiet?', needs: ['listen'], kind: 'closed', acts: ['listen', 'circle'], does: 'Listen and circle high or low, loud or quiet, fast or slow',
     unit: 'items', unitName: 'sound', enums: { pair: Object.keys(PAIRS) },
-    guide: 'Each item has "cue": what the teacher plays or does (e.g. "A piccolo plays a high tune", "The tuba plays one low note"); "pair" is which two pictures to choose from: high-low (bird / elephant), loud-quiet, or fast-slow (rabbit / turtle); "answer" 0 = the first word (high, loud, fast), 1 = the second (low, quiet, slow). Mix the pairs and the answers.',
+    guide: 'Each item has "cue": what the teacher plays or does (e.g. "A piccolo plays a high tune", "The tuba plays one low note"); "pair" is which two pictures to choose from: high-low (bird / elephant), loud-quiet, fast-slow (rabbit / turtle), tiptoe-stomp (soft, sneaky music / big, heavy music) or gentle-crazy (calm, smooth music / wild, silly music); "answer" 0 = the first word (high, loud, fast, tiptoe, gentle), 1 = the second (low, quiet, slow, stomp, crazy). Mix the pairs and the answers.',
     check: d => d.items.flatMap((it, i) => [PAIRS[it.pair] ? null : `sound ${i + 1}'s pair must be one of ${Object.keys(PAIRS).join(', ')}`, C.idx(it.answer, 2, `sound ${i + 1}'s answer`)]),
     render: (h, d) => `<ol class="y-list y-cols">${h.units('items').map(u => `<li${h.u(u.i)}><div class="y-pics y-two">${A.action('listen', 38)}${(PAIRS[u.v.pair] || PAIRS['high-low']).map(([p, word], j) => fig(h, `items.${u.i}.${j ? 'b' : 'a'}`, p, 84, word)).join('<em>or</em>')}</div>
       ${cue(h, `items.${u.i}.cue`)}</li>`).join('')}</ol>`,
