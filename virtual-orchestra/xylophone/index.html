@@ -9,8 +9,9 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <!--
     VIRTUAL XYLOPHONE: the orchestra's xylophone, 3½ octaves of rosewood bars (F to C, 44 bars) over their resonators.
-    Two pictures of the same instrument: from above (every bar, as the player sees them) and from the side (the player's side, from a
-    little to the left: the stand, the resonators, the mallets coming down). Two mallets or four: each has its own ten
+    Two flat pictures of the same instrument: from above (every bar, as the player sees them) and from the side (the player's side, from a
+    little to the left: the stand, the resonators, the mallets coming down); behind the 3D button, a model to turn round
+    (percussion-3d.bundle.js, built in percussion-3d/: see perc-xylophone.js there). Two mallets or four: each has its own ten
     examples (five in 4/4, five in 6/8, each one bar), written on the treble clef with their stickings.
     This page is only the frame. xylophone.js is the instrument (its two pictures, its sound, its examples and their
     notation); orchestra-percussion.js and .css are shared with the orchestra's other percussion
@@ -26,6 +27,9 @@
     /* a long instrument: a much wider picture than the other percussion */
     .perc-col, .perc-side { width: 660px; }
     #instrument { width: 660px; height: 440px; touch-action: none; }
+    /* (the 3D model has a row of views under it: the two together are as tall as the drawing, so nothing else moves) */
+    .perc-3d, .tall .perc-3d { width: 660px; height: 403px; }
+    .xy-row .view-bar[hidden] { display: none; }
     .tall .perc-col { width: 660px; flex-direction: column; gap: 0; }
     .tall #instrument { width: 660px; height: 440px; }
     .tall .perc-side { flex: none; width: 660px; }
@@ -120,7 +124,7 @@
     </div>
   </div>
   <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings"></aside>
-  <script src="orchestra-percussion.js"></script>
-  <script src="xylophone.js"></script>
+  <script src="orchestra-percussion.js?v=2026-12-19-3d"></script>
+  <script src="xylophone.js?v=2026-12-19-3d"></script>
 </body>
 </html>

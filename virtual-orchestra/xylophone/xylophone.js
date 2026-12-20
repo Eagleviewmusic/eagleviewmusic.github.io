@@ -1,4 +1,4 @@
-// Virtual Xylophone: the orchestra's xylophone, its two pictures, its sound, and its examples for two mallets and four.
+// Virtual Xylophone: the orchestra's xylophone, its pictures, its sound, and its examples for two mallets and four.
 // The page's frame is index.html; what all the orchestra's percussion share (playing a bar of music in time, the
 // buttons and settings) is orchestra-percussion.js.
 //
@@ -7,7 +7,9 @@
 // examples below are written the way a player reads them, and `bar` numbers count the bars from the lowest (0) up.
 //
 // What is different from the other percussion:
-//   - it has two pictures of the same instrument (from above, from the side), and mallets that travel from bar to bar;
+//   - it has two flat pictures of the same instrument (from above, from the side), and mallets that travel from bar
+//     to bar; behind the 3D button is a model of it that can be turned round (percussion-3d/perc-xylophone.js, which
+//     REPEATS the measurements below in millimetres: change both together);
 //   - it draws its own notation (treble clef, chords, stickings): notate(), below;
 //   - it has two sets of ten examples. The player chooses two mallets or four (never an example: see the top of
 //     orchestra-percussion.js), and the ten written for those mallets are the ones on the page.
@@ -774,7 +776,9 @@
   // the back row. Z and X move them down or up an octave.
   const KEY_STEPS = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17 };
   const BASES = [-5, 7, 19, 31];
-  let app = null;
+  let app = null, solid = null, in3d = false, pageReady = null;
+  // playing it by hand: press a bar (or its tube); keep the finger down and slide for a glissando
+  const play = (bar, slide) => { if (app && bar >= 0 && bar < COUNT) app.strike({ bar, label: BARS[bar].name, len: 0.6, soft: slide ? 0.62 : 1, slide }); };
   function ready(a) {
     app = a;
     const svg = document.getElementById('instrument'), row = document.getElementById('padRow');
@@ -793,16 +797,25 @@
       row.querySelectorAll('[data-labels]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.labels === setup.labels)));
       for (const k in keyOf) delete keyOf[k];
       Object.keys(KEY_STEPS).forEach(k => { const i = setup.base + KEY_STEPS[k]; if (i >= 0 && i < COUNT) keyOf[i] = k.toUpperCase(); });
-      artApi.setLabels(b => setup.labels === 'notes' ? b.name : setup.labels === 'keys' ? keyOf[b.i] : '');
+      const written = b => setup.labels === 'notes' ? b.name : setup.labels === 'keys' ? keyOf[b.i] : '';
+      artApi.setLabels(written);
+      if (solid) { solid.model.setLabels(i => written(BARS[i])); solid.kick(); }
       svg.setAttribute('aria-label', `A xylophone and ${setup.mallets === 4 ? 'four' : 'two'} mallets, seen from ${setup.view === 'front' ? 'the side' : 'above'}`);
+      // (the 3D model has its own row of views, so the two flat pictures' switch steps aside for it)
+      row.querySelector('[data-view]').parentNode.hidden = in3d;
     }
-    function setView(v) { setup.view = v === 'front' ? 'front' : 'top'; artApi.setView(setup.view); refresh(); }
+    pageReady = refresh;
+    function setView(v) {
+      if (in3d && solid) return solid.setView(solid.view === 'above' ? 'player' : 'above');     // (the V key, in 3D)
+      setup.view = v === 'front' ? 'front' : 'top'; artApi.setView(setup.view); refresh();
+    }
     function setMallets(c) {
       c = c === 4 ? 4 : 2;
       if (c === setup.mallets) return;
       setup.mallets = c;
       app.reshow();                        // the other ten examples (what was playing stops first)
       artApi.setMallets(c);
+      if (solid) { solid.model.setMallets(c); solid.kick(); }
       refresh();
       app.showTech(c === 4 ? 'Four mallets: two in each hand' : 'Two mallets: one in each hand', 1500);
     }
@@ -811,8 +824,6 @@
     row.querySelectorAll('[data-mallets]').forEach(b => b.addEventListener('click', () => setMallets(Number(b.dataset.mallets))));
     row.querySelectorAll('[data-labels]').forEach(b => b.addEventListener('click', () => setLabels(b.dataset.labels)));
 
-    // playing it by hand: press a bar (or its tube, from the side); keep the finger down and slide for a glissando
-    const play = (bar, slide) => app.strike({ bar, label: BARS[bar].name, len: 0.6, soft: slide ? 0.62 : 1, slide });
     const down = new Map();                // each finger (or the mouse) that is down: the bar it is on
     const barAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest && el.closest('#instrument [data-bar]'); return g ? Number(g.dataset.bar) : null; };
     svg.addEventListener('pointerdown', e => {
@@ -855,21 +866,28 @@
 
   const RHYTHM_LIST = RHYTHMS.map(r => Object.assign({}, r));
   OP.start({
-    id: 'xylophone', name: 'Xylophone', tempo: 92, no3d: true,
+    id: 'xylophone', name: 'Xylophone', tempo: 92,
     rhythms: RHYTHM_LIST, notate: r => { if (!r.xyReady) { prepare(r); r.xyReady = true; } return notate(r); },
     shown: r => r.set === setup.mallets,
     strokes, tech, voice, art, ready, pads: [],
+    // the 3D model: it is given the mallets and the writing on the bars as they are set; its bars play like the
+    // drawing's (a press, or a slide along them), so only a drag that starts off the bars turns it round
+    ready3d: view => { solid = view; view.model.setMallets(setup.mallets); if (pageReady) pageReady(); view.kick(); },
+    part3d: (id, slide) => play(Number(String(id).slice(3)), !!slide),
+    pictured: on => { in3d = !!on; if (pageReady) pageReady(); },
+    hint3d: 'Drag beside the xylophone to turn it round. Press a bar to play it, or slide along the bars.',
     hint: 'Or play it yourself: press the bars, or slide along them for a glissando.<br>Pick up <b>4 mallets</b> for ten more examples.',
     settingsHtml: `<div class="sp-section">
         <h3>The xylophone</h3>
         <p class="sp-about">A concert xylophone has <b>44 bars</b>, three and a half octaves from F up to C. The front row is the same notes as a piano's white keys, the raised back row its black keys, in the same twos and threes.</p>
         <p class="sp-about"><b>From above</b> shows every bar as the player sees them. <b>From the side</b> shows the whole instrument from the player's side, a little to the left: its stand, a resonator tube under every bar, and the mallets coming down onto the bars.</p>
+        <p class="sp-about">The <b>3D</b> button at the top swaps the drawing for a model you can turn round: look under the bars at the arch carved into each one, or along the instrument from its low end.</p>
         <p class="sp-about"><b>2 mallets</b> or <b>4 mallets</b>: each has its own ten examples. With four, a player holds two in each hand and can play chords.</p>
         <table class="xy-keys">
           <tr><td>A S D F G H J K L ; '</td><td>the front row, from a C</td></tr>
           <tr><td>W E &nbsp; T Y U &nbsp; O P</td><td>the back row</td></tr>
           <tr><td>Z &nbsp; X</td><td>the keys move down or up an octave</td></tr>
-          <tr><td>V &nbsp; M &nbsp; N</td><td>the other picture · the other mallets · what is written on the bars</td></tr>
+          <tr><td>V &nbsp; M &nbsp; N</td><td>the other picture (in 3D: from above) · the other mallets · what is written on the bars</td></tr>
         </table>
         <p class="sp-about">Press a bar to play it. Keep the mouse or a finger down and slide along the bars for a glissando.</p>
       </div>`,

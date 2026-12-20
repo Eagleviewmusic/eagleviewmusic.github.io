@@ -31,6 +31,9 @@
 // pedal changes a note, the file calls app.renotate() and every rhythm is written again. Its other hooks: no3d,
 // tipText(r), hint, settingsHtml + refreshSettings(panel), ready(app), and for its 3D model ready3d(view) (called once
 // the model is there) and part3d(id) (a part of the model that is not struck was pressed: a pedal).
+// The xylophone's 3D hooks: part3d(id, slide) is how its bars are played (slide: the press has slid on from another
+// bar), pictured(on, view) is told whenever the picture changes (on: the 3D model is the one showing), and hint3d
+// is what to say about the model in place of "drag the instrument to turn it round".
 //
 // THE SNARE DRUM's one hook of its own: `heads: { mod: 'x' }` (notes with that mark are written as an x: played on
 // the rim). How the drum is set (snares on or off, sticks or brushes, …) is the player's choice, never a rhythm's:
@@ -484,7 +487,7 @@
     const box3d = document.createElement('div'), viewBar = document.createElement('div'), modeBar = document.createElement('div');
     box3d.className = 'perc-3d'; box3d.id = 'instrument3d'; box3d.hidden = true;
     box3d.setAttribute('role', 'img'); box3d.setAttribute('aria-label', inst.name + ', in 3D');
-    box3d.title = 'Drag to turn it round. Press it to play.';
+    box3d.title = inst.hint3d || 'Drag to turn it round. Press it to play.';
     viewBar.className = 'view-bar'; viewBar.hidden = true;
     viewBar.setAttribute('role', 'group'); viewBar.setAttribute('aria-label', 'Look at the ' + inst.name.toLowerCase() + ' from');
     // (a model that comes in several modes, the timpani: the set of four, or one drum alone, gets a row to choose from)
@@ -507,7 +510,7 @@
       solid = global.Percussion3D.create(box3d, inst.id, {
         accent: css('--accent'), soft: css('--accent-soft'), ink: css('--accent-ink'),
         onPad: id => { const p = pads.find(p => p.id === id); if (p) strike(p); },
-        onPart: id => { if (inst.part3d) inst.part3d(id); },          // a part that is not struck (a timpani pedal)
+        onPart: (id, slide) => { if (inst.part3d) inst.part3d(id, slide); },   // a part that is not struck (a timpani pedal), or a xylophone bar
         onView: refreshViews, onSpin: refreshViews, onMode: () => { buildViews(); refreshViews(); },
       });
       if (solid.modes) {
@@ -544,6 +547,7 @@
       if (typeof refreshSettings === 'function' && panel.firstChild) refreshSettings();
       updateScale();
       refreshViews();
+      if (inst.pictured) inst.pictured(on, solid);   // (the xylophone: its own switches under the picture change with it)
     }
     // (a computer that cannot draw 3D keeps the flat drawing; what was chosen stays saved for one that can)
     function setPicture(mode, keep) {
@@ -843,7 +847,7 @@
       panel.querySelectorAll('[data-click]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.click === '1') === settings.click)));
       if (inst.refreshSettings) inst.refreshSettings(panel);
       panel.querySelectorAll('[data-picture]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.picture === (settings.picture === '3d' && !solidFailed ? '3d' : 'drawing'))); b.disabled = solidFailed && b.dataset.picture === '3d'; });
-      $('pictureHint').textContent = solidFailed ? 'The 3D picture cannot start on this computer.' : '3D: drag the instrument to turn it round. Pinch, or roll the mouse wheel, to come closer. Press it to play.';
+      $('pictureHint').textContent = solidFailed ? 'The 3D picture cannot start on this computer.' : '3D: ' + (inst.hint3d || 'drag the instrument to turn it round.') + ' Pinch, or roll the mouse wheel, to come closer.' + (inst.hint3d ? '' : ' Press it to play.');
     }
     $('sl-tempo').addEventListener('input', e => setTempo(Number(e.target.value)));
     $('sl-volume').addEventListener('input', e => { settings.volume = Number(e.target.value); save(); applySound(); refreshSettings(); });
