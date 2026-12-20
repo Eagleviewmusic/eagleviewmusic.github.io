@@ -1,6 +1,7 @@
 /* writer.js — Step 1 · Topic: Claude writes a whole topic library (like topics/ballet/ballet.js) from
-   a topic and an age, and it is saved into this folder as topics/<id>/<id>.js. Shown only on this Mac
-   (WS.author); on the website teachers get Steps 2 and 3 and need no API key.
+   a topic and an age, and it is saved into this folder as topics/<id>/<id>.js. Shown only to the
+   author (WS.author: this Mac, or the website with ?author); teachers get Steps 2 and 3 and need no
+   API key.
 
    How a topic is written:
    1. PLAN, one request: the facts, key words, people, pieces to hear, the music-reading focus and a
@@ -13,8 +14,12 @@
       problems is asked for again (up to 2 more times) with the problems listed.
    3. LOOK IT OVER: the draft opens in Step 2 like any topic, marked "draft"; ↻ Write again redoes one
       activity (optionally with a note).
-   4. SAVE: tools/serve.js writes topics/<id>/<id>.js and adds it to topics/topics.js (an older file
-      with the same id is kept in topics/<id>/old/). Without that server the file downloads instead.
+   4. SAVE writes topics/<id>/<id>.js and adds it to topics/topics.js (an older file with the same id
+      is kept in topics/<id>/old/). Opened through tools/serve.js, the server writes it. Anywhere else
+      (the website with ?author), Chrome or Edge writes it into the app folder the author picks once
+      (File System Access; the folder is remembered in IndexedDB "wsb_folder"). Such a topic stays in
+      this browser, marked "saved in your folder", until the page it is on lists it (after a push).
+      In a browser without folder access the file downloads instead.
 
    A draft lives in this browser (localStorage wsb_drafts_v1) until it is saved or discarded, so a
    closed tab loses nothing: "Continue writing" picks up the activities still missing. */
@@ -63,6 +68,7 @@
   let drafts = {};          // id → draft topic (also in WS.topics, marked draft: true)
   const runs = {};          // id → { stop, busy: Set, fatal } while a draft is being written
   let studio = null;        // { ok, topics } when tools/serve.js answers: saving goes straight into the folder
+  let folder = null;        // otherwise: the app folder this browser may write into (a directory handle), or null
   let lastShown = null;     // the draft whose progress Step 1 shows
 
   function persist() {
@@ -84,7 +90,10 @@
     };
   }
   const slug = s => (String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'topic');
-  const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  const p2 = n => String(n).padStart(2, '0');
+  const dayOf = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;          // local date, not UTC
+  const today = () => dayOf(new Date());
+  const stamp = () => { const d = new Date(); return `${dayOf(d)}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`; };   // as tools/serve.js
   const fits = d => WS.styles.filter(s => !d.w.skip[s.id]);
   const doneCount = d => Object.keys(d.data).length;
 
@@ -351,7 +360,7 @@ Return the activity for ${d.name} as JSON.`;
     const left = WS.styles.filter(s => !d.data[s.id]).map(s => s.id);
     const topic = {
       id: d.id, name: d.name, icon: d.icon, title: d.title, about: d.about, grade: d.grade, made: today(), ideas: d.ideas,
-      writer: { by: 'Worksheet Builder · Step 1 (Claude)', model: d.w.model, topic: d.w.spec.topic, age: ageLabel(d.w.spec.age), notes: d.w.spec.notes || '', written: (d.w.finished || d.w.started || '').slice(0, 10) },
+      writer: { by: 'Worksheet Builder · Step 1 (Claude)', model: d.w.model, topic: d.w.spec.topic, age: ageLabel(d.w.spec.age), notes: d.w.spec.notes || '', written: dayOf(new Date(d.w.finished || d.w.started || Date.now())) },
       brief: d.brief,
       data: Object.fromEntries(WS.styles.filter(s => d.data[s.id]).map(s => [s.id, d.data[s.id]]))
     };
@@ -372,16 +381,26 @@ WS.topic(${JSON.stringify(topic, null, 2)});
     if (!doneCount(d)) { A().toast('There is nothing written in this draft yet.'); return; }
     const js = fileText(d);
     if (!studio) {
-      download(`${d.id}.js`, js);
-      A().modal(`<button type="button" class="x" aria-label="Close">×</button>
-        <h2>💾 Saved as a download</h2>
-        <p class="sub">This page was not opened through the Worksheet Builder’s own server, so it cannot write into the app folder. The topic was downloaded as <b>${esc(d.id)}.js</b> instead.</p>
-        <ol class="steps-help">
-          <li>Make a folder <b>topics/${esc(d.id)}/</b> in the Worksheet Generator folder and put <b>${esc(d.id)}.js</b> in it.</li>
-          <li>Open <b>topics/topics.js</b> and add a line to the list: <code>{ id: '${esc(d.id)}', v: '${today()}' },</code></li>
-          <li>Next time, open the app with <b>Open the Worksheet Builder.command</b> and the Save button writes the file for you.</li>
-        </ol>
-        <div class="mrow"><button type="button" class="primary x">OK</button></div>`);
+      if (!canPick()) { saveAsDownload(d, js, 'This browser cannot write into a folder (Chrome and Edge can), so the topic was downloaded instead.'); return; }
+      if (!folder) folder = (await loadFolder()) || null;   // picked in another tab since this one opened
+      if (!folder) { askFolder(d); return; }
+      let j;
+      try {
+        if (!(await allowed(folder))) {
+          saveAsDownload(d, js, `The browser did not allow writing into the folder <b>${esc(folder.name)}</b>, so the topic was downloaded instead. Next time choose <b>Allow</b> (or <b>Allow on every visit</b>) when it asks.`);
+          return;
+        }
+        j = await saveToFolder(folder, d.id, js);
+      } catch (e) {
+        saveAsDownload(d, js, `Writing into the folder <b>${esc(folder.name)}</b> did not work (${esc(e.message)}), so the topic was downloaded instead.`);
+        return;
+      }
+      d.draft = false; d.made = today();
+      d.w.status = 'saved'; d.w.saved = { file: j.file, v: j.v, folder: folder.name, at: new Date().toISOString() };
+      persist();
+      if (A().curTopic() === d && A().view() === 'choose') keepScroll(() => A().buildLibrary());
+      refresh(d); render();
+      A().toast(`Saved into your folder ${esc(folder.name)}: ${esc(j.file)}${j.kept ? ` (the older copy is in ${esc(j.kept)})` : ''}. Teachers see it on the website once it is pushed.`);
       return;
     }
     let j;
@@ -403,6 +422,107 @@ WS.topic(${JSON.stringify(topic, null, 2)});
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function saveAsDownload(d, js, why) {
+    download(`${d.id}.js`, js);
+    A().modal(`<button type="button" class="x" aria-label="Close">×</button>
+      <h2>💾 Saved as a download</h2>
+      <p class="sub">${why} It is in your Downloads as <b>${esc(d.id)}.js</b>.</p>
+      <ol class="steps-help">
+        <li>Make a folder <b>topics/${esc(d.id)}/</b> in the Worksheet Generator folder and put <b>${esc(d.id)}.js</b> in it.</li>
+        <li>Open <b>topics/topics.js</b> and add a line to the list: <code>{ id: '${esc(d.id)}', v: '${today()}' },</code></li>
+      </ol>
+      <div class="mrow"><button type="button" class="primary x">OK</button></div>`);
+  }
+
+  /* ---------- the app folder, written by the browser (Chrome / Edge: File System Access) ----------
+     The author picks the Worksheet Generator folder once; its handle is kept in IndexedDB, so later
+     visits only need the browser's "Allow" (Chrome offers "Allow on every visit"). Writes the same
+     files tools/serve.js writes. */
+  const canPick = () => typeof window.showDirectoryPicker === 'function' && window.isSecureContext;   // checked when used
+  const FDB = 'wsb_folder';
+  function idb(mode, fn) {
+    return new Promise((ok, no) => {
+      const rq = indexedDB.open(FDB, 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('h');
+      rq.onerror = () => no(rq.error);
+      rq.onsuccess = () => {
+        const db = rq.result, tx = db.transaction('h', mode), r = fn(tx.objectStore('h'));
+        tx.oncomplete = () => { db.close(); ok(r && r.result); };
+        tx.onerror = () => { db.close(); no(tx.error); };
+      };
+    });
+  }
+  const loadFolder = () => idb('readonly', s => s.get('app')).catch(() => null);
+  const keepFolder = h => idb('readwrite', s => h ? s.put(h, 'app') : s.delete('app'));
+  async function child(dir, name, kind) {
+    try { return kind === 'dir' ? await dir.getDirectoryHandle(name) : await dir.getFileHandle(name); }
+    catch (e) { if (e.name === 'NotFoundError' || e.name === 'TypeMismatchError') return null; throw e; }
+  }
+  async function readText(dir, name) { const f = await child(dir, name, 'file'); return f ? (await f.getFile()).text() : null; }
+  async function writeText(dir, name, text) {
+    const f = await dir.getFileHandle(name, { create: true }), w = await f.createWritable();
+    await w.write(text); await w.close();
+  }
+  /* is this the app's folder? (it holds engine.js and topics/topics.js) — returns a problem, or '' */
+  async function folderProblem(h) {
+    if (h.name === 'worksheet-builder') return 'That is a copy of the website’s folder (worksheet-builder). New topics go in the folder called Worksheet Generator, in Claude Apps.';
+    const top = await child(h, 'topics', 'dir');
+    if (h.name === 'topics' || !(await child(h, 'engine.js', 'file')) || !top || !(await child(top, 'topics.js', 'file')))
+      return `The folder “${h.name}” is not the Worksheet Builder’s folder. Pick the folder called Worksheet Generator (it holds engine.js and a topics folder).`;
+    return '';
+  }
+  async function allowed(h) {
+    const o = { mode: 'readwrite' };
+    if ((await h.queryPermission(o)) === 'granted') return true;
+    return (await h.requestPermission(o)) === 'granted';
+  }
+  async function pickFolder() {
+    let h;
+    try { h = await window.showDirectoryPicker({ id: 'wsb-app-folder', mode: 'readwrite', startIn: 'documents' }); }
+    catch (e) { if (e.name === 'AbortError') return null; throw e; }
+    const bad = await folderProblem(h);
+    if (bad) { A().toast(esc(bad)); return null; }
+    folder = h;
+    await keepFolder(h).catch(() => {});
+    return h;
+  }
+  async function saveToFolder(h, id, js) {
+    const top = await h.getDirectoryHandle('topics');
+    const dir = await top.getDirectoryHandle(id, { create: true });
+    const was = await readText(dir, id + '.js');
+    let kept = null;
+    if (was !== null && was !== js) {
+      const name = `${id}-${stamp()}.js`;
+      await writeText(await dir.getDirectoryHandle('old', { create: true }), name, was);
+      kept = `topics/${id}/old/${name}`;
+    }
+    await writeText(dir, id + '.js', js);
+    const src = (await readText(top, 'topics.js')) || '';
+    const list = [...src.matchAll(/\{\s*id:\s*'([a-z0-9-]+)'\s*(?:,\s*v:\s*'([^']*)'\s*)?\}/g)].map(m => ({ id: m[1], v: m[2] || '' }));
+    const v = stamp(), have = list.find(x => x.id === id);
+    if (have) have.v = v; else list.push({ id, v });
+    const at = src.indexOf('WS.topicFiles(');
+    const head = at > 0 ? src.slice(0, at) : '/* topics/topics.js — the topics the Worksheet Builder loads, in this order (the first one opens first). */\n';
+    await writeText(top, 'topics.js', `${head}WS.topicFiles([\n${list.map(t => `  { id: '${t.id}', v: '${t.v}' }`).join(',\n')}\n]);\n`);
+    return { file: `topics/${id}/${id}.js`, kept, v };
+  }
+  /* first Save without a folder: say which folder to pick, then save */
+  function askFolder(d) {
+    const m = A().modal(`<button type="button" class="x" aria-label="Close">×</button>
+      <h2>💾 Where is the app folder?</h2>
+      <p class="sub">Save writes the topic into the Worksheet Builder’s folder on this computer. Pick it once and this browser remembers it:</p>
+      <p><b>Documents › App Projects › Claude Apps › Worksheet Generator</b></p>
+      <p class="soft small">The browser then asks to let this page edit files in that folder. Choose <b>Allow on every visit</b> if it offers it, so it does not ask each time.</p>
+      <div class="mrow"><button type="button" class="btn-ghost x">Cancel</button><button type="button" class="primary" id="wrPickGo">📁 Choose the folder…</button></div>`);
+    $('#wrPickGo', m).onclick = async () => {
+      let h;
+      try { h = await pickFolder(); } catch (e) { A().toast('Could not open that folder: ' + esc(e.message)); return; }
+      if (!h) return;
+      m.hidden = true;
+      if (A().view() === 'topic') render();
+      if (d) saveDraft(d);
+    };
   }
 
   function discard(d) {
@@ -451,17 +571,21 @@ WS.topic(${JSON.stringify(topic, null, 2)});
       ${show ? `<section class="wpanel" id="wrRun">${runHTML(show)}</section>` : ''}
       <section class="wpanel">
         <h2>Your topics</h2>
-        <p class="soft small">${studio ? 'Saved topics are files in <b>Worksheet Generator/topics/</b>, listed in <b>topics/topics.js</b>.' : 'This page was not opened through the Worksheet Builder’s own server, so Save downloads the file instead of writing it into the folder. Open the app with <b>Open the Worksheet Builder.command</b> to save straight into it.'}</p>
+        <p class="soft small">${studio ? 'Saved topics are files in <b>Worksheet Generator/topics/</b>, listed in <b>topics/topics.js</b>.'
+          : !canPick() ? 'This browser cannot write into a folder, so Save downloads the file instead. Use Chrome or Edge, or open the app with <b>Open the Worksheet Builder.command</b>, to save straight into the app folder.'
+            : folder ? `Save writes into your folder <b>${esc(folder.name)}</b> (topics/&lt;id&gt;/ and topics/topics.js). <button type="button" class="link wr-folder">Change the folder</button>`
+              : 'Save writes into the Worksheet Builder’s folder on this computer (Worksheet Generator). <button type="button" class="link wr-folder">📁 Choose the folder</button>'}</p>
         <div class="wlist">${topicRows()}</div>
       </section>`;
   }
   function form() { try { return JSON.parse(localStorage.getItem(LSF)) || {}; } catch (e) { return {}; } }
 
   function topicRows() {
-    const rows = Object.values(drafts).sort((a, b) => (b.w.started || '').localeCompare(a.w.started || '')).concat(WS.topics.filter(t => !t.draft));
+    const rows = Object.values(drafts).sort((a, b) => (b.w.started || '').localeCompare(a.w.started || '')).concat(WS.topics.filter(t => !t.draft && !drafts[t.id]));
     return rows.map(t => {
-      const n = doneCount(t), r = runs[t.id];
-      const status = !t.draft ? `<span class="pill ok" title="topics/${esc(t.id)}/${esc(t.id)}.js">Saved in topics/${esc(t.id)}/</span>`
+      const n = doneCount(t), r = runs[t.id], kept = !t.draft && drafts[t.id];
+      const status = kept ? `<span class="pill ok" title="${esc(t.w.saved ? t.w.saved.folder + '/' + t.w.saved.file : '')}">Saved in your folder · on the website once pushed</span>`
+        : !t.draft ? `<span class="pill ok" title="topics/${esc(t.id)}/${esc(t.id)}.js">Saved in topics/${esc(t.id)}/</span>`
         : r ? `<span class="pill busy">Writing ${n} of ${fits(t).length}</span>`
           : t.w.status === 'ready' ? `<span class="pill draft">Draft · not saved</span>`
             : `<span class="pill stop">Stopped at ${n} of ${t.brief ? fits(t).length : '…'}</span>`;
@@ -598,6 +722,7 @@ WS.topic(${JSON.stringify(topic, null, 2)});
       else if (b.matches('.wr-redo') && d) { if (runs[d.id]) A().toast('Wait until it finishes writing (or press Stop in Step 1).'); else askRedo(d, b.dataset.sid); }
       else if (b.matches('.wr-more') && d) keepScroll(() => A().buildLibrary());
       else if (b.matches('.wr-step1')) A().setView('topic');
+      else if (b.matches('.wr-folder')) askFolder(null);
     });
     window.addEventListener('beforeunload', e => { if (Object.keys(runs).length) { e.preventDefault(); e.returnValue = ''; } });
   }
@@ -607,7 +732,8 @@ WS.topic(${JSON.stringify(topic, null, 2)});
     try { drafts = JSON.parse(localStorage.getItem(LSD)) || {}; } catch (e) { drafts = {}; }
     Object.values(drafts).forEach(d => {
       if (WS.topicById[d.id]) { delete drafts[d.id]; return; }   // saved since (its file now loads)
-      d.draft = true;
+      d.draft = d.w.status !== 'saved';                           // 'saved' = written into the folder, not on this page yet
+      if (!d.draft) { d.made = d.made || today(); WS.topic(d); return; }
       if (d.w.status === 'writing') d.w.status = 'stopped';      // the tab closed while it was writing
       WS.topic(d);
     });
@@ -616,8 +742,9 @@ WS.topic(${JSON.stringify(topic, null, 2)});
       studio = r.ok ? await r.json() : null;
       if (!studio || !studio.ok) studio = null;
     } catch (e) { studio = null; }
+    if (!studio && canPick()) folder = (await loadFolder()) || null;
     wire();
   }
 
-  WS.writer = { init, render, bannerHTML, decorateLibrary, debug: { drafts: () => drafts, runs: () => runs, fileText, planTopic, writeActivity, askFor, writeSystem, PLAN_SCHEMA, studio: () => studio, start, run } };
+  WS.writer = { init, render, bannerHTML, decorateLibrary, debug: { drafts: () => drafts, runs: () => runs, fileText, planTopic, writeActivity, askFor, writeSystem, PLAN_SCHEMA, studio: () => studio, folder: () => folder, saveToFolder, folderProblem, start, run } };
 })();
