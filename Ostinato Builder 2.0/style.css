@@ -1634,6 +1634,20 @@ body.present-mode .words.editable [data-note]:hover .word-box { background: tran
 /* some of a group on — see .vocab-head.partial */
 .switch-row.partial .switch { background: var(--hairline-2); }
 .switch-row.partial .switch::after { transform: translateX(8px); }
+/* a switch's hidden attribute was beaten by display: flex — Look's "Each line's own words" showed
+   before any line had words (script.js syncSettings hides it until then; fixed 2026-12-20) */
+.switch-row[hidden] { display: none; }
+
+/* PICTURES BESIDE THE OPTIONS (2026-12-20, the user — Song Writer's, lib/evm-option-pics.js):
+   on a switch, the name with the switch under it, the picture to the right */
+.switch-row.has-pic {
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name pic" "pill pic";
+  align-items: center; column-gap: 12px; row-gap: 0;
+}
+.switch-row.has-pic > :first-child { grid-area: name; align-self: end; }
+.switch-row.has-pic > .switch { grid-area: pill; justify-self: start; align-self: start; margin-top: 7px; }
+.switch-row.has-pic > .switch-pic { grid-area: pic; }
+.switch-row.has-pic[hidden] { display: none; }
 
 /* --- Sound: one switch per instrument ---
    Hung under the switch for all of them, indented behind a rule so the
@@ -2418,7 +2432,7 @@ body.present-mode .instrument-btn:active {
    Writer — Sound: what you hear | each instrument; Look: the layout |
    the Music Page — so they come out about half as tall. */
 @media (min-width: 721px) and (max-height: 1000px) {
-  #soundlook-popover { width: min(640px, calc(100vw - 24px)); }
+  #soundlook-popover { width: min(700px, calc(100vw - 24px)); }   /* 640 until the pictures beside the options took room (2026-12-20) */
   .sl-cols { grid-template-columns: 1fr 1fr; gap: 22px; }
   .sl-cols .sound-voices { margin-left: 0; padding-left: 0; border-left: none; }
 }

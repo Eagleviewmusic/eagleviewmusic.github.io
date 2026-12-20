@@ -6745,6 +6745,7 @@
     if (lookPane) lookPane.hidden = tab !== 'look';
     const pop = document.getElementById('soundlook-popover');
     if (pop) pop.classList.toggle('one-col', tab === 'look' && !shellAllows('view'));
+    if (pop) pop.classList.toggle('look-tab', tab === 'look');   // Look's three columns, where there is room (style.css, 2026-12-20)
     syncViewControls();
   }
   const slTabsEl = document.getElementById('sl-tabs');
@@ -11946,4 +11947,45 @@
 
 
   window.addEventListener('beforeunload', () => saveCurrentSongToLibrary());
+
+  /* ---- PICTURES BESIDE THE OPTIONS (2026-12-20, the user: as in Song Writer) ----
+     A small drawing to the right of each option's name in Sound/Look and
+     Options, that changes with the choice (lib/evm-option-pics.js, shared
+     with Ostinato Builder). Each picture reads its choice from the buttons
+     themselves, so whatever sets them — a tap, a song loading, a lesson —
+     the picture follows. Layout settings get none yet (the user is
+     redoing them first). */
+  (function optionPictures() {
+    const P = window.EVMOptionPics;
+    if (!P) return;
+    const $ = id => document.getElementById(id);
+    const on = id => () => ($(id) && $(id).classList.contains('active') ? 'on' : 'off');
+    const labelOf = el => el && el.closest('.seg-block') && el.closest('.seg-block').querySelector('.size-row-name');
+    const titleBefore = el => { const g = el && el.closest('.seg'); return g && g.previousElementSibling; };
+    const scaleTitle = Array.from(document.querySelectorAll('#look-pane > .popover-title')).find(t => /scale/i.test(t.textContent));
+    const systemSyllables = () => {
+      const sys = rhythmSystems[rhythmSystemsDropdown.value] || {};
+      return { s2: (sys['2'] || {})['B/B'] || null, s4: (sys['4'] || {})['B/B/B/B'] || null };
+    };
+    const specs = [
+      // Sound
+      { el: P.onSwitch($('beat-toggle')), kind: 'beat', state: on('beat-toggle') },
+      { el: P.onSwitch($('rhythm-toggle')), kind: 'rhythm', state: on('rhythm-toggle') },
+      { el: P.head($('rhythm-sound-title')), kind: 'rhythmSound', state: () => ($('drum-mode-btn').classList.contains('active') ? 'drum' : 'pitch') },
+      { el: P.head(titleBefore($('strength-1-btn'))), kind: 'strength',
+        state: () => ($('drum-mode-btn').classList.contains('active') ? 'drum' : 'pitch') + '-' + ([1, 2, 3].find(i => $('strength-' + i + '-btn').classList.contains('active')) || 1) },
+      // Look
+      { el: P.head(scaleTitle), kind: 'scale', state: () => ($('fixed-mode-btn').classList.contains('active') ? 'fixed' : 'auto'),
+        ctx: () => ({ pct: Number($('zoom-slider').value) || 100 }) },
+      { el: P.head(labelOf($('light-seg'))), kind: 'light', state: () => { const b = document.querySelector('#light-seg .seg-btn.active'); return b ? b.dataset.light : null; } },
+      { el: P.onSwitch($('follow-toggle')), kind: 'follow', state: on('follow-toggle') },
+      { el: P.head(labelOf(rhythmSystemsDropdown)), kind: 'counting', state: () => rhythmSystemsDropdown.value, ctx: systemSyllables },
+      { el: P.head(labelOf($('mpl-row'))), kind: 'perLine', state: () => { const c = document.querySelector('#mpl-row .chip.active'); return c ? c.dataset.mpl : null; } },
+      { el: P.head(labelOf($('overflow-wrap-btn'))), kind: 'overflow', state: () => ($('overflow-wrap-btn').classList.contains('active') ? 'wrap' : 'scroll') },
+      // Options
+      { el: P.onSwitch($('line-tools-toggle')), kind: 'lineTools', state: on('line-tools-toggle') }
+    ];
+    P.bind($('soundlook-popover'), specs.filter(s => s.el && s.kind !== 'lineTools'));
+    P.bind($('options-popover'), specs.filter(s => s.el && s.kind === 'lineTools'));
+  })();
 })();

@@ -1111,6 +1111,20 @@ body[data-side="rhythm"] .poetry-only { display: none; }
 
 .popover-hidden-toggle { display: none; }
 
+/* PICTURES BESIDE THE OPTIONS (2026-12-20, the user — Song Writer's, lib/evm-option-pics.js):
+   on a switch, the name with the switch under it, the picture to the right */
+.switch-row.has-pic {
+  grid-template-areas: "name pic" "desc pic" "pill pic";
+  align-items: center;
+}
+.switch-row.has-pic .switch-name { align-self: end; }
+.switch-row.has-pic .switch-desc { margin-top: 2px; }
+.switch-row.has-pic .switch-pill { justify-self: start; align-self: start; margin-top: 7px; }
+.switch-row.has-pic .switch-pic { grid-area: pic; }
+/* a heading with a picture (Scale, Rhythm sound, Strength): the heading's own spacing, on the row */
+.popover .pic-head-title { margin: 15px 0 8px; }
+.sl-pane > .pic-head-title:first-child { margin-top: 10px; }
+
 /* segmented control */
 .seg {
   display: inline-flex;
@@ -1294,14 +1308,21 @@ body[data-side="rhythm"] .poetry-only { display: none; }
    Writer — Look: the sizes | the Music Page; Sound: what you hear | how
    it sounds — so they come out about half as tall. */
 @media (min-width: 721px) and (max-height: 1000px) {
-  #soundlook-popover { width: 620px; }
+  #soundlook-popover { width: min(700px, calc(100vw - 24px)); }   /* 620 until the pictures beside the options took room (2026-12-20) */
   #soundlook-popover .sl-pane { columns: 2; column-gap: 22px; }
   #soundlook-popover .sl-pane > * { break-inside: avoid; }
-  #look-page-title, #rhythm-sound-title { break-before: column; margin-top: 10px; }
+  #look-page-title, #rhythm-sound-title-head { break-before: column; margin-top: 10px; }
   /* a lesson that leaves Look only its counting system: one column */
   #soundlook-popover.one-col { width: 340px; }
   #soundlook-popover.one-col .sl-pane { columns: auto; }
   #soundlook-popover.one-col #look-page-title { break-before: auto; }
+}
+/* Look with its pictures (2026-12-20) is too tall for two columns on a laptop — at 1366 × 768 it
+   had 1 px to spare before them. Where the screen is wide enough, Look takes three: the sizes |
+   the Music Page over the other two (look-tab: script.js syncSoundLook). */
+@media (min-width: 1100px) and (max-height: 1000px) {
+  #soundlook-popover.look-tab:not(.one-col) { width: min(1010px, calc(100vw - 24px)); }
+  #soundlook-popover.look-tab:not(.one-col) .sl-pane { columns: 3; }
 }
 /* the Setup and Options popovers never cover the top bar */
 #setup-popover .popover-scroll,

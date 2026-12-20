@@ -1,0 +1,17 @@
+/* evm-option-pics.css — the pictures beside the options (2026-12-20, the user).
+   Drawn by evm-option-pics.js; authoritative copy in Claude Apps/EVM Library,
+   byte-identical copies in each app's lib/ (check-copies.sh). Each app's own
+   style.css places a picture on its switch rows (.switch-row.has-pic): the
+   switch under the name, the picture to the right. */
+.opt-pic {
+  flex: none; display: block; width: 96px; height: 48px; overflow: hidden;
+  border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px var(--hairline-2, #D6C9B4);
+}
+/* the page's svg[viewBox] rule strokes everything 2 px in currentColor: the drawings give their own */
+.opt-pic svg { display: block; width: 100%; height: 100%; fill: none; stroke: none; stroke-width: 1; }
+.opt-pic.swap svg { animation: evm-opt-pic-in .26s ease-out; }
+@keyframes evm-opt-pic-in { from { opacity: .1; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .opt-pic.swap svg { animation: none; } }
+/* a name (or a heading) and its picture on one row, the choice under them */
+.pic-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pic-head > .popover-title { margin: 0 2px; }

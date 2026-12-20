@@ -1718,6 +1718,37 @@ body:not(.editing) #textEditorBtn { display: none; }
 .seg-block { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px 6px; }
 .seg-block .seg-btn { padding: 7px 6px; }
 
+/* PICTURES BESIDE THE OPTIONS (2026-12-20, the user): a small drawing to the right of an
+   option's name that changes with its choice (js/components/option-pics.js). A choice's
+   name and picture sit on one row with the choice under them (.pic-head); a switch keeps
+   its name on the left, the switch under it, the picture to the right (.switch-row.has-pic). */
+.opt-pic {
+  flex: none; display: block; width: 96px; height: 48px; overflow: hidden;
+  border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px var(--hairline-2);
+}
+.opt-pic.dark { background: #1d1a22; box-shadow: none; }
+/* (the page's svg[viewBox] rule strokes everything 2 px in currentColor: the drawings give their own) */
+.opt-pic svg, .mix-glyph svg { display: block; width: 100%; height: 100%; fill: none; stroke: none; stroke-width: 1; }
+.opt-pic.swap svg { animation: opt-pic-in .26s ease-out; }
+@keyframes opt-pic-in { from { opacity: .1; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .opt-pic.swap svg { animation: none; } }
+.pic-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pic-head > .popover-title { margin: 0 2px; }
+/* a title with a picture (Scale, At the end): the title's own spacing, on the row */
+.sl-pane > .pic-head { margin: 16px 0 8px; }
+.sl-pane > .pic-head:first-child { margin-top: 10px; }
+.switch-row.has-pic {
+  grid-template-columns: 1fr auto; grid-template-areas: "name pic" "desc pic" "pill pic";
+  align-items: center; gap: 0 12px;
+}
+.switch-row.has-pic .switch-name { align-self: end; }
+.switch-row.has-pic .switch-desc:not(:empty) { margin-top: 2px; }
+.switch-row.has-pic .switch-pill { justify-self: start; align-self: start; margin-top: 7px; }
+.switch-row.has-pic .switch-pic { grid-area: pic; }
+/* Sound's cards: a mark for one note after another (Melody) or notes together (Chords) */
+.mix-name { display: inline-flex; align-items: center; gap: 7px; }
+.mix-glyph { display: inline-block; width: 22px; height: 20px; flex: none; }
+
 /* View → Key colours: a card for each way, drawn as a little keyboard,
    and the colours for "One colour" */
 .kbc-block { margin-top: 10px; padding: 3px 2px; }
@@ -1788,7 +1819,7 @@ body:not(.editing) #textEditorBtn { display: none; }
    1000 px tall, both panes take two columns — Look: the sizes | Music Page; Sound: what you
    hear | how it sounds — so they come out about half as tall. */
 @media (min-width: 721px) and (max-height: 1000px) {
-  #soundlook-popover { width: 620px; }
+  #soundlook-popover { width: min(700px, calc(100vw - 24px)); }   /* 620 until the pictures beside the options took room (2026-12-20) */
   #soundlook-popover .sl-pane { columns: 2; column-gap: 22px; }
   #soundlook-popover .sl-pane > * { break-inside: avoid; }
   #look-page-title, #sound-switches + .popover-title { break-before: column; margin-top: 10px; }

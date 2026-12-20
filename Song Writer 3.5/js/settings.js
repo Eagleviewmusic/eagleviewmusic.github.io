@@ -86,7 +86,7 @@
     room: 35,               // Sound → Room: the reverb, % (Key Blocks' default)
     laneChordsPlay: true,   // Sound → Chords: the lane's chords sound where they change
     hearHidden: true,       // 2026-11-03 Sound → Hear hidden parts: a part turned off on Notation / Rhythm (parts.js SHOWN) still plays; off: only the parts on (player.js makePlan)
-    playLight: 'note',      // Light up selected/played: 'note' | 'box' | 'both' | 'off' (was lightNotes, a switch; 'note' the default — the user's call)
+    playLight: 'note',      // Light up Selection (was 'Light up selected/played' until 2026-12-20, user): 'note' | 'box' | 'both' | 'off' (was lightNotes, a switch; 'note' the default — the user's call)
     followScroll: true,     // Follow along as song plays
     colourPictures: true,   // Library → Keep the section colours in saved pictures
     tapDetail: false,       // 2.5 Tap it in: snap the taps to eighths (false) or sixteenths (true)
@@ -446,12 +446,13 @@
   /* Display Staff Notation left View on 2026-10-25 (user): the Pitch ·
      Notation · Rhythm switch at the top is where the staff goes on and off. */
   /* 2026-10-31 (user): the lock, off to start, is here as well as on the rail. */
+  /* pic: the picture beside the switch (option-pics.js, 2026-12-20, the user) */
   const PAGE_SWITCHES = [
-    { key: 'lockScore', name: 'Lock the score unless the Edit box is open', can: 'edit' }
+    { key: 'lockScore', name: 'Lock the score unless the Edit box is open', can: 'edit', pic: 'lock' }
   ];
   const LOOK_SWITCHES = [
-    { key: 'followScroll', name: 'Follow along as song plays' },
-    { key: 'colours', name: 'Background Section Colors' }
+    { key: 'followScroll', name: 'Follow along as song plays', pic: 'follow' },
+    { key: 'colours', name: 'Background Section Colors', pic: 'colours' }
   ];
   function fillSwitches(listId, rows) {
     const list = $(listId);
@@ -460,9 +461,31 @@
     rows.forEach(s => {
       if (s.part && SW.lessons && !SW.lessons.shellAllows(s.part)) return;
       if (s.can && !can(s.can)) return;
-      list.appendChild(ui.switchRow(s.name, '', !!view[s.key], () => setView({ [s.key]: !view[s.key] })));
+      const flip = () => setView({ [s.key]: !view[s.key] });
+      list.appendChild(s.pic ? picRow(s.name, '', !!view[s.key], flip, s.pic) : ui.switchRow(s.name, '', !!view[s.key], flip));
     });
     return list.children.length;
+  }
+  /* PICTURES BESIDE THE OPTIONS (2026-12-20, the user: "a picture … change along with the option"):
+     a switch with its picture to the right of its name, the switch under the name (style.css
+     .switch-row.has-pic); the choices' pictures (.pic-head) are drawn by syncPics. */
+  const pics = () => SW.optionPics;
+  function picRow(name, desc, on, onClick, kind) {
+    const row = ui.switchRow(name, desc, on, onClick);
+    if (!pics()) return row;
+    row.classList.add('has-pic');
+    const pic = document.createElement('span');
+    pic.className = 'switch-pic';
+    row.appendChild(pic);
+    pics().mount(pic, kind, on ? 'on' : 'off');
+    return row;
+  }
+  function syncLookPics() {
+    if (!pics()) return;
+    pics().mount($('scale-pic'), 'scale', view.blockSize === 'auto' ? 'auto' : 'fixed', { pct: Math.round(blockScale() * 100) });
+    pics().mount($('light-pic'), 'light', view.playLight, { glow: lightColour() });
+    pics().mount($('key-mode-pic'), 'keyMode', view.keyMode);
+    pics().mount($('names-pic'), 'names', view.noteNames);
   }
   function radio(sel, key, val) {
     document.querySelectorAll(sel).forEach(b => {
@@ -490,6 +513,7 @@
     radio('#play-light-seg .seg-btn', 'pl', view.playLight);
     radio('#names-seg .seg-btn', 'nn', view.noteNames);
     radio('#key-mode-seg .seg-btn', 'km', view.keyMode);
+    syncLookPics();
     // Look's two halves (2026-11-15): the sizes and fonts (a lesson's 'view') and the Music Page rows
     // ('lookPage' — the same switch outside a student version, as it was)
     document.querySelectorAll('#look-pane .look-size').forEach(el => showHide(el, allows('view')));
@@ -514,6 +538,7 @@
     showHide($('kb-lights-row'), stage);
     showHide($('kb-colors-row'), stage);
     radio('#kb-lights-seg .seg-btn', 'kl', view.kbLights);
+    if (pics()) pics().mount($('kb-lights-pic'), 'kbLights', view.kbLights, { kbColors: view.kbColors, kbColor: view.kbColor });
     syncKeyColours();
     showHide($('stage-title'), stage);
   }
@@ -620,18 +645,18 @@
     const snd = S.sound;
     const setSound = (k, v) => { snd[k] = v; syncSoundControls(); SW.bus.emit('sound:changed', { sound: snd }); };
     list.innerHTML = '';
-    list.appendChild(ui.switchRow('Melody', 'The notes of the song', snd.melody, () => setSound('melody', !snd.melody)));
+    list.appendChild(picRow('Melody', 'The notes of the song', snd.melody, () => setSound('melody', !snd.melody), 'melody'));
     if (can('chordsListen')) {
-      list.appendChild(ui.switchRow('Chords', 'The song’s chords, in their rhythm — whatever is on the stage',
-        !!view.laneChordsPlay, () => { setView({ laneChordsPlay: !view.laneChordsPlay }, { quiet: true }); SW.bus.emit('sound:changed', { sound: snd }); }));
+      list.appendChild(picRow('Chords', 'The song’s chords, in their rhythm — whatever is on the stage',
+        !!view.laneChordsPlay, () => { setView({ laneChordsPlay: !view.laneChordsPlay }, { quiet: true }); SW.bus.emit('sound:changed', { sound: snd }); }, 'chords'));
     }
-    list.appendChild(ui.switchRow('Steady beat', 'A soft tick on every beat', snd.beat, () => setSound('beat', !snd.beat)));
+    list.appendChild(picRow('Steady beat', 'A soft tick on every beat', snd.beat, () => setSound('beat', !snd.beat), 'beat'));
     // PARTS (2026-11-03, the user): a part turned off on Notation or Rhythm (parts.js SHOWN) — heard or not; remembered.
     // Only while the song has parts; the music goes on with the change (player.js). The Pitch page always plays its
     // part alone. The chords are the part strip's Chords switch's alone since 2026-12-16 (on · hear only · off, parts-ui.js)
     if (SW.parts && SW.parts.count() > 1) {
-      list.appendChild(ui.switchRow('Hear hidden parts', 'Parts you hide still play — turn off to hear only the parts you can see. Pitch plays its one part', !!view.hearHidden,
-        () => { setView({ hearHidden: !view.hearHidden }, { quiet: true }); syncSoundControls(); SW.bus.emit('sound:changed', { sound: snd, hearHidden: view.hearHidden }); }));
+      list.appendChild(picRow('Hear hidden parts', 'Parts you hide still play — turn off to hear only the parts you can see. Pitch plays its one part', !!view.hearHidden,
+        () => { setView({ hearHidden: !view.hearHidden }, { quiet: true }); syncSoundControls(); SW.bus.emit('sound:changed', { sound: snd, hearHidden: view.hearHidden }); }, 'hearHidden'));
     }
     const setup = $('setup-switches');
     if (setup) {
@@ -639,6 +664,7 @@
       if (allows('sound')) setup.appendChild(ui.switchRow('Start with a count-in', '', snd.countIn, () => setSound('countIn', !snd.countIn)));
     }
     document.querySelectorAll('#at-end-seg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.end === snd.atEnd));
+    if (pics()) pics().mount($('at-end-pic'), 'atEnd', snd.atEnd);
     const note = $('at-end-note');
     if (note) note.textContent = AT_END_NOTES[snd.atEnd] || '';
     syncMixer();
@@ -666,6 +692,8 @@
     if (!$('melody-sound')) return;
     fillSoundSelect($('melody-sound'));
     fillSoundSelect($('chord-sound'));
+    // the cards' marks: one note after another, or notes together (2026-12-20)
+    if (pics()) document.querySelectorAll('#sound-mixer .mix-glyph:empty').forEach(g => { g.innerHTML = pics().glyph(g.dataset.glyph); });
     $('melody-sound').value = view.melodySound;
     $('chord-sound').value = view.chordSound;
     [['melody-volume', 'melodyVolume'], ['chord-volume', 'chordVolume'], ['room-range', 'room']].forEach(([id, k]) => {

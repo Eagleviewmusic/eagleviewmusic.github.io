@@ -11426,4 +11426,43 @@
   /* The artwork loads after the first layout; a beat's width does not
      depend on it, but the fit does, so settle again once it is in. */
   window.addEventListener('load', applyFit);
+
+  /* ---- PICTURES BESIDE THE OPTIONS (2026-12-20, the user: as in Song Writer) ----
+     A small drawing to the right of each option's name in Sound/Look, that
+     changes with the choice (lib/evm-option-pics.js, shared with Rhythm
+     Poetry). Each picture reads its choice from the buttons themselves
+     (syncSettings sets them), so whatever changes them, the picture
+     follows. Options holds only Layout settings and the help: no pictures
+     there (Layout settings wait for the user's redo). */
+  (function optionPictures() {
+    const P = window.EVMOptionPics;
+    if (!P) return;
+    const $ = id => document.getElementById(id);
+    const active = id => !!($(id) && $(id).classList.contains('active'));
+    const on = id => () => (active(id) ? 'on' : 'off');
+    const syllablesOf = name => {
+      const sys = rhythmSystems[name] || {};
+      return { s2: (sys['2'] || {})['B/B'] || null, s4: (sys['4'] || {})['B/B/B/B'] || null };
+    };
+    P.bind($('soundlook-popover'), [
+      // Sound
+      { el: P.onSwitch($('metronome-toggle')), kind: 'beat', state: on('metronome-toggle') },
+      { el: P.onSwitch($('voices-toggle')), kind: 'voices',
+        state: () => (active('voices-toggle') ? 'on' : $('voices-toggle').classList.contains('partial') ? 'partial' : 'off') },
+      // Look
+      { el: P.head(document.querySelector('#settings-layout > .popover-title')), kind: 'layout',
+        state: () => (active('layout-scroll') ? 'scroll' : active('layout-systems') ? 'systems' : 'pages'),
+        ctx: () => ({ n: view.measuresPerPage }) },
+      { el: P.head(document.querySelector('#light-field > span')), kind: 'light',
+        state: () => { const b = document.querySelector('#light-seg .seg-btn.active'); return b ? b.dataset.light : null; } },
+      { el: P.onSwitch($('bar-numbers-toggle')), kind: 'barNumbers', state: on('bar-numbers-toggle') },
+      { el: P.onSwitch($('beat-numbers-toggle')), kind: 'beatNumbers', state: on('beat-numbers-toggle') },
+      // Syllables: shown in the counting system picked
+      { el: P.onSwitch($('syllables-toggle')), kind: 'counting',
+        state: () => (active('syllables-toggle') ? systemSelect.value || 'on' : 'off'), ctx: () => syllablesOf(systemSelect.value) },
+      // Each line's own words: the words, or (off) the syllables when they are on
+      { el: P.onSwitch($('words-toggle')), kind: 'words', state: on('words-toggle'),
+        ctx: () => (active('syllables-toggle') ? syllablesOf(systemSelect.value) : {}) }
+    ]);
+  })();
 })();

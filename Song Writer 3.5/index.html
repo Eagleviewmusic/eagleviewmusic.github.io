@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800;900&family=Fredoka:wght@500;600&family=Noto+Serif:wght@700;900&family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-17-sw1">
+  <link rel="stylesheet" href="style.css?v=2026-12-20-pics">
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <!-- js/embed.js comes first: inside the Recording Studio's hidden frame (?embed=studio) it swaps
@@ -420,7 +420,7 @@
     <div class="mixer" id="sound-mixer">
       <div class="mix-card" id="melody-mix">
         <div class="mix-head">
-          <label class="mix-name" for="melody-sound">Melody</label>
+          <label class="mix-name" for="melody-sound"><span class="mix-glyph" data-glyph="melody"></span>Melody</label>
           <select class="sound-select" id="melody-sound" aria-label="Melody sound"></select>
         </div>
         <div class="mix-level">
@@ -431,7 +431,7 @@
       </div>
       <div class="mix-card" id="chord-mix">
         <div class="mix-head">
-          <label class="mix-name" for="chord-sound">Chords</label>
+          <label class="mix-name" for="chord-sound"><span class="mix-glyph" data-glyph="chords"></span>Chords</label>
           <select class="sound-select" id="chord-sound" aria-label="Chords sound"></select>
         </div>
         <div class="mix-level">
@@ -453,7 +453,7 @@
       </div>
     </div>
     <p class="popover-note">Let go of a slider, or pick a sound, to hear it.</p>
-    <div class="popover-title">At the end</div>
+    <div class="pic-head" id="at-end-head"><div class="popover-title">At the end</div><span class="opt-pic" id="at-end-pic" aria-hidden="true"></span></div>
     <div class="seg seg-wide" id="at-end-seg" role="group" aria-label="At the end">
       <button class="seg-btn" data-end="stop" title="Stop at the end of the song">Stop</button>
       <button class="seg-btn" data-end="round" title="Start again from where Play began">Go round</button>
@@ -466,7 +466,9 @@
   <!-- (.look-size: Scale · Text size · Lyric font, and .look-page: the Music Page rows — a lesson's
        'view' and 'lookPage' shell keys, settings.js syncLook; one switch, 'view', until 2026-11-15) -->
   <div class="sl-pane" id="look-pane" role="tabpanel" aria-label="Look">
-    <div class="popover-title look-size">Scale</div>
+    <!-- PICTURES BESIDE THE OPTIONS (2026-12-20, the user): each .opt-pic is drawn by
+         js/components/option-pics.js from settings.js and changes with its choice -->
+    <div class="pic-head look-size" id="scale-head"><div class="popover-title">Scale</div><span class="opt-pic" id="scale-pic" aria-hidden="true"></span></div>
     <div class="seg seg-wide look-size" role="group" aria-label="How big the music is">
       <button class="seg-btn" id="block-auto-btn">Justify&nbsp;width</button>
       <button class="seg-btn" id="block-fixed-btn">Fixed</button>
@@ -498,8 +500,8 @@
     <!-- the selected note, and the one sounding while it plays (settings.js
          applyView → body.light-note / .light-box; staff.js, style.css) -->
     <div class="seg-block look-page" id="play-light-row">
-      <span class="size-row-name">Light up selected/played</span>
-      <div class="seg seg-wide" role="radiogroup" aria-label="Light up selected/played" id="play-light-seg">
+      <div class="pic-head"><span class="size-row-name">Light up Selection</span><span class="opt-pic" id="light-pic" aria-hidden="true"></span></div>
+      <div class="seg seg-wide" role="radiogroup" aria-label="Light up Selection" id="play-light-seg">
         <button class="seg-btn" type="button" role="radio" data-pl="note">Note</button>
         <button class="seg-btn" type="button" role="radio" data-pl="box">Box</button>
         <button class="seg-btn" type="button" role="radio" data-pl="both">Both</button>
@@ -512,7 +514,7 @@
          part strip (parts-ui.js) shows or hides them (view pref showLane). -->
     <!-- KEY CHANGES (js/keys.js, 2026-10-31): what Setup's key chips do -->
     <div class="seg-block" id="key-mode-row">
-      <span class="size-row-name">When the key is changed:</span>
+      <div class="pic-head"><span class="size-row-name">When the key is changed:</span><span class="opt-pic" id="key-mode-pic" aria-hidden="true"></span></div>
       <div class="seg seg-wide" role="radiogroup" aria-label="When the key is changed" id="key-mode-seg">
         <button class="seg-btn" type="button" role="radio" data-km="transpose">Transpose</button>
         <button class="seg-btn" type="button" role="radio" data-km="change">Create Key Change</button>
@@ -520,7 +522,7 @@
     </div>
     <!-- the note names: the toolbar's glasses until 2026-10-31 (score.js setNames, staff.js) -->
     <div class="seg-block look-page" id="names-row">
-      <span class="size-row-name">Display Note Names</span>
+      <div class="pic-head"><span class="size-row-name">Display Note Names</span><span class="opt-pic" id="names-pic" aria-hidden="true"></span></div>
       <div class="seg seg-wide" role="radiogroup" aria-label="Display Note Names" id="names-seg">
         <button class="seg-btn" type="button" role="radio" data-nn="off">Off</button>
         <button class="seg-btn" type="button" role="radio" data-nn="letter">Letters</button>
@@ -548,7 +550,7 @@
     <div class="popover-title" id="stage-title">Staging</div>
     <!-- what lights the keyboard's keys (keyboard-dock.js paint) -->
     <div class="seg-block" id="kb-lights-row">
-      <span class="size-row-name">Keyboard notes light up the:</span>
+      <div class="pic-head"><span class="size-row-name">Keyboard notes light up the:</span><span class="opt-pic" id="kb-lights-pic" aria-hidden="true"></span></div>
       <div class="seg seg-wide" role="radiogroup" aria-label="Keyboard notes light up the" id="kb-lights-seg">
         <button class="seg-btn" type="button" role="radio" data-kl="melody">Melody</button>
         <button class="seg-btn" type="button" role="radio" data-kl="chords">Chords</button>
@@ -1496,7 +1498,8 @@
 <script src="js/staff.js"></script>
 <script src="js/player.js?v=2026-12-17-sw1"></script>
 <script src="js/library.js"></script>
-<script src="js/settings.js?v=2026-12-17-sw1"></script>
+<script src="js/components/option-pics.js?v=2026-12-20-pics"></script>   <!-- the pictures beside the Sound/Look and Options choices (2026-12-20) -->
+<script src="js/settings.js?v=2026-12-20-pics"></script>
 <script src="js/lessons.js"></script>
 <script src="js/library-boxes.js"></script>   <!-- the Library's song boxes, the Expand window and Preview (2026-11-11) -->
 <script src="js/history.js"></script>
