@@ -740,7 +740,16 @@
       id: 'sustained',
       label: 'Halves & wholes',
       blurb: 'One note filling two beats, or four.',
-      spans: { simple: { 2: ['XOOO'], 4: ['XOOOOOOO'] } }
+      /* Compound time has the same notes with a dot on them, and a third:
+         three beats is a whole 9/8 bar, written as a dotted half tied to a
+         dotted quarter. These are also what puts the chain button there
+         in 6/8, 9/8 and 12/8 (linkingOffered). */
+      compoundLabel: 'Dotted halves & wholes',
+      compoundBlurb: 'One note filling two beats, three, or four.',
+      spans: {
+        simple:   { 2: ['XOOO'], 4: ['XOOOOOOO'] },
+        compound: { 2: ['XOOOOO'], 3: ['XOOOOOOOO'], 4: ['XOOOOOOOOOOO'] }
+      }
     },
     {
       id: 'triplets',
@@ -1066,8 +1075,16 @@
   /* What travels in a link: the build rules, plus the three on-screen
      switches, which live in the view preferences because that is where
      the rest of the app already reads them. */
+  /* `v` is the snapshot's, not the layout's: 2 says the sender's app knew
+     about linking beats in compound time, so what `spans.compound` holds
+     is a choice (see holdLayout). It rides on the wrapper because the
+     layout itself is compared whole to tell whether a piece has changed
+     (pieceLayoutKey, stateFingerprint), and a new number in there would
+     make every piece ever saved look edited. */
+  const SNAPSHOT_VERSION = 2;
   function layoutSnapshot() {
     return {
+      v: SNAPSHOT_VERSION,
       layout: JSON.parse(JSON.stringify(layout)),
       show: {
         dots: view.showDots,
@@ -1132,6 +1149,16 @@
     }
     forgetDivisionOffers();
     layout = normalizeLayout(snap ? (snap.layout || snap) : null);
+    /* Linking beats in compound time came later (snapshot v 2). Settings
+       held from before it — a lesson already sent, a shared piece — never
+       offered a chain in 6/8, 9/8 or 12/8, and a chain there would let a
+       student write past the rhythms the lesson chose. They stay as they
+       were sent; a lesson or a song sent from now on carries the choice. */
+    if (!(snap && snap.v >= SNAPSHOT_VERSION)) {
+      [2, 3, 4].forEach(beats => {
+        if (namedSpans('compound', beats).length) layout.spans.compound[beats] = [];
+      });
+    }
     if (snap && snap.show) applySnapshotShow(snap.show);
     layoutLocked = true;
     pieceLayoutInMemory = true;
@@ -2615,6 +2642,56 @@
     return regions;
   }
 
+  /* COMPOUND TIME SHOWS ITS BEATS. In 6/8, 9/8 and 12/8 a note held over
+     a beat line is not written as whatever single value happens to add
+     up — a half note in 6/8 reads as 3/4 — but is cut at the beat and
+     tied, so the dotted-quarter pulse stays on the page. Whole beats
+     taken from a beat line are the exception, and gather into the notes
+     that mean exactly that: a dotted half for two, a dotted whole for
+     four (three is a dotted half tied to a dotted quarter). Rests are cut
+     the same way. A slot map asks for this with `compound: true`; simple
+     time keeps its notes whole, since a quarter leaning over the beat is
+     how a syncopation is written there. */
+  const COMPOUND_BEAT = 36;
+  const COMPOUND_BEATS = {
+    note: [
+      { ticks: 144, head: 'whole', stem: false, beams: 0, dots: 1, name: 'dotted whole' },
+      { ticks: 72,  head: 'half',  stem: true,  beams: 0, dots: 1, name: 'dotted half' },
+      { ticks: 36,  head: 'black', stem: true,  beams: 0, dots: 1, name: 'dotted quarter' }
+    ],
+    rest: [
+      { ticks: 144, glyph: 'restWhole',   dots: 1, name: 'dotted whole rest' },
+      { ticks: 72,  glyph: 'restHalf',    dots: 1, name: 'dotted half rest' },
+      { ticks: 36,  glyph: 'restQuarter', dots: 1, name: 'dotted quarter rest' }
+    ]
+  };
+
+  /* One note or rest of compound time, from tick `from` to `to` of a span
+     that starts on a beat, as the values it is written with. */
+  function compoundPieces(from, to, kind) {
+    const B = COMPOUND_BEAT, EPS = 0.0001;
+    const table = kind === 'note' ? NOTE_VALUES : REST_VALUES;
+    const pieces = [];
+    let at = from;
+    while (to - at > EPS) {
+      const beat = Math.round(at / B);
+      const onLine = Math.abs(at - beat * B) < EPS;
+      let end, values;
+      if (onLine && to - at > B - EPS) {
+        const beats = Math.floor((to - at) / B + EPS);
+        end = at + beats * B;
+        values = splitDuration(beats * B, COMPOUND_BEATS[kind]);
+      } else {
+        end = Math.min(to, (Math.floor(at / B + EPS) + 1) * B);
+        values = splitDuration(end - at, table);
+      }
+      let t = at;
+      for (const v of values) { pieces.push({ value: v, tick: t }); t += v.ticks; }
+      at = end;
+    }
+    return pieces;
+  }
+
   function planNotation(map) {
     const roles = map.roles;
     const n = roles.length;
@@ -2656,6 +2733,10 @@
         const from = Math.max(ev.from, rg.from);
         const to = Math.min(ev.to, rg.to);
         if (to - from < 0.0001) continue;
+        if (map.compound && !rg.tuplet) {
+          for (const p of compoundPieces(from, to, ev.type)) pieces.push(p);
+          continue;
+        }
         let at = from;
         for (const v of splitDuration((to - from) * rg.ratio, table)) {
           pieces.push({ value: v, tick: at });
@@ -7884,7 +7965,8 @@
       }
     }
     for (const r of rolesFromFlags(flags)) roles.push(r);
-    return { roles, slotTicks, slotBeat, slotSubGroup, tuplets, span: endBeat - startBeat + 1, totalSlots: idx };
+    return { roles, slotTicks, slotBeat, slotSubGroup, tuplets, span: endBeat - startBeat + 1, totalSlots: idx,
+             compound: isCompoundTime(state) };
   }
 
   /* Every circle across a linked run, as one array. */
@@ -8062,8 +8144,8 @@
       }
       return isActive ? 'active' : 'inactive';
     } else if (circlesInThisBeat === 3) {
-      /* Compound beats are only ever linked by EASY (a dotted half, a
-         dotted whole), and a link is read as one span, as above. */
+      /* Linked compound beats — by the chain, or by EASY's dotted half and
+         dotted whole — are read as one span, as above. */
       if (beatIndex !== undefined && isCompoundTime() && isBeatInJoinedRun(beatIndex)) {
         const group = getLinkGroup(beatIndex);
         const roles = rolesFromFlags(getLinkGroupFlags(group, displayWords));
@@ -8454,13 +8536,12 @@
     }
 
     /* The chain between this beat and the next, when both sit at the plain
-       division in one measure. Compound time does not offer one — except
-       where EASY has already linked two beats for a dotted half, which
-       must stay undoable once the ordinary circles are back. No chains at
-       all in EASY: its circles make and break links themselves. */
+       division in one measure — two to a beat in simple time, three in
+       compound (6/8, 9/8, 12/8). A link that is already there keeps its
+       chain whatever the layout offers, so it can always be undone. No
+       chains at all in EASY: its circles make and break links themselves. */
     const plain = defaultSubdivision(activeState);
     if (rhythmEditable() && !easy && (joinAllowed('link') || isBeatLinked(beatIndex)) &&
-        (activeState.timeSignatureDenominator !== 8 || isBeatLinked(beatIndex)) &&
         circlesInThisBeat === plain && areBeatsInSameMeasure(beatIndex, beatIndex + 1) &&
         getBeatSubdivision(beatIndex + 1) === plain) {
       const linkBtn = document.createElement('button');
@@ -9151,6 +9232,7 @@
         slotBeat: map.slotBeat,
         slotSubGroup: map.slotSubGroup,
         tuplets: map.tuplets,
+        compound: map.compound,
         slotCentres: centres.map(c => c - left),
         width: width,
         height: boxH
@@ -9871,7 +9953,11 @@
   /* A run of linked beats, drawn the way the staff would draw it. The box
      is only as wide as the drawing needs — a whole note has one notehead
      and seven silent slots after it, and a cell padded out to the full
-     four beats would be mostly empty space. */
+     four beats would be mostly empty space. A note the planner writes as
+     two tied ones (three beats of compound time: a dotted half tied to a
+     dotted quarter) reaches past its one onset, so the planner is asked
+     where the drawing ends and the columns close up to keep it a cell. */
+  const SPAN_PIC_W = 80;
   function engraveSpanCell(pattern, beats, compound) {
     const perBeat = compound ? 3 : 2;
     const slots = beats * perBeat;
@@ -9883,20 +9969,29 @@
     let lastOnset = 0;
     for (let i = 0; i < slots; i++) if (flags[i]) lastOnset = i;
 
-    const centres = [];
-    for (let i = 0; i < slots; i++) centres.push(CELL_SLOT_W / 2 + i * CELL_SLOT_W);
-
-    return engraveRhythm({
+    const map = {
       roles: rolesFromFlags(flags),
       slotTicks: new Array(slots).fill(per),
       slotBeat: slotBeat,
       slotSubGroup: slotBeat.slice(),
       tuplets: [],
+      compound: compound
+    };
+    let last = lastOnset;
+    planNotation(map).forEach(it => { if (it.slot > last) last = it.slot; });
+    const slotW = last > lastOnset
+      ? Math.max(4, Math.min(CELL_SLOT_W, SPAN_PIC_W / (last + 1.5)))
+      : CELL_SLOT_W;
+
+    const centres = [];
+    for (let i = 0; i < slots; i++) centres.push(slotW / 2 + i * slotW);
+
+    return engraveRhythm(Object.assign({}, map, {
       slotCentres: centres,
-      width: (lastOnset + 1.4) * CELL_SLOT_W,
+      width: (last + (last > lastOnset ? 2.2 : 1.4)) * slotW,   // the tied note's own dot needs room too
       height: CELL_SIZE_H,
       sizeHeight: CELL_SIZE_H
-    });
+    }));
   }
 
   /* Three notes in the time of two beats, or of four: the quarter-note and
@@ -10229,8 +10324,8 @@
           '<span class="vocab-head-name"></span>' +
           '<span class="vocab-head-blurb"></span>' +
         '</span><span class="switch-pill"></span>';
-      head.querySelector('.vocab-head-name').textContent = group.label;
-      head.querySelector('.vocab-head-blurb').textContent = group.blurb;
+      head.querySelector('.vocab-head-name').textContent = (compound && group.compoundLabel) || group.label;
+      head.querySelector('.vocab-head-blurb').textContent = (compound && group.compoundBlurb) || group.blurb;
       head.addEventListener('click', () => {
         setGroup(group, fam, state !== 'all');
         renderLayoutVocab();
@@ -10320,9 +10415,9 @@
   /* One EASY choice drawn the way the staff would draw it. Every choice
      longer than a beat sits at the plain division and is read across the
      run, as engraveSpanCell reads it — but cut to the width the drawing
-     actually uses, asked of the planner rather than guessed: a dotted
-     whole is a whole note tied to a half, and a box sized for one
-     notehead drops the tie and the half over the side. */
+     actually uses, asked of the planner rather than guessed: a note the
+     planner writes as two tied ones would otherwise lose the tie and the
+     second note over the side of a box sized for one notehead. */
   const EASY_PIC_W = 80;
   function engraveEasyChoice(choice, compound) {
     if (choice.beats.length === 1) {
@@ -10337,7 +10432,8 @@
       slotTicks: new Array(flags.length).fill(per),
       slotBeat: slotBeat,
       slotSubGroup: slotBeat.slice(),
-      tuplets: []
+      tuplets: [],
+      compound: compound
     };
     let last = 0;
     planNotation(map).forEach(it => { if (it.slot > last) last = it.slot; });
