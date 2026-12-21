@@ -428,7 +428,88 @@
     return svg(s);
   }
 
-  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, beatDots, words, lineTools };
+  /* ================= WHAT CAN BE WRITTEN (Rhythm Poetry's Look → Detail, 2026-12-21) ================= */
+
+  /* Simple time · Compound time: the note that is one beat, and what it is
+     counted in — two eighths, or three. ctx.on false = no meter of that
+     kind is offered */
+  function beatOf(state, ctx) {
+    const P = pal();
+    const compound = state === 'compound';
+    const xs = compound ? [50, 62, 74] : [56, 68];
+    let s = notes([15], 39, 22, 0, P.ink);
+    if (compound) s += '<circle cx="22.6" cy="39.6" r="1.5" fill="' + P.ink + '"/>';
+    s += line(31, 29, 38, 29, P.ink3, 1.5, ' stroke-linecap="round"') + line(31, 33, 38, 33, P.ink3, 1.5, ' stroke-linecap="round"');
+    s += dotsBox(63, 4, xs.length, P, false) + notes(xs, 39, 22, 1, P.ink);
+    return svg(faded(!ctx || ctx.on !== false, s));
+  }
+
+  /* Pickup bar: one note before bar 1, or the piece starts on bar 1 */
+  function pickup(state) {
+    const P = pal();
+    const on = state === 'on';
+    const x0 = on ? 31 : 20;
+    let s = '';
+    if (on) s += notes([9], 40, 24, 0, P.accent) + line(21.5, 17, 21.5, 44, P.ink, 1.4);
+    s += text(x0, 11, '1', 9, P.ink3);
+    s += notes([x0], 40, 24, 0, P.ink) + notes([x0 + 15, x0 + 27], 40, 24, 1, P.ink) + notes([x0 + 43], 40, 24, 0, P.ink);
+    s += line(x0 + 56, 17, x0 + 56, 44, P.ink, 1.4);
+    return svg(s);
+  }
+
+  /* How a beat can divide: the + or − beside the beat, and what the beat
+     splits into. ctx.which sixteenths · tuplets · subTuplets; ctx.compound =
+     a beat counted in three (six sixteenths · a duplet · four). Off: the
+     button is gone and the division with it */
+  function divide(state, ctx) {
+    const P = pal();
+    const on = state === 'on';
+    ctx = ctx || {};
+    const c = !!ctx.compound;
+    const spec = {
+      sixteenths: { n: c ? 6 : 4, beams: 2, plus: true },
+      tuplets: { n: c ? 2 : 3, beams: 1, num: c ? 2 : 3 },
+      subTuplets: { n: c ? 4 : 6, beams: 2, num: c ? 4 : 6 }
+    }[ctx.which] || { n: 4, beams: 2, plus: true };
+    const cx = 58, gap = 9.5;                       // the circles' own spacing: each note under its circle
+    const xs = Array.from({ length: spec.n }, (_, i) => cx - 1.5 - (spec.n - 1) * gap / 2 + i * gap);
+    let m = dotsBox(cx, 3, spec.n, P, false) + notes(xs, 41, spec.num ? 27 : 24, spec.beams, P.ink, spec.n > 4 ? 0.85 : 1);
+    if (spec.num) m += text(cx, 24, String(spec.num), 8, P.ink2);
+    let s = faded(on, m);
+    if (on) {
+      // the pair of buttons beside a beat, the one this switch gives in the accent
+      const hi = P.accent, lo = P.rest;
+      s += rect(5.5, 3, 13, 26, 6.5, 'fill="#fff" stroke="' + P.hair + '" stroke-width="1"');
+      s += line(8.9, 10, 15.1, 10, spec.plus ? hi : lo, 1.7, ' stroke-linecap="round"') + line(12, 6.9, 12, 13.1, spec.plus ? hi : lo, 1.7, ' stroke-linecap="round"');
+      s += line(8.9, 22, 15.1, 22, spec.plus ? lo : hi, 1.7, ' stroke-linecap="round"');
+    }
+    return svg(s);
+  }
+
+  /* Joining beats: a note tied over the bar line */
+  function tie() {
+    const P = pal();
+    let s = notes([14], 35, 19, 0, P.ink) + notes([33], 35, 19, 0, P.ink) + line(48, 12, 48, 41, P.ink, 1.4)
+      + notes([60], 35, 19, 0, P.ink) + notes([79], 35, 19, 0, P.ink);
+    s += '<path d="M34 40.5q13 6.5 26 0" fill="none" stroke="' + P.accent + '" stroke-width="1.7" stroke-linecap="round"/>';
+    return svg(s);
+  }
+
+  /* Easy mode: a row of coloured circles over a beat; one tap writes a whole
+     rhythm. state = how many circles (1–5); ctx.colours = the app's own */
+  function easy(state, ctx) {
+    const P = pal();
+    const cols = ctx && ctx.colours && ctx.colours.length ? ctx.colours : ['#E5484D', '#F59E0B', '#22A55B', '#2E90D9', '#8E4EC6'];
+    const n = Math.max(1, Math.min(cols.length, parseInt(state, 10) || cols.length));
+    const gap = 12.5, x0 = 48 - (n - 1) * gap / 2;
+    const lit = Math.min(1, n - 1);
+    let s = rect(x0 - 9, 3, (n - 1) * gap + 18, 15, 7.5, 'fill="#fff" stroke="' + P.hair + '" stroke-width="1"');
+    for (let i = 0; i < n; i++) s += '<circle cx="' + n2(x0 + i * gap) + '" cy="10.5" r="4.6" fill="' + cols[i] + '"' + (i === lit ? '' : ' opacity=".3"') + '/>';
+    s += notes([41, 53], 42, 27, 1, P.ink);
+    return svg(s);
+  }
+
+  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, beatDots, words, lineTools, beatOf, pickup, divide, tie, easy };
 
   function draw(kind, state, ctx) { return DRAW[kind] ? DRAW[kind](state, ctx || {}) : ''; }
 

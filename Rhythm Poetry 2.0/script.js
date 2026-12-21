@@ -9950,6 +9950,11 @@
 
   let layoutFamily = 'simple';
 
+  /* Detail's pictures (optionPictures, at the end) follow the buttons'
+     classes by themselves; this asks them to look again after a change
+     that moved no class — a meter going, the number of EASY circles. */
+  let refreshOptionPics = function () {};
+
   const FAMILY_LABEL = {
     simple:   'A beat counted in two — 2/4, 3/4, 4/4, 5/4, 6/4.',
     compound: 'A beat counted in three — 6/8, 9/8, 12/8.'
@@ -9957,7 +9962,7 @@
 
   const DIVIDE_SWITCHES = [
     { key: 'sixteenths', name: 'Sixteenth notes',
-      desc: 'The + button, splitting a beat into four' },
+      desc: 'The + button, splitting a beat into sixteenths' },   // "into four" until the picture beside it began drawing six in 6/8
     { key: 'tuplets', name: 'Triplets / duplets',
       desc: 'The − button, borrowing the other division' },
     { key: 'subTuplets', name: 'Subdivided triplets / duplets',
@@ -9999,8 +10004,10 @@
      Straight through the engraver the staff itself uses, so a picture in
      this sheet can never drift from what it turns into on the page. */
 
-  const CELL_SLOT_W = 15;
-  const CELL_SIZE_H = 40;
+  /* 15 and 40 until 2026-12-21, when Detail's tiles became one small
+     uniform grid (the user: the pictures "resized … a cleaner design"). */
+  const CELL_SLOT_W = 11.5;
+  const CELL_SIZE_H = 30;
 
   function engraveCell(pattern, slots, compound) {
     const beat = compound ? 36 : 24;
@@ -10035,7 +10042,7 @@
      two tied ones (three beats of compound time: a dotted half tied to a
      dotted quarter) reaches past its one onset, so the planner is asked
      where the drawing ends and the columns close up to keep it a cell. */
-  const SPAN_PIC_W = 80;
+  const SPAN_PIC_W = 60;
   function engraveSpanCell(pattern, beats, compound) {
     const perBeat = compound ? 3 : 2;
     const slots = beats * perBeat;
@@ -10132,6 +10139,7 @@
      The width is generous so the one length that depends on column width,
      a partial beam's stub, clamps to the same value at every division. */
   const SIG_W = 240;
+  const SIG_SIZE_H = 40;   // its own size: a signature must not change when the tiles are resized
   function soundSignature(pattern, slots, compound) {
     const beat = compound ? 36 : 24;
     const per = beat / slots;
@@ -10148,8 +10156,8 @@
         : [],
       slotCentres: centres,
       width: SIG_W,
-      height: CELL_SIZE_H,
-      sizeHeight: CELL_SIZE_H
+      height: SIG_SIZE_H,
+      sizeHeight: SIG_SIZE_H
     });
   }
 
@@ -10305,8 +10313,16 @@
       METERS[fam].forEach(key => {
         const on = layout.meters[fam].indexOf(key) !== -1;
         const chip = document.createElement('button');
-        chip.className = 'chip' + (on ? ' active' : '');
-        chip.textContent = key;
+        chip.type = 'button';
+        // the two numerals stacked, as on the staff and on Setup's buttons
+        chip.className = 'chip meter-chip' + (on ? ' active' : '');
+        const [upper, lower] = key.split('/');
+        chip.innerHTML = '<span></span><span></span>';
+        chip.firstChild.textContent = upper;
+        chip.lastChild.textContent = lower;
+        chip.setAttribute('aria-label', key);
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        chip.title = key;
         chip.addEventListener('click', () => {
           const list = layout.meters[fam].slice();
           const at = list.indexOf(key);
@@ -10326,6 +10342,7 @@
       });
     });
     renderLayoutMeterNote();
+    refreshOptionPics();   // a time with no meter left fades its picture
   }
 
   function renderLayoutMeterNote() {
@@ -10339,28 +10356,43 @@
         : 'Setup on the toolbar has a button for each of these ' + total + '.';
   }
 
+  /* The switch rows below are built once and then only switched, like On
+     the page's, so the pictures beside them keep their rows. */
   function renderLayoutPickup() {
     if (!layoutPickupList) return;
-    layoutPickupList.innerHTML = '';
-    const st = getActiveState();
-    layoutPickupList.appendChild(switchRow(
-      'Pickup bar',
-      'This piece starts on a partial bar',
-      !!st.hasPickupMeasure,
-      () => {
+    let row = layoutPickupList.firstElementChild;
+    if (!row) {
+      row = switchRow('Pickup bar', 'This piece starts on a partial bar', false, () => {
+        const st = getActiveState();   // whichever side is on screen when it is pressed
         st.hasPickupMeasure = !st.hasPickupMeasure;
         saveCurrentSongToLibrary();
         renderLayoutPickup();
         syncViewControls();
         render();
-      }
-    ));
+      });
+      layoutPickupList.appendChild(row);
+    }
+    row.classList.toggle('active', !!getActiveState().hasPickupMeasure);
   }
 
   function renderLayoutDivide() {
     if (!layoutDivideList) return;
-    layoutDivideList.innerHTML = '';
-    DIVIDE_SWITCHES.forEach(item => {
+    if (!layoutDivideList.children.length) {
+      DIVIDE_SWITCHES.forEach(item => {
+        const row = switchRow(item.name, item.desc, true, () => {
+          layout.divide[item.key] = layout.divide[item.key] === false;
+          saveLayout();
+          renderLayoutDivide();
+          renderLayoutVocab();
+          render();
+        });
+        row.dataset.divide = item.key;
+        layoutDivideList.appendChild(row);
+      });
+    }
+    Array.from(layoutDivideList.children).forEach(row => {
+      const item = DIVIDE_SWITCHES.find(d => d.key === row.dataset.divide);
+      if (!item) return;
       const on = layout.divide[item.key] !== false;
       /* A division can be switched on and still have nothing to offer, if
          every group that lives there has been turned off below. The button
@@ -10368,18 +10400,10 @@
          a switch that looks live and does nothing. */
       const barren = on && !['simple', 'compound'].some(fam =>
         divisionOffersSomethingNew(fam, DIVIDE_SLOTS[item.key][fam]));
-      layoutDivideList.appendChild(switchRow(
-        item.name,
-        barren ? 'Nothing under Rhythms available uses this, so the button stays hidden' : item.desc,
-        on,
-        () => {
-          layout.divide[item.key] = layout.divide[item.key] === false;
-          saveLayout();
-          renderLayoutDivide();
-          renderLayoutVocab();
-          render();
-        }
-      ));
+      row.classList.toggle('active', on);
+      row.querySelector('.switch-desc').textContent = barren
+        ? 'Nothing under Rhythms available uses this, so the button stays hidden'
+        : item.desc;
     });
   }
 
@@ -10387,6 +10411,7 @@
     if (!layoutFamSeg) return;
     layoutFamSeg.querySelectorAll('.seg-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.fam === layoutFamily);
+      btn.title = FAMILY_LABEL[btn.dataset.fam] || '';
     });
     if (layoutFamNote) layoutFamNote.textContent = FAMILY_LABEL[layoutFamily];
   }
@@ -10404,7 +10429,9 @@
       block.className = 'vocab-block' + (state === 'none' ? ' off' : '');
 
       const head = document.createElement('button');
+      head.type = 'button';
       head.className = 'vocab-head' + (state === 'all' ? ' active' : state === 'some' ? ' partial' : '');
+      head.setAttribute('aria-pressed', state === 'all' ? 'true' : state === 'some' ? 'mixed' : 'false');
       head.innerHTML =
         '<span class="vocab-head-text">' +
           '<span class="vocab-head-name"></span>' +
@@ -10429,7 +10456,7 @@
       if (!pickable) {
         const widest = entries.reduce((a, e) => Math.max(a, e.patterns.length), 0);
         const note = document.createElement('p');
-        note.className = 'card-desc lesson-hint';
+        note.className = 'popover-note vocab-note';
         note.textContent = 'That division has ' + widest +
           ' different shapes \u2014 too many to pick between, so this group is all or nothing.';
         block.appendChild(note);
@@ -10438,7 +10465,10 @@
         grid.className = 'vocab-grid';
         groupPictures(group, fam).forEach(pic => {
           const cell = document.createElement('button');
-          cell.className = 'vocab-cell' + (pictureIsOn(pic, fam) ? ' picked' : '');
+          cell.type = 'button';
+          const picked = pictureIsOn(pic, fam);
+          cell.className = 'vocab-cell' + (picked ? ' picked' : '');
+          cell.setAttribute('aria-pressed', picked ? 'true' : 'false');
           if (pic.kind === 'span') {
             cell.classList.add('vocab-cell-span');
             cell.title = pic.pattern + ' \u00b7 ' + pic.beats + ' beats';
@@ -10483,8 +10513,7 @@
   }
 
   function renderLayoutJoins() {
-    if (!layoutJoinsList) return;
-    layoutJoinsList.innerHTML = '';
+    if (!layoutJoinsList || layoutJoinsList.children.length) return;   // one row, and it never changes
     layoutJoinsList.appendChild(switchRow(
       'Tied beats within and between bars',
       'Carrying a note over a barline',
@@ -10504,7 +10533,7 @@
      actually uses, asked of the planner rather than guessed: a note the
      planner writes as two tied ones would otherwise lose the tie and the
      second note over the side of a box sized for one notehead. */
-  const EASY_PIC_W = 80;
+  const EASY_PIC_W = 60;
   function engraveEasyChoice(choice, compound) {
     if (choice.beats.length === 1) {
       return engraveCell(choice.beats[0], choice.beats[0].length, compound);
@@ -10548,6 +10577,10 @@
     saveLayout();
   }
 
+  /* Each time's circles as the row they are on the page: the colour, and
+     under it the rhythm that circle writes. The tile is its own drop-down
+     (a select laid over it), so a tap on a circle chooses what it writes.
+     A list of rows — swatch, picture, drop-down — until 2026-12-21. */
   function renderLayoutEasy() {
     if (!layoutEasyBox) return;
     layoutEasyBox.innerHTML = '';
@@ -10555,11 +10588,13 @@
     ['simple', 'compound'].forEach(fam => {
       const compound = fam === 'compound';
       const list = layout.easy[fam];
+      const famBox = document.createElement('div');
+      famBox.className = 'easy-fam';
 
       const head = document.createElement('div');
       head.className = 'easy-set-head';
-      const sub = document.createElement('div');
-      sub.className = 'lesson-sub';
+      const sub = document.createElement('span');
+      sub.className = 'size-row-name';
       sub.textContent = compound ? 'Compound time' : 'Simple time';
       head.appendChild(sub);
 
@@ -10593,15 +10628,16 @@
       count.appendChild(value);
       count.appendChild(more);
       head.appendChild(count);
-      layoutEasyBox.appendChild(head);
+      famBox.appendChild(head);
 
       const rows = document.createElement('div');
       rows.className = 'easy-set';
       list.forEach((id, i) => {
         const choice = easyChoice(fam, id);
         if (!choice) return;
-        const row = document.createElement('div');
-        row.className = 'easy-set-row';
+        const row = document.createElement('label');
+        row.className = 'easy-tile';
+        row.title = choice.name + (choice.beats.length > 1 ? ' (' + choice.beats.length + ' beats)' : '') + ' — tap to change';
 
         const swatch = document.createElement('span');
         swatch.className = 'easy-swatch';
@@ -10612,8 +10648,8 @@
         pic.innerHTML = engraveEasyChoice(choice, compound);
 
         const select = document.createElement('select');
-        select.className = 'tool-select easy-select';
-        select.setAttribute('aria-label', 'What circle ' + (i + 1) + ' writes');
+        select.className = 'easy-select';
+        select.setAttribute('aria-label', 'What circle ' + (i + 1) + ' writes: ' + choice.name);
         EASY_CHOICES[fam].forEach(c => {
           const opt = document.createElement('option');
           opt.value = c.id;
@@ -10635,8 +10671,10 @@
         row.appendChild(select);
         rows.appendChild(row);
       });
-      layoutEasyBox.appendChild(rows);
+      famBox.appendChild(rows);
+      layoutEasyBox.appendChild(famBox);
     });
+    refreshOptionPics();   // the heading's picture shows how many circles
   }
 
   /* Look → Detail, each time it comes on screen (syncSoundLook). */
@@ -10648,6 +10686,7 @@
     renderLayoutVocab();
     renderLayoutJoins();
     renderLayoutEasy();
+    refreshOptionPics();   // the meter may have changed since: the divisions are drawn in its time
   }
 
   /* Straight to Look → Detail, from somewhere that points at it (Set up
@@ -12147,7 +12186,9 @@
      Builder). Each picture reads its choice from the buttons themselves,
      so whatever sets them — a tap, a song loading, a lesson — the picture
      follows. On the page's three switches got theirs when they came into
-     Look → Style; Detail gets none yet (its rhythms are already pictures). */
+     Look → Style; Detail got its own on 2026-12-21 (the two times, the
+     pickup, each way a beat divides, the tie, EASY's circles) — its
+     rhythms were pictures already. */
   (function optionPictures() {
     const P = window.EVMOptionPics;
     if (!P) return;
@@ -12160,6 +12201,14 @@
     renderLayoutShow();
     const showRow = key => layoutShowList && layoutShowList.querySelector('[data-show="' + key + '"]');
     const rowOn = row => () => (row && row.classList.contains('active') ? 'on' : 'off');
+    // … and so are Detail's
+    renderLayoutPickup();
+    renderLayoutDivide();
+    renderLayoutJoins();
+    const pickupRow = layoutPickupList && layoutPickupList.firstElementChild;
+    const divideRow = key => layoutDivideList && layoutDivideList.querySelector('[data-divide="' + key + '"]');
+    const joinsRow = layoutJoinsList && layoutJoinsList.firstElementChild;
+    const timeNow = () => (isCompoundTime() ? 'compound' : 'simple');
     const systemSyllables = () => {
       const sys = rhythmSystems[rhythmSystemsDropdown.value] || {};
       return { s2: (sys['2'] || {})['B/B'] || null, s4: (sys['4'] || {})['B/B/B/B'] || null };
@@ -12184,8 +12233,17 @@
       { el: P.onSwitch(showRow('showDots')), kind: 'beatDots', state: rowOn(showRow('showDots')) },
       { el: P.onSwitch(showRow('showMeasureNumbers')), kind: 'barNumbers', state: rowOn(showRow('showMeasureNumbers')) },
       { el: P.onSwitch(showRow('showBeatNumbers')), kind: 'beatNumbers', state: rowOn(showRow('showBeatNumbers')), ctx: () => ({ under: true }) },
-      { el: P.onSwitch($('line-tools-toggle')), kind: 'lineTools', state: on('line-tools-toggle') }
-    ];
-    P.bind($('soundlook-popover'), specs.filter(s => s.el));
+      { el: P.onSwitch($('line-tools-toggle')), kind: 'lineTools', state: on('line-tools-toggle') },
+      // Look → Detail. A time none of whose meters is offered fades; the divisions are drawn in the time on the page
+      { el: P.head($('detail-simple-name')), kind: 'beatOf', state: () => 'simple', ctx: () => ({ on: layout.meters.simple.length > 0 }) },
+      { el: P.head($('detail-compound-name')), kind: 'beatOf', state: () => 'compound', ctx: () => ({ on: layout.meters.compound.length > 0 }) },
+      { el: P.onSwitch(pickupRow), kind: 'pickup', state: rowOn(pickupRow) }
+    ].concat(['sixteenths', 'tuplets', 'subTuplets'].map(key => (
+      { el: P.onSwitch(divideRow(key)), kind: 'divide', state: rowOn(divideRow(key)), ctx: () => ({ which: key, compound: isCompoundTime() }) }
+    )), [
+      { el: P.onSwitch(joinsRow), kind: 'tie', state: () => 'soon' },
+      { el: P.head($('detail-easy-title')), kind: 'easy', state: () => String(layout.easy[timeNow()].length), ctx: () => ({ colours: EASY_COLOURS }) }
+    ]);
+    refreshOptionPics = P.bind($('soundlook-popover'), specs.filter(s => s.el)).refresh;
   })();
 })();

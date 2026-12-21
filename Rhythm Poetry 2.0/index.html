@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Noto+Serif:wght@700;900&family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-20-looktabs">
+  <link rel="stylesheet" href="style.css?v=2026-12-21-detail">
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <link rel="stylesheet" href="lib/evm-option-pics.css?v=2026-12-20-pics">
@@ -445,73 +445,54 @@
     </div>
 
     <!-- DETAIL: what can be written on the page. The Layout settings sheet
-         until 2026-12-20, less its On the page card (Style's). Everything
-         in here applies straight away, to whoever is using the app, and it
-         is what a student link carries a copy of. -->
+         until 2026-12-20, less its On the page card (Style's). Laid out like
+         Size and Style since 2026-12-21 (the user: "equally as nice"):
+         headings, rows and pictures, no cards — the meters beside how a
+         beat divides, then the rhythms as one grid of tiles, then EASY
+         mode's circles. Everything in here applies straight away, to
+         whoever is using the app, and it is what a student link carries a
+         copy of. script.js fills the lists. -->
     <div class="sl-pane" id="look-detail" role="tabpanel" aria-label="Detail">
       <p class="popover-note fold-note detail-note" data-note="detail"><span class="fold-text">Which rhythms can be written here. These are your working settings — anything you send to students carries a copy of them.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
 
-      <div class="card">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18"/><path d="M16 3v18"/><path d="M3 8h18"/><path d="M3 16h18"/></svg>
-          Meter
+      <!-- the meters | how a beat divides -->
+      <div class="detail-cols">
+        <div class="detail-col">
+          <div class="popover-title">Meter</div>
+          <div class="seg-block">
+            <span class="size-row-name detail-name" id="detail-simple-name">Simple time <span class="detail-sub">a beat counted in two</span></span>
+            <div class="chip-row meter-row" id="layout-meter-simple" role="group" aria-label="Simple time meters"></div>
+          </div>
+          <div class="seg-block">
+            <span class="size-row-name detail-name" id="detail-compound-name">Compound time <span class="detail-sub">a beat counted in three</span></span>
+            <div class="chip-row meter-row" id="layout-meter-compound" role="group" aria-label="Compound time meters"></div>
+            <p class="popover-note" id="layout-meter-note"></p>
+          </div>
+          <div class="switch-list" id="layout-pickup"></div>
         </div>
-
-        <div class="lesson-sub">Simple time <span class="lesson-sub-note">a beat counted in two</span></div>
-        <div class="chip-row" id="layout-meter-simple"></div>
-
-        <div class="lesson-sub">Compound time <span class="lesson-sub-note">a beat counted in three</span></div>
-        <div class="chip-row" id="layout-meter-compound"></div>
-
-        <p class="card-desc lesson-hint" id="layout-meter-note"></p>
-
-        <div class="lesson-sub">Pickup</div>
-        <div class="switch-list" id="layout-pickup"></div>
+        <div class="detail-col">
+          <div class="popover-title">How a beat can divide</div>
+          <div class="switch-list" id="layout-divide"></div>
+          <div class="popover-title">Joining beats</div>
+          <div class="switch-list" id="layout-joins"></div>
+        </div>
       </div>
 
-      <div class="card">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M5 8h14"/><path d="M7 14h10"/></svg>
-          How a beat can divide
-        </div>
-        <div class="switch-list" id="layout-divide"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-          Rhythms available
-        </div>
-        <p class="card-desc">Turn a whole group on or off with its switch, or tap the single rhythms inside it.</p>
-        <div class="seg seg-wide" id="layout-fam-seg" role="group" aria-label="Which time to set up">
+      <!-- the rhythms, a group at a time, in the notation itself -->
+      <div class="detail-head">
+        <div class="popover-title">Rhythms available</div>
+        <div class="seg" id="layout-fam-seg" role="group" aria-label="Which time to set up">
           <button class="seg-btn active" data-fam="simple">Simple&nbsp;time</button>
           <button class="seg-btn" data-fam="compound">Compound&nbsp;time</button>
         </div>
-        <p class="card-desc lesson-hint" id="layout-fam-note"></p>
-        <div id="layout-vocab"></div>
       </div>
+      <p class="popover-note fold-note detail-tip" data-note="vocab"><span class="fold-text">Turn a whole group on or off with its switch, or tap the single rhythms inside it.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
+      <div id="layout-vocab"></div>
 
-      <div class="card">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4"/><path d="M20.1 12a3.1 3.1 0 0 0-3.1-3.1h-4"/><path d="M3.9 12a3.1 3.1 0 0 0 3.1 3.1h4"/><path d="M20.1 12a3.1 3.1 0 0 1-3.1 3.1h-4"/></svg>
-          Joining beats
-        </div>
-        <div class="switch-list" id="layout-joins"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6"/></svg>
-          Easy mode
-        </div>
-        <p class="card-desc">
-          Press the beat-dot button beside Play until it reads EASY, and every beat offers a row
-          of coloured circles instead of its dots. Each circle writes a whole rhythm in one tap,
-          and tapping the lit one again turns it into a rest. The longer notes only appear on the
-          beats they can start on. Choose how many circles there are, and what each one writes.
-        </p>
-        <div id="layout-easy"></div>
-      </div>
+      <!-- EASY mode's circles: each time's row of them, the rhythm each one writes under it -->
+      <div class="popover-title" id="detail-easy-title">Easy mode</div>
+      <p class="popover-note fold-note detail-tip" data-note="easy"><span class="fold-text">Press the beat-dot button beside Play until it reads EASY, and every beat offers a row of coloured circles instead of its dots. Each circle writes a whole rhythm in one tap, and tapping the lit one again turns it into a rest. The longer notes only appear on the beats they can start on. Choose how many circles there are, and tap a circle here to choose what it writes.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
+      <div id="layout-easy"></div>
     </div>
   </div>
 
@@ -928,7 +909,7 @@
 <script src="lib/evm-library.js"></script>
 <script src="lib/evm-shelf.js"></script>
 <script src="lib/evm-count-in.js"></script>
-<script src="lib/evm-option-pics.js?v=2026-12-20-looktabs"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20) -->
-<script src="script.js?v=2026-12-20-looktabs"></script>
+<script src="lib/evm-option-pics.js?v=2026-12-21-detail"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20) -->
+<script src="script.js?v=2026-12-21-detail"></script>
 </body>
 </html>
