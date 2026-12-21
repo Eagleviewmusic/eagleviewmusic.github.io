@@ -373,16 +373,35 @@
     return svg(s);
   }
 
-  /* Beat numbers: 1 2 3 4 over the boxes of dots */
-  function beatNumbers(state) {
+  /* Beat numbers: 1 2 3 4 over the boxes of dots — or, with ctx.under
+     (Rhythm Poetry), as a count line under the notes */
+  function beatNumbers(state, ctx) {
     const P = pal();
     const on = state === 'on';
+    const under = !!(ctx && ctx.under);
     let s = '';
     [13, 36, 59, 82].forEach((x, i) => {
+      const filled = i % 2 ? [true, false] : [true, true];
+      if (under) {
+        s += dotsBox(x, 2, 2, P, false, filled);
+        s += i % 2 ? notes([x - 3], 30, 18, 0, P.ink) : notes([x - 6, x + 3], 30, 18, 1, P.ink);
+        if (on) s += text(x, 45, String(i + 1), 9, P.ink3);
+        return;
+      }
       if (on) s += text(x, 9, String(i + 1), 9, P.ink3);
-      s += dotsBox(x, 12, 2, P, false, i % 2 ? [true, false] : [true, true]);
+      s += dotsBox(x, 12, 2, P, false, filled);
       s += i % 2 ? notes([x - 3], 40, 28, 0, P.ink) : notes([x - 6, x + 3], 40, 28, 1, P.ink);
     });
+    return svg(s);
+  }
+
+  /* Beat dots (Rhythm Poetry): the box of circles over each beat, there or
+     not — the notes stay where they are */
+  function beatDots(state) {
+    const P = pal();
+    let s = '';
+    if (state === 'on') s += dotsBox(26, 4, 2, P, false) + dotsBox(70, 4, 2, P, false, [true, false]);
+    s += notes([19, 31], 39, 23, 1, P.ink) + notes([63], 39, 23, 0, P.ink);
     return svg(s);
   }
 
@@ -409,7 +428,7 @@
     return svg(s);
   }
 
-  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, words, lineTools };
+  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, beatDots, words, lineTools };
 
   function draw(kind, state, ctx) { return DRAW[kind] ? DRAW[kind](state, ctx || {}) : ''; }
 

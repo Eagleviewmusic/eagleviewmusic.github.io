@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Noto+Serif:wght@700;900&family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-20-pics">
+  <link rel="stylesheet" href="style.css?v=2026-12-20-looktabs">
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <link rel="stylesheet" href="lib/evm-option-pics.css?v=2026-12-20-pics">
@@ -158,10 +158,11 @@
 <!-- ============ BOTTOM TOOLBAR ============
      Song Writer's bar (2026-11-30, RP-OB Toolbar and Library/PLAN.md):
      three columns — an empty left one that gives way first, the family's
-     centred cluster (Play · the beat dots │ Setup · Sound/Look · Options │
-     Present), and this app's own tool pinned at the right: Write, on the
-     Poetry side. The meter tile, the BPM chip, Sound, the counting system
-     and View were all on this row until then. -->
+     centred cluster (Play · the beat dots │ Setup · Sound/Look │ Present),
+     and this app's own tool pinned at the right: Write, on the Poetry
+     side. The meter tile, the BPM chip, Sound, the counting system and
+     View were all on this row until then. Options was the third silo
+     until 2026-12-20, when the user folded it into Sound/Look. -->
 <footer class="toolbar" id="toolbar">
   <div class="toolbar-inner">
     <div class="tb-side tb-left" aria-hidden="true"></div>
@@ -185,10 +186,11 @@
         <span class="easy-label" aria-hidden="true"><b>E</b><b>A</b><b>S</b><b>Y</b></span>
       </button>
 
-      <!-- THREE SILOS, as in Song Writer: Setup = the piece's meter, tempo
-           and count-in; Sound/Look, named by its two icons = what you hear
-           and what you see, as two tabs; Options = the editing aids, Layout
-           settings and the help. -->
+      <!-- TWO SILOS (three, with Options, until 2026-12-20): Setup = the
+           piece's meter, tempo and count-in; Sound/Look, named by its two
+           icons = what you hear and what you see, as two tabs. Look has
+           three of its own — Size · Style · Detail — and they hold what
+           Options and the Layout settings sheet held. -->
       <div class="tool-group tg-main" id="tg-main">
         <!-- Setup reads back the meter (stacked, in the engraved numerals) and the tempo: 4/4 | 82. syncSetup() fills it. -->
         <button class="tool-btn setup-btn" id="setup-btn" title="Setup — the time signature, tempo and count-in" aria-label="Setup">
@@ -200,10 +202,6 @@
           <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
           <span class="sl-slash" aria-hidden="true"></span>
           <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-        <button class="tool-btn" id="options-btn" title="Options — line split buttons, Layout settings, How this works" aria-label="Options">
-          <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-          <span class="tool-label">Options</span>
         </button>
       </div>
 
@@ -269,20 +267,39 @@
 <!-- ============ POPOVER: SOUND / LOOK ============
      One button named by its two icons, two tabs (Song Writer's, 2026-11-30).
      SOUND — what you hear (the Sound popover until then, less the count-in,
-     which is Setup's). LOOK — what you see (View until then, less the line
-     split buttons, Layout settings and the help, which are Options').
+     which is Setup's). LOOK — what you see, and what can be written.
+
+     LOOK'S THREE TABS (2026-12-20, the user's design — until then Look ran
+     in three columns, and Options and a Layout settings sheet stood apart):
+       SIZE    how big it is and how the lines run: the scale, the text
+               size, bars on a line, scroll or wrap
+       STYLE   how it reads: the lyric font, the counting system, what
+               lights, follow along — and On the page (beat dots, bar
+               numbers, beat numbers, from Layout settings; the line split
+               buttons, from Options)
+       DETAIL  the rest of Layout settings: meters, how a beat divides, the
+               rhythms available, joining beats, EASY mode
+     How this works, Options' last line, is the popover's foot.
      Headings and option names only; the two notes worth keeping fold into
-     an ⓘ. The open tab is remembered (view.slTab). -->
+     an ⓘ. The open tabs are remembered (view.slTab, view.lookTab). -->
 <div class="popover popover-wide" id="soundlook-popover" role="dialog" aria-label="Sound and Look">
-  <div class="seg seg-wide sl-tabs" id="sl-tabs" role="tablist" aria-label="Sound or Look">
-    <button class="seg-btn" type="button" role="tab" data-sl="sound">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
-      Sound
-    </button>
-    <button class="seg-btn" type="button" role="tab" data-sl="look">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-      Look
-    </button>
+  <!-- the tabs, on top while the pane scrolls -->
+  <div class="sl-head" id="sl-head">
+    <div class="seg seg-wide sl-tabs" id="sl-tabs" role="tablist" aria-label="Sound or Look">
+      <button class="seg-btn" type="button" role="tab" data-sl="sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+        Sound
+      </button>
+      <button class="seg-btn" type="button" role="tab" data-sl="look">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        Look
+      </button>
+    </div>
+    <div class="seg seg-wide look-tabs" id="look-tabs" role="tablist" aria-label="Size, Style or Detail">
+      <button class="seg-btn" type="button" role="tab" data-look="size">Size</button>
+      <button class="seg-btn" type="button" role="tab" data-look="style">Style</button>
+      <button class="seg-btn" type="button" role="tab" data-look="detail">Detail</button>
+    </div>
   </div>
 
   <!-- SOUND -->
@@ -315,125 +332,192 @@
     <button class="popover-hidden-toggle" id="pitch-toggle" aria-hidden="true" tabindex="-1"></button>
   </div>
 
-  <!-- LOOK: the sizes and the face of the words | the Music Page.
-       .look-view goes with a lesson's View options ('view'); the counting
-       system has its own rule (the lesson's systems), as it did on the toolbar. -->
-  <div class="sl-pane" id="look-pane" role="tabpanel" aria-label="Look">
-    <div class="popover-title look-view">Scale</div>
-    <div class="seg seg-wide look-view" role="group" aria-label="How the staff is sized">
-      <button class="seg-btn active" id="fit-mode-btn">Justify&nbsp;width</button>
-      <button class="seg-btn" id="fixed-mode-btn">Fixed</button>
-    </div>
-    <div class="zoom-row look-view">
-      <button class="zoom-btn" id="zoom-out-btn" title="Smaller" aria-label="Smaller">−</button>
-      <input type="range" class="zoom-slider" id="zoom-slider" min="40" max="300" step="5" value="100" aria-label="Scale">
-      <button class="zoom-btn" id="zoom-in-btn" title="Bigger" aria-label="Bigger">+</button>
-    </div>
-    <div class="zoom-readout look-view">
-      <span id="zoom-readout-value">100%</span>
-      <button class="text-tool" id="zoom-reset-btn">Reset</button>
-    </div>
+  <!-- LOOK. .look-view goes with a lesson's Look options ('view'); the
+       counting system has its own rule (the lesson's systems), as it did on
+       the toolbar; On the page and all of Detail go with a locked layout
+       (a lesson's, a shared piece's). A tab with nothing left in it goes. -->
+  <div id="look-pane">
 
-    <div class="popover-title look-view">Text size</div>
-    <div class="zoom-row look-view">
-      <button class="zoom-btn" id="text-smaller-btn" title="Smaller words" aria-label="Smaller words">−</button>
-      <input type="range" class="zoom-slider" id="text-size-slider" min="60" max="250" step="5" value="100" aria-label="Text size">
-      <button class="zoom-btn" id="text-bigger-btn" title="Bigger words" aria-label="Bigger words">+</button>
-    </div>
-    <div class="zoom-readout look-view">
-      <span id="text-size-value">100%</span>
-      <button class="text-tool" id="text-size-reset-btn">Reset</button>
-    </div>
+    <!-- SIZE: the sizes | the lines -->
+    <div class="sl-pane" id="look-size" role="tabpanel" aria-label="Size">
+      <div class="popover-title look-view" id="look-scale-title">Scale</div>
+      <div class="seg seg-wide look-view" role="group" aria-label="How the staff is sized">
+        <button class="seg-btn active" id="fit-mode-btn">Justify&nbsp;width</button>
+        <button class="seg-btn" id="fixed-mode-btn">Fixed</button>
+      </div>
+      <div class="zoom-row look-view">
+        <button class="zoom-btn" id="zoom-out-btn" title="Smaller" aria-label="Smaller">−</button>
+        <input type="range" class="zoom-slider" id="zoom-slider" min="40" max="300" step="5" value="100" aria-label="Scale">
+        <button class="zoom-btn" id="zoom-in-btn" title="Bigger" aria-label="Bigger">+</button>
+      </div>
+      <div class="zoom-readout look-view">
+        <span id="zoom-readout-value">100%</span>
+        <button class="text-tool" id="zoom-reset-btn">Reset</button>
+      </div>
 
-    <div class="popover-title look-view">Lyric font</div>
-    <div class="chip-row look-view" id="lyric-font-row" role="group" aria-label="Lyric font">
-      <button class="chip font-chip active" data-font="rounded" title="Friendly and round — the app’s own font">Rounded</button>
-      <button class="chip font-chip" data-font="reader" title="Made for beginning readers: the a and g children learn to write">Early reader</button>
-      <button class="chip font-chip" data-font="clear" title="Every letter stays distinct from across the room — good on a projector">Big &amp; clear</button>
-      <button class="chip font-chip" data-font="story" title="A storybook serif, for words that should read like a poem on the page">Storybook</button>
-    </div>
+      <div class="popover-title look-view">Text size</div>
+      <div class="zoom-row look-view">
+        <button class="zoom-btn" id="text-smaller-btn" title="Smaller words" aria-label="Smaller words">−</button>
+        <input type="range" class="zoom-slider" id="text-size-slider" min="60" max="250" step="5" value="100" aria-label="Text size">
+        <button class="zoom-btn" id="text-bigger-btn" title="Bigger words" aria-label="Bigger words">+</button>
+      </div>
+      <div class="zoom-readout look-view">
+        <span id="text-size-value">100%</span>
+        <button class="text-tool" id="text-size-reset-btn">Reset</button>
+      </div>
 
-    <div class="popover-title" id="look-page-title">Music Page</div>
-    <!-- the two light switches until 2026-11-30, as one choice; still the same two
-         view prefs (lightNotes, lightBeats), so the Music Stand's View is untouched -->
-    <div class="seg-block look-view" id="light-row">
-      <span class="size-row-name">Light up while it plays</span>
-      <div class="seg seg-wide" role="radiogroup" aria-label="Light up while it plays" id="light-seg">
-        <button class="seg-btn" type="button" role="radio" data-light="notes" title="A box around the notes that are sounding">Notes</button>
-        <button class="seg-btn" type="button" role="radio" data-light="dots" title="The box of circles above the beat that is sounding">Dots</button>
-        <button class="seg-btn" type="button" role="radio" data-light="both">Both</button>
-        <button class="seg-btn" type="button" role="radio" data-light="off">Off</button>
+      <div class="popover-title look-view" id="look-lines-title">Lines</div>
+      <div class="seg-block look-view">
+        <span class="size-row-name">Bars on a line</span>
+        <div class="chip-row" id="mpl-row">
+          <button class="chip active" data-mpl="auto">Auto</button>
+          <button class="chip" data-mpl="1">1</button>
+          <button class="chip" data-mpl="2">2</button>
+          <button class="chip" data-mpl="3">3</button>
+          <button class="chip" data-mpl="4">4</button>
+          <button class="chip" data-mpl="5">5</button>
+          <button class="chip" data-mpl="6">6</button>
+          <button class="chip" data-mpl="8">8</button>
+        </div>
+        <p class="popover-note fold-note" data-note="mpl"><span class="fold-text">A maximum, not a rule — you can still split single lines with the <b>↵</b> on any bar line.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
+      </div>
+      <div class="seg-block look-view">
+        <span class="size-row-name">If a line is too wide</span>
+        <div class="seg seg-wide" role="group" aria-label="What happens when a line does not fit">
+          <button class="seg-btn active" id="overflow-scroll-btn">Scroll&nbsp;across</button>
+          <button class="seg-btn" id="overflow-wrap-btn">Wrap&nbsp;to&nbsp;fit</button>
+        </div>
+        <p class="popover-note fold-note" data-note="wrap"><span class="fold-text">Wrap treats the edges as walls — zooming in breaks bars onto new lines instead of running off the side.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
       </div>
     </div>
-    <div class="switch-list look-view">
-      <button class="switch-row active" id="follow-toggle" title="Scroll to keep the sounding beat in view">
-        <span class="switch-name">Follow along</span>
-        <span class="switch-pill"></span>
-      </button>
-    </div>
-    <!-- the toolbar's dropdown until 2026-11-30: saved with the rhythm, as it always was -->
-    <div class="seg-block rhythm-only" id="counting-row">
-      <span class="size-row-name">Counting system</span>
-      <select id="rhythm-systems-dropdown" class="tool-select look-select" aria-label="Counting system">
-        <option>Simplified Kodály</option>
-        <option>Beat Centered Kodály</option>
-        <option>Gordon System</option>
-        <option>Takadimi System</option>
-        <option>Fruit Rhythms</option>
-      </select>
-    </div>
-    <div class="seg-block look-view">
-      <span class="size-row-name">Bars on a line</span>
-      <div class="chip-row" id="mpl-row">
-        <button class="chip active" data-mpl="auto">Auto</button>
-        <button class="chip" data-mpl="1">1</button>
-        <button class="chip" data-mpl="2">2</button>
-        <button class="chip" data-mpl="3">3</button>
-        <button class="chip" data-mpl="4">4</button>
-        <button class="chip" data-mpl="5">5</button>
-        <button class="chip" data-mpl="6">6</button>
-        <button class="chip" data-mpl="8">8</button>
+
+    <!-- STYLE: the words and the lights | On the page -->
+    <div class="sl-pane" id="look-style" role="tabpanel" aria-label="Style">
+      <div class="popover-title look-view">Lyric font</div>
+      <div class="chip-row look-view" id="lyric-font-row" role="group" aria-label="Lyric font">
+        <button class="chip font-chip active" data-font="rounded" title="Friendly and round — the app’s own font">Rounded</button>
+        <button class="chip font-chip" data-font="reader" title="Made for beginning readers: the a and g children learn to write">Early reader</button>
+        <button class="chip font-chip" data-font="clear" title="Every letter stays distinct from across the room — good on a projector">Big &amp; clear</button>
+        <button class="chip font-chip" data-font="story" title="A storybook serif, for words that should read like a poem on the page">Storybook</button>
       </div>
-      <p class="popover-note fold-note" data-note="mpl"><span class="fold-text">A maximum, not a rule — you can still split single lines with the <b>↵</b> on any bar line.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
-    </div>
-    <div class="seg-block look-view">
-      <span class="size-row-name">If a line is too wide</span>
-      <div class="seg seg-wide" role="group" aria-label="What happens when a line does not fit">
-        <button class="seg-btn active" id="overflow-scroll-btn">Scroll&nbsp;across</button>
-        <button class="seg-btn" id="overflow-wrap-btn">Wrap&nbsp;to&nbsp;fit</button>
+
+      <!-- the toolbar's dropdown until 2026-11-30: saved with the rhythm, as it always was -->
+      <div class="seg-block rhythm-only" id="counting-row">
+        <span class="size-row-name">Counting system</span>
+        <select id="rhythm-systems-dropdown" class="tool-select look-select" aria-label="Counting system">
+          <option>Simplified Kodály</option>
+          <option>Beat Centered Kodály</option>
+          <option>Gordon System</option>
+          <option>Takadimi System</option>
+          <option>Fruit Rhythms</option>
+        </select>
       </div>
-      <p class="popover-note fold-note" data-note="wrap"><span class="fold-text">Wrap treats the edges as walls — zooming in breaks bars onto new lines instead of running off the side.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
+      <!-- the two light switches until 2026-11-30, as one choice; still the same two
+           view prefs (lightNotes, lightBeats), so the Music Stand's View is untouched -->
+      <div class="seg-block look-view" id="light-row">
+        <span class="size-row-name">Light up while it plays</span>
+        <div class="seg seg-wide" role="radiogroup" aria-label="Light up while it plays" id="light-seg">
+          <button class="seg-btn" type="button" role="radio" data-light="notes" title="A box around the notes that are sounding">Notes</button>
+          <button class="seg-btn" type="button" role="radio" data-light="dots" title="The box of circles above the beat that is sounding">Dots</button>
+          <button class="seg-btn" type="button" role="radio" data-light="both">Both</button>
+          <button class="seg-btn" type="button" role="radio" data-light="off">Off</button>
+        </div>
+      </div>
+      <div class="switch-list look-view">
+        <button class="switch-row active" id="follow-toggle" title="Scroll to keep the sounding beat in view">
+          <span class="switch-name">Follow along</span>
+          <span class="switch-pill"></span>
+        </button>
+      </div>
+
+      <!-- Layout settings' first card until 2026-12-20; script.js fills it (SHOW_SWITCHES) -->
+      <div class="popover-title" id="look-page-title">On the page</div>
+      <div class="switch-list" id="layout-show"></div>
+      <!-- Options' Editing switch until 2026-12-20: one more thing that is on the page or not.
+           A Look option of the lesson's, where the three above are the layout's. -->
+      <div class="switch-list look-view" id="editing-switches">
+        <button class="switch-row active" id="line-tools-toggle">
+          <span class="switch-name">Line split buttons</span>
+          <span class="switch-desc">The ↵ and ↰ handles on the bar lines</span>
+          <span class="switch-pill"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- DETAIL: what can be written on the page. The Layout settings sheet
+         until 2026-12-20, less its On the page card (Style's). Everything
+         in here applies straight away, to whoever is using the app, and it
+         is what a student link carries a copy of. -->
+    <div class="sl-pane" id="look-detail" role="tabpanel" aria-label="Detail">
+      <p class="popover-note fold-note detail-note" data-note="detail"><span class="fold-text">Which rhythms can be written here. These are your working settings — anything you send to students carries a copy of them.</span> <button type="button" class="note-i" title="Fold this note away" aria-label="Fold this note away">i</button></p>
+
+      <div class="card">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18"/><path d="M16 3v18"/><path d="M3 8h18"/><path d="M3 16h18"/></svg>
+          Meter
+        </div>
+
+        <div class="lesson-sub">Simple time <span class="lesson-sub-note">a beat counted in two</span></div>
+        <div class="chip-row" id="layout-meter-simple"></div>
+
+        <div class="lesson-sub">Compound time <span class="lesson-sub-note">a beat counted in three</span></div>
+        <div class="chip-row" id="layout-meter-compound"></div>
+
+        <p class="card-desc lesson-hint" id="layout-meter-note"></p>
+
+        <div class="lesson-sub">Pickup</div>
+        <div class="switch-list" id="layout-pickup"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M5 8h14"/><path d="M7 14h10"/></svg>
+          How a beat can divide
+        </div>
+        <div class="switch-list" id="layout-divide"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          Rhythms available
+        </div>
+        <p class="card-desc">Turn a whole group on or off with its switch, or tap the single rhythms inside it.</p>
+        <div class="seg seg-wide" id="layout-fam-seg" role="group" aria-label="Which time to set up">
+          <button class="seg-btn active" data-fam="simple">Simple&nbsp;time</button>
+          <button class="seg-btn" data-fam="compound">Compound&nbsp;time</button>
+        </div>
+        <p class="card-desc lesson-hint" id="layout-fam-note"></p>
+        <div id="layout-vocab"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4"/><path d="M20.1 12a3.1 3.1 0 0 0-3.1-3.1h-4"/><path d="M3.9 12a3.1 3.1 0 0 0 3.1 3.1h4"/><path d="M20.1 12a3.1 3.1 0 0 1-3.1 3.1h-4"/></svg>
+          Joining beats
+        </div>
+        <div class="switch-list" id="layout-joins"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6"/></svg>
+          Easy mode
+        </div>
+        <p class="card-desc">
+          Press the beat-dot button beside Play until it reads EASY, and every beat offers a row
+          of coloured circles instead of its dots. Each circle writes a whole rhythm in one tap,
+          and tapping the lit one again turns it into a rest. The longer notes only appear on the
+          beats they can start on. Choose how many circles there are, and what each one writes.
+        </p>
+        <div id="layout-easy"></div>
+      </div>
     </div>
   </div>
-</div>
 
-<!-- ============ POPOVER: OPTIONS ============
-     Song Writer's Options (2026-11-30): the editing aids, Layout settings
-     as one button, and How this works. Thin on purpose — the room is kept
-     for what comes next. -->
-<div class="popover" id="options-popover" role="dialog" aria-label="Options">
-  <div class="popover-scroll">
-    <div class="popover-title" id="editing-title">Editing</div>
-    <div class="switch-list" id="editing-switches">
-      <button class="switch-row active" id="line-tools-toggle">
-        <span class="switch-name">Line split buttons</span>
-        <span class="switch-desc">The ↵ and ↰ handles on the bar lines</span>
-        <span class="switch-pill"></span>
-      </button>
-    </div>
-
-    <div class="popover-divider" id="layout-settings-divider"></div>
-    <button class="popover-link popover-link-strong" id="layout-settings-btn">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/>
-        <circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/>
-        <circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/>
-        <circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/>
-      </svg>
-      Layout settings…
-    </button>
-
-    <div class="popover-divider" id="help-divider"></div>
+  <!-- Options' last line until 2026-12-20: under every tab, and all that is
+       left when a lesson takes both -->
+  <div class="sl-foot" id="sl-foot">
     <button class="popover-link" id="help-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
       How this works
@@ -661,95 +745,6 @@
   </div>
 </div>
 
-<!-- ============ SHEET: LAYOUT SETTINGS ============
-     What is on the page, and what can be written on it — as against the
-     View popover, which is how big it is and how it scrolls. Everything
-     in here applies straight away, to whoever is using the app, and it is
-     what a student link carries a copy of. -->
-<div class="sheet-backdrop" id="layout-sheet">
-  <div class="sheet sheet-lg">
-    <div class="sheet-head">
-      <h2>Layout settings</h2>
-      <button class="sheet-close" data-close="layout-sheet" title="Close">&times;</button>
-    </div>
-    <p class="sheet-sub">
-      What is on the page, and which rhythms can be written on it. These are
-      your working settings &mdash; anything you send to students carries a copy
-      of them.
-    </p>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        On the page
-      </div>
-      <div class="switch-list" id="layout-show"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v18"/><path d="M16 3v18"/><path d="M3 8h18"/><path d="M3 16h18"/></svg>
-        Meter
-      </div>
-
-      <div class="lesson-sub">Simple time <span class="lesson-sub-note">a beat counted in two</span></div>
-      <div class="chip-row" id="layout-meter-simple"></div>
-
-      <div class="lesson-sub">Compound time <span class="lesson-sub-note">a beat counted in three</span></div>
-      <div class="chip-row" id="layout-meter-compound"></div>
-
-      <p class="card-desc lesson-hint" id="layout-meter-note"></p>
-
-      <div class="lesson-sub">Pickup</div>
-      <div class="switch-list" id="layout-pickup"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M5 8h14"/><path d="M7 14h10"/></svg>
-        How a beat can divide
-      </div>
-      <div class="switch-list" id="layout-divide"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-        Rhythms available
-      </div>
-      <p class="card-desc">Turn a whole group on or off with its switch, or tap the single rhythms inside it.</p>
-      <div class="seg seg-wide" id="layout-fam-seg" role="group" aria-label="Which time to set up">
-        <button class="seg-btn active" data-fam="simple">Simple&nbsp;time</button>
-        <button class="seg-btn" data-fam="compound">Compound&nbsp;time</button>
-      </div>
-      <p class="card-desc lesson-hint" id="layout-fam-note"></p>
-      <div id="layout-vocab"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4"/><path d="M20.1 12a3.1 3.1 0 0 0-3.1-3.1h-4"/><path d="M3.9 12a3.1 3.1 0 0 0 3.1 3.1h4"/><path d="M20.1 12a3.1 3.1 0 0 1-3.1 3.1h-4"/></svg>
-        Joining beats
-      </div>
-      <div class="switch-list" id="layout-joins"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="12" cy="12" r="2.6"/><circle cx="19" cy="12" r="2.6"/></svg>
-        Easy mode
-      </div>
-      <p class="card-desc">
-        Press the beat-dot button beside Play until it reads EASY, and every beat offers a row
-        of coloured circles instead of its dots. Each circle writes a whole rhythm in one tap,
-        and tapping the lit one again turns it into a rest. The longer notes only appear on the
-        beats they can start on. Choose how many circles there are, and what each one writes.
-      </p>
-      <div id="layout-easy"></div>
-    </div>
-  </div>
-</div>
-
 <!-- ============ SHEET: SET UP FOR STUDENTS ============
      The teacher's side of the lesson system. Most of the controls inside
      are built by script.js, because what they offer depends on what the
@@ -899,7 +894,7 @@
       <li><span class="help-key">＋</span>
         <div><b>Add or remove bars</b> with the + and × at the end of the last line.</div></li>
       <li><span class="help-key">↵</span>
-        <div><b>Split a line</b> at any bar line; <span class="help-key">↰</span> joins it back. You can hide these handles under Options → Editing.</div></li>
+        <div><b>Split a line</b> at any bar line; <span class="help-key">↰</span> joins it back. You can hide these handles under Look → Style.</div></li>
       <li><span class="help-key">⛶</span>
         <div><b>Present</b> hides every control and fills the screen. Press <span class="help-key">Esc</span> to come back.</div></li>
       <li><span class="help-key">␣</span>
@@ -933,7 +928,7 @@
 <script src="lib/evm-library.js"></script>
 <script src="lib/evm-shelf.js"></script>
 <script src="lib/evm-count-in.js"></script>
-<script src="lib/evm-option-pics.js?v=2026-12-20-pics"></script>   <!-- the pictures beside the Sound/Look and Options choices (2026-12-20) -->
-<script src="script.js?v=2026-12-20-links"></script>
+<script src="lib/evm-option-pics.js?v=2026-12-20-looktabs"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20) -->
+<script src="script.js?v=2026-12-20-looktabs"></script>
 </body>
 </html>

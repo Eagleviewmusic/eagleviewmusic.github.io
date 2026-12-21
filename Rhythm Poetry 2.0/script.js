@@ -565,8 +565,11 @@
     lightNotes: true,
     colorDotsInPicture: false,
     /* Song Writer's bar (2026-11-30): the Sound/Look popover's open tab,
-       'sound' | 'look', and the explaining notes folded into their ⓘ. */
+       'sound' | 'look', and the explaining notes folded into their ⓘ.
+       lookTab (2026-12-20): which of Look's three is open,
+       'size' | 'style' | 'detail'. */
     slTab: 'look',
+    lookTab: 'size',
     foldedNotes: {}
   };
 
@@ -3157,13 +3160,17 @@
     bd.addEventListener('pointercancel', () => { downOnBackdrop = false; });
   });
 
-  // --- popovers: Setup · Sound/Look · Options (Song Writer's three silos, 2026-11-30) ---
+  // --- popovers: Setup · Sound/Look (Song Writer's silos, 2026-11-30; Options was the third until 2026-12-20) ---
   /* onOpen runs before the popover shows, so it is measured and placed with
-     what it is about to hold (Sound/Look's tab, Setup's meters). */
+     what it is about to hold (Sound/Look's tab, Setup's meters). Look's
+     Detail sets up one time family at a time, and the one you are working
+     in is almost always the one you want to see first. */
   const popoverPairs = [
     { btn: 'setup-btn',     pop: 'setup-popover',     onOpen: () => syncSetup() },
-    { btn: 'soundlook-btn', pop: 'soundlook-popover', onOpen: () => syncSoundLook() },
-    { btn: 'options-btn',   pop: 'options-popover' }
+    { btn: 'soundlook-btn', pop: 'soundlook-popover', onOpen: () => {
+        layoutFamily = isCompoundTime() ? 'compound' : 'simple';
+        syncSoundLook();
+      } }
   ];
 
   function closeAllPopovers() {
@@ -3186,19 +3193,27 @@
     popEl.style.right = 'auto';
   }
 
-  popoverPairs.forEach(({ btn, pop, onOpen }) => {
+  /* Opens one from code as its button would. A caller inside a click has
+     to stop that click first, or the document's own listener (below)
+     closes the popover again as the click arrives there. */
+  function openPopover(btnId) {
+    const pair = popoverPairs.find(x => x.btn === btnId);
+    const b = pair && document.getElementById(pair.btn), p = pair && document.getElementById(pair.pop);
+    if (!b || !p) return;
+    closeAllPopovers();
+    if (pair.onOpen) pair.onOpen();
+    p.classList.add('show');
+    b.classList.add('open');
+    positionPopover(b, p);
+  }
+
+  popoverPairs.forEach(({ btn, pop }) => {
     const b = document.getElementById(btn), p = document.getElementById(pop);
     if (!b || !p) return;
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      const wasOpen = p.classList.contains('show');
-      closeAllPopovers();
-      if (!wasOpen) {
-        if (onOpen) onOpen();
-        p.classList.add('show');
-        b.classList.add('open');
-        positionPopover(b, p);
-      }
+      if (p.classList.contains('show')) closeAllPopovers();
+      else openPopover(btn);
     });
     p.addEventListener('click', e => e.stopPropagation());
   });
@@ -3239,7 +3254,7 @@
   function meterFixedReason() {
     if (policy) return 'the time signature stays as written in this lesson';
     if (layoutLocked) return 'this piece comes with its own settings';
-    return 'the only time signature Layout settings allows';
+    return 'the only time signature Look → Detail allows';
   }
 
   function syncSetup() {
@@ -3262,7 +3277,7 @@
       setupBtn.setAttribute('aria-label', 'Setup — ' + num + '/' + den + ', ' + st.BPM + ' BPM');
     }
 
-    /* the meters Layout settings allows, low to high, the compound ones
+    /* the meters Look → Detail allows, low to high, the compound ones
        after: 2/4 3/4 4/4 5/4 6/4  6/8 9/8 12/8 */
     const seg = document.getElementById('meter-seg');
     if (seg) {
@@ -6525,13 +6540,14 @@
     });
   }
 
-  /* Beat dots, measure numbers, beat numbers and the pickup measure used
-     to live in the View popover. They are about what is on the page rather
-     than how big it is, so they belong to Layout Settings now; View keeps
-     size, scrolling and line length. The dots also have a button of their
-     own in the toolbar, because a class turns those on and off constantly.
+  /* Beat dots, measure numbers, beat numbers and the pickup measure are
+     the layout's (LAYOUT SETTINGS, below). Since 2026-12-20 the first
+     three are Look → Style's On the page and the pickup is Look → Detail's;
+     Look → Size keeps size, scrolling and line length. The dots also have
+     a button of their own in the toolbar, because a class turns those on
+     and off constantly.
 
-     This is the only hook left here: the sheet redraws the pickup row when
+     This is the only hook left here: Detail redraws the pickup row when
      the active song changes underneath it. */
   function updatePickupToggle() {
     renderLayoutPickup();
@@ -6796,21 +6812,45 @@
 
   /* ---- SOUND / LOOK (2026-11-30, Song Writer's): one button, two tabs ----
      The tab last used is remembered (view.slTab). A lesson that leaves out
-     the Sound options takes the Sound tab; one that leaves out the View
-     options takes Look's sizes, lights and lines — the counting system
-     keeps the rule it had on the toolbar (the lesson's systems), so it can
-     hold Look open by itself on the Rhythm side. One tab left: the tabs go.
-     None: the button goes (applyPolicyToShell). */
+     the Sound options takes the Sound tab. One tab left: the tabs go.
+     None: only How this works is left, at the popover's foot.
+
+     LOOK'S THREE TABS (2026-12-20, the user's design — Look ran in three
+     columns until then, and Options and a Layout settings sheet stood
+     apart). Each is offered while it has something in it:
+       Size    a lesson's Look options ('view')
+       Style   the same; the counting system keeps the rule it had on the
+               toolbar (the lesson's systems), so it can hold Style open by
+               itself on the Rhythm side; On the page's dots and numbers
+               are the layout's, and go with a locked one
+       Detail  the layout itself — it goes with a locked layout (a
+               lesson's, a shared piece's), as the way in to the Layout
+               settings sheet did
+     One of them left: its tab row goes. The one last used is remembered
+     (view.lookTab). */
+  const LOOK_TABS = ['size', 'style', 'detail'];
   function countingOffered() { return currentMode === 'rhythm' && systemsOffered().length > 1; }
   function soundTabAllowed() { return shellAllows('sound'); }
-  function lookTabAllowed() { return shellAllows('view') || countingOffered(); }
+  function lookTabsOffered() {
+    const looks = shellAllows('view'), own = layoutEditable();
+    return LOOK_TABS.filter(t =>
+      t === 'size' ? looks : t === 'style' ? (looks || own || countingOffered()) : own);
+  }
+  function lookTabAllowed() { return lookTabsOffered().length > 0; }
   function slTab() {
     const sound = soundTabAllowed(), look = lookTabAllowed();
     if (view.slTab === 'sound') return (sound || !look) ? 'sound' : 'look';
     return (look || !sound) ? 'look' : 'sound';
   }
+  function lookTab() {
+    const offered = lookTabsOffered();
+    return offered.indexOf(view.lookTab) !== -1 ? view.lookTab : (offered[0] || 'size');
+  }
   function syncSoundLook() {
-    const tab = slTab();
+    const sound = soundTabAllowed(), look = lookTabAllowed();
+    const tab = (sound || look) ? slTab() : null;
+    const offered = lookTabsOffered();
+    const sub = tab === 'look' ? lookTab() : null;
     const tabs = document.getElementById('sl-tabs');
     if (tabs) {
       tabs.querySelectorAll('.seg-btn').forEach(b => {
@@ -6818,16 +6858,48 @@
         b.classList.toggle('active', on);
         b.setAttribute('aria-selected', String(on));
       });
-      tabs.classList.toggle('single', !(soundTabAllowed() && lookTabAllowed()));
+      tabs.classList.toggle('single', !(sound && look));
     }
+    const lookTabs = document.getElementById('look-tabs');
+    const subTabs = tab === 'look' && offered.length > 1;
+    if (lookTabs) {
+      lookTabs.querySelectorAll('.seg-btn').forEach(b => {
+        const on = b.dataset.look === sub;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+        b.hidden = offered.indexOf(b.dataset.look) === -1;
+      });
+      lookTabs.classList.toggle('single', !subTabs);
+    }
+    const head = document.getElementById('sl-head');
+    if (head) head.classList.toggle('empty', !(sound && look) && !subTabs);
     const soundPane = document.getElementById('sound-pane');
     const lookPane = document.getElementById('look-pane');
     if (soundPane) soundPane.hidden = tab !== 'sound';
     if (lookPane) lookPane.hidden = tab !== 'look';
+    LOOK_TABS.forEach(t => {
+      const pane = document.getElementById('look-' + t);
+      if (pane) pane.hidden = t !== sub;
+    });
+    /* On the page's first three are the layout's: with a locked one, what
+       shows is the lesson's or the piece's to say (the beat-dot button
+       aside). The line split buttons under them are a Look option. */
+    showHide(document.getElementById('look-page-title'), layoutEditable() || shellAllows('view'));
+    showHide(document.getElementById('layout-show'), layoutEditable());
     const pop = document.getElementById('soundlook-popover');
-    if (pop) pop.classList.toggle('one-col', tab === 'look' && !shellAllows('view'));
-    if (pop) pop.classList.toggle('look-tab', tab === 'look');   // Look's three columns, where there is room (style.css, 2026-12-20)
+    // a lesson that leaves Look only its counting system, or nothing but the help: one narrow column
+    if (pop) pop.classList.toggle('one-col', !tab || (sub === 'style' && offered.length === 1 && !shellAllows('view')));
+    if (pop) pop.classList.toggle('help-only', !tab);
+    if (tab === 'look') renderLayoutShow();
+    if (sub === 'detail') renderLookDetail();
     syncViewControls();
+  }
+  function placeSoundLook() {
+    const pop = document.getElementById('soundlook-popover');
+    const btn = document.getElementById('soundlook-btn');
+    if (!pop || !btn || !pop.classList.contains('show')) return;
+    pop.scrollTop = 0;
+    positionPopover(btn, pop);
   }
   const slTabsEl = document.getElementById('sl-tabs');
   if (slTabsEl) {
@@ -6837,9 +6909,18 @@
       view.slTab = b.dataset.sl === 'sound' ? 'sound' : 'look';
       saveViewPrefs();
       syncSoundLook();
-      const pop = document.getElementById('soundlook-popover');
-      const btn = document.getElementById('soundlook-btn');
-      if (pop && btn && pop.classList.contains('show')) positionPopover(btn, pop);
+      placeSoundLook();
+    });
+  }
+  const lookTabsEl = document.getElementById('look-tabs');
+  if (lookTabsEl) {
+    lookTabsEl.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg-btn');
+      if (!b || LOOK_TABS.indexOf(b.dataset.look) === -1 || b.dataset.look === lookTab()) return;
+      view.lookTab = b.dataset.look;
+      saveViewPrefs();
+      syncSoundLook();
+      placeSoundLook();
     });
   }
 
@@ -9580,22 +9661,19 @@
     showHide(rhythmModeBtn, sideAllowed('rhythm'));
     showHide(poetryModeBtn, sideAllowed('poetry'));
 
-    /* Song Writer's three silos (2026-11-30). Sound/Look: the Sound tab is
-       the lesson's Sound options, with Setup's count-in (still a sound
-       switch); Look's sizes, lights and lines are its View options, and the
-       counting system keeps the rule it had on the toolbar (below). The
-       button goes only when both tabs have. Options: the line split buttons
-       go with the View options and Layout settings with a locked layout
-       (below); How this works always stays. Setup never goes — the meter
-       and the tempo always read back. */
-    showHide(soundlookBtn, soundTabAllowed() || lookTabAllowed());
+    /* Song Writer's silos (2026-11-30). Sound/Look: the Sound tab is the
+       lesson's Sound options, with Setup's count-in (still a sound switch);
+       Look's sizes, fonts, lights and lines (.look-view — the line split
+       buttons among them, Options' until 2026-12-20) are its Look options,
+       and the counting system keeps the rule it had on the toolbar (below).
+       On the page's dots and numbers and Look's Detail tab are the layout's
+       and go with a locked one (syncSoundLook, each time the popover opens). The button
+       itself never goes: How this works is at its popover's foot, and
+       always stays. Setup never goes either — the meter and the tempo
+       always read back. */
+    showHide(soundlookBtn, true);
     showHide(introToggle, shellAllows('sound'));
     document.querySelectorAll('#look-pane .look-view').forEach(el => showHide(el, shellAllows('view')));
-    showHide(document.getElementById('look-page-title'), shellAllows('view') || countingOffered());
-    showHide(document.getElementById('editing-title'), shellAllows('view'));
-    showHide(document.getElementById('editing-switches'), shellAllows('view'));
-    showHide(document.getElementById('layout-settings-divider'), shellAllows('view') && layoutEditable());
-    showHide(document.getElementById('help-divider'), shellAllows('view') || layoutEditable());
     showHide(presentBtn, shellAllows('present'));
     showHide(copyVisualBtn, shellAllows('picture'));
     showHide(pictureColorDots ? pictureColorDots.closest('.inline-check') : null, shellAllows('picture'));
@@ -9613,10 +9691,9 @@
     showHide(importExportBtn, !inLesson);
     showHide(lessonSetupBtn, !inLesson);
 
-    /* The way in to Layout Settings goes when the layout is locked; the
-       beat-dot button never goes at all, which is why it is not listed
-       anywhere above. */
-    showHide(layoutSheetBtn, layoutEditable());
+    /* Look's Detail tab — the layout — goes when the layout is locked
+       (lookTabsOffered); the beat-dot button never goes at all, which is
+       why it is not listed anywhere above. */
     document.body.classList.toggle('layout-locked', !layoutEditable());
     syncDotsToggle();
 
@@ -9849,15 +9926,16 @@
   }
 
   /* ==================================================================
-     LAYOUT SETTINGS — the sheet
+     LAYOUT SETTINGS — their controls
      ------------------------------------------------------------------
-     Everything here writes to `layout` (or to the three on-screen flags
-     in `view`) and takes effect immediately, for whoever is using the
+     A sheet of their own until 2026-12-20; now two places in Look (the
+     user's design): On the page — the three on-screen flags in `view` —
+     is in Style, and everything that writes to `layout` is the Detail
+     tab. All of it takes effect immediately, for whoever is using the
      app. There is no draft and no apply button: you are arranging the
      room you are standing in, and a student link is a photograph of it.
      ================================================================== */
 
-  const layoutSheetBtn = document.getElementById('layout-settings-btn');
   const layoutShowList = document.getElementById('layout-show');
   const layoutMeterSimple = document.getElementById('layout-meter-simple');
   const layoutMeterCompound = document.getElementById('layout-meter-compound');
@@ -10197,18 +10275,26 @@
 
   /* ---- rendering --------------------------------------------------- */
 
+  /* Built once and then only switched, so the pictures beside them
+     (optionPictures, at the end) keep their rows. */
   function renderLayoutShow() {
     if (!layoutShowList) return;
-    layoutShowList.innerHTML = '';
-    SHOW_SWITCHES.forEach(item => {
-      layoutShowList.appendChild(switchRow(item.name, item.desc, view[item.key], () => {
-        view[item.key] = !view[item.key];
-        saveViewPrefs();
-        if (item.key === 'showDots') updateCircleVisibility();
-        syncViewControls();
-        renderLayoutShow();
-        render();
-      }));
+    if (!layoutShowList.children.length) {
+      SHOW_SWITCHES.forEach(item => {
+        const row = switchRow(item.name, item.desc, view[item.key], () => {
+          view[item.key] = !view[item.key];
+          saveViewPrefs();
+          if (item.key === 'showDots') updateCircleVisibility();
+          syncViewControls();
+          renderLayoutShow();
+          render();
+        });
+        row.dataset.show = item.key;
+        layoutShowList.appendChild(row);
+      });
+    }
+    Array.from(layoutShowList.children).forEach(row => {
+      row.classList.toggle('active', !!view[row.dataset.show]);
     });
   }
 
@@ -10553,8 +10639,8 @@
     });
   }
 
-  function renderLayoutSheet() {
-    renderLayoutShow();
+  /* Look → Detail, each time it comes on screen (syncSoundLook). */
+  function renderLookDetail() {
     renderLayoutMeters();
     renderLayoutPickup();
     renderLayoutDivide();
@@ -10564,22 +10650,32 @@
     renderLayoutEasy();
   }
 
-  function openLayoutSheet() {
+  /* Straight to Look → Detail, from somewhere that points at it (Set up
+     for students). The popover's own onOpen picks the time family. */
+  function openLookDetail() {
     if (!layoutEditable()) {
       toast(lessonMeta
-        ? 'This lesson comes with its own layout settings'
+        ? 'This lesson comes with its own settings'
         : 'This piece comes with its own settings — Save my copy to change them');
       return;
     }
-    closeAllPopovers();
-    /* The vocabulary is per family, and the family you are working in is
-       almost always the one you want to see first. */
-    layoutFamily = isCompoundTime() ? 'compound' : 'simple';
-    openSheet('layout-sheet');
-    renderLayoutSheet();
+    view.slTab = 'look';
+    view.lookTab = 'detail';
+    saveViewPrefs();
+    openPopover('soundlook-btn');
   }
 
-  if (layoutSheetBtn) layoutSheetBtn.addEventListener('click', openLayoutSheet);
+  /* The sheet these were in stopped the music as it opened, so the layout
+     never changed under a rhythm that was sounding. A popover does not, so
+     the first touch on anything in Detail stops it instead. */
+  const lookDetailPane = document.getElementById('look-detail');
+  if (lookDetailPane) {
+    ['click', 'change'].forEach(type => {
+      lookDetailPane.addEventListener(type, () => {
+        if (isPlaying || isPaused) stopPlayback();
+      }, true);
+    });
+  }
 
   if (layoutFamSeg) {
     layoutFamSeg.addEventListener('click', (e) => {
@@ -10774,10 +10870,11 @@
 
     const open = document.createElement('button');
     open.className = 'text-tool';
-    open.textContent = 'Change in Layout settings';
-    open.addEventListener('click', () => {
+    open.textContent = 'Change in Look → Detail';
+    open.addEventListener('click', (e) => {
+      e.stopPropagation();   // or the document's click closes the popover this is about to open
       closeSheet('lesson-setup-sheet');
-      openLayoutSheet();
+      openLookDetail();
     });
     lessonLayoutSummary.appendChild(open);
   }
@@ -10829,7 +10926,7 @@
     const names = easySet('simple').map(c => c.name.toLowerCase()).join(', ');
     circlesNote.textContent = mode === 'easy'
       ? 'The beat-dot button gives them the EASY circles and nothing else — one tap, one rhythm: '
-        + names + '. Change these in Layout settings.'
+        + names + '. Change these in Look → Detail.'
       : mode === 'regular'
         ? 'The ordinary circles, one to a slot, with the + and − buttons and the chains. No EASY.'
         : mode === 'both'
@@ -12045,12 +12142,12 @@
   window.addEventListener('beforeunload', () => saveCurrentSongToLibrary());
 
   /* ---- PICTURES BESIDE THE OPTIONS (2026-12-20, the user: as in Song Writer) ----
-     A small drawing to the right of each option's name in Sound/Look and
-     Options, that changes with the choice (lib/evm-option-pics.js, shared
-     with Ostinato Builder). Each picture reads its choice from the buttons
-     themselves, so whatever sets them — a tap, a song loading, a lesson —
-     the picture follows. Layout settings get none yet (the user is
-     redoing them first). */
+     A small drawing to the right of each option's name in Sound/Look, that
+     changes with the choice (lib/evm-option-pics.js, shared with Ostinato
+     Builder). Each picture reads its choice from the buttons themselves,
+     so whatever sets them — a tap, a song loading, a lesson — the picture
+     follows. On the page's three switches got theirs when they came into
+     Look → Style; Detail gets none yet (its rhythms are already pictures). */
   (function optionPictures() {
     const P = window.EVMOptionPics;
     if (!P) return;
@@ -12058,7 +12155,11 @@
     const on = id => () => ($(id) && $(id).classList.contains('active') ? 'on' : 'off');
     const labelOf = el => el && el.closest('.seg-block') && el.closest('.seg-block').querySelector('.size-row-name');
     const titleBefore = el => { const g = el && el.closest('.seg'); return g && g.previousElementSibling; };
-    const scaleTitle = Array.from(document.querySelectorAll('#look-pane > .popover-title')).find(t => /scale/i.test(t.textContent));
+    const scaleTitle = $('look-scale-title');
+    // On the page's switches are built by script: they have to be there to take a picture
+    renderLayoutShow();
+    const showRow = key => layoutShowList && layoutShowList.querySelector('[data-show="' + key + '"]');
+    const rowOn = row => () => (row && row.classList.contains('active') ? 'on' : 'off');
     const systemSyllables = () => {
       const sys = rhythmSystems[rhythmSystemsDropdown.value] || {};
       return { s2: (sys['2'] || {})['B/B'] || null, s4: (sys['4'] || {})['B/B/B/B'] || null };
@@ -12070,18 +12171,21 @@
       { el: P.head($('rhythm-sound-title')), kind: 'rhythmSound', state: () => ($('drum-mode-btn').classList.contains('active') ? 'drum' : 'pitch') },
       { el: P.head(titleBefore($('strength-1-btn'))), kind: 'strength',
         state: () => ($('drum-mode-btn').classList.contains('active') ? 'drum' : 'pitch') + '-' + ([1, 2, 3].find(i => $('strength-' + i + '-btn').classList.contains('active')) || 1) },
-      // Look
+      // Look → Size
       { el: P.head(scaleTitle), kind: 'scale', state: () => ($('fixed-mode-btn').classList.contains('active') ? 'fixed' : 'auto'),
         ctx: () => ({ pct: Number($('zoom-slider').value) || 100 }) },
-      { el: P.head(labelOf($('light-seg'))), kind: 'light', state: () => { const b = document.querySelector('#light-seg .seg-btn.active'); return b ? b.dataset.light : null; } },
-      { el: P.onSwitch($('follow-toggle')), kind: 'follow', state: on('follow-toggle') },
-      { el: P.head(labelOf(rhythmSystemsDropdown)), kind: 'counting', state: () => rhythmSystemsDropdown.value, ctx: systemSyllables },
       { el: P.head(labelOf($('mpl-row'))), kind: 'perLine', state: () => { const c = document.querySelector('#mpl-row .chip.active'); return c ? c.dataset.mpl : null; } },
       { el: P.head(labelOf($('overflow-wrap-btn'))), kind: 'overflow', state: () => ($('overflow-wrap-btn').classList.contains('active') ? 'wrap' : 'scroll') },
-      // Options
+      // Look → Style
+      { el: P.head(labelOf(rhythmSystemsDropdown)), kind: 'counting', state: () => rhythmSystemsDropdown.value, ctx: systemSyllables },
+      { el: P.head(labelOf($('light-seg'))), kind: 'light', state: () => { const b = document.querySelector('#light-seg .seg-btn.active'); return b ? b.dataset.light : null; } },
+      { el: P.onSwitch($('follow-toggle')), kind: 'follow', state: on('follow-toggle') },
+      // … and On the page (the count line runs under the notes here, not over the dots as in Ostinato Builder)
+      { el: P.onSwitch(showRow('showDots')), kind: 'beatDots', state: rowOn(showRow('showDots')) },
+      { el: P.onSwitch(showRow('showMeasureNumbers')), kind: 'barNumbers', state: rowOn(showRow('showMeasureNumbers')) },
+      { el: P.onSwitch(showRow('showBeatNumbers')), kind: 'beatNumbers', state: rowOn(showRow('showBeatNumbers')), ctx: () => ({ under: true }) },
       { el: P.onSwitch($('line-tools-toggle')), kind: 'lineTools', state: on('line-tools-toggle') }
     ];
-    P.bind($('soundlook-popover'), specs.filter(s => s.el && s.kind !== 'lineTools'));
-    P.bind($('options-popover'), specs.filter(s => s.el && s.kind === 'lineTools'));
+    P.bind($('soundlook-popover'), specs.filter(s => s.el));
   })();
 })();
