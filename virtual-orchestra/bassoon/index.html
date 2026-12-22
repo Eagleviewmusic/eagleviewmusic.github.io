@@ -63,6 +63,61 @@
     #chart { width: 390px; height: 330px; display: block; }
     .centre-col { position: relative; min-width: 0; }
     #bassoon { width: 570px; height: 800px; display: block; overflow: hidden; }   /* the close view crops the instrument at its own edges */
+    /* The bassoon in 3D (bassoon-3d.js) takes the drawing's place; the 3D button in the top bar swaps them
+       (also Settings → Bassoon picture). The drawing keeps its room, so nothing else moves. */
+    #bassoon3d { position: absolute; inset: 0; display: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .centre-col.d3 #bassoon3d { display: block; }
+    .centre-col.d3 #bassoon { visibility: hidden; }
+    .centre-col:not(.d3) .view-bar, .centre-col:not(.d3) .c-hint, .centre-col:not(.d3) .c-note { display: none; }
+    .c-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #6b7280; pointer-events: none; }
+    .c-hint { position: absolute; top: 4px; left: 0; right: 0; text-align: center; font-size: 12px; color: #7b8794; pointer-events: none; transition: opacity 0.6s; }
+    .c-hint.used { opacity: 0; }
+    .view-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 3px 6px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    .view-bar button {
+      height: 24px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font: 600 12px/1 system-ui, -apple-system, sans-serif;
+      color: #4b5563;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .view-bar button:hover { background: rgba(138, 36, 50, 0.12); }
+    .view-bar button[aria-pressed="true"] { background: #8a2432; color: #ffffff; }
+    .view-bar .sep { width: 1px; margin: 3px 2px; background: #d1d5db; }
+    .view-bar .vrow { display: flex; gap: 3px; }
+    /* Up and down the bassoon (3D only): press for a step, hold to glide */
+    .pan-bar {
+      position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 6px; padding: 4px;
+      border-radius: 9999px; background: rgba(255, 255, 255, 0.82); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .pan-bar button {
+      width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%;
+      background: transparent; color: #8a2432; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .pan-bar button:hover { background: rgba(138, 36, 50, 0.12); }
+    .pan-bar button:active, .pan-bar button.held { background: #8a2432; color: #ffffff; }
+    .pan-bar button:disabled { opacity: 0.3; cursor: default; background: transparent; color: #8a2432; }
+    .pan-bar svg { width: 16px; height: 16px; }
+    .centre-col:not(.d3) .pan-bar { display: none; }
     .right-col { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
     /* The notes, laid out like a piano standing on its end: low B♭ at the bottom,
        the sharps and flats in their own column between the letters they sit between */
@@ -238,10 +293,19 @@
     .gear-btn svg { width: 19px; height: 19px; }
     /* Opens the whole fingering chart (it is in Settings too, so it goes first when the bar gets crowded) */
     .chart-btn { right: 214px; min-width: 64px; }
+    /* 3D on/off: dark = the flat drawing, lit = the turnable 3D bassoon (also in Settings → Bassoon picture) */
+    .d3-btn { right: 286px; min-width: 52px; padding: 0 12px; }
+    .d3-btn[aria-pressed="true"] { background: #74B9FF; border-color: #74B9FF; color: #0f172a; }
+    .d3-btn[aria-pressed="true"]:hover { background: #9ccbff; color: #0f172a; }
+    .d3-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .title-link h1 { font-family: 'Lobster', cursive; margin: 0; font-size: clamp(15px, 4.4vw, 24px); white-space: nowrap; font-weight: normal; }
+    /* narrower: the 3D button moves over beside the back button, so the title keeps the middle */
+    @media (max-width: 940px) { .d3-btn { right: auto; left: 172px; } }
     @media (max-width: 760px) { .chart-btn { display: none; } }
-    /* a phone: the title moves left of the three buttons that stay */
+    @media (max-width: 640px) { .d3-btn { left: 56px; } }
+    /* a phone: the title moves left of the three buttons that stay; 3D and Whole / Close are in Settings and under the bassoon */
     @media (max-width: 520px) {
+      .d3-btn { display: none; }
       .labels-btn { min-width: 58px; padding: 0 8px; right: 48px; font-size: 12px; }
       .view-btn { right: 110px; min-width: 52px; }
       #app-header { justify-content: flex-start !important; padding-left: 54px !important; }
@@ -450,6 +514,7 @@
     <a href="../index.html" class="title-link" rel="noopener noreferrer" style="text-decoration: none; color: white;">
         <h1>Virtual Bassoon</h1>
     </a>
+    <button type="button" class="labels-btn d3-btn" id="d3Btn" aria-pressed="false" aria-label="3D bassoon" title="3D off: the flat drawing. On: the bassoon you can turn round">3D</button>
     <button type="button" class="labels-btn chart-btn" id="chartBtn" title="The whole fingering chart">Chart</button>
     <button type="button" class="labels-btn view-btn" id="viewBtn" aria-label="Bassoon view: Whole">Whole</button>
     <button type="button" class="labels-btn" id="labelsBtn" aria-label="Bassoon labels: Keys">Keys</button>
@@ -468,6 +533,32 @@
         </div>
         <div class="centre-col" id="bassoonBox">
           <svg id="bassoon" viewBox="-330 -1396 660 1412" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Bassoon"></svg>
+          <div id="bassoon3d" role="img" aria-label="A bassoon you can turn around"></div>
+          <div class="c-note" id="bassoonNote">Loading the bassoon…</div>
+          <div class="c-hint" id="bassoonHint">Drag to turn the bassoon · scroll or pinch to zoom in where you point · ▲ ▼ or two fingers to move up and down · tap a key to see its name · double-click to put it back</div>
+          <div class="pan-bar" id="panBar" role="group" aria-label="Move up and down the bassoon">
+            <button type="button" id="panUp" title="Move up the bassoon, toward the bell (hold to keep going · Shift + ↑)" aria-label="Move up the bassoon, toward the bell"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5 13.5 11h-11z" fill="currentColor"/></svg></button>
+            <button type="button" id="panDown" title="Move down the bassoon, toward the boot (hold to keep going · Shift + ↓)" aria-label="Move down the bassoon, toward the boot"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5 2.5 5h11z" fill="currentColor"/></svg></button>
+          </div>
+          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the bassoon from">
+           <div class="vrow">
+            <button type="button" data-look="front" aria-pressed="true" title="The fingers' side, which the audience sees">Front</button>
+            <button type="button" data-look="left" aria-pressed="false" title="From the player's left: the long joint and the bell">Left</button>
+            <button type="button" data-look="back" aria-pressed="false" title="The thumbs' side, which the player sees">Back</button>
+            <button type="button" data-look="right" aria-pressed="false" title="From the player's right: the wing joint and the bocal">Right</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" id="spinBtn" aria-pressed="false" title="Turn slowly by itself">⟳ Spin</button>
+            <button type="button" id="apartBtn" aria-pressed="false" title="Take the bassoon apart: reed, bocal, wing joint, long joint, bell, boot">⇕ Apart</button>
+           </div>
+           <div class="vrow">
+            <button type="button" data-look="reed" aria-pressed="false" title="Close-up: the reed, the bocal and the whisper pad">Reed</button>
+            <button type="button" data-look="lh" aria-pressed="false" title="Close-up: the left hand's finger holes and keys (front)">Left hand</button>
+            <button type="button" data-look="rh" aria-pressed="false" title="Close-up: the right hand's finger holes and keys (front)">Right hand</button>
+            <button type="button" data-look="lt" aria-pressed="false" title="Close-up: the left thumb's nine keys (back)">Left thumb</button>
+            <button type="button" data-look="rt" aria-pressed="false" title="Close-up: the right thumb's keys (back)">Right thumb</button>
+            <button type="button" data-look="bell" aria-pressed="false" title="Close-up: the bell and its low B♭ pad">Bell</button>
+           </div>
+          </div>
         </div>
         <div class="right-col"><div class="note-pad" id="notePad"></div></div>
       </div>
@@ -486,6 +577,18 @@
         <button type="button" role="radio" data-view="scale"><b>The scale</b><small id="scaleViewHint">The notes of the key and scale above, low to high</small></button>
         <button type="button" role="radio" data-view="chromatic"><b>Every note</b><small>Low B♭ to high F♯, with every sharp and flat</small></button>
       </div>
+    </div>
+    <div class="sp-section" id="pictureSection">
+      <h3>Bassoon picture</h3>
+      <div class="seg" role="radiogroup" aria-label="Bassoon picture" id="pictureSeg">
+        <button type="button" role="radio" data-picture="drawing">Flat drawing</button>
+        <button type="button" role="radio" data-picture="3d">3D: turn it round</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="3D detail" id="detailSeg" style="margin-top: 8px" hidden>
+        <button type="button" role="radio" data-detail="high">Mirror reflections</button>
+        <button type="button" role="radio" data-detail="low">Simple (faster)</button>
+      </div>
+      <div class="sp-hint">Both show which keys go down in the note’s colour, and which pads open and close with them. The flat drawing shows the front and the back at once; the 3D one can be turned round and taken apart.</div>
     </div>
     <div class="sp-section">
       <h3>Speaker keys</h3>
@@ -523,7 +626,7 @@
   </div>
   <script src="orchestra-keys.js"></script>
   <script src="bassoon-synth.js"></script>
-  <!-- The bassoon's shape (bassoon-shape.js: millimetres measured on a real bassoon), read by the flat drawing (bassoon-2d.js) -->
+  <!-- The bassoon's shape (bassoon-shape.js: millimetres measured on a real bassoon), read by both pictures: the flat drawing (bassoon-2d.js) and the 3D model (bassoon-3d.js, loaded only when wanted) -->
   <script src="bassoon-shape.js"></script>
   <script src="bassoon-2d.js"></script>
   <script>
@@ -662,12 +765,14 @@
       try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
     }
     function saveSettings() {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, zoom: zoomView, flick: flickMode, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, zoom: zoomView, picture, detail, flick: flickMode, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
     }
     const saved = loadSettings();
     let view = ['first', 'scale'].includes(saved.view) ? saved.view : 'chromatic';
     let labelView = ['fingers', 'names'].includes(saved.labels) ? saved.labels : 'keys';   // what the bassoon's keys say
     let zoomView = saved.zoom === 'close' ? 'close' : 'whole';   // the whole instrument, or close on the keys
+    let picture = saved.picture === '3d' ? '3d' : 'drawing';     // the flat drawing (front and back side by side), or the 3D bassoon
+    let detail = saved.detail === 'low' ? 'low' : 'high';        // 3D: the bassoon mirrored in itself, or the studio only (slow computers)
     let flickMode = saved.flick === 'hold' ? 'hold' : 'flick';   // the speaker keys: tapped as the note starts, or held
     let keyMap = {};   // e.code -> pitch, for the view on screen
 
@@ -831,8 +936,9 @@
 
     // ----- the bassoon -----
     // bassoon-2d.js draws the bassoon flat (an SVG), both faces side by side: the front (the fingers' side) and the
-    // back (the thumbs' side). It takes its shape from bassoon-shape.js, which also works out which pads open and
-    // close with the keys. This page only tells it which keys are down.
+    // back (the thumbs' side). bassoon-3d.js builds the same bassoon in 3D (three.js, kept in lib/ so nothing loads
+    // from another site), to turn round and take apart. Both take their shape from bassoon-shape.js, which also works
+    // out which pads open and close with the keys. This page only tells them which keys are down.
     const bassoonSvg = document.getElementById('bassoon');
     // The picture may be missing while the page is being built (or fail to start): ask before calling
     function call(pic, method, ...args) {
@@ -844,10 +950,13 @@
     try { if (window.Bassoon2D && window.BassoonShape) art = Bassoon2D.create(bassoonSvg); }
     catch (err) { console.warn('[Virtual Bassoon] the drawing could not start:', err); }
     window.bassoon2d = art;
+    let bassoon3d = null, bassoon3dFailed = false, lastDrawn = { note: null, keys: null };   // (the 3D bassoon starts further down)
     function drawBassoon(note, keys) {
       let paint = null;
       if (note) paint = { color: note.color, upperColor: note.upperColor, edge: darken(noteMid(note), 0.62), mid: noteMid(note) };
       call(art, 'setKeys', keys || new Set(), paint);
+      lastDrawn = { note, keys };
+      call(bassoon3d, 'setKeys', keys || new Set(), note ? note.color : null, note ? note.upperColor || null : null);
       bassoonSvg.setAttribute('aria-label', note ? `Bassoon: fingering for ${note.name}` : 'Bassoon');
     }
 
@@ -1182,6 +1291,7 @@
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { closeChartSheet(); return closeSettings(); }
       if (e.target.closest && e.target.closest('input, textarea, select')) return;
+      if (e.target.closest && e.target.closest('#bassoon3d') && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // (moving along the 3D bassoon)
       const pitch = pitchForCode(e.code, e.shiftKey);
       if (!pitch) return;
       e.preventDefault();
@@ -1208,11 +1318,12 @@
     document.body.addEventListener('pointerdown', e => {
       if (e.target.closest('.settings-panel, #app-header, .chart-sheet')) return;
       if (!e.target.closest('.note-btn')) closeSettings();
-      if (!e.target.closest('.note-btn, .alt-btn')) showNote(null);
+      if (!e.target.closest('.note-btn, .alt-btn, #bassoon3d, .view-bar, .pan-bar')) showNote(null);   // (turning the 3D bassoon keeps the note)
     });
 
     // ----- the Keys / Fingers / Names button -----
     const LABEL_VIEWS = { keys: 'Keys', fingers: 'Fingers', names: 'Names' };
+    const LABEL_MODES = { keys: 'off', fingers: 'fingers', names: 'names' };   // what the 3D bassoon calls them
     const labelsBtn = document.getElementById('labelsBtn');
     function showLabelButton() {
       labelsBtn.textContent = LABEL_VIEWS[labelView];
@@ -1224,6 +1335,7 @@
       showLabelButton();
       saveSettings();
       call(art, 'setLabels', labelView);
+      call(bassoon3d, 'setLabels', LABEL_MODES[labelView]);
     });
     showLabelButton();
     call(art, 'setLabels', labelView);
@@ -1241,6 +1353,8 @@
       showViewButton();
       saveSettings();
       call(art, 'setView', zoomView);
+      // in 3D: the whole bassoon, or close on the keys, from the front
+      if (bassoon3d && picture === '3d') { call(bassoon3d, 'setView', zoomView === 'close' ? 'keys' : 'front'); markLook(zoomView === 'close' ? null : 'front'); }
     });
     showViewButton();
     call(art, 'setTall', tallWindow.matches);
@@ -1502,6 +1616,146 @@
     }));
     showFlick();
 
+    // ----- the 3D bassoon (bassoon-3d.js) -----
+    const bassoonBox = document.getElementById('bassoonBox');
+    const viewBar = document.getElementById('viewBar');
+    const spinBtn = document.getElementById('spinBtn');
+    const d3Btn = document.getElementById('d3Btn');
+    let spinning = false, loading3d = null;
+    const in3d = () => picture === '3d' && !bassoon3dFailed;
+    function markLook(name) {
+      viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
+    }
+    // Two ways in. On a web address the page loads bassoon-3d.js itself (an ES module). A page opened by double-click
+    // (file://) is not allowed to load modules, so there, and anywhere the module fails, it loads
+    // bassoon-3d.bundle.js: the same code and three.js as ONE ordinary script. Rebuild it after every edit of
+    // bassoon-3d.js (sh _tools/build-bundle.sh).
+    function loadBundle() {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'bassoon-3d.bundle.js';
+        s.onload = () => (window.Bassoon3D && window.Bassoon3D.createBassoon)
+          ? resolve(window.Bassoon3D) : reject(new Error('bassoon-3d.bundle.js loaded without createBassoon'));
+        s.onerror = () => reject(new Error('bassoon-3d.bundle.js could not be loaded'));
+        document.head.appendChild(s);
+      });
+    }
+    // The 3D bassoon is only loaded once it is wanted: someone who keeps the flat drawing never downloads three.js.
+    function start3d() {
+      if (bassoon3d || bassoon3dFailed || loading3d) return;
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./bassoon-3d.js').catch(loadBundle)).then(m => {
+        bassoon3d = m.createBassoon(document.getElementById('bassoon3d'), { labels: LABEL_MODES[labelView], view: zoomView === 'close' ? 'keys' : 'front', reflections: detail });
+        loading3d = null;
+        const note = document.getElementById('bassoonNote'); if (note) note.remove();
+        call(bassoon3d, 'onViewChange', () => {
+          markLook(null);
+          document.getElementById('bassoonHint').classList.add('used');
+          clearTimeout(bassoonBox._pe); bassoonBox._pe = setTimeout(() => panEnds(), 450);   // (the ▲ ▼ buttons' ends)
+        });
+        markLook(zoomView === 'close' ? null : 'front');
+        window.bassoon3d = bassoon3d;
+        call(bassoon3d, 'setKeys', lastDrawn.keys || new Set(), lastDrawn.note ? lastDrawn.note.color : null, lastDrawn.note ? lastDrawn.note.upperColor || null : null);
+        setTimeout(panEnds, 60);
+        showPicture();
+      }).catch(err => {
+        // no WebGL (or the files would not load): the flat drawing stays, and the 3D button is greyed out
+        console.warn('[Virtual Bassoon] the 3D bassoon could not start:', err);
+        bassoon3dFailed = true; loading3d = null;
+        showPicture();
+      });
+    }
+    // which picture is on the page, and what the buttons say about it
+    function showPicture() {
+      const on = in3d();
+      bassoonBox.classList.toggle('d3', on);
+      document.body.classList.toggle('d3-on', on);
+      d3Btn.setAttribute('aria-pressed', String(on));
+      d3Btn.disabled = bassoon3dFailed;
+      d3Btn.title = bassoon3dFailed ? 'The 3D bassoon cannot start on this computer, so the flat drawing is shown'
+        : on ? '3D is on: click for the flat drawing' : '3D is off: click for the bassoon you can turn round';
+      settingsPanel.querySelectorAll('[data-picture]').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.picture === (on ? '3d' : 'drawing')));
+        if (b.dataset.picture === '3d') b.disabled = bassoon3dFailed;
+      });
+      settingsPanel.querySelectorAll('[data-detail]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.detail === detail)));
+      document.getElementById('detailSeg').hidden = !on;
+      if (on) start3d();
+      if (bassoon3d) { call(bassoon3d, 'setAutoRotate', on && spinning); if (on) call(bassoon3d, 'resize'); }
+      if (!on) call(art, 'fitLighting');
+    }
+    function setPicture(p) {
+      picture = p === '3d' ? '3d' : 'drawing';
+      showPicture();
+      saveSettings();
+    }
+    d3Btn.addEventListener('click', () => setPicture(in3d() ? 'drawing' : '3d'));
+    settingsPanel.querySelectorAll('[data-picture]').forEach(b => b.addEventListener('click', () => setPicture(b.dataset.picture)));
+    // 3D detail: the slower computers can turn the mirror reflections off (the 3D bassoon also does so by itself if it gets slow)
+    settingsPanel.querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => {
+      detail = b.dataset.detail === 'low' ? 'low' : 'high';
+      call(bassoon3d, 'setQuality', detail);
+      showPicture();
+      saveSettings();
+    }));
+    viewBar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !bassoon3d) return;
+      if (b.id === 'apartBtn') {
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', String(on));
+        call(bassoon3d, 'setApart', on);
+        return;
+      }
+      if (b === spinBtn) {
+        spinning = !spinning;
+        spinBtn.setAttribute('aria-pressed', String(spinning));
+        call(bassoon3d, 'setAutoRotate', spinning);
+        if (spinning) markLook(null);
+        return;
+      }
+      call(bassoon3d, 'setView', b.dataset.look);
+      markLook(b.dataset.look);
+    });
+    // Up and down the bassoon: a press moves a step, holding glides until let go; Enter / Space (no pointer) steps.
+    // Each button greys out at its end of the instrument.
+    const panUp = document.getElementById('panUp'), panDown = document.getElementById('panDown');
+    let panHold = 0, panDir = 0, panWatch = 0;
+    function panEnds() {
+      if (!bassoon3d) return;
+      const a = bassoon3d.along;
+      panUp.disabled = a > 0.995; panDown.disabled = a < 0.005;
+    }
+    function watchEnds() { if (!panWatch) panWatch = setInterval(() => { panEnds(); if (!panDir) { clearInterval(panWatch); panWatch = 0; } }, 120); }
+    function panStop() {
+      clearTimeout(panHold); panHold = 0;
+      if (panDir && bassoon3d) call(bassoon3d, 'glide', 0);
+      panDir = 0; panUp.classList.remove('held'); panDown.classList.remove('held');
+      setTimeout(panEnds, 350);
+    }
+    for (const [btn, dir] of [[panUp, 1], [panDown, -1]]) {
+      btn.addEventListener('pointerdown', e => {
+        if (!bassoon3d || btn.disabled || e.button > 0) return;
+        e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (er) { /* (a synthetic or already-ended pointer) */ }
+        panDir = dir; btn.classList.add('held');
+        call(bassoon3d, 'moveAlong', dir);
+        panHold = setTimeout(() => { if (panDir === dir) call(bassoon3d, 'glide', dir); }, 320);
+        watchEnds();
+      });
+      btn.addEventListener('pointerup', panStop);
+      btn.addEventListener('pointercancel', panStop);
+      btn.addEventListener('lostpointercapture', panStop);
+      btn.addEventListener('pointerleave', e => { if (!btn.hasPointerCapture || !btn.hasPointerCapture(e.pointerId)) panStop(); });
+      btn.addEventListener('click', e => { if (e.detail === 0 && bassoon3d) { call(bassoon3d, 'moveAlong', dir); setTimeout(panEnds, 350); } });
+    }
+    // the bassoon itself can move too (a drag, a zoom, a view button): keep the buttons' ends right
+    bassoonBox.addEventListener('pointerup', () => setTimeout(panEnds, 400));
+    bassoonBox.addEventListener('wheel', () => { clearTimeout(bassoonBox._pe); bassoonBox._pe = setTimeout(panEnds, 300); }, { passive: true });
+    viewBar.addEventListener('click', () => setTimeout(panEnds, 800));
+    // Double-click on the bassoon puts it back to the front view (bassoon-3d.js does the move)
+    bassoonBox.addEventListener('dblclick', e => { if (!e.target.closest('.view-bar') && in3d()) markLook('front'); });
+    bassoonBox.addEventListener('keydown', e => { if (e.key === 'Home' && e.target.closest('#bassoon3d')) markLook('front'); });
+    showPicture();
+
     // Responsive scaling: shrink (or grow) the whole app proportionally to fit the window
     function updateScale() {
       const outer = document.getElementById('scaling-outer');
@@ -1519,6 +1773,7 @@
       const scale = Math.min(availableHeight / designHeight, availableWidth / designWidth);
       outer.style.transform = `scale(${Math.max(0.1, scale)})`;
       call(art, 'fitLighting');
+      call(bassoon3d, 'resize');
     }
     window.addEventListener('resize', updateScale);
     window.addEventListener('load', updateScale);
