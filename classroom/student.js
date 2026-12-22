@@ -620,7 +620,7 @@
     if (!w) return false;
     try {
       const MR = w.MelodyReaderWork && w.MelodyReaderWork.assignment && w.MelodyReaderWork.assignment() ? w.MelodyReaderWork : null;
-      const A = MR || w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork || w.VirtualChordophoneWork || w.BalletBuilderWork;
+      const A = MR || w.MusicStandWork || w.RhythmPoetryWork || w.OstinatoBuilderWork || w.VirtualChordophoneWork || w.BalletBuilderWork || w.VirtualDrumRackWork;
       if (A && typeof A.startOver === 'function') { const r = A.startOver(); return !!(r && r.ok); }
       const L = w.SW && w.SW.lessons;
       const meta = L && typeof L.meta === 'function' && L.meta();
@@ -694,6 +694,8 @@
   const musicStandIn = frame => workApiIn(frame, 'MusicStandWork');
   // Virtual Chordophone (2026-12-03): the workspace on screen goes with it — a #work= link the Inbox opens and plays
   const chordophoneIn = frame => workApiIn(frame, 'VirtualChordophoneWork');
+  // Virtual Drum Rack (2026-12-21): the drum workspace on the rack goes with it — a #work= link the Inbox opens and plays
+  const drumRackIn = frame => workApiIn(frame, 'VirtualDrumRackWork');
   // Ballet Builder (2026-12-15, the user: "when students press submit, it sends information over needed for the teacher to
   // be able to play the dance"): the dance on screen goes with it — a #work= link the Inbox opens and plays, to score
   const balletIn = frame => workApiIn(frame, 'BalletBuilderWork');
@@ -734,14 +736,14 @@
   /* CHAINS: Send to the Teacher sends every thing in the chain, as ONE message (one score): each thing's work as it
      would go on its own, packed into the Classroom's chain link (classroom-core.js). A thing never flipped to that
      keeps work (one of WORK_APPS) is opened out of sight when the dialog opens, so its saved work goes too. */
-  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone', 'Melody Reader', 'Ballet Builder'];
+  const WORK_APPS = ['Song Writer', 'Rhythm Poetry', 'Ostinato Builder', 'Music Stand', 'Virtual Chordophone', 'Melody Reader', 'Ballet Builder', 'Virtual Drum Rack'];
   // the frame's work, packed: (name) → { link, item }; null for an app that keeps no work (a check-in)
   function workPacker(frame) {
     const mr = melodyReaderIn(frame);      // STATS: a Melody Reader assignment's table
     if (mr) return async () => { const card = mr.card(); return { link: await C.statsLink(card), item: card.title || '' }; };
     const sw = songWriterIn(frame);
     if (sw) return async name => { const w = await songWriterWorkLink(sw, name); return { link: w.link, item: w.title || '' }; };
-    const api = musicStandIn(frame) || ostinatoIn(frame) || chordophoneIn(frame) || balletIn(frame) || rhythmPoetryIn(frame);
+    const api = musicStandIn(frame) || ostinatoIn(frame) || chordophoneIn(frame) || balletIn(frame) || drumRackIn(frame) || rhythmPoetryIn(frame);
     if (!api) return null;
     return async name => {
       const w = await api.link({ name });
@@ -847,18 +849,19 @@
     const ob = sw || ms ? null : ostinatoIn(frame);
     const vc = sw || ms || ob ? null : chordophoneIn(frame);
     const bb = sw || ms || ob || vc ? null : balletIn(frame);
-    const rp = sw || ms || ob || vc || bb ? null : rhythmPoetryIn(frame);
+    const dr = sw || ms || ob || vc || bb ? null : drumRackIn(frame);
+    const rp = sw || ms || ob || vc || bb || dr ? null : rhythmPoetryIn(frame);
     let songTitle = '', rpNow = null;
     try { songTitle = sw ? sw.SW.library.currentTitle() : ''; } catch (e) { /* fine */ }
-    try { rpNow = rp ? rp.current() : ms ? ms.current() : ob ? ob.current() : vc ? vc.current() : bb ? bb.current() : null; } catch (e) { /* fine */ }
+    try { rpNow = rp ? rp.current() : ms ? ms.current() : ob ? ob.current() : vc ? vc.current() : bb ? bb.current() : dr ? dr.current() : null; } catch (e) { /* fine */ }
     const thing = it.title || (C.parseLink(it.url).ok ? C.parseLink(it.url).app.name : 'this');
-    const rpWord = ms ? 'music stand' : ob ? 'ostinato' : vc ? 'chord workspace' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
-    const icon = ms ? '🎵' : ob ? '🥁' : vc ? '🎸' : '📝';
+    const rpWord = ms ? 'music stand' : ob ? 'ostinato' : vc ? 'chord workspace' : dr ? 'drum beat' : rpNow && rpNow.side === 'poetry' ? 'poem' : 'rhythm';
+    const icon = ms ? '🎵' : ob || dr ? '🥁' : vc ? '🎸' : '📝';
     // (2026-12-09, the stats sheet: what was played, never "still red")
     const what = mrCard ? `📊 Your stats for <b>“${esc(mrCard.title)}”</b> go with it: ${esc(C.statsWords(mrCard))}.`
       : sw ? `🎼 Your song <b>“${esc(songTitle || thing)}”</b> goes with it, so your teacher can open your work.`
       : bb ? `🩰 Your dance${rpNow && rpNow.title ? ` to <b>“${esc(rpNow.title)}”</b>` : ''} goes with it, so your teacher can play it and watch.${rpNow && rpNow.moves === 0 ? ' <b>It has no dance moves yet.</b>' : ''}`
-      : rp || ms || ob || vc ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
+      : rp || ms || ob || vc || dr ? (rpNow && rpNow.title ? `${icon} Your work on <b>“${esc(rpNow.title)}”</b> goes with it, so your teacher can see what you made.`
                                          : `${icon} Your ${rpWord} goes with it, so your teacher can see what you made.`)
       : `✅ Your teacher will see that you did <b>“${esc(thing)}”</b>.`;
     const old = document.querySelector('dialog.send-dialog');
@@ -909,9 +912,9 @@
           msg.className = 'send-msg bad'; msg.textContent = 'Your song couldn\'t be packed up. Try again, or tell your teacher.';
           return;
         }
-      } else if (rp || ms || ob || vc || bb) {
+      } else if (rp || ms || ob || vc || bb || dr) {
         try {
-          const work = await (rp || ms || ob || vc || bb).link({ name });
+          const work = await (rp || ms || ob || vc || bb || dr).link({ name });
           if (!work || !/^https?:\/\//.test(work.link || '')) throw new Error('no link');
           body.kind = 'work'; body.link = work.link; body.item = work.item || thing;
         } catch (err) {

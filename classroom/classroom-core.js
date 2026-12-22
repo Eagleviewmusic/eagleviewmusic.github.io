@@ -167,7 +167,7 @@
     try {
       const u = new URL(url);
       const bags = [new URLSearchParams(u.hash.replace(/^#/, '')), u.searchParams];
-      for (const bag of bags) for (const key of ['song', 'lesson', 'work', 'pair', 'layout', 'l']) {
+      for (const bag of bags) for (const key of ['song', 'lesson', 'work', 'workspace', 'pair', 'layout', 'l']) {
         const v = bag.get(key);
         if (!v) continue;
         const t = findTitle(await decodeValue(v));

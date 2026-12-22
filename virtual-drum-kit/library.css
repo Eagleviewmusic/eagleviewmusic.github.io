@@ -1,0 +1,258 @@
+/* Virtual Drum Rack: the Library (library.js). Its button, its window, a lesson's strip. */
+
+/* ── The button, just left of the gear ── */
+.library-btn { display: none; }
+.has-library .library-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    max-width: 168px;
+    padding: 0 14px 0 10px;
+    border: 2.5px solid var(--ink-dark);
+    border-radius: 20px;
+    background: var(--silver-light);
+    color: var(--ink-dark);
+    box-shadow: 0 3px 0 var(--ink-dark);
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
+}
+.library-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink-dark); background: #EDF3F7; }
+.library-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink-dark); }
+.library-btn svg { flex: none; }
+.lb-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.12; }
+.lb-text small { font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
+.lb-text b { overflow: hidden; font-size: 0.86rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.library-btn.is-unsaved { background: var(--cymbal-yellow); }
+.no-library .library-btn { display: none; }
+
+.library-btn:focus-visible, .settings-btn:focus-visible, .lib-win button:focus-visible, .lib-win input:focus-visible, .lesson-strip button:focus-visible {
+    outline: 3px solid var(--indie-teal);
+    outline-offset: 2px;
+}
+
+/* ── A lesson's strip, under the header ── */
+.has-strip { --vh: calc(100vh - 54px); }
+.lesson-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    margin-bottom: 12px;
+    padding: 5px 6px 5px 10px;
+    border: 3px solid var(--ink-dark);
+    border-radius: 14px;
+    background: var(--cream-card);
+    color: var(--ink-dark);
+    line-height: 1.2;
+}
+.lesson-strip b { flex: none; max-width: 40%; font-weight: 700; }
+.strip-tag { flex: none; padding: 2px 9px; border-radius: 9px; background: var(--ink-dark); color: var(--cymbal-yellow); font-size: 0.8rem; font-weight: 600; }
+.strip-note { flex: 1; min-width: 0; font-size: 0.95rem; font-weight: 500; }
+.lesson-strip .pill { flex: none; min-height: 32px; padding: 0 12px; }
+
+/* what a lesson keeps is taken away, not greyed out */
+.no-count .settings-count, .no-meter .settings-meter, .no-speeds .settings-subdivisions, .no-settings .settings-wrapper, .no-record .loop-rec-wrap,
+.no-edit .undo-btn, .no-edit .loop-clear-btn { display: none; }
+.no-speeds .settings-panel { width: 304px; }
+.no-speeds .settings-body { display: block; }
+.bpm-btn:disabled { cursor: default; }
+.bpm-btn:disabled .bpm-arrow { display: none; }
+
+/* a rhythm that stays */
+.lock { display: inline-block; flex: none; vertical-align: -2px; }
+.set-note { margin: 0; padding: 8px 0; font-size: 0.95rem; font-weight: 500; }
+.line.can-write.is-set {
+    cursor: default;
+    background: repeating-linear-gradient(90deg, var(--a) 0 calc(100% / var(--beats)), var(--b) calc(100% / var(--beats)) calc(200% / var(--beats)));
+}
+.drum-pad.is-set:not(.has-line) .pad-line .line::before { content: none; }
+.drum-pad.is-set.has-line .pad-number::before, .sheet-row.is-set.has-line .row-name i::before {
+    content: '';
+    display: inline-block;
+    width: 11px;
+    height: 12px;
+    margin-right: 4px;
+    vertical-align: -1px;
+    background: currentColor;
+    -webkit-mask: var(--lock) center / contain no-repeat;
+    mask: var(--lock) center / contain no-repeat;
+}
+:root { --lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 1 12 14'%3E%3Crect x='2.6' y='7' width='10.8' height='7.4' rx='1.8'/%3E%3Cpath d='M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E"); }
+.lw-drum:disabled { cursor: default; }
+.lw-drum:disabled:hover { background: var(--cream-card); }
+
+/* ── The window ── */
+.lib-open, .lib-open body { overflow: hidden; }
+.lib-back {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(18, 29, 36, 0.62);
+}
+.lib-win {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 720px;
+    max-height: 100%;
+    border: 3.5px solid var(--ink-dark);
+    border-radius: 20px;
+    background: var(--cream-card);
+    color: var(--ink-dark);
+    box-shadow: 0 6px 0 var(--ink-dark), 0 18px 40px rgba(0, 0, 0, 0.45);
+    outline: none;
+    animation: popover-slide-in 0.16s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.lib-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px 18px; border-bottom: 2px dashed rgba(28, 43, 54, 0.22); }
+.lib-top h2 { flex: 1; min-width: 0; font-size: 1.3rem; font-weight: 700; line-height: 1.15; }
+.lib-top .card-x { flex: none; }
+.lib-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 20px; }
+.lib-body section { margin-top: 18px; }
+.lib-body section:first-child, .lib-note:first-child + section { margin-top: 0; }
+.lib-note + section { margin-top: 14px; }
+.lib-body h3 { margin-bottom: 7px; font-size: 1rem; font-weight: 700; }
+
+.lib-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 8px; }
+.lib-acts .pill, .lib-link .pill { min-height: 36px; }
+.pill.is-main { background: var(--cymbal-yellow); }
+.pill.is-main:hover:not(:disabled) { background: #FFD873; }
+.pill.is-danger { background: #E5383B; color: #FFF; }
+.pill.is-danger:hover:not(:disabled) { background: #C92A2D; }
+.pill.is-x { width: 36px; padding: 0; }
+.lib-tools { margin-top: 16px; }
+.lib-end { justify-content: flex-end; margin-top: 18px; }
+.lib-end .lib-says { flex: 1; min-width: 200px; }
+.lib-says { font-size: 0.95rem; font-weight: 500; line-height: 1.35; }
+.lib-says + .lib-acts { margin-top: 14px; }
+
+.lib-switch { position: relative; width: 30px; height: 17px; border: 2px solid var(--ink-dark); border-radius: 10px; background: #FFF; }
+.lib-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-dark); transition: transform 0.15s ease; }
+.is-on > .lib-switch { background: #57E08F; }
+.is-on > .lib-switch::after { transform: translateX(13px); }
+
+.lib-now {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 14px;
+    align-items: center;
+    padding: 12px 14px 14px;
+    border: 3px solid var(--ink-dark);
+    border-radius: 14px;
+    background: #FFF;
+}
+.lib-now > p, .lib-now > .lib-acts { grid-column: 1 / -1; }
+.lib-now > p { font-size: 0.95rem; font-weight: 500; line-height: 1.35; }
+.lib-now .lib-pic { width: 128px; height: 64px; }
+.lib-now b { font-size: 1.2rem; }
+.lib-pic { flex: none; display: block; width: 92px; height: 46px; border: 2px solid var(--ink-dark); border-radius: 8px; background: #17242E; }
+.lib-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.22; }
+.lib-text b { font-size: 1.02rem; font-weight: 700; overflow-wrap: anywhere; }
+.lib-text small { font-size: 0.86rem; font-weight: 500; color: #45555F; }
+
+.lib-list { display: grid; gap: 7px; }
+.lib-row { display: flex; align-items: center; gap: 8px 12px; padding: 7px 10px 8px 8px; border: 2.5px solid var(--ink-dark); border-radius: 12px; background: #FFF; }
+.lib-row > .lib-acts { flex: none; }
+.lib-row .pill { min-height: 34px; padding: 0 12px; font-size: 0.86rem; }
+.lib-row .pill.is-x { width: 34px; padding: 0; }
+.lib-row.is-here { background: #FFF3CE; }
+.lib-row.is-sure { background: #FFE4DC; }
+.lib-row > .lib-text:first-child { padding-left: 6px; }
+.lib-here { padding: 0 6px; font-size: 0.86rem; font-weight: 600; white-space: nowrap; }
+.lib-empty { font-size: 0.95rem; font-weight: 500; line-height: 1.4; }
+.lib-pick { cursor: pointer; }
+.lib-pick:hover { background: var(--cream-card-hover); }
+.lib-pick input { flex: none; width: 20px; height: 20px; margin-left: 4px; accent-color: var(--ink-dark); }
+
+/* an explaining note folds into its ⓘ */
+.lib-note { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 9px; font-size: 0.92rem; font-weight: 500; line-height: 1.38; color: #33434E; }
+.lib-note button { flex: none; width: 24px; height: 24px; border: 2px solid var(--ink-dark); border-radius: 50%; background: #FFF; color: var(--ink-dark); font-size: 0.82rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.lib-note button:hover { background: var(--cymbal-yellow); }
+.lib-note.is-shut span { display: none; }
+
+.lib-input { width: 100%; min-height: 40px; padding: 0 12px; border: 2.5px solid var(--ink-dark); border-radius: 10px; background: #FFF; color: var(--ink-dark); font: 500 1rem 'Fredoka', sans-serif; }
+.lib-input::placeholder { color: #6B7982; }
+.lib-input + .lib-acts, .lib-tasks + .lib-input, .lib-warn + .lib-input, .lib-name .lib-says { margin-top: 10px; }
+.lib-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.lib-link .lib-input { flex: 1; min-width: 180px; }
+.lib-link .lib-says { flex-basis: 100%; }
+
+/* set up for students */
+.lib-tasks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lib-task { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 11px; border: 2.5px solid var(--ink-dark); border-radius: 12px; background: #FFF; color: var(--ink-dark); text-align: left; line-height: 1.25; cursor: pointer; }
+.lib-task b { font-size: 1rem; font-weight: 700; }
+.lib-task small { font-size: 0.86rem; font-weight: 500; }
+.lib-task:hover { background: var(--cream-card-hover); }
+.lib-task[aria-pressed="true"] { background: var(--cymbal-yellow); }
+.lib-warn { margin-top: 9px; padding: 8px 12px; border: 2px solid #C9471B; border-radius: 10px; background: #FFE4DC; font-size: 0.92rem; font-weight: 500; line-height: 1.35; }
+.lib-opt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 5px 0; font-weight: 500; }
+.lib-opt + .lib-note { margin: 8px 0 0; }
+.lib-seg { display: inline-flex; overflow: hidden; border: 2.5px solid var(--ink-dark); border-radius: 18px; background: #FFF; }
+.lib-seg button { min-height: 34px; padding: 0 13px; border: 0; background: none; color: var(--ink-dark); font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.lib-seg button + button { border-left: 2px solid var(--ink-dark); }
+.lib-seg button:hover { background: var(--cream-card); }
+.lib-seg button[aria-pressed="true"] { background: var(--cymbal-yellow); }
+.lib-win .lib-seg button:focus-visible { outline-offset: -4px; }
+.lib-range { display: inline-flex; align-items: center; gap: 8px; }
+.lib-range .lib-input { width: 84px; }
+
+.lib-toast {
+    position: fixed;
+    z-index: 4000;
+    left: 50%;
+    bottom: 22px;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 10px 18px;
+    border: 3px solid var(--ink-dark);
+    border-radius: 18px;
+    background: var(--cream-head);
+    color: var(--ink-dark);
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+    box-shadow: 0 4px 0 var(--ink-dark), 0 12px 24px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 12px);
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+    pointer-events: none;
+}
+.lib-toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+/* the Teacher Library's shelf, in the rack's colours, over the window */
+.evm-shelf { --font: 'Fredoka', sans-serif; --surface: var(--cream-card); --ink: var(--ink-dark); --ink-2: #45555F; --ink-3: #5B6A74; --paper-2: var(--silver-light); --hairline: rgba(28, 43, 54, 0.22); --accent: #2E3B47; z-index: 3500; }
+
+/* room for the screens to stay in the very middle, whatever the workspace is called */
+@media (min-width: 1280px) and (max-width: 1360px) { .head-left { gap: 11px; } .head-left .transport { gap: 8px; } }
+@media (min-width: 621px) and (max-width: 1000px) {
+    .has-library .library-btn { max-width: 118px; gap: 6px; padding: 0 11px 0 8px; }
+    .has-library .view-btn { padding: 0 10px; }
+}
+
+@media (max-width: 620px) {
+    .has-library .library-btn { max-width: 150px; }
+    .has-strip { --vh: 100vh; }
+    .lesson-strip { flex-wrap: wrap; gap: 6px 9px; }
+    .lesson-strip b { flex: 1; max-width: none; }
+    .strip-note { order: 1; flex-basis: 100%; }
+    .lib-back { align-items: flex-end; padding: 10px 8px 14px; }
+    .lib-body { padding: 12px 12px 18px; }
+    .lib-top { padding: 10px 12px 8px 14px; }
+    .lib-row { flex-wrap: wrap; }
+    .lib-row > .lib-acts { flex-basis: 100%; justify-content: flex-end; }
+    .lib-row .lib-text { min-width: 150px; }
+    .lib-row.lib-pick { flex-wrap: nowrap; }
+    .lib-now .lib-pic { width: 92px; height: 46px; }
+    .lib-tasks { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .lib-win { animation: none; }
+    .lib-toast, .lib-switch::after { transition: none; }
+}

@@ -213,12 +213,28 @@
         const n = w.set === 'mine' ? (w.board || []).length : { basic: 4, full: 6, extended: 9, extreme: 14 }[w.set] || 4;
         return n + ' chords' + (w.beat && w.beat.title ? ' · ' + w.beat.title : '');
       }
+    },
+    /* Virtual Drum Rack (2026-12-21): WORKSPACES — every drum's rhythm and instrument, the tempo, the
+       meter, the loop's length and the steady beats on offer (virtual-drum-kit/library.js). The
+       envelope's data is { ws }. The sandbox and a lesson's workspaces are never published. */
+    {
+      app: 'virtual-drum-kit', name: 'Virtual Drum Rack', key: 'virtual_drum_kit_library_v1',
+      reserved: id => id === 'sandbox' || /^lesson_/.test(id),
+      kind: () => 'workspace',
+      blank: rec => !rec.ws,
+      data: rec => ({ ws: rec.ws }),
+      detail: rec => {
+        const w = rec.ws || {};
+        const n = (w.drums || []).slice(0, w.count || 10).filter(d => d && (d.steady || (d.hits || []).length)).length;
+        return n + (n === 1 ? ' rhythm' : ' rhythms') + (w.bpm ? ' · ' + w.bpm + ' BPM' : '');
+      }
     }
   ];
 
-  const APP_ORDER = ['rhythm-poetry', 'ostinato-builder', 'song-writer', 'music-stand', 'rainbow-reader', 'virtual-chordophone'];
-  const APP_NAMES = { 'rhythm-poetry': 'Rhythm Poetry', 'ostinato-builder': 'Ostinato Builder', 'song-writer': 'Song Writer', 'music-stand': 'Music Stand', 'rainbow-reader': 'Melody Reader', 'virtual-chordophone': 'Virtual Chordophone' };
-  const KIND_NAMES = { poem: 'Poem', rhythm: 'Rhythm', ostinato: 'Ostinato', song: 'Song', pairing: 'Arrangement', set: 'Melody set', workspace: 'Chord workspace' };
+  const APP_ORDER = ['rhythm-poetry', 'ostinato-builder', 'song-writer', 'music-stand', 'rainbow-reader', 'virtual-chordophone', 'virtual-drum-kit'];
+  const APP_NAMES = { 'rhythm-poetry': 'Rhythm Poetry', 'ostinato-builder': 'Ostinato Builder', 'song-writer': 'Song Writer', 'music-stand': 'Music Stand', 'rainbow-reader': 'Melody Reader', 'virtual-chordophone': 'Virtual Chordophone', 'virtual-drum-kit': 'Virtual Drum Rack' };
+  const KIND_NAMES = { poem: 'Poem', rhythm: 'Rhythm', ostinato: 'Ostinato', song: 'Song', pairing: 'Arrangement', set: 'Melody set', workspace: 'Chord workspace',
+                       'virtual-drum-kit|workspace': 'Drum workspace' };    // (an app's own name for a kind goes first)
 
   /* ------------------------------------------------------------------
      PAIRINGS' SONGS. Each side of a pairing is either a link to a song in
@@ -501,7 +517,7 @@
     title.textContent = item.title;
     const meta = document.createElement('span');
     meta.className = 'item-meta';
-    const bits = [KIND_NAMES[item.kind] || item.kind];
+    const bits = [KIND_NAMES[item.app + '|' + item.kind] || KIND_NAMES[item.kind] || item.kind];
     if (item.from) bits.push('Song Writer ' + item.from);
     if (item.updatedAt > 1) bits.push('edited ' + when(item.updatedAt));
     meta.textContent = bits.join(' · ');

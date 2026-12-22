@@ -392,7 +392,7 @@
     }
     const main = el('span', 'lib-song-main');
     main.appendChild(el('span', 'lib-song-title', i.title));
-    const meta = [L.APP_NAMES[i.app] || i.app, L.KIND_NAMES[i.kind] || i.kind];
+    const meta = [L.APP_NAMES[i.app] || i.app, L.KIND_NAMES[i.app + '|' + i.kind] || L.KIND_NAMES[i.kind] || i.kind];
     if (when(i.updatedAt)) meta.push(when(i.updatedAt));
     main.appendChild(el('span', 'lib-song-meta', meta.join(' · ')));
     row.appendChild(main);
