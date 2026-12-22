@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800;900&family=Fredoka:wght@500;600&family=Noto+Serif:wght@700;900&family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-20-pics">
+  <link rel="stylesheet" href="style.css?v=2026-12-21-looktabs">
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <!-- js/embed.js comes first: inside the Recording Studio's hidden frame (?embed=studio) it swaps
@@ -60,9 +60,10 @@
     .task-strip    only inside a lesson
     .workspace     a CSS grid: chord strip | score, and under them
                    dock corner | keyboard dock (see "WORKSPACE" below)
-    .toolbar       Play · Setup · Sound/Look · Options · Present … the step
-                   arrows (2026-10-31: three popovers in place of the key +
-                   time tile, scale, BPM, Sound, the glasses and View)
+    .toolbar       Play · Setup · Sound/Look · Present … the step arrows
+                   (2026-10-31: popovers in place of the key + time tile,
+                   scale, BPM, Sound, the glasses and View; Options was the
+                   third until 2026-12-21, when it went into Sound/Look)
 
   There is no edit ribbon. A slim rail at the workspace's left edge
   (#eb-rail, 2026-10-31) opens and closes ONE BOX (#edit-box,
@@ -73,7 +74,7 @@
   Everything that edits is one layer under body.editing (the box out, or
   the lock off), hidden in Present and in a saved picture.
 
-  Everything a lesson or Layout settings can take away is a single element
+  Everything a lesson or the layout (Look → Detail) can take away is a single element
   with an id, so the policy pass in js/settings.js can remove it outright.
 -->
 <body data-workspace="song">
@@ -193,7 +194,7 @@
        chord panel's place and the corner under it. The chord panel itself
        sits in #eb-chords, shown in the Chords pane (to play). Every note
        tool is in it, so nothing is drawn around the note. The sections a
-       lesson or Layout settings take away are removed; a tool that cannot
+       lesson or the layout (Look → Detail) take away are removed; a tool that cannot
        act on the selection just now is greyed, so no button ever moves
        under a finger. -->
   <aside class="edit-box" id="edit-box" aria-label="Edit tools">
@@ -294,12 +295,13 @@
       <!-- (The lock that sat here — the construction hat until 2026-10-26 —
            moved to the Edit box's rail on 2026-10-31: #eb-rail.) -->
 
-      <!-- THREE SILOS (2026-10-31, the user — room kept for what comes later):
-           Setup = the song's key, time, scale, tempo and count-in (the key +
-           time tile, the scale menu and the BPM chip until then); Sound/Look,
-           named by its two icons = the Sound popover and the everyday half of
-           View (the glasses too), as two tabs; Options = everything else of
-           View, Layout settings and the help. -->
+      <!-- TWO SILOS (three, with Options, from 2026-10-31 until 2026-12-21,
+           when the user folded it in, as in Rhythm Poetry): Setup = the
+           song's key, time, scale, tempo and count-in (the key + time tile,
+           the scale menu and the BPM chip until then); Sound/Look, named by
+           its two icons = what you hear and what you see, as two tabs. Look
+           has three of its own — Size · Style · Detail — and with Sound they
+           hold what Options and the Layout settings sheet held. -->
       <div class="tool-group tg-main" id="tg-main">
         <!-- Setup reads back the key (in its colour) and the tempo: C | 100 (2026-11-01, the user — the
              metronome icon and the word until then). app.js syncSetupBtn fills it. -->
@@ -312,10 +314,6 @@
           <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
           <span class="sl-slash" aria-hidden="true"></span>
           <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-        <button class="tool-btn" id="options-btn" title="Options — the stage, the lock, Layout settings" aria-label="Options">
-          <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-          <span class="tool-label">Options</span>
         </button>
       </div>
 
@@ -390,34 +388,63 @@
 
 <!-- ============ POPOVER: SOUND / LOOK ============
      2026-10-31 (the user): one button, named by its two icons; two tabs.
-     SOUND — what you hear (the Sound popover until then, less the Count-in,
-     which is Setup's). LOOK — the everyday half of View: Scale, Text size,
-     Lyric font, then the music page: the lights, Follow along, the section
-     colours, the chords and the note names (the toolbar's glasses until
-     then). Headings and option names only — no explaining text (View's
-     rule, 2026-10-08). Remembered in song_writer_35_view_prefs_v1, the
-     open tab too (slTab). -->
+     SOUND — what you hear and how it sounds, and (2026-12-21, the user)
+     the song's PARTS, which were Options'. LOOK — what you see, and what
+     can be written.
+
+     LOOK'S THREE TABS (2026-12-21, the user: as Rhythm Poetry's of the day
+     before — until then Look was one pane, and Options and a Layout
+     settings sheet stood apart):
+       SIZE    how big it is: the scale, the text size
+       STYLE   how it reads: the lyric font, the lights, follow along, the
+               section colours, what a key change does, the note names —
+               then On the page (section titles, bar numbers, the chord
+               panel's letter keys: Layout settings' first card) and
+               Staging (the keyboard's lights and colours, from Options)
+       DETAIL  the lock on top (the user's place for it), then the rest of
+               Layout settings: the notes, values, chords and keys that can
+               be written, and the first line's pick-up
+     How this works, Options' last line, is the popover's foot.
+     Headings and option names; a note worth keeping folds into an ⓘ.
+     Remembered in song_writer_35_view_prefs_v1, the open tabs too (slTab,
+     lookTab). js/settings.js fills and gates all of it. -->
 <div class="popover popover-wide" id="soundlook-popover" role="dialog" aria-label="Sound and Look">
-  <div class="seg seg-wide sl-tabs" id="sl-tabs" role="tablist" aria-label="Sound or Look">
-    <button class="seg-btn" type="button" role="tab" data-sl="sound">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
-      Sound
-    </button>
-    <button class="seg-btn" type="button" role="tab" data-sl="look">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-      Look
-    </button>
+  <!-- the tabs, on top while the pane scrolls -->
+  <div class="sl-head" id="sl-head">
+    <div class="seg seg-wide sl-tabs" id="sl-tabs" role="tablist" aria-label="Sound or Look">
+      <button class="seg-btn" type="button" role="tab" data-sl="sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+        Sound
+      </button>
+      <button class="seg-btn" type="button" role="tab" data-sl="look">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        Look
+      </button>
+    </div>
+    <div class="seg seg-wide look-tabs" id="look-tabs" role="tablist" aria-label="Size, Style or Detail">
+      <button class="seg-btn" type="button" role="tab" data-look="size">Size</button>
+      <button class="seg-btn" type="button" role="tab" data-look="style">Style</button>
+      <button class="seg-btn" type="button" role="tab" data-look="detail">Detail</button>
+    </div>
   </div>
 
-  <!-- SOUND -->
+  <!-- SOUND: what you hear, the parts | how it sounds, at the end.
+       .sound-own goes with a lesson's Sound options ('sound'); Parts has its
+       own rule (parts-ui.js), so it can hold the tab open by itself. -->
   <div class="sl-pane" id="sound-pane" role="tabpanel" aria-label="Sound">
-    <div class="popover-title">What you hear</div>
-    <div class="switch-list" id="sound-switches"></div>
+    <div class="popover-title sound-own">What you hear</div>
+    <div class="switch-list sound-own" id="sound-switches"></div>
+
+    <!-- PARTS (2026-11-03; in Options until 2026-12-21, the user: "the Parts
+         section will appear in the Sound category"): up to four parts, each
+         its own line, words, sound and volume — js/components/parts-ui.js -->
+    <div class="popover-title" id="parts-title">Parts</div>
+    <div class="parts-block" id="parts-block"></div>
 
     <!-- the Virtual Keyboard's sounds (Key Blocks' engine, lib/audio.js):
          a sound and a volume for each side, and the Room they play in -->
-    <div class="popover-title">How it sounds</div>
-    <div class="mixer" id="sound-mixer">
+    <div class="popover-title sound-own" id="sound-how-title">How it sounds</div>
+    <div class="mixer sound-own" id="sound-mixer">
       <div class="mix-card" id="melody-mix">
         <div class="mix-head">
           <label class="mix-name" for="melody-sound"><span class="mix-glyph" data-glyph="melody"></span>Melody</label>
@@ -452,131 +479,188 @@
         <p class="mix-note">How much the room echoes: 0% is dry, like playing outside; higher sounds like a bigger hall.</p>
       </div>
     </div>
-    <p class="popover-note">Let go of a slider, or pick a sound, to hear it.</p>
-    <div class="pic-head" id="at-end-head"><div class="popover-title">At the end</div><span class="opt-pic" id="at-end-pic" aria-hidden="true"></span></div>
-    <div class="seg seg-wide" id="at-end-seg" role="group" aria-label="At the end">
+    <p class="popover-note sound-own">Let go of a slider, or pick a sound, to hear it.</p>
+    <div class="pic-head sound-own" id="at-end-head"><div class="popover-title">At the end</div><span class="opt-pic" id="at-end-pic" aria-hidden="true"></span></div>
+    <div class="seg seg-wide sound-own" id="at-end-seg" role="group" aria-label="At the end">
       <button class="seg-btn" data-end="stop" title="Stop at the end of the song">Stop</button>
       <button class="seg-btn" data-end="round" title="Start again from where Play began">Go round</button>
       <button class="seg-btn" data-end="line" title="Play the selected line over and over">This line</button>
     </div>
-    <p class="popover-note" id="at-end-note"></p>
+    <p class="popover-note sound-own" id="at-end-note"></p>
   </div>
 
-  <!-- LOOK -->
-  <!-- (.look-size: Scale · Text size · Lyric font, and .look-page: the Music Page rows — a lesson's
-       'view' and 'lookPage' shell keys, settings.js syncLook; one switch, 'view', until 2026-11-15) -->
-  <div class="sl-pane" id="look-pane" role="tabpanel" aria-label="Look">
-    <!-- PICTURES BESIDE THE OPTIONS (2026-12-20, the user): each .opt-pic is drawn by
+  <!-- LOOK. .look-view goes with a lesson's Look options ('view': the sizes
+       and fonts), .look-page with its Music Page rows ('lookPage' — the same
+       switch outside a student version); On the page and Detail's settings
+       go with a locked layout (a lesson's, a shared song's); the lock,
+       Staging and Parts with what was the Options button ('options'). A tab
+       with nothing left in it goes (settings.js lookTabsOffered). -->
+  <div id="look-pane">
+
+    <!-- SIZE: the music | the words.
+         PICTURES BESIDE THE OPTIONS (2026-12-20, the user): each .opt-pic is drawn by
          js/components/option-pics.js from settings.js and changes with its choice -->
-    <div class="pic-head look-size" id="scale-head"><div class="popover-title">Scale</div><span class="opt-pic" id="scale-pic" aria-hidden="true"></span></div>
-    <div class="seg seg-wide look-size" role="group" aria-label="How big the music is">
-      <button class="seg-btn" id="block-auto-btn">Justify&nbsp;width</button>
-      <button class="seg-btn" id="block-fixed-btn">Fixed</button>
-    </div>
-    <div class="zoom-row look-size">
-      <button class="zoom-btn" id="block-smaller-btn" title="Smaller" aria-label="Smaller">−</button>
-      <input type="range" class="zoom-slider" id="block-size-slider" min="50" max="160" step="5" value="100" aria-label="Scale">
-      <button class="zoom-btn" id="block-bigger-btn" title="Bigger" aria-label="Bigger">+</button>
-    </div>
-    <div class="zoom-readout look-size"><span id="block-size-value">100%</span><button class="text-tool" id="block-size-reset-btn">Reset</button></div>
+    <div class="sl-pane" id="look-size" role="tabpanel" aria-label="Size">
+      <div class="pic-head look-view" id="scale-head"><div class="popover-title">Scale</div><span class="opt-pic" id="scale-pic" aria-hidden="true"></span></div>
+      <div class="seg seg-wide look-view" role="group" aria-label="How big the music is">
+        <button class="seg-btn" id="block-auto-btn">Justify&nbsp;width</button>
+        <button class="seg-btn" id="block-fixed-btn">Fixed</button>
+      </div>
+      <div class="zoom-row look-view">
+        <button class="zoom-btn" id="block-smaller-btn" title="Smaller" aria-label="Smaller">−</button>
+        <input type="range" class="zoom-slider" id="block-size-slider" min="50" max="160" step="5" value="100" aria-label="Scale">
+        <button class="zoom-btn" id="block-bigger-btn" title="Bigger" aria-label="Bigger">+</button>
+      </div>
+      <div class="zoom-readout look-view"><span id="block-size-value">100%</span><button class="text-tool" id="block-size-reset-btn">Reset</button></div>
 
-    <div class="popover-title look-size">Text size</div>
-    <div class="zoom-row look-size">
-      <button class="zoom-btn" id="text-smaller-btn" title="Smaller words" aria-label="Smaller words">−</button>
-      <input type="range" class="zoom-slider" id="text-size-slider" min="60" max="250" step="5" value="100" aria-label="Text size">
-      <button class="zoom-btn" id="text-bigger-btn" title="Bigger words" aria-label="Bigger words">+</button>
-    </div>
-    <div class="zoom-readout look-size"><span id="text-size-value">100%</span><button class="text-tool" id="text-size-reset-btn">Reset</button></div>
-
-    <div class="popover-title look-size">Lyric font</div>
-    <div class="chip-row look-size" id="lyric-font-row" role="group" aria-label="Lyric font">
-      <button class="chip font-chip" data-font="rounded">Rounded</button>
-      <button class="chip font-chip" data-font="reader">Early reader</button>
-      <button class="chip font-chip" data-font="clear">Big &amp; clear</button>
-      <button class="chip font-chip" data-font="story">Storybook</button>
+      <div class="pic-head look-view" id="text-size-head"><div class="popover-title">Text size</div><span class="opt-pic" id="text-size-pic" aria-hidden="true"></span></div>
+      <div class="zoom-row look-view" id="text-size-row">
+        <button class="zoom-btn" id="text-smaller-btn" title="Smaller words" aria-label="Smaller words">−</button>
+        <input type="range" class="zoom-slider" id="text-size-slider" min="60" max="250" step="5" value="100" aria-label="Text size">
+        <button class="zoom-btn" id="text-bigger-btn" title="Bigger words" aria-label="Bigger words">+</button>
+      </div>
+      <div class="zoom-readout look-view"><span id="text-size-value">100%</span><button class="text-tool" id="text-size-reset-btn">Reset</button></div>
     </div>
 
-    <div class="popover-title" id="look-page-title">Music Page</div>
-    <!-- the selected note, and the one sounding while it plays (settings.js
-         applyView → body.light-note / .light-box; staff.js, style.css) -->
-    <div class="seg-block look-page" id="play-light-row">
-      <div class="pic-head"><span class="size-row-name">Light up Selection</span><span class="opt-pic" id="light-pic" aria-hidden="true"></span></div>
-      <div class="seg seg-wide" role="radiogroup" aria-label="Light up Selection" id="play-light-seg">
-        <button class="seg-btn" type="button" role="radio" data-pl="note">Note</button>
-        <button class="seg-btn" type="button" role="radio" data-pl="box">Box</button>
-        <button class="seg-btn" type="button" role="radio" data-pl="both">Both</button>
-        <button class="seg-btn" type="button" role="radio" data-pl="off">Off</button>
+    <!-- STYLE: the words, the lights and the names | On the page, Staging -->
+    <div class="sl-pane" id="look-style" role="tabpanel" aria-label="Style">
+      <div class="popover-title look-view">Lyric font</div>
+      <div class="chip-row look-view" id="lyric-font-row" role="group" aria-label="Lyric font">
+        <button class="chip font-chip" data-font="rounded">Rounded</button>
+        <button class="chip font-chip" data-font="reader">Early reader</button>
+        <button class="chip font-chip" data-font="clear">Big &amp; clear</button>
+        <button class="chip font-chip" data-font="story">Storybook</button>
+      </div>
+
+      <!-- the Music Page rows (their heading went 2026-12-21: On the page, beside them, says it) -->
+      <!-- the selected note, and the one sounding while it plays (settings.js
+           applyView → body.light-note / .light-box; staff.js, style.css) -->
+      <div class="seg-block look-page" id="play-light-row">
+        <div class="pic-head"><span class="size-row-name">Light up Selection</span><span class="opt-pic" id="light-pic" aria-hidden="true"></span></div>
+        <div class="seg seg-wide" role="radiogroup" aria-label="Light up Selection" id="play-light-seg">
+          <button class="seg-btn" type="button" role="radio" data-pl="note">Note</button>
+          <button class="seg-btn" type="button" role="radio" data-pl="box">Box</button>
+          <button class="seg-btn" type="button" role="radio" data-pl="both">Both</button>
+          <button class="seg-btn" type="button" role="radio" data-pl="off">Off</button>
+        </div>
+      </div>
+      <div class="switch-list look-page" id="look-switches"></div>
+      <!-- Display Chords (Off · Chord Names · +Rhythms) went 2026-11-17 (user): turned Off, the chords could only come
+           back from here. The chords in the music always show their rhythms now; the Chords tab at the start of the
+           part strip (parts-ui.js) shows or hides them (view pref showLane). -->
+      <!-- KEY CHANGES (js/keys.js, 2026-10-31): what Setup's key chips do -->
+      <div class="seg-block" id="key-mode-row">
+        <div class="pic-head"><span class="size-row-name">When the key is changed:</span><span class="opt-pic" id="key-mode-pic" aria-hidden="true"></span></div>
+        <div class="seg seg-wide" role="radiogroup" aria-label="When the key is changed" id="key-mode-seg">
+          <button class="seg-btn" type="button" role="radio" data-km="transpose">Transpose</button>
+          <button class="seg-btn" type="button" role="radio" data-km="change">Create Key Change</button>
+        </div>
+      </div>
+      <!-- the note names: the toolbar's glasses until 2026-10-31 (score.js setNames, staff.js) -->
+      <div class="seg-block look-page" id="names-row">
+        <div class="pic-head"><span class="size-row-name">Display Note Names</span><span class="opt-pic" id="names-pic" aria-hidden="true"></span></div>
+        <div class="seg seg-wide" role="radiogroup" aria-label="Display Note Names" id="names-seg">
+          <button class="seg-btn" type="button" role="radio" data-nn="off">Off</button>
+          <button class="seg-btn" type="button" role="radio" data-nn="letter">Letters</button>
+          <button class="seg-btn" type="button" role="radio" data-nn="sol">Solfège</button>
+        </div>
+      </div>
+
+      <!-- Layout settings' first card until 2026-12-21; settings.js fills it (renderLayoutShow) -->
+      <div class="popover-title" id="look-onpage-title">On the page</div>
+      <div class="switch-list" id="layout-show"></div>
+
+      <!-- Options' Staging until 2026-12-21. Display Chord Panel and Display Keyboard went
+           2026-11-01 (the user): the Edit box's Chords tab and Piano button -->
+      <div class="popover-title" id="stage-title">Staging</div>
+      <!-- what lights the keyboard's keys (keyboard-dock.js paint) -->
+      <div class="seg-block" id="kb-lights-row">
+        <div class="pic-head"><span class="size-row-name">Keyboard notes light up the:</span><span class="opt-pic" id="kb-lights-pic" aria-hidden="true"></span></div>
+        <div class="seg seg-wide" role="radiogroup" aria-label="Keyboard notes light up the" id="kb-lights-seg">
+          <button class="seg-btn" type="button" role="radio" data-kl="melody">Melody</button>
+          <button class="seg-btn" type="button" role="radio" data-kl="chords">Chords</button>
+          <button class="seg-btn" type="button" role="radio" data-kl="both">Both</button>
+          <button class="seg-btn" type="button" role="radio" data-kl="neither">Neither</button>
+        </div>
+      </div>
+      <!-- Keyboard Colors: the three ways the keyboard wears colour (settings.js) -->
+      <div class="kbc-block" id="kb-colors-row">
+        <span class="size-row-name">Keyboard Colors</span>
+        <div class="kbc-choices" role="radiogroup" aria-label="Keyboard Colors">
+          <button class="kbc-choice" type="button" role="radio" data-kc="rainbow"><span class="kbc-pic"></span><span class="kbc-label">Rainbow</span></button>
+          <button class="kbc-choice" type="button" role="radio" data-kc="played"><span class="kbc-pic"></span><span class="kbc-label">Colors when played</span></button>
+          <button class="kbc-choice" type="button" role="radio" data-kc="single"><span class="kbc-pic"></span><span class="kbc-label">One color</span></button>
+        </div>
+        <div class="kbc-swatches" id="kb-color-swatches" role="radiogroup" aria-label="The one color">
+          <label class="kbc-custom" title="Any color"><input type="color" id="kb-color-custom" aria-label="Any color"></label>
+        </div>
       </div>
     </div>
-    <div class="switch-list look-page" id="look-switches"></div>
-    <!-- Display Chords (Off · Chord Names · +Rhythms) went 2026-11-17 (user): turned Off, the chords could only come
-         back from here. The chords in the music always show their rhythms now; the Chords tab at the start of the
-         part strip (parts-ui.js) shows or hides them (view pref showLane). -->
-    <!-- KEY CHANGES (js/keys.js, 2026-10-31): what Setup's key chips do -->
-    <div class="seg-block" id="key-mode-row">
-      <div class="pic-head"><span class="size-row-name">When the key is changed:</span><span class="opt-pic" id="key-mode-pic" aria-hidden="true"></span></div>
-      <div class="seg seg-wide" role="radiogroup" aria-label="When the key is changed" id="key-mode-seg">
-        <button class="seg-btn" type="button" role="radio" data-km="transpose">Transpose</button>
-        <button class="seg-btn" type="button" role="radio" data-km="change">Create Key Change</button>
+
+    <!-- DETAIL: the lock, then what can be written on the page — the Layout
+         settings sheet until 2026-12-21, less its On the page card (Style's).
+         Laid out like Size and Style (Rhythm Poetry's Detail, the user:
+         "equally as nice"): headings, rows, pictures and tiles, no cards.
+         Everything under the lock applies straight away, to whoever is using
+         the app, and it is what a student link carries a copy of.
+         settings.js fills the lists (renderLookDetail). -->
+    <div class="sl-pane" id="look-detail" role="tabpanel" aria-label="Detail">
+      <!-- Options' Editing switch until 2026-12-21 (the user: "the Lock will be the top of the details") -->
+      <div class="detail-lock" id="detail-lock">
+        <div class="popover-title" id="lock-title">Editing</div>
+        <div class="switch-list" id="page-switches"></div>
       </div>
-    </div>
-    <!-- the note names: the toolbar's glasses until 2026-10-31 (score.js setNames, staff.js) -->
-    <div class="seg-block look-page" id="names-row">
-      <div class="pic-head"><span class="size-row-name">Display Note Names</span><span class="opt-pic" id="names-pic" aria-hidden="true"></span></div>
-      <div class="seg seg-wide" role="radiogroup" aria-label="Display Note Names" id="names-seg">
-        <button class="seg-btn" type="button" role="radio" data-nn="off">Off</button>
-        <button class="seg-btn" type="button" role="radio" data-nn="letter">Letters</button>
-        <button class="seg-btn" type="button" role="radio" data-nn="sol">Solfège</button>
+
+      <!-- (the explaining lines are notes that fold into an ⓘ: settings.js writes them, core.js ui.note) -->
+      <div id="detail-layout">
+        <p class="popover-note detail-note" id="detail-note"></p>
+
+        <!-- the notes: the range, and what can be done to a note -->
+        <div class="detail-head">
+          <div class="popover-title">Notes that can be written</div>
+          <div class="chip-row range-presets" id="layout-range-presets"></div>
+        </div>
+        <p class="popover-note detail-tip" id="detail-range-note"></p>
+        <div class="note-range" id="layout-notes"></div>
+        <div class="switch-list detail-pairs" id="layout-build"></div>
+
+        <!-- the values and the pick-up | the chords -->
+        <div class="detail-cols detail-rule">
+          <div class="detail-col">
+            <div class="popover-title">Note values</div>
+            <p class="popover-note detail-tip" id="detail-values-note"></p>
+            <div class="detail-tiles" id="layout-values" role="group" aria-label="Note values"></div>
+            <div class="switch-list" id="layout-pickup"></div>
+          </div>
+          <div class="detail-col">
+            <div class="popover-title">Chords on the panel</div>
+            <p class="popover-note detail-tip" id="detail-chords-note"></p>
+            <div class="detail-tiles chord-tiles" id="layout-chords" role="group" aria-label="Chords on the panel"></div>
+            <!-- Chords bend the keyboard (settings.js; chords.js bend) -->
+            <div class="switch-list layout-bend" id="layout-bend"></div>
+          </div>
+        </div>
+
+        <!-- the keys | what a scale does to the melody -->
+        <div class="detail-cols detail-rule">
+          <div class="detail-col">
+            <div class="popover-title">Keys</div>
+            <p class="popover-note detail-tip" id="detail-keys-note"></p>
+            <div class="detail-tiles key-tiles" id="layout-keys" role="group" aria-label="Keys"></div>
+          </div>
+          <div class="detail-col">
+            <div class="popover-title">Scales</div>
+            <!-- Melody follows the scale (settings.js; score.js morphToScale) -->
+            <div class="switch-list layout-scale" id="layout-scale"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
-</div>
 
-<!-- ============ POPOVER: OPTIONS ============
-     2026-10-31 (the user): the deeper customising — whatever of View is not
-     Look's (the lock, Staging), Layout settings as one button (its sheet is
-     unchanged), and How this works. -->
-<div class="popover popover-wide" id="options-popover" role="dialog" aria-label="Options">
-  <div class="popover-scroll">
-    <div class="popover-title" id="lock-title">Editing</div>
-    <div class="switch-list" id="page-switches"></div>
-
-    <!-- PARTS (2026-11-03, the user: in Options): up to four parts, each its
-         own line, words, sound and volume — js/components/parts-ui.js fills it -->
-    <div class="popover-title" id="parts-title">Parts</div>
-    <div class="parts-block" id="parts-block"></div>
-
-    <!-- Display Chord Panel and Display Keyboard went 2026-11-01 (the user): the Edit box's Chords tab and Piano button -->
-    <div class="popover-title" id="stage-title">Staging</div>
-    <!-- what lights the keyboard's keys (keyboard-dock.js paint) -->
-    <div class="seg-block" id="kb-lights-row">
-      <div class="pic-head"><span class="size-row-name">Keyboard notes light up the:</span><span class="opt-pic" id="kb-lights-pic" aria-hidden="true"></span></div>
-      <div class="seg seg-wide" role="radiogroup" aria-label="Keyboard notes light up the" id="kb-lights-seg">
-        <button class="seg-btn" type="button" role="radio" data-kl="melody">Melody</button>
-        <button class="seg-btn" type="button" role="radio" data-kl="chords">Chords</button>
-        <button class="seg-btn" type="button" role="radio" data-kl="both">Both</button>
-        <button class="seg-btn" type="button" role="radio" data-kl="neither">Neither</button>
-      </div>
-    </div>
-    <!-- Keyboard Colors: the three ways the keyboard wears colour (settings.js) -->
-    <div class="kbc-block" id="kb-colors-row">
-      <span class="size-row-name">Keyboard Colors</span>
-      <div class="kbc-choices" role="radiogroup" aria-label="Keyboard Colors">
-        <button class="kbc-choice" type="button" role="radio" data-kc="rainbow"><span class="kbc-pic"></span><span class="kbc-label">Rainbow</span></button>
-        <button class="kbc-choice" type="button" role="radio" data-kc="played"><span class="kbc-pic"></span><span class="kbc-label">Colors when played</span></button>
-        <button class="kbc-choice" type="button" role="radio" data-kc="single"><span class="kbc-pic"></span><span class="kbc-label">One color</span></button>
-      </div>
-      <div class="kbc-swatches" id="kb-color-swatches" role="radiogroup" aria-label="The one color">
-        <label class="kbc-custom" title="Any color"><input type="color" id="kb-color-custom" aria-label="Any color"></label>
-      </div>
-    </div>
-
-    <div class="popover-divider" id="layout-settings-divider"></div>
-    <button class="popover-link popover-link-strong" id="layout-settings-btn">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg>
-      Layout settings…
-    </button>
-    <div class="popover-divider"></div>
+  <!-- Options' last line until 2026-12-21: under every tab, and all that is
+       left when a lesson takes both -->
+  <div class="sl-foot" id="sl-foot">
     <button class="popover-link" id="help-btn">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
       How this works
@@ -883,73 +967,8 @@
   </div>
 </div>
 
-<!-- ============ SHEET: LAYOUT SETTINGS ============
-     What is on the page, and what can be written on it — as against the
-     View popover, which is how it looks. Applies to whoever is using the
-     app, and a student link carries a copy. -->
-<div class="sheet-backdrop" id="layout-sheet">
-  <div class="sheet sheet-lg">
-    <div class="sheet-head">
-      <h2>Layout settings</h2>
-      <button class="sheet-close" data-close="layout-sheet" title="Close" aria-label="Close">&times;</button>
-    </div>
-    <p class="sheet-sub">
-      What is on the page, and what can be written on it. These are your working
-      settings &mdash; anything you send to students carries a copy of them. A song
-      that already uses something switched off here still opens exactly as written.
-    </p>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-        On the page
-      </div>
-      <div class="switch-list" id="layout-show"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10"/><path d="M9 20V6"/><path d="M14 20V12"/><path d="M19 20V4"/></svg>
-        Notes that can be written
-      </div>
-      <p class="card-desc">Tap the blocks to choose the range. The up and down arrows, the letter keys and harmony all stay inside it.</p>
-      <div class="range-presets chip-row" id="layout-range-presets"></div>
-      <div class="note-range" id="layout-notes"></div>
-      <div class="switch-list" id="layout-build"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        Chords on the panel
-      </div>
-      <p class="card-desc">The chord panel, the Chord Progression window and the keys only offer these places (each shows the scale’s chord on it right now).</p>
-      <div class="chip-row" id="layout-chords"></div>
-      <!-- Chords bend the keyboard (settings.js; chords.js bend) -->
-      <div class="switch-list layout-bend" id="layout-bend"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-        Note values
-      </div>
-      <p class="card-desc">Which values the value circles offer. A block counts as a quarter note until it is written, so the quarter always stays.</p>
-      <div class="chip-row value-chip-row" id="layout-values"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-        Keys
-      </div>
-      <p class="card-desc">The keys the key letter offers, and what the scale menu beside it does to the melody.</p>
-      <div class="chip-row" id="layout-keys"></div>
-      <!-- Melody follows the scale (settings.js; score.js morphToScale) -->
-      <div class="switch-list layout-scale" id="layout-scale"></div>
-    </div>
-  </div>
-</div>
+<!-- (SHEET: LAYOUT SETTINGS went 2026-12-21, the user: its On the page card is Look → Style's,
+     the rest Look → Detail — the Sound/Look popover, above) -->
 
 <!-- ============ SHEET: CHORDS — the chord chart, the time line (js/components/progression-window.js; the chart: chord-chart.js + song-wave.js + chord-rhythm.js; the chord editor: chord-focus.js + chord-notes.js; Compare: chord-compare.js; the Time Line: chord-timeline.js) ============ -->
 <div class="sheet-backdrop" id="prog-sheet">
@@ -1155,7 +1174,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg>
         What they can adjust
       </div>
-      <p class="card-desc">The bottom row &mdash; Setup · Sound/Look · Options · Present. Play, the ‹ › arrows and the Pitch · Notation · Rhythm pages always stay: they only change how the song is seen.</p>
+      <p class="card-desc">The bottom row &mdash; Setup · Sound/Look · Present. Play, the ‹ › arrows and the Pitch · Notation · Rhythm pages always stay: they only change how the song is seen.</p>
       <div class="lesson-sub">Tempo (speed up / slow down)</div>
       <div class="seg" id="sv-tempo-seg" role="group" aria-label="Tempo">
         <button class="seg-btn" data-tempo="any">Any</button>
@@ -1326,7 +1345,7 @@
       <div class="help-hand">
         <div class="help-hand-title">Parts</div>
         <p>A song can have up to four <b>parts</b> — two-, three- or four-part polyphony — each with its own line of music, its own words, its own sound and its own volume.
-          <b>Options → Parts</b> adds one; a tab for each part then sits over the page, on Pitch, Notation and Rhythm alike. The page shows one part at a time — tap a tab, or one of
+          <b>Sound → Parts</b> adds one; a tab for each part then sits over the page, on Pitch, Notation and Rhythm alike. The page shows one part at a time — tap a tab, or one of
           the small parts drawn under the tabs, to work on it; the others stay in view, small, and all of them play together. The chords are the whole song's, and so are its key changes,
           which are made on Part 1.</p>
       </div>
@@ -1348,7 +1367,7 @@
       </div>
     </div>
     <ul class="help-list">
-      <li><span class="help-key edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5 15.5 12 10 17.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>The Edit box</b>: the orange circle at the left edge opens it and closes it again. Every tool is in it, and along its top <b>Edit</b> · <b>Chords</b> switch between the tools and the chord panel, and <b>Piano</b> puts the keyboard under the music (it stays when the box closes). Under the circle, the smaller one is <b>the lock</b>, off to start (Options has it too): unlocked, the song changes whether the box is open or not; locked, nothing on the music changes until you open the box — click about safely. Locked, the box’s <b>Edit</b> tab changes the notes and its <b>Chords</b> tab changes only the chords — try chords against a melody that stays exactly where it is (Undo there only takes back chord changes). On the <b>Rhythm</b> page the circles are away while the notes are locked. The <b>Chords window</b> (double-click a chord) changes chords whatever the lock, and the Piano always plays. <b>Undo</b> and <b>Redo</b> sit under the lock. Tap a word — or double-click its note, here or on the <b>Rhythm</b> page — to type it; <span class="help-key">Space</span> moves to the next word, <span class="help-key">⌫</span> at the start goes back.</div></li>
+      <li><span class="help-key edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5 15.5 12 10 17.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>The Edit box</b>: the orange circle at the left edge opens it and closes it again. Every tool is in it, and along its top <b>Edit</b> · <b>Chords</b> switch between the tools and the chord panel, and <b>Piano</b> puts the keyboard under the music (it stays when the box closes). Under the circle, the smaller one is <b>the lock</b>, off to start (Look → Detail has it too): unlocked, the song changes whether the box is open or not; locked, nothing on the music changes until you open the box — click about safely. Locked, the box’s <b>Edit</b> tab changes the notes and its <b>Chords</b> tab changes only the chords — try chords against a melody that stays exactly where it is (Undo there only takes back chord changes). On the <b>Rhythm</b> page the circles are away while the notes are locked. The <b>Chords window</b> (double-click a chord) changes chords whatever the lock, and the Piano always plays. <b>Undo</b> and <b>Redo</b> sit under the lock. Tap a word — or double-click its note, here or on the <b>Rhythm</b> page — to type it; <span class="help-key">Space</span> moves to the next word, <span class="help-key">⌫</span> at the start goes back.</div></li>
       <li><span class="help-key edit">✎</span><div><b>Lyrics</b>, at the top of the Edit box: type or paste the words. Leave an <b>empty line</b> between the lines of the song — lines of text with no gap between them stay together in one line of music.</div></li>
       <li><span class="help-key edit">-</span><div><b>Words of more than one syllable</b> get a note for each syllable. <b>Lyrics</b> → <b>Split into syllables</b> lights every word it would split (<i>wa-ter-mel-on</i>); tap one to leave it whole (a dot: tap again for another way, like <i>ev-er-y</i>), then <b>Split</b>. Or type the hyphens yourself — <i>wa-ter-mel-on</i> in a word puts each syllable on a note; <span class="help-key">Space</span> inside a word sends the rest of it to the next note. <b>Pitch</b> keeps the word whole on its notes; <b>Notation</b> and <b>Rhythm</b> write it in syllables, with the hyphen halfway between them.</div></li>
       <li><span class="help-key edit">♩</span><div><b>Value circles</b> write the selected block on the staff and step to the next one — so a phrase is one tap per note. Tap the lit circle again for a rest; <b>Rest</b> on a block turns it grey. <b>On the last rest of a line</b> a note goes in right there, no word needed: tap a value circle, press a note on the keyboard, or press <b>+</b>. <b>Dotted</b> works before or after: on a block it lights and waits for the value you tap next. <b>Tie</b> makes the note go on for another eighth, tied — over the bar line when the note ends a bar; Tie again parts them and the held part goes quiet. Every value, Dotted, Tie and Rest here works the way the Rhythm page's circles do: the beats after the note stay where they are, and the words and notes pour through them. <span class="help-key">[</span> <span class="help-key">]</span> step the value.</div></li>
@@ -1356,15 +1375,15 @@
       <li><span class="help-key edit">×</span><div><b>On the selected note</b>, whenever the song can change: the <b>×</b> at the top of its box deletes that note in one tap (a note on its own goes with its word; <b>Undo</b> brings it back), and the <b>+</b> on its right side adds a new note after it, on the same syllable, with no word — double-tap under it to give it one.</div></li>
       <li><span class="help-key edit">♯</span><div><b>Note</b>, in the Edit box: ♯ ♭ sharpen or flatten the selected note (tap again for natural); <b>Harmony</b> adds a note two steps above it — then a coloured circle stands for each note: tap one to pick it, <b>+</b> adds another, and − takes the picked one away. On the <b>Pitch</b> page, <b>Rest</b> turns the selected block grey (tap again for the note).</div></li>
       <li><span class="help-key edit">↵</span><div><b>Lines</b>, in the Edit box: <b>New line</b> starts a line at this word, and <b>Join up</b> (on the first word of a line) joins the line to the one above. <span class="help-key">⌫</span> removes the selected syllable — press it twice, so one stray press never loses work.</div></li>
-      <li><span class="help-key edit">♪</span><div><b>Pick-ups</b> (Layout settings → 1-beat pick-up, saved with the song): every line starts with a one-beat pick-up. While the song can change, point at the bar line after a pick-up and press its <b>×</b>: the bar line goes and the pick-up joins the first bar. Or select a line’s pick-up and <b>Join up</b> moves just that beat to the end of the line above — press it again to join the whole line. <b>Delete</b> on a pick-up takes it away and puts a rest in the bar above. A new line starts with its pick-up again.</div></li>
+      <li><span class="help-key edit">♪</span><div><b>Pick-ups</b> (Look → Detail → Pick-up, saved with the song): every line starts with a one-beat pick-up. While the song can change, point at the bar line after a pick-up and press its <b>×</b>: the bar line goes and the pick-up joins the first bar. Or select a line’s pick-up and <b>Join up</b> moves just that beat to the end of the line above — press it again to join the whole line. <b>Delete</b> on a pick-up takes it away and puts a rest in the bar above. A new line starts with its pick-up again.</div></li>
       <li><span class="help-key edit">A</span><div><b>Section names</b> sit in the top corner of each line; type into them in Edit. ▲ ▼ move the line, ⧉ copies it below, × deletes it. <b>Add a line</b>, at the end of the song, starts a new one.</div></li>
       <li><span class="help-key">I</span><div><b>The Chords window</b> (Chords tab): <b>Chord Chart</b>, under the panel, opens it. Along the top the song plays as a <b>sound wave</b> (▶, round and round): tap the wave to jump, drag across it to loop just those bars. The arrow at its right opens the whole of it — the sections, the chords under it, and <b>Melody</b> · <b>Chords</b> to switch a side off — and folds it again. Under it are the song’s chords — tap one to hear it (hold it down to hear its rhythm), drag it to move it, drag it away to take it off. Each has round buttons: the one in its upper left corner opens its notes in the <b>chord editor</b> — tap a note, then ↑ ↓ (<b>Key</b> moves along the scale, <b>Chromatic</b> a half step, ⇧ an octave) or tap where it should go; faint ghost notes show where the chord’s notes can sit while a note is picked; beside the staff, <b>sus2 sus4 add9 ♭7 maj7</b> and <b>6 6/4 6/5 4/3 4/2</b> are lit when the notes make them, and a tap turns one on or off and moves the notes. The small one beside it glows <b>gold</b> and says <b>compare</b> when on; light two or more and <b>Compare</b> at the top shows them side by side, to smooth the way from one to the next (<b>Save All</b>, or <b>Let me Decide</b> to choose Save or Save as New for each). The <b>♪</b> at its bottom opens its <b>Rhythm</b>: for <b>This Chord</b> or <b>All Chords</b>, block chords (held, or a pre-built rhythm), <b>arpeggios</b> (its notes one by one — up, down, middle out, Alberti, random …) or <b>Build Your Own</b> (Rhythm Poetry’s circles, or the notes in the order you tap them). Every place the chord is in the song plays it — except a chord given a rhythm of its own in the music; <b>All Chords</b> reaches chords added later too. Under them are <b>every major and minor chord</b>, round the circle of fifths in blocks — the key’s own at the top in the middle, majors outside, their minors inside; <b>C · I</b> in the middle names them by letter or by numeral, and <b>Circle · Panel</b> under it brings back the panel’s blocks. The <b>Z X C V B</b> buttons there stay on once pressed (press again to turn one off): every chord then plays with them, and a chord dragged up takes them onto the chart. <b>Create Chord</b> builds a new one note by note. While it plays, press any chord on the board (or its key) to hear it with the song; drag a chord up onto the chart, or tap a <b>?</b> box and the chords you play next fill the boxes in turn; the round <b>+</b> opens another box. <b>Time Line</b> lays the song out in bars, its words over its chords: drag a chord on from the tray, drag a chord to move it (⌥ for a copy), stretch it by its grips, and Copy, Repeat or Delete it. Drag a <b>section</b> by its tab to move it a bar at a time (its chords go with it; past the middle of the next one they swap), or Copy, Repeat or Delete it; empty bars before or between sections are an <b>Intro</b> or <b>Interlude</b> — put chords in them, and they become a row of chords in the music. Your changes wait there until <b>Apply</b>; leave without applying and they stay as they are for when you come back (a dot on the tab). A <b>double-click</b> on a chord opens it on its own; closing it (×, Esc) takes you back to the Chord Chart or the Time Line, wherever you opened it from. A <b>double-click on a chord in the music</b> opens a smaller window for that chord: <b>Notes</b> (the chord editor) and <b>Rhythm</b> (block chords, arpeggios or your own, for that chord alone — or <b>Use the Chord Chart’s</b>).</div></li>
       <li><span class="help-key">I</span><div><b>The chord track</b> draws the chords over the words, and the bars after the melody as a chord chart. Tap a chord to hear it; the Edit box’s <b>Chords</b> tab is where they change (in Edit they only show; locked, the notes stay put there): select one and press a chord key to change it, <span class="help-key">⌫</span> to silence it, <span class="help-key">←</span> <span class="help-key">→</span> to walk the chords. <b>Double-click</b> a chord for <b>Just here</b>: change that one bar — one chord or two, any rhythm — and the progression stays as it is. Play starts from a selected chord.</div></li>
       <li><span class="help-key edit">✎</span><div><b>Change a chord</b>: while the song can change, the pencil on any chord opens its editor — root, quality, a 7th or an inversion stuck to it, its name — and <b>Back to the scale’s chord</b> undoes it. Re-chorded places are saved with the song. Under the panel, the corner shows the chord in hand and its notes; the keyboard’s Octaves and Focus sit below them.</div></li>
       <li><span class="help-key">⛶</span><div><b>Present</b> hides every control and fills the screen. Play and the step arrows stay. Press <span class="help-key">Esc</span> to come back.</div></li>
-      <li><span class="help-key">🔗</span><div><b>Sharing</b> (Library → <b>Share &amp; backup</b>). <b>Create a link</b> shares the whole app: whoever opens it gets a copy of the song with every tool. <b>Make a student version…</b> makes a smaller app instead &mdash; this one song, and only what you leave on: what they can change in the music (<b>Pitch</b>, <b>Rhythm</b>, <b>Chords</b>, <b>Lyrics</b>; adding and deleting lines needs the first three and Lyrics), what they can adjust in the bottom row (the tempo, the key, Sound, sizes and fonts, the music page, the keyboard, the chord panel, Options, Present, Save a picture) and the Library. What is off is not there at all. Your Layout settings go with it, locked. <b>Preview as a student</b> shows it first; <b>Create the link</b> or <b>Download as a file</b> sends it.
+      <li><span class="help-key">🔗</span><div><b>Sharing</b> (Library → <b>Share &amp; backup</b>). <b>Create a link</b> shares the whole app: whoever opens it gets a copy of the song with every tool. <b>Make a student version…</b> makes a smaller app instead &mdash; this one song, and only what you leave on: what they can change in the music (<b>Pitch</b>, <b>Rhythm</b>, <b>Chords</b>, <b>Lyrics</b>; adding and deleting lines needs the first three and Lyrics), what they can adjust in the bottom row (the tempo, the key, Sound, sizes and fonts, the music page, the keyboard, the chord panel, the lock and the parts, Present, Save a picture) and the Library. What is off is not there at all. Your Look → Detail settings go with it, locked. <b>Preview as a student</b> shows it first; <b>Create the link</b> or <b>Download as a file</b> sends it.
         Students hand their work back with <b>Save my work</b> at the top (if you tick Save as a file): their name first if you ask for it, then a file (<i>Song - Name.json</i>) to upload or email; their work also saves in their browser as they go. (A link to copy is turned off for now, 2026-11-17.) Open their link here &mdash; or their file in <b>Restore from a backup</b> &mdash; and choose <b>Open as they had it</b> (the same smaller app; nothing is added to your library) or <b>Open with everything</b> (it is added as a shared song, <i>Song — Name</i>, with every tool). <b>Set up for students</b>, in the Library, still makes lessons of several songs.</div></li>
-      <li><span class="help-key">♯</span><div><b>Changing key</b> — <b>Look → When the key is changed</b>. <b>Transpose</b> (to start): a key from <b>Setup</b> moves the music you are in, every note keeping its solfège; in a song that changes key, only the stretch the selected note is in (with nothing selected, the whole song). <b>Create Key Change</b>: the new key starts on the first beat of the bar the selected note is in — and stays with that note: if a rhythm change moves it, the key change moves to the start of its new bar, and any notes that cross the bar line are written in the key they land in (with ♯ ♭ as needed) so they sound as before. Everything after it is written in that key — if notes are already written there, choose <b>Transpose</b> (they move into the new key) or <b>Remain unchanged</b> (they keep their pitches, written in the new key — the chords there too). The staff writes the new key signature; the blocks show a flag with the key's name. In this mode notes can go from A♭2 to G6 in any key; the letter keys still follow the key you are in.</div></li>
+      <li><span class="help-key">♯</span><div><b>Changing key</b> — <b>Look → Style → When the key is changed</b>. <b>Transpose</b> (to start): a key from <b>Setup</b> moves the music you are in, every note keeping its solfège; in a song that changes key, only the stretch the selected note is in (with nothing selected, the whole song). <b>Create Key Change</b>: the new key starts on the first beat of the bar the selected note is in — and stays with that note: if a rhythm change moves it, the key change moves to the start of its new bar, and any notes that cross the bar line are written in the key they land in (with ♯ ♭ as needed) so they sound as before. Everything after it is written in that key — if notes are already written there, choose <b>Transpose</b> (they move into the new key) or <b>Remain unchanged</b> (they keep their pitches, written in the new key — the chords there too). The staff writes the new key signature; the blocks show a flag with the key's name. In this mode notes can go from A♭2 to G6 in any key; the letter keys still follow the key you are in.</div></li>
       <li><span class="help-key">␣</span><div><b>Spacebar</b> plays from the selected note, and stops — and the next Play carries on from where it stopped. <b>Setup</b> (the button that shows the key and the tempo) sets the key, the time signature, the scale, the tempo, the swing (None, 8th or 16th — the notes stay written straight) and the count-in; <b>Sound</b> (the speaker and eye button, with <b>Look</b>) a steady beat, the sounds, and what happens at the end.</div></li>
     </ul>
     <div class="sheet-foot">
@@ -1492,22 +1511,22 @@
 <script src="js/audio.js"></script>
 <script src="js/chords.js"></script>
 <script src="js/engrave.js?v=2026-12-17-sw1"></script>
-<script src="js/score.js?v=2026-12-17-sw1"></script>
+<script src="js/score.js?v=2026-12-21-looktabs"></script>
 <script src="js/timing.js"></script>
 <script src="js/track.js"></script>
 <script src="js/staff.js"></script>
 <script src="js/player.js?v=2026-12-17-sw1"></script>
 <script src="js/library.js"></script>
-<script src="js/components/option-pics.js?v=2026-12-20-pics"></script>   <!-- the pictures beside the Sound/Look and Options choices (2026-12-20) -->
-<script src="js/settings.js?v=2026-12-20-pics"></script>
-<script src="js/lessons.js"></script>
+<script src="js/components/option-pics.js?v=2026-12-21-looktabs"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20; Look → Detail's 2026-12-21) -->
+<script src="js/settings.js?v=2026-12-21-looktabs"></script>
+<script src="js/lessons.js?v=2026-12-21-looktabs"></script>
 <script src="js/library-boxes.js"></script>   <!-- the Library's song boxes, the Expand window and Preview (2026-11-11) -->
 <script src="js/history.js"></script>
 <script src="js/flow.js"></script>
-<script src="js/components/chord-strip.js"></script>
+<script src="js/components/chord-strip.js?v=2026-12-21-looktabs"></script>
 <script src="js/components/chord-lane.js"></script>
 <script src="js/components/keyboard-dock.js"></script>
-<script src="js/components/rhythm-panel.js?v=2026-12-17-sw1"></script>
+<script src="js/components/rhythm-panel.js?v=2026-12-21-looktabs"></script>
 <script src="js/components/beat-strip.js"></script>
 <script src="js/components/rhythm-page.js?v=2026-12-17-sw1"></script>
 <script src="js/components/lyric-hyphens.js"></script>
@@ -1517,14 +1536,14 @@
 <script src="js/components/song-wave.js"></script>
 <script src="js/components/chord-circle.js"></script>
 <script src="js/components/chord-rhythm.js"></script>
-<script src="js/components/chord-chart.js"></script>
+<script src="js/components/chord-chart.js?v=2026-12-21-looktabs"></script>
 <script src="js/components/chord-notes.js"></script>
 <script src="js/components/chord-focus.js"></script>
 <script src="js/components/chord-compare.js"></script>
 <script src="js/components/chord-timeline.js"></script>
 <script src="js/components/chord-track.js"></script>
 <script src="js/components/edit-box.js"></script>
-<script src="js/components/parts-ui.js?v=2026-12-17-sw1"></script>   <!-- PARTS: the strip over the page, Options → Parts -->
+<script src="js/components/parts-ui.js?v=2026-12-21-looktabs"></script>   <!-- PARTS: the strip over the page, Sound → Parts -->
 <script src="js/components/part-rows.js"></script>   <!-- PARTS: the other parts under the page's rows, bar for bar (staff.js render calls it) -->
 <script src="js/components/clef-menu.js"></script>   <!-- double-click a clef on Notation: treble or bass -->
 <script src="js/components/note-tools.js"></script>

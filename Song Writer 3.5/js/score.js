@@ -387,7 +387,7 @@
     if (!noteClass) return false;
     if (!can('pitch')) return false;
     if (allowedNotes().indexOf(noteClass) === -1) {
-      SW.ui.toast(M.clefFits(noteClass, 'natural') ? 'That note is outside the range in Layout settings' : M.clef().rangeNote);
+      SW.ui.toast(M.clefFits(noteClass, 'natural') ? 'That note is outside the range in Look → Detail' : M.clef().rangeNote);
       return true;
     }
     const activeNote = getActiveNote();

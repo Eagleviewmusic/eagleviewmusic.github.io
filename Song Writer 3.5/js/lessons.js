@@ -64,7 +64,7 @@
 
   const SHELL_SWITCHES = [
     { key: 'sound',      name: 'Sound options',      desc: 'Melody, chords, steady beat, count-in and what happens at the end' },
-    { key: 'view',       name: 'Look options',       desc: 'Sizes, fonts, lights, section colours, the chords and the note names — and the lock and the stage in Options' },   // 'view': View's key until 2026-10-31
+    { key: 'view',       name: 'Look options',       desc: 'Look’s sizes, fonts, lights, section colours and note names — and with them the lock, Staging and the parts' },   // 'view': View's key until 2026-10-31 (the lock, Staging and Parts were in Options until 2026-12-21)
     { key: 'strip',      name: 'Chords',             desc: 'The Digital Accordion chords, the chord progressions and the chord track (the Chords tab)' },
     { key: 'dock',       name: 'Keyboard',           desc: 'The keyboard under the song (the Keyboard tab)' },
     { key: 'sections',   name: 'Section tools',      desc: 'Moving, copying and deleting lines' },
@@ -91,8 +91,11 @@
          carries the teacher's choices, put on for this song only
          (settings.js pinLook — never written over the student's own);
          an older policy reads it as shell.view, which covered them;
-       shell.options — the Options button (also gone when nothing is left
-         in it, in a student version);
+       shell.options — what the Options button held: the lock, Staging and
+         Parts (each also goes by itself, in a student version, when it has
+         nothing to act on). The button went 2026-12-21: the lock is
+         Look → Detail's, Staging Look → Style's, Parts the Sound tab's
+         (settings.js lockOffered / stageOffered, parts-ui.js);
        save { link, file } — the Save my work button and what it offers
          (#work=~… links, .json files: kind 'student-work');
        student { askName } — their name, asked before they hand it in.
@@ -398,11 +401,15 @@
     box.appendChild(ul);
     const p = document.createElement('p');
     p.className = 'card-desc lesson-hint';
-    p.innerHTML = 'These come from your <b>Layout settings</b>, and the link carries them locked.';
+    p.innerHTML = 'These come from <b>Look → Detail</b>, and the link carries them locked.';
     const b = document.createElement('button');
     b.className = 'text-tool';
     b.textContent = 'Change them…';
-    b.addEventListener('click', () => { ui.closeSheet(sheetId || 'lesson-setup-sheet'); SW.settings.openLayoutSheet(); });
+    b.addEventListener('click', e => {
+      e.stopPropagation();   // or the document's click closes the popover this is about to open
+      ui.closeSheet(sheetId || 'lesson-setup-sheet');
+      SW.settings.openLookDetail();
+    });
     p.appendChild(document.createTextNode(' '));
     p.appendChild(b);
     box.appendChild(p);
@@ -688,9 +695,9 @@
     { shell: 'sound', name: 'Sound', desc: 'The melody, chord and part sounds and volumes, Room, At the end, the steady beat and the count-in' },
     { shell: 'view', name: 'Sizes & fonts', desc: 'Look → Scale, Text size, Lyric font' },
     { shell: 'lookPage', name: 'Music page display', desc: 'Look → Note/Box lights, Follow along, section colours, Display Note Names, and whether the chords show. Off: the way you have them now, for this song only — their own settings are left alone' },
-    { shell: 'dock', name: 'Keyboard', desc: 'The Piano button, and the keyboard’s rows in Options' },
+    { shell: 'dock', name: 'Keyboard', desc: 'The Piano button, and the keyboard’s rows in Look → Style (Staging)' },
     { shell: 'strip', name: 'Chord panel', desc: 'The Edit box’s Chords tab: the chord panel, to play chords and put them on the music' },
-    { shell: 'options', name: 'Options button', desc: 'The lock, Parts and the keyboard’s rows. It goes by itself when none of them is left. (Layout settings… is never in a student version)' },
+    { shell: 'options', name: 'Lock, Parts & Staging', desc: 'The lock (Look → Detail), Parts (in Sound) and the keyboard’s rows (Look → Style). Each goes by itself when it has nothing to act on. (The rest of Look → Detail is never in a student version)' },   // (the Options button, until 2026-12-21)
     { shell: 'present', name: 'Present', desc: 'Big and clean, filling the screen' },
     { shell: 'picture', name: 'Save a picture', desc: 'A picture of the song for printing — in the Library, so it needs Library on' }
   ];

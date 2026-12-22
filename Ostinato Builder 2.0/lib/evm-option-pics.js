@@ -373,16 +373,35 @@
     return svg(s);
   }
 
-  /* Beat numbers: 1 2 3 4 over the boxes of dots */
-  function beatNumbers(state) {
+  /* Beat numbers: 1 2 3 4 over the boxes of dots — or, with ctx.under
+     (Rhythm Poetry), as a count line under the notes */
+  function beatNumbers(state, ctx) {
     const P = pal();
     const on = state === 'on';
+    const under = !!(ctx && ctx.under);
     let s = '';
     [13, 36, 59, 82].forEach((x, i) => {
+      const filled = i % 2 ? [true, false] : [true, true];
+      if (under) {
+        s += dotsBox(x, 2, 2, P, false, filled);
+        s += i % 2 ? notes([x - 3], 30, 18, 0, P.ink) : notes([x - 6, x + 3], 30, 18, 1, P.ink);
+        if (on) s += text(x, 45, String(i + 1), 9, P.ink3);
+        return;
+      }
       if (on) s += text(x, 9, String(i + 1), 9, P.ink3);
-      s += dotsBox(x, 12, 2, P, false, i % 2 ? [true, false] : [true, true]);
+      s += dotsBox(x, 12, 2, P, false, filled);
       s += i % 2 ? notes([x - 3], 40, 28, 0, P.ink) : notes([x - 6, x + 3], 40, 28, 1, P.ink);
     });
+    return svg(s);
+  }
+
+  /* Beat dots (Rhythm Poetry): the box of circles over each beat, there or
+     not — the notes stay where they are */
+  function beatDots(state) {
+    const P = pal();
+    let s = '';
+    if (state === 'on') s += dotsBox(26, 4, 2, P, false) + dotsBox(70, 4, 2, P, false, [true, false]);
+    s += notes([19, 31], 39, 23, 1, P.ink) + notes([63], 39, 23, 0, P.ink);
     return svg(s);
   }
 
@@ -409,7 +428,147 @@
     return svg(s);
   }
 
-  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, words, lineTools };
+  /* ================= WHAT CAN BE WRITTEN (Rhythm Poetry's Look → Detail, 2026-12-21) ================= */
+
+  /* Simple time · Compound time: the note that is one beat, and what it is
+     counted in — two eighths, or three. ctx.on false = no meter of that
+     kind is offered */
+  function beatOf(state, ctx) {
+    const P = pal();
+    const compound = state === 'compound';
+    const xs = compound ? [50, 62, 74] : [56, 68];
+    let s = notes([15], 39, 22, 0, P.ink);
+    if (compound) s += '<circle cx="22.6" cy="39.6" r="1.5" fill="' + P.ink + '"/>';
+    s += line(31, 29, 38, 29, P.ink3, 1.5, ' stroke-linecap="round"') + line(31, 33, 38, 33, P.ink3, 1.5, ' stroke-linecap="round"');
+    s += dotsBox(63, 4, xs.length, P, false) + notes(xs, 39, 22, 1, P.ink);
+    return svg(faded(!ctx || ctx.on !== false, s));
+  }
+
+  /* Pickup bar: one note before bar 1, or the piece starts on bar 1 */
+  function pickup(state) {
+    const P = pal();
+    const on = state === 'on';
+    const x0 = on ? 31 : 20;
+    let s = '';
+    if (on) s += notes([9], 40, 24, 0, P.accent) + line(21.5, 17, 21.5, 44, P.ink, 1.4);
+    s += text(x0, 11, '1', 9, P.ink3);
+    s += notes([x0], 40, 24, 0, P.ink) + notes([x0 + 15, x0 + 27], 40, 24, 1, P.ink) + notes([x0 + 43], 40, 24, 0, P.ink);
+    s += line(x0 + 56, 17, x0 + 56, 44, P.ink, 1.4);
+    return svg(s);
+  }
+
+  /* How a beat can divide: the + or − beside the beat, and what the beat
+     splits into. ctx.which sixteenths · tuplets · subTuplets; ctx.compound =
+     a beat counted in three (six sixteenths · a duplet · four). Off: the
+     button is gone and the division with it */
+  function divide(state, ctx) {
+    const P = pal();
+    const on = state === 'on';
+    ctx = ctx || {};
+    const c = !!ctx.compound;
+    const spec = {
+      sixteenths: { n: c ? 6 : 4, beams: 2, plus: true },
+      tuplets: { n: c ? 2 : 3, beams: 1, num: c ? 2 : 3 },
+      subTuplets: { n: c ? 4 : 6, beams: 2, num: c ? 4 : 6 }
+    }[ctx.which] || { n: 4, beams: 2, plus: true };
+    const cx = 58, gap = 9.5;                       // the circles' own spacing: each note under its circle
+    const xs = Array.from({ length: spec.n }, (_, i) => cx - 1.5 - (spec.n - 1) * gap / 2 + i * gap);
+    let m = dotsBox(cx, 3, spec.n, P, false) + notes(xs, 41, spec.num ? 27 : 24, spec.beams, P.ink, spec.n > 4 ? 0.85 : 1);
+    if (spec.num) m += text(cx, 24, String(spec.num), 8, P.ink2);
+    let s = faded(on, m);
+    if (on) {
+      // the pair of buttons beside a beat, the one this switch gives in the accent
+      const hi = P.accent, lo = P.rest;
+      s += rect(5.5, 3, 13, 26, 6.5, 'fill="#fff" stroke="' + P.hair + '" stroke-width="1"');
+      s += line(8.9, 10, 15.1, 10, spec.plus ? hi : lo, 1.7, ' stroke-linecap="round"') + line(12, 6.9, 12, 13.1, spec.plus ? hi : lo, 1.7, ' stroke-linecap="round"');
+      s += line(8.9, 22, 15.1, 22, spec.plus ? lo : hi, 1.7, ' stroke-linecap="round"');
+    }
+    return svg(s);
+  }
+
+  /* Joining beats: a note tied over the bar line */
+  function tie() {
+    const P = pal();
+    let s = notes([14], 35, 19, 0, P.ink) + notes([33], 35, 19, 0, P.ink) + line(48, 12, 48, 41, P.ink, 1.4)
+      + notes([60], 35, 19, 0, P.ink) + notes([79], 35, 19, 0, P.ink);
+    s += '<path d="M34 40.5q13 6.5 26 0" fill="none" stroke="' + P.accent + '" stroke-width="1.7" stroke-linecap="round"/>';
+    return svg(s);
+  }
+
+  /* Easy mode: a row of coloured circles over a beat; one tap writes a whole
+     rhythm. state = how many circles (1–5); ctx.colours = the app's own */
+  function easy(state, ctx) {
+    const P = pal();
+    const cols = ctx && ctx.colours && ctx.colours.length ? ctx.colours : ['#E5484D', '#F59E0B', '#22A55B', '#2E90D9', '#8E4EC6'];
+    const n = Math.max(1, Math.min(cols.length, parseInt(state, 10) || cols.length));
+    const gap = 12.5, x0 = 48 - (n - 1) * gap / 2;
+    const lit = Math.min(1, n - 1);
+    let s = rect(x0 - 9, 3, (n - 1) * gap + 18, 15, 7.5, 'fill="#fff" stroke="' + P.hair + '" stroke-width="1"');
+    for (let i = 0; i < n; i++) s += '<circle cx="' + n2(x0 + i * gap) + '" cy="10.5" r="4.6" fill="' + cols[i] + '"' + (i === lit ? '' : ' opacity=".3"') + '/>';
+    s += notes([41, 53], 42, 27, 1, P.ink);
+    return svg(s);
+  }
+
+  /* ================= THE SECTIONS (Ostinato Builder's Look → Style, 2026-12-21) ================= */
+
+  /* How the sections follow one another. state: one (a single section, and
+     the way to a second) · continuous (1 → 2 → 3) · loop (the one on screen
+     goes round and round) · arranged (an order: 1 ×2 → 2 → 1). ctx.n = how
+     many sections (2–4); ctx.end 'repeat' | 'stop' (continuous, arranged);
+     ctx.order = [[section, times], …] (arranged; at most four are drawn) */
+  function sections(state, ctx) {
+    const P = pal();
+    ctx = ctx || {};
+    const Y = 13, BH = 16, cy = Y + BH / 2, yb = Y + BH;
+    const draw1 = (x, w, label, on, times) => {
+      let s = rect(x, Y, w, BH, 4.5, on
+        ? 'fill="' + P.soft + '" stroke="' + P.sound + '" stroke-width="1.5"'
+        : 'fill="#fff" stroke="' + P.hair + '" stroke-width="1.1"');
+      s += text(x + w / 2, Y + 11.8, label, 10, on ? P.accent : P.ink2);
+      if (times > 1) s += text(x + w / 2, Y - 3, '×' + times, 7.5, P.accent);
+      return s;
+    };
+    if (state === 'one') {
+      return svg(draw1(24, 16, '1', true)
+        + rect(56, Y, 16, BH, 4.5, 'fill="none" stroke="' + P.ink3 + '" stroke-width="1.2" stroke-dasharray="3 2.4"')
+        + text(64, Y + 12.2, '+', 11, P.ink3));
+    }
+    let steps;                                       // [label, times]
+    if (state === 'arranged' && ctx.order && ctx.order.length) {
+      steps = ctx.order.slice(0, 4).map(st => [String(st[0] + 1), st[1]]);
+      if (ctx.order.length > 4) steps[3] = ['…', 1];
+    } else {
+      steps = Array.from({ length: Math.max(2, Math.min(4, ctx.n || 2)) }, (_, i) => [String(i + 1), 1]);
+    }
+    const BW = steps.length > 3 ? 14 : 16, GAP = steps.length > 3 ? 7 : 9;
+    const total = steps.length * BW + (steps.length - 1) * GAP;
+    const stops = state !== 'loop' && ctx.end === 'stop';
+    const x0 = (W - total - (stops ? 10 : 0)) / 2;       // (room for the stop square after the last one)
+    let s = '';
+    steps.forEach((st, i) => {
+      const x = x0 + i * (BW + GAP);
+      s += draw1(x, BW, st[0], state === 'loop' ? i === 0 : true, st[1]);
+      if (state !== 'loop' && i < steps.length - 1) {
+        s += line(x + BW + 1.5, cy, x + BW + GAP - 4.5, cy, P.accent, 1.4, ' stroke-linecap="round"') + arrowHead(x + BW + GAP - 1, cy, 'right', P.accent);
+      }
+    });
+    const curve = d => '<path d="' + d + '" fill="none" stroke="' + P.accent + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    if (state === 'loop') {
+      // the section on screen comes back round to its own start
+      const cx = x0 + BW / 2;
+      s += curve('M' + n2(cx + 6) + ' ' + (yb + 2.5) + 'v2a6 6 0 0 1 -12 0v-.5') + arrowHead(cx - 6, yb + 1.5, 'up', P.accent);
+    } else if (stops) {
+      s += rect(x0 + total + 3, cy - 3.5, 7, 7, 1.6, 'fill="' + P.accent + '"');
+    } else {
+      // round again: from the last one's end back under the row to the first
+      const xl = x0, xr = x0 + total;
+      s += curve('M' + n2(xr + 1.5) + ' ' + cy + 'h2.5q3.5 0 3.5 3.5v9q0 3.5 -3.5 3.5H' + n2(xl - 4) + 'q-3.5 0 -3.5 -3.5v-9q0 -3.5 3.5 -3.5h.5')
+        + arrowHead(xl - 0.5, cy, 'right', P.accent);
+    }
+    return svg(s);
+  }
+
+  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, beatDots, words, lineTools, beatOf, pickup, divide, tie, easy, sections };
 
   function draw(kind, state, ctx) { return DRAW[kind] ? DRAW[kind](state, ctx || {}) : ''; }
 

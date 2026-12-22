@@ -267,7 +267,7 @@
       const cells = row.filter(cell => offered.indexOf(cell.place) !== -1).map(cell => blockHtml(C.entry(cell.place), cell.w)).join('');
       if (cells) rows += '<div class="crow">' + cells + '</div>';
     });
-    return '<div class="strip-tower" data-rows="' + (rows.match(/class="crow"/g) || []).length + '">' + (rows || '<p class="strip-empty">No chords in this set are switched on in Layout settings</p>') + '</div>';
+    return '<div class="strip-tower" data-rows="' + (rows.match(/class="crow"/g) || []).length + '">' + (rows || '<p class="strip-empty">No chords in this set are switched on in Look → Detail</p>') + '</div>';
   }
   function render() {
     const set = C.panelSet(), next = C.nextPanelSet();
@@ -390,7 +390,7 @@
       return playShown(i, source, holder, later);
     }
     if (C.offered().indexOf(place) === -1) {
-      if (C.entry(place)) ui.toast(C.placeShown(place) ? 'That chord is switched off in Layout settings' : 'That chord is outside the ' + C.CHORD_SETS[C.setIndex()].name + ' set — tap ' + setButton() + ' for more');
+      if (C.entry(place)) ui.toast(C.placeShown(place) ? 'That chord is switched off in Look → Detail' : 'That chord is outside the ' + C.CHORD_SETS[C.setIndex()].name + ' set — tap ' + setButton() + ' for more');
       return;
     }
     const id = holder !== undefined ? C.holdPlace(place, holder, source || 'strip') : C.playPlace(place, source || 'strip');

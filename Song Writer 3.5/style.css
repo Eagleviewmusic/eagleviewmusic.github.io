@@ -1806,27 +1806,105 @@ body:not(.editing) #textEditorBtn { display: none; }
 .setup-fixed:empty { display: none; }
 .setup-switches:not(:empty) { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--hairline); }
 
-/* ---- SOUND / LOOK: two tabs, on top while the pane scrolls ---- */
-.sl-tabs { position: sticky; top: -14px; z-index: 2; margin: -14px -14px 6px; padding: 10px 14px 8px; border-radius: 0; background: var(--surface); box-shadow: 0 1px 0 var(--hairline); }
+/* ---- SOUND / LOOK: two tabs, on top while the pane scrolls ----
+   Under Look, three of its own — Size · Style · Detail (2026-12-21, the
+   user: as Rhythm Poetry's of the day before; Look was one pane until
+   then, and Options and a Layout settings sheet stood apart). The two
+   rows stay on top together. */
+.sl-head {
+  position: sticky; top: -14px; z-index: 5;
+  display: flex; flex-direction: column; gap: 8px;
+  margin: -14px -14px 6px; padding: 10px 14px 8px;
+  background: var(--surface); box-shadow: 0 1px 0 var(--hairline);
+}
+.sl-head.empty { display: none; }
+.sl-tabs { padding: 0; border-radius: 0; background: none; }
 .sl-tabs .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 10px; font-size: 14px; background: var(--paper-2); }
 .sl-tabs .seg-btn + .seg-btn { margin-left: 4px; }
 .sl-tabs .seg-btn svg { width: 17px; height: 17px; flex: none; }
 .sl-tabs .seg-btn.active { background: var(--accent); color: #fff; box-shadow: none; }
+.sl-tabs.single, .look-tabs.single { display: none; }
+/* Look's own three: the quieter kind of tab, so the two rows read as one over the other */
+.look-tabs .seg-btn { padding: 7px 10px; font-size: 13.5px; }
+.look-tabs .seg-btn[hidden] { display: none; }
 .sl-pane[hidden] { display: none; }
 .sl-pane > .popover-title:first-child { margin-top: 10px; }
-/* Look was about 800 px tall in one column: at 1280×800 Display Note Names sat below the fold
-   and the popover grew up over the top bar (bug report L21, 2026-11-22). On a screen up to
-   1000 px tall, both panes take two columns — Look: the sizes | Music Page; Sound: what you
-   hear | how it sounds — so they come out about half as tall. */
-@media (min-width: 721px) and (max-height: 1000px) {
+#look-pane .switch-list { margin-top: 2px; }
+/* How this works: Options' last line until 2026-12-21, now under every tab */
+.sl-foot { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+.help-only .sl-foot { margin-top: 0; padding-top: 0; border-top: 0; }   /* a lesson took every tab: the help is all there is */
+
+/* DETAIL (2026-12-21; Rhythm Poetry's, the user: "equally as nice" as Size
+   and Style). The Layout settings sheet's cards are gone: the lock on top,
+   then headings, rows with pictures, and one kind of tile for everything
+   ticked several at a time — the note values, the chord places, the keys. */
+#detail-lock:not(.policy-off) + #detail-layout { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+#look-detail .detail-note { margin: 0 2px 2px; font-size: 12.5px; }
+#look-detail .detail-tip { margin: -3px 2px 8px; }
+#look-detail .detail-more { margin: 0 10px 2px; }
+/* a heading with its choice on the same line (Notes that can be written: the ranges) */
+#look-detail .detail-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: 12px 0 9px; }
+#look-detail .detail-head .popover-title { margin: 0 2px; }
+#look-detail .detail-head .chip { height: 30px; padding: 0 10px; font-size: 12.5px; }
+#look-detail .range-presets { margin: 0; }
+#look-detail .detail-cols { display: grid; grid-template-columns: minmax(0, 1fr); }
+#look-detail .detail-rule { margin-top: 12px; border-top: 1px solid var(--hairline); }
+#look-detail .detail-col > .popover-title:first-child { margin-top: 14px; }
+#look-detail .layout-bend { margin-top: 4px; }
+/* the twenty-two rungs, as the blocks they are */
+#look-detail .note-range { margin: 0 0 6px; padding: 10px 8px 6px; border: 0; background: var(--paper-2); }
+.detail-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 5px; margin: 0 0 6px; }
+.detail-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: 0; height: 54px; padding: 0 3px;
+  border: 1.5px solid transparent; border-radius: 9px;
+  background: var(--paper-2); color: var(--ink);
+  font-size: 13px; font-weight: 800; line-height: 1.1;
+  transition: background .12s, border-color .12s;
+}
+.detail-tile > * { opacity: .3; transition: opacity .12s; }
+.detail-tile:hover { border-color: var(--hairline-2); }
+/* ticked, several at a time: the soft fill and the ink stay readable with every one of them on, as they start */
+.detail-tile.active {
+  background: var(--accent-soft);
+  border-color: #D9A3D2;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--surface));
+}
+.detail-tile.active > * { opacity: 1; }
+/* the one that always stays (the quarter note) */
+.detail-tile.static, .detail-tile.static.active { border-style: dashed; border-color: var(--hairline-2); background: none; cursor: default; }
+.value-tile .engraving { height: 28px; width: auto; }
+.chord-tile .tile-swatch { width: 20px; height: 5px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.chord-tile .tile-name { font-size: 13.5px; white-space: nowrap; }
+.chord-tile .tile-name .figs { font-size: .62em; }
+.key-tiles { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+.key-tile { height: 42px; }
+.key-tile .tile-key { font-family: var(--font-signature); font-size: 17px; font-weight: 900; color: var(--kc, var(--ink)); }
+
+/* Wider than a phone, the popover is one width whatever it holds — so the
+   tabs stay under the finger from one to the next — and Sound, Size and
+   Style each run in two columns (Sound: what you hear, the parts | how it
+   sounds; Size: the music | the words; Style: the words, lights and names
+   | On the page, Staging). Detail lays itself out (above): the notes
+   across both, then two columns twice. Until 2026-12-21 this was for
+   screens up to 1000 px tall only (bug report L21, 2026-11-22: Look, about
+   800 px tall in one column, grew up over the top bar). */
+@media (min-width: 721px) {
   #soundlook-popover { width: min(700px, calc(100vw - 24px)); }   /* 620 until the pictures beside the options took room (2026-12-20) */
   #soundlook-popover .sl-pane { columns: 2; column-gap: 22px; }
   #soundlook-popover .sl-pane > * { break-inside: avoid; }
-  #look-page-title, #sound-switches + .popover-title { break-before: column; margin-top: 10px; }
+  #sound-how-title, #text-size-head, #look-onpage-title,
+  #look-onpage-title.policy-off ~ #stage-title { break-before: column; margin-top: 10px; }
+  #soundlook-popover #look-detail { columns: auto; }
+  #look-detail .detail-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; }
+  #look-detail .detail-pairs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 22px; }
+  #look-detail .detail-lock { width: calc(50% - 11px); }
+  /* a lesson that leaves the popover only its help: one narrow column */
+  #soundlook-popover.help-only { width: 340px; }
 }
 /* and a toolbar's popover never covers the top bar (core.js positionPopover lets it reach 12 px
    from the top): the room between the two bars, less a little air */
-#setup-popover:not(.pinned), #soundlook-popover:not(.pinned), #options-popover:not(.pinned) {
+#setup-popover:not(.pinned), #soundlook-popover:not(.pinned) {
   max-height: calc(100dvh - var(--topbar-h) - var(--toolbar-real) - 16px) !important;
 }
 
@@ -2241,7 +2319,7 @@ html.stand-embed body { cursor: default; }
 .status-msg { font-size: 13px; font-weight: 700; color: var(--good); margin-left: 6px; }
 .status-msg.error { color: var(--danger); }
 
-/* ---- layout settings ---- */
+/* ---- the layout's controls (Look → Detail; a Layout settings sheet until 2026-12-21) ---- */
 .note-range { display: flex; align-items: flex-end; gap: 3px; padding: 10px 6px 6px; margin: 10px 0 8px; border-radius: var(--r-md); background: var(--paper); border: 1px solid var(--hairline); overflow-x: auto; }
 /* twenty-two rungs since 2026-10-31: a little narrower, so they fit a laptop's sheet without scrolling */
 .range-block { flex: 1 1 0; min-width: 20px; display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: .28; transition: opacity .13s; }
@@ -2249,9 +2327,6 @@ html.stand-embed body { cursor: default; }
 .range-bar { width: 100%; max-width: 26px; height: calc(var(--h) * .42px); border-radius: 5px; background: var(--c); }
 .range-name { font-size: 10.5px; font-weight: 800; color: var(--ink-2); }
 .range-presets { margin-top: 4px; }
-.value-chip-row .chip { height: 44px; color: var(--ink); }
-.value-chip-row .chip.active { color: #fff; }
-.value-chip .engraving { height: 26px; width: auto; }
 
 /* ---- set up for students ---- */
 .lesson-sub { font-family: var(--font-round); font-size: 13px; font-weight: 700; color: var(--ink-2); letter-spacing: .02em; margin: 15px 0 7px; }
@@ -2394,7 +2469,7 @@ body.capturing:not(.capture-colour) .line-label { background: #f2f2f2; }
   .side-tab { padding: 8px 13px; }
   .side-tab span { display: none; }
 }
-/* Phones: one row since 2026-10-31 (Play · Setup · Sound/Look · Options · Present · ‹ ›, icons only);
+/* Phones: one row since 2026-10-31 (Play · Setup · Sound/Look · Present · ‹ ›, icons only; Options too until 2026-12-21);
    the family's two-row toolbar until then (Rhythm Poetry's .toolbar-break). */
 @media (max-width: 720px) {
   :root { --topbar-h: 54px; --toolbar-h: 64px; --play: 48px; --step: 44px; --btn-h: 40px; --square: 42px; }
@@ -2635,7 +2710,6 @@ body.capturing:not(.capture-colour) .line-label { background: #f2f2f2; }
 #mods-body .lesson-sub { margin-top: 12px; }
 #mods-body .btn { align-self: flex-start; margin-top: 12px; }
 .chip-key { font-size: 9.5px; font-weight: 900; opacity: .7; letter-spacing: .04em; }
-.layout-scale, .layout-bend { margin-top: 12px; }
 @media (max-width: 720px) {
   .editor-row { grid-template-columns: 1fr; gap: 6px; }
   .editor-label { padding-top: 0; }
@@ -4039,7 +4113,7 @@ body.rhythm-fixed .rhythm-page .rp-notes { margin-top: 0; }
 /* ==========================================================================
    PARTS (2026-11-03) — js/parts.js, js/components/parts-ui.js
    The strip over the page: a tab for each part, the other parts small.
-   Options → Parts: the tabs again, the part's name, sound and volume.
+   Sound → Parts (Options → Parts until 2026-12-21): the tabs again, the part's name, sound and volume.
    A first, plain look; the structure is what matters here.
    ========================================================================== */
 .part-strip { margin: 8px 12px 4px; display: flex; flex-direction: column; gap: 6px; }
@@ -4084,7 +4158,7 @@ body.capturing #part-strip { display: none; }
 .np-pick.on { background: var(--accent-soft); }
 .np-pick.on b { color: var(--accent); }
 .np-outcome { margin: 12px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.45; min-height: 2.9em; }
-/* Options → Parts */
+/* Sound → Parts */
 .parts-block { display: flex; flex-direction: column; gap: 8px; }
 .parts-block[hidden] { display: none; }
 .pt-card { padding: 8px 12px 10px; border-radius: var(--r-md); background: var(--paper-2); display: flex; flex-direction: column; gap: 8px; }

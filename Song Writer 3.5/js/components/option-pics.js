@@ -18,8 +18,9 @@
    yellow box and Do-coloured glow (staff.js markBox / glowAt), the section
    colours (core.js LINE_COLORS), the keyboard's lit keys (keyboard-dock.js
    paint: a melody key full colour with its lamp, a chord's keys a pale
-   wash with a full-colour lip). Layout settings get none yet (the user
-   is redoing them first).
+   wash with a full-colour lip). The layout's switches got theirs on
+   2026-12-21, when Layout settings became Look → Style's On the page and
+   Look → Detail (LOOK → STYLE: ON THE PAGE and LOOK → DETAIL, below).
    ========================================================================== */
 (function () {
   'use strict';
@@ -288,7 +289,143 @@
     return svg(s);
   }
 
-  /* ================= OPTIONS ================= */
+  /* Text size: the words under the notes, as big as the slider says (ctx.pct), in the lyric font (ctx.font) */
+  function textSize(state, ctx) {
+    const top = 4, g = 3.2;
+    const size = Math.max(5.5, Math.min(19, 8.2 * (ctx.pct || 100) / 100));
+    const font = String(ctx.font || 'Nunito, sans-serif').replace(/"/g, "'");
+    const word = (x, t) => '<text x="' + x + '" y="' + n2(24.5 + size * 0.78) + '" text-anchor="middle" font-family="' + font + '" font-size="' + n2(size) + '" font-weight="700" fill="' + INK + '">' + t + '</text>';
+    let s = staff(4, 92, top, g);
+    s += note(28, 1, top, g, col('F'), { len: 12 }) + note(66, 3, top, g, col('A'), { len: 12 });
+    s += word(28, 'Twin') + word(66, 'kle');
+    return svg(s);
+  }
+
+  /* ================= LOOK → STYLE: ON THE PAGE (Layout settings' first card until 2026-12-21) ================= */
+
+  /* Section titles: the A, B … name at the top of each line, or no name */
+  function sectionTitles(state) {
+    const on = state === 'on';
+    const top = 24, g = 3.4;
+    let s = '<rect x="2" y="5" width="92" height="39" rx="5" fill="' + SECTIONS[0] + '"/>';
+    if (on) s += '<rect x="6" y="8.5" width="15" height="10.5" rx="3" fill="#fff" stroke="' + ACCENT + '" stroke-width="1.1"/>' + label(13.5, 16.6, 'A', 8, ACCENT);
+    s += staff(8, 90, top, g);
+    [[18, 0, 'E'], [34, 2, 'G'], [50, 4, 'B'], [66, 3, 'A'], [82, 2, 'G']].forEach(([x, p, l]) => { s += dot(x, yAt(top, g, p), col(l), 2.4); });
+    return svg(s);
+  }
+
+  /* Bar numbers: a small number over the first note of each bar */
+  function barNumbers(state) {
+    const on = state === 'on';
+    const top = 17, g = 5;
+    const bar = x => '<line x1="' + x + '" y1="' + top + '" x2="' + x + '" y2="' + (top + 4 * g) + '" stroke="' + INK + '" stroke-width=".9"/>';
+    let s = staff(4, 92, top, g) + bar(48) + bar(91.5);
+    s += note(14, 0, top, g, col('E'), { len: 12 }) + note(32, 2, top, g, col('G'), { len: 12 });
+    s += note(60, 3, top, g, col('A'), { len: 12 }) + note(78, 1, top, g, col('F'), { len: 12 });
+    if (on) s += label(12, 9.5, '1', 9, ACCENT) + label(58, 9.5, '2', 9, ACCENT);
+    return svg(s);
+  }
+
+  /* Letter keys on the chord panel: the F D S … each chord is played with, on its block or not */
+  function keycaps(state) {
+    const on = state === 'on';
+    let s = '';
+    [[5, 'C', 'I', 'F'], [35, 'G', 'V', 'D'], [65, 'F', 'IV', 'S']].forEach(([x, l, roman, key]) => {
+      s += '<rect x="' + x + '" y="9" width="26" height="31" rx="6" fill="' + col(l) + '"/>';
+      s += '<text x="' + (x + 13) + '" y="' + (on ? 33 : 29.5) + '" text-anchor="middle" font-family="\'Noto Serif\', Georgia, serif" font-size="12" font-weight="700" fill="#fff">' + roman + '</text>';
+      if (on) s += '<rect x="' + (x + 7.5) + '" y="12" width="11" height="10" rx="2.6" fill="#fff" fill-opacity=".94"/>' + label(x + 13, 19.8, key, 7.5, INK);
+    });
+    return svg(s);
+  }
+
+  /* ================= LOOK → DETAIL (the Layout settings sheet until 2026-12-21) ================= */
+
+  /* Pick-up (first line): one note before bar 1, or the song starts on bar 1 */
+  function pickup(state) {
+    const on = state === 'on';
+    const top = 17, g = 5;
+    const bar = x => '<line x1="' + x + '" y1="' + top + '" x2="' + x + '" y2="' + (top + 4 * g) + '" stroke="' + INK + '" stroke-width=".9"/>';
+    const x0 = on ? 36 : 16;
+    let s = '';
+    if (on) s += '<rect x="5" y="' + (top - 9) + '" width="19" height="' + (4 * g + 16) + '" rx="5" fill="' + EDIT + '" opacity=".16"/>';
+    s += staff(4, 92, top, g);
+    if (on) s += note(13, 2, top, g, col('G'), { len: 12 }) + bar(26);
+    s += label(x0 - 2, 9.5, '1', 9, SOFT);
+    s += note(x0, 4, top, g, col('B'), { len: 12, down: true }) + note(x0 + 19, 3, top, g, col('A'), { len: 12 }) + note(x0 + 38, 1, top, g, col('F'), { len: 12 });
+    s += bar(91.5);
+    return svg(s);
+  }
+
+  // an accidental in front of a note, in the accent colour
+  const sign = (x, top, g, p, t) => '<text x="' + x + '" y="' + n2(yAt(top, g, p) + (t === '♭' ? 3 : 3.7)) + '" text-anchor="middle" font-family="\'Noto Serif\', Georgia, serif" font-size="12" font-weight="700" fill="' + ACCENT + '">' + t + '</text>';
+
+  /* Sharps and flats: the ♯ ♭ buttons, or the plain notes of the key */
+  function accidentals(state) {
+    const on = state === 'on';
+    const top = 13, g = 5;
+    let s = staff(4, 92, top, g);
+    s += note(30, 1, top, g, col('F'), { len: 13 }) + note(72, 4, top, g, col('B'), { len: 13, down: true });
+    if (on) s += sign(19.5, top, g, 1, '♯') + sign(62, top, g, 4, '♭');
+    return svg(s);
+  }
+
+  /* Rests: a silence between the notes, or notes only */
+  function rests(state) {
+    const on = state === 'on';
+    const top = 13, g = 5;
+    let s = staff(4, 92, top, g);
+    s += note(20, 0, top, g, col('E'), { len: 13 }) + note(76, 2, top, g, col('G'), { len: 13 });
+    // a quarter rest, drawn
+    const r = '<path d="M45.5 15.5l5 6.2-3.6 4.6 4.4 5.4q-5.2-1.6-5.6 2.6" fill="none" stroke="' + (on ? ACCENT : INK) + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+    s += on ? r : '<g opacity=".16">' + r + '</g>';
+    return svg(s);
+  }
+
+  /* Harmony: notes stacked on the same beat, or one note at a time */
+  function harmony(state) {
+    const on = state === 'on';
+    const top = 14, g = 5;
+    let s = staff(4, 92, top, g);
+    const pair = (x, p, l, p2, l2) => {
+      let m = note(x, p, top, g, col(l), { len: on ? 20 : 13 });
+      const up = note(x, p2, top, g, col(l2), { stem: false });
+      return m + (on ? up : '<g opacity=".16">' + up + '</g>');
+    };
+    s += pair(26, 0, 'E', 2, 'G') + pair(66, 1, 'F', 3, 'A');
+    return svg(s);
+  }
+
+  /* Connected notes: several notes on one syllable, or a note for each */
+  function connected(state) {
+    const on = state === 'on';
+    const top = 6, g = 4.6;
+    let s = staff(4, 92, top, g);
+    s += note(22, 2, top, g, col('G'), { len: 12 });
+    const second = note(44, 3, top, g, col('A'), { len: 12 });
+    s += on ? second : '<g opacity=".16">' + second + '</g>';
+    s += note(74, 1, top, g, col('F'), { len: 12 });
+    if (on) {
+      const y = yAt(top, g, 2) + 4.5;
+      s += '<path d="M22 ' + n2(y) + 'Q33 ' + n2(y + 6.5) + ' 44 ' + n2(y - 1) + '" fill="none" stroke="' + ACCENT + '" stroke-width="1.5" stroke-linecap="round"/>';
+      s += '<line x1="31" y1="42.5" x2="47" y2="42.5" stroke="' + SOFT + '" stroke-width="1" stroke-linecap="round"/>';
+    }
+    s += label(22, 45, 'Glo', 9, SOFT) + label(74, 45, 'ry', 9, SOFT);
+    return svg(s);
+  }
+
+  /* Melody follows the scale: C major to C minor turns mi into me, or the notes stay */
+  function scaleMorph(state) {
+    const on = state === 'on';
+    const top = 6, g = 5;
+    const halo = ' paint-order="stroke" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"';
+    let s = staff(4, 92, top, g);
+    s += note(22, -2, top, g, col('C'), { len: 15 }) + note(46, -1, top, g, col('D'), { len: 15 }) + note(74, 0, top, g, col('E'), { len: 15 });
+    if (on) s += sign(63.5, top, g, 0, '♭');
+    s += label(22, 45, 'do', 10, col('C'), halo) + label(46, 45, 're', 10, col('D'), halo) + label(74, 45, on ? 'me' : 'mi', 10, on ? ACCENT : col('E'), halo);
+    return svg(s);
+  }
+
+  /* ================= THE LOCK, STAGING (Options' until 2026-12-21) ================= */
 
   /* Lock the score unless the Edit box is open: locked, the notes stay put;
      open, a note can be moved */
@@ -345,8 +482,35 @@
     return svg(s);
   }
 
-  const DRAW = { scale, light, follow, colours, keyMode, names, melody, chords, beat, hearHidden, atEnd, lock, kbLights };
-  const DARK = { kbLights: true };
+  /* Chords bend the keyboard: V/V in C is D F♯ A — on, the F♯ key takes
+     F's colour and a white ring (fa plays F♯); off, the keyboard keeps to
+     the scale and fa stays F */
+  function chordBend(state) {
+    const on = state === 'on';
+    const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+    const KW = 13.3, X0 = 1.5, Y0 = 1.5, KH = 45, BW = 7.6, BH = 27;
+    const lit = on ? ['D', 'A'] : ['D', 'F', 'A'];
+    let s = '';
+    letters.forEach((l, i) => {
+      const x = n2(X0 + i * KW), w = n2(KW - 0.7);
+      const c = col(l), isLit = lit.indexOf(l) > -1;
+      s += '<rect x="' + x + '" y="' + Y0 + '" width="' + w + '" height="' + KH + '" rx="1.6" fill="#FEFDFF" stroke="#ADA8B8" stroke-width=".5"/>';
+      if (isLit) {
+        s += '<rect x="' + x + '" y="' + Y0 + '" width="' + w + '" height="' + KH + '" rx="1.6" fill="' + mixHex(c, '#FEFDFF', 0.42) + '"/>';
+        s += '<rect x="' + x + '" y="' + (Y0 + KH - 3.6) + '" width="' + w + '" height="3.6" fill="' + c + '"/>';
+      }
+    });
+    [0, 1, 3, 4, 5].forEach(i => {
+      const x = n2(X0 + (i + 1) * KW - BW / 2 - 0.35);
+      const bent = on && i === 3;      // F♯
+      s += '<rect x="' + x + '" y="' + Y0 + '" width="' + BW + '" height="' + BH + '" rx="1.2" fill="' + (bent ? col('F') : '#141217') + '"' + (bent ? ' stroke="#fff" stroke-width="1.5"' : '') + '/>';
+    });
+    return svg(s);
+  }
+
+  const DRAW = { scale, textSize, light, follow, colours, keyMode, names, melody, chords, beat, hearHidden, atEnd, lock, kbLights,
+    sectionTitles, barNumbers, keycaps, pickup, accidentals, rests, harmony, connected, scaleMorph, chordBend };
+  const DARK = { kbLights: true, chordBend: true };
 
   const last = {};
   function mount(el, kind, state, ctx) {

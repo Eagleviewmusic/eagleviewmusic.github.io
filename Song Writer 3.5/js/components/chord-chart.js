@@ -175,7 +175,7 @@
         const cells = row.filter(cell => offered.indexOf(cell.place) !== -1).map(cell => SW.chordStrip.blockHtml(C.entry(cell.place), cell.w, { noEdit: true })).join('');
         if (cells) rows += '<div class="crow">' + cells + '</div>';
       });
-      top = '<div class="strip-tower">' + (rows || '<p class="strip-empty">No chords in this set are switched on in Layout settings</p>') + '</div>';
+      top = '<div class="strip-tower">' + (rows || '<p class="strip-empty">No chords in this set are switched on in Look → Detail</p>') + '</div>';
     }
     const pick = circleOk() ? '<div class="seg cc-boardpick" role="group" aria-label="The chords as">' +
       '<button type="button" class="seg-btn' + (circle ? ' active' : '') + '" data-cboard="circle" aria-pressed="' + circle + '" title="Every major and minor chord, round the circle of fifths">Circle</button>' +
@@ -313,7 +313,7 @@
   }
   function holdPlace(place, holder) {
     if (C.offered().indexOf(place) === -1) {
-      ui.toast(C.placeShown(place) ? 'That chord is switched off in Layout settings' : 'That chord is outside the ' + C.CHORD_SETS[C.setIndex()].name + ' set — the set button on the panel shows more');
+      ui.toast(C.placeShown(place) ? 'That chord is switched off in Look → Detail' : 'That chord is outside the ' + C.CHORD_SETS[C.setIndex()].name + ' set — the set button on the panel shows more');
       return false;
     }
     release(holder);

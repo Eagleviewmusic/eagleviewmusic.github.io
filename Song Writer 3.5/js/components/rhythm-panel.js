@@ -301,7 +301,7 @@
     if (!SW.score.isNotated(stack)) {
       // the block circle again: the block's rest (and back)
       if (SW.settings.can('rest')) SW.score.toggleRestOnCurrentNote();
-      else SW.ui.toast('Rests are switched off in Layout settings');
+      else SW.ui.toast('Rests are switched off in Look → Detail');
       render();
       return;
     }
@@ -345,7 +345,7 @@
       }
       restPending = false;
       dotPending = false;
-      if (SW.settings.allowedValues().indexOf(id) === -1) { SW.ui.toast('That value is switched off in Layout settings'); render(); return; }
+      if (SW.settings.allowedValues().indexOf(id) === -1) { SW.ui.toast('That value is switched off in Look → Detail'); render(); return; }
       SW.score.insertRestAfterCurrent(id);
       render();
       return;
@@ -355,7 +355,7 @@
       if (SW.score.noteOnSelectedRest()) { render(); return; }
       // RP's EASY rule: the lit one again makes the same-length rest
       if (SW.settings.can('rest')) SW.score.toggleRestOnCurrentNote();
-      else SW.ui.toast('Rests are switched off in Layout settings');
+      else SW.ui.toast('Rests are switched off in Look → Detail');
       render();
       return;
     }

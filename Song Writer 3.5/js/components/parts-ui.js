@@ -28,16 +28,18 @@
    went the same day: the user did not want them; the other parts are
    drawn at full size by part-rows.js and the Rhythm page.)
 
-   OPTIONS → PARTS (#parts-block in the Options popover, the user's
-   choice of home for it): the same tabs, "Add a part" (up to four), and
-   for the part on the page its name, its sound (its own, or Sound →
-   Melody's), its volume and "Remove". Adding, removing and the settings
+   SOUND → PARTS (#parts-block in the Sound/Look popover's Sound tab since
+   2026-12-21, the user: "the Parts section will appear in the Sound
+   category" — in the Options popover until then, which is gone): the
+   same tabs, "Add a part" (up to four), and for the part on the page its
+   name, its sound (its own, or the Melody's beside it), its volume and
+   "Remove". Adding, removing and the settings
    are edits (one Undo step each), so they need the song to be editable
    (S.editing); choosing which part is on the page never is.
 
    A NEW PART (#newpart-sheet, later the same day — the user: "ask if
    they want to copy the notes/rhythm/text from another part"): Add a
-   part (the strip's + or Options') opens a small window first — copy
+   part (the strip's + or Sound → Parts') opens a small window first — copy
    from which part, and any of Notes · Rhythm · Words (each on its own;
    none = an empty part). SW.parts.add({ from, notes, rhythm, words })
    does the copying (parts.js copySyllables); the choice is remembered
@@ -58,13 +60,16 @@
 
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const can = what => !SW.settings || SW.settings.can(what);
-  /* A STUDENT VERSION (2026-11-15): Options → Parts is there when the song
+  /* A STUDENT VERSION (2026-11-15): Sound → Parts is there when the song
      can be built (adding or removing a part needs the notes, the rhythm and
      the words), or when Sound is on and the song has parts — then only each
-     part's sound and volume (toneEditable). In a lesson: with Look options. */
+     part's sound and volume (toneEditable). In a lesson: with Look options.
+     Either way it goes with what was the Options button (shell.options),
+     whose popover it was in until 2026-12-21. */
   const inVersion = () => !!(SW.lessons && SW.lessons.isStudentVersion && SW.lessons.isStudentVersion());
-  const allowed = () => !inVersion() ? (!SW.lessons || SW.lessons.shellAllows('view'))
-    : can('structure') || (SW.lessons.shellAllows('sound') && P.count() > 1);
+  const shell = k => !SW.lessons || SW.lessons.shellAllows(k);
+  const allowed = () => shell('options') && (!inVersion() ? shell('view')
+    : can('structure') || (shell('sound') && P.count() > 1));
   const editable = () => !!S.editing && can('structure');
   const toneEditable = () => editable() || (inVersion() && SW.lessons.shellAllows('sound'));
   let quiet = false;                    // a slider on the move: the block is left as it is
@@ -139,9 +144,9 @@
       (editable() && n < P.MAX ? '<button type="button" class="ps-add" data-add title="Add a part">+</button>' : '') + '</div>';
   }
 
-  /* ---------------- Options → Parts ---------------- */
+  /* ---------------- Sound → Parts ---------------- */
   function soundOptions(chosen) {
-    let html = '<option value=""' + (!chosen ? ' selected' : '') + '>Melody sound (Sound tab)</option>';
+    let html = '<option value=""' + (!chosen ? ' selected' : '') + '>The Melody sound</option>';
     SW.audio.soundGroups().forEach(g => {
       html += '<optgroup label="' + esc(g.label) + '">' + g.sounds.map(s => '<option value="' + esc(s.id) + '"' + (s.id === chosen ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</optgroup>';
     });

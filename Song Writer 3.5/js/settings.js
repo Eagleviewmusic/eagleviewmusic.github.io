@@ -9,14 +9,15 @@
          the keyboard is out (the Edit box's Piano), section colours,
          and what the Sound tab remembers
          (Chords, the sounds). Never travels in a link. Edited in the
-         Sound/Look popover and Options (the View and Sound popovers until
-         2026-10-31).
+         Sound/Look popover (the View and Sound popovers until 2026-10-31;
+         Options held part of it from then until 2026-12-21).
 
    LAYOUT (song_writer_35_layout_v1) — what is on the page and what can be
          BUILT on it: the note range, accidentals, rests, harmony,
          connected notes, the places the chord panel offers, the note
          values, the keys. It governs the primary user as much as anyone, and a student
-         link carries a copy (locked). Edited in the Layout settings sheet.
+         link carries a copy (locked). Edited in Look → Style (On the page)
+         and Look → Detail — a Layout settings sheet until 2026-12-21.
 
    Defaults are everything-on, so an untouched 2.0 builds exactly what 1.0
    could. And Rhythm Poetry's five rules hold:
@@ -35,7 +36,8 @@
    chord panel ('chordPanel'), 'view' only Look's sizes and fonts and
    'lookPage' its Music Page rows — left out, the teacher's choices are
    put on for that song only and the student's own stay stored (pinLook);
-   Options goes when nothing is left in it. A student's returned work
+   a tab of the Sound/Look popover goes when nothing is left in it (the
+   Options button did, until 2026-12-21). A student's returned work
    opened "as they had it" brings its layout for that moment only
    (holdLayout), never stored.
    ========================================================================== */
@@ -111,6 +113,8 @@
     noteNames: 'off',       // 2026-10-31 Look → Display Note Names: 'off' | 'letter' | 'sol' (score.js setNames; the
                             //   toolbar's glasses until then — both names, on or off, forgotten at reload)
     slTab: 'look',          // 2026-10-31 the Sound/Look popover's open tab: 'sound' | 'look'
+    lookTab: 'size',        // 2026-12-21 which of Look's three is open: 'size' | 'style' | 'detail'
+    detailNotesV1: false,   //   once: Detail's two long explanations (Chords bend the keyboard, Melody follows the scale) start folded into their ⓘ
     keyMode: 'transpose',   // 2026-10-31 Look → When the key is changed: 'transpose' (the key you are in moves, notes and all)
                             //   | 'change' (Create Key Change: a new key from that bar on — js/keys.js)
     // (partMinis, 2026-11-03 — the other parts drawn small in the strip over the page: retired the same day,
@@ -207,6 +211,9 @@
     if (['close', 'mid', 'top'].indexOf(view.tlZoom) === -1) view.tlZoom = VIEW_DEFAULTS.tlZoom;
     if (NOTE_NAMES.indexOf(view.noteNames) === -1) view.noteNames = VIEW_DEFAULTS.noteNames;
     if (view.slTab !== 'sound') view.slTab = 'look';
+    if (LOOK_TABS.indexOf(view.lookTab) === -1) view.lookTab = 'size';
+    // once (2026-12-21): the two longest notes in Look → Detail start folded — a tap on their ⓘ opens them, and it remembers
+    if (!view.detailNotesV1) { view.foldedNotes = Object.assign({ 'detail-bend': true, 'detail-morph': true }, view.foldedNotes); view.detailNotesV1 = true; }
     if (view.keyMode !== 'change') view.keyMode = 'transpose';
   }
   function saveView() {
@@ -426,23 +433,46 @@
     });
   }
 
-  /* ---------------- Sound/Look → Look, and Options (2026-10-31, the user) ----------------
+  /* ---------------- Sound/Look (2026-10-31, the user) ----------------
      The View popover (2026-10-08: Scale · Text size · Lyric font, Music
      Page, Staging; a heading and the option's name, no explaining text)
-     split in two. LOOK, the everyday tools: Scale · Text size · Lyric font,
-     then Music Page — Light up selected/played · Follow along as song plays
-     · Background Section Colors · Display Chords (Off · Chord Names ·
-     +Rhythms: showLane and chordRhythm, two switches until then — the row
-     went 2026-11-17, user: Off left the chords with no way back but it; the
-     dots always show, and the part strip's Chords tab shows or hides them) ·
-     Display Note Names (Off · Letters · Solfège: the toolbar's glasses until then).
-     OPTIONS, the deeper customising: the lock, Staging (Keyboard notes
-     light up the · Keyboard Colors), Layout settings… and How this works.
-     Display Chord Panel and Display Keyboard left Staging on 2026-11-01
-     (user): the Edit box's Chords tab brings the panel, its Piano button
-     the keyboard. A lesson that leaves out "Look
-     options" (shell key 'view', its old name) takes Look and Options'
-     switches away, as it took View. */
+     split in two that day: LOOK, the everyday tools, and OPTIONS, the
+     deeper customising (the lock, Staging, Layout settings… and How this
+     works; Parts joined it on 2026-11-03).
+
+     LOOK'S THREE TABS (2026-12-21, the user: "update them in similar ways"
+     — Rhythm Poetry's Look of the day before). Options and the Layout
+     settings sheet are gone; everything they held is here:
+       Size    Scale · Text size
+       Style   Lyric font · Light up Selection · Follow along as song plays
+               · Background Section Colors · When the key is changed ·
+               Display Note Names (Off · Letters · Solfège: the toolbar's
+               glasses until 2026-10-31) — then On the page (Layout
+               settings' first card: section titles, bar numbers, the chord
+               panel's letter keys) and Staging (Options': Keyboard notes
+               light up the · Keyboard Colors)
+       Detail  the lock on top (the user: "the Lock will be the top of the
+               details"), then the rest of Layout settings — LAYOUT, below
+     Parts went to the Sound tab (the user: "the Parts section will appear
+     in the Sound category") and How this works to the popover's foot.
+     Display Chords (Off · Chord Names · +Rhythms) went 2026-11-17 (user):
+     the part strip's Chords tab shows or hides them. Display Chord Panel
+     and Display Keyboard left Staging on 2026-11-01 (user): the Edit box's
+     Chords tab brings the panel, its Piano button the keyboard.
+
+     WHAT A LESSON TAKES (its shell keys are unchanged, so every link made
+     before opens as it did):
+       'sound'     the Sound tab's own rows (.sound-own) and Setup's count-in
+       'view'      Look's sizes and fonts (.look-view) — and, outside a
+                   student version, the Music Page rows too
+       'lookPage'  the Music Page rows (.look-page), in a student version
+       'options'   what the Options button held: the lock, Staging, Parts
+                   (in a student version each also goes by itself when it
+                   has nothing to act on, as the button did)
+       a locked layout (any lesson, a shared song)  On the page, and all of
+                   Detail but the lock
+     A tab with nothing left in it goes; with one tab left its row goes;
+     with none, only How this works is left (class help-only). */
   /* Display Staff Notation left View on 2026-10-25 (user): the Pitch ·
      Notation · Rhythm switch at the top is where the staff goes on and off. */
   /* 2026-10-31 (user): the lock, off to start, is here as well as on the rail. */
@@ -470,22 +500,24 @@
      a switch with its picture to the right of its name, the switch under the name (style.css
      .switch-row.has-pic); the choices' pictures (.pic-head) are drawn by syncPics. */
   const pics = () => SW.optionPics;
-  function picRow(name, desc, on, onClick, kind) {
+  function picRow(name, desc, on, onClick, kind, ctx) {
     const row = ui.switchRow(name, desc, on, onClick);
     if (!pics()) return row;
     row.classList.add('has-pic');
     const pic = document.createElement('span');
     pic.className = 'switch-pic';
     row.appendChild(pic);
-    pics().mount(pic, kind, on ? 'on' : 'off');
+    pics().mount(pic, kind, on ? 'on' : 'off', ctx);
     return row;
   }
   function syncLookPics() {
     if (!pics()) return;
     pics().mount($('scale-pic'), 'scale', view.blockSize === 'auto' ? 'auto' : 'fixed', { pct: Math.round(blockScale() * 100) });
+    pics().mount($('text-size-pic'), 'textSize', 'on', { pct: view.textPct, font: (LYRIC_FONTS[view.lyricFont] || LYRIC_FONTS.rounded).family });
     pics().mount($('light-pic'), 'light', view.playLight, { glow: lightColour() });
     pics().mount($('key-mode-pic'), 'keyMode', view.keyMode);
     pics().mount($('names-pic'), 'names', view.noteNames);
+    pics().mount($('kb-lights-pic'), 'kbLights', view.kbLights, { kbColors: view.kbColors, kbColor: view.kbColor });
   }
   function radio(sel, key, val) {
     document.querySelectorAll(sel).forEach(b => {
@@ -495,9 +527,39 @@
     });
   }
   const allows = k => !SW.lessons || SW.lessons.shellAllows(k);
+  const inVersion = () => !!(SW.lessons && SW.lessons.isStudentVersion && SW.lessons.isStudentVersion());
 
+  /* What the Options button held (a lesson's shell.options). In a student
+     version 'view' is only Look's sizes and fonts: the lock comes with
+     anything to edit, Staging with the keyboard, Parts by its own rule
+     (parts-ui.js). */
+  function lockOffered() { return allows('options') && (inVersion() || allows('view')) && can('edit'); }
+  function stageOffered() { return allows('options') && (inVersion() || allows('view')) && allows('dock'); }
+  function partsOffered() { return !!(SW.partsUI && SW.partsUI.shown && SW.partsUI.shown()); }
+
+  const LOOK_TABS = ['size', 'style', 'detail'];
+  function soundTabAllowed() { return allows('sound') || partsOffered(); }
+  function lookTabsOffered() {
+    const sizes = allows('view');
+    // Style: the font, or (a student version) its Music Page or the key's row, or Staging
+    const style = sizes || (inVersion() && (allows('lookPage') || can('keyMode'))) || stageOffered();
+    const detail = lockOffered() || layoutEditable();
+    return LOOK_TABS.filter(t => (t === 'size' ? sizes : t === 'style' ? style : detail));
+  }
+  function slTab() {
+    const sound = soundTabAllowed(), look = lookTabsOffered().length > 0;
+    if (view.slTab === 'sound') return (sound || !look) ? 'sound' : 'look';
+    return (look || !sound) ? 'look' : 'sound';
+  }
+  function lookTab() {
+    const offered = lookTabsOffered();
+    return offered.indexOf(view.lookTab) !== -1 ? view.lookTab : (offered[0] || 'size');
+  }
+
+  /* Look's controls, all three tabs' (each is cheap; Detail's lists are
+     drawn by renderLookDetail when that tab comes on screen). */
   function syncLook() {
-    fillSwitches('look-switches', LOOK_SWITCHES);
+    // Size
     $('block-auto-btn').classList.toggle('active', view.blockSize === 'auto');
     $('block-fixed-btn').classList.toggle('active', view.blockSize === 'fixed');
     const pct = Math.round(blockScale() * 100);
@@ -509,72 +571,84 @@
     $('text-size-value').textContent = view.textPct + '%';
     $('text-smaller-btn').disabled = view.textPct <= 60;
     $('text-bigger-btn').disabled = view.textPct >= 250;
+    // Style
     document.querySelectorAll('#lyric-font-row .font-chip').forEach(c => c.classList.toggle('active', c.dataset.font === view.lyricFont));
+    fillSwitches('look-switches', LOOK_SWITCHES);
     radio('#play-light-seg .seg-btn', 'pl', view.playLight);
     radio('#names-seg .seg-btn', 'nn', view.noteNames);
     radio('#key-mode-seg .seg-btn', 'km', view.keyMode);
-    syncLookPics();
     // Look's two halves (2026-11-15): the sizes and fonts (a lesson's 'view') and the Music Page rows
     // ('lookPage' — the same switch outside a student version, as it was)
-    document.querySelectorAll('#look-pane .look-size').forEach(el => showHide(el, allows('view')));
+    document.querySelectorAll('#look-pane .look-view').forEach(el => showHide(el, allows('view')));
     document.querySelectorAll('#look-pane .look-page').forEach(el => showHide(el, allows('lookPage')));
     // the key's row goes when a lesson fixes the key (there is nothing to change it with) — and in a
     // student version with the notes fixed (can: keyMode)
     showHide($('key-mode-row'), can('keyMode'));
-    showHide($('look-page-title'), allows('lookPage') || can('keyMode'));
-  }
-  const inVersion = () => !!(SW.lessons && SW.lessons.isStudentVersion && SW.lessons.isStudentVersion());
-  /* Look has something in it: its sizes, or (a student version) its Music Page or the key's row */
-  function lookAllowed() { return allows('view') || (inVersion() && (allows('lookPage') || can('keyMode'))); }
-
-  /* In a student version 'view' is only Look's sizes and fonts: the lock
-     comes with anything to edit, Staging with the keyboard. */
-  function syncOptions() {
-    const sv = inVersion();
-    const look = allows('view');
-    showHide($('lock-title'), fillSwitches('page-switches', (sv || look) ? PAGE_SWITCHES : []) > 0);
-    // the keyboard's rows (Staging) go with the keyboard a lesson leaves out
-    const stage = (sv || look) && allows('dock');
+    // On the page is the layout's: with a locked one, what shows is the lesson's or the song's to say
+    const own = layoutEditable();
+    showHide($('look-onpage-title'), own);
+    showHide($('layout-show'), own);
+    if (own) renderLayoutShow();
+    // Staging: the keyboard's rows go with the keyboard a lesson leaves out
+    const stage = stageOffered();
+    showHide($('stage-title'), stage);
     showHide($('kb-lights-row'), stage);
     showHide($('kb-colors-row'), stage);
     radio('#kb-lights-seg .seg-btn', 'kl', view.kbLights);
-    if (pics()) pics().mount($('kb-lights-pic'), 'kbLights', view.kbLights, { kbColors: view.kbColors, kbColor: view.kbColor });
     syncKeyColours();
-    showHide($('stage-title'), stage);
+    // Detail: the lock on top; everything under it is the layout's
+    showHide($('detail-lock'), fillSwitches('page-switches', lockOffered() ? PAGE_SWITCHES : []) > 0);
+    showHide($('detail-layout'), own);
+    syncLookPics();
   }
-  /* The Options button: a lesson's to leave out (shell.options), and in a
-     student version gone by itself when nothing is left in it (How this
-     works is in About too; Layout settings is never in a lesson). */
-  function syncOptionsBtn() {
-    let on = allows('options');
-    if (on && inVersion()) on = can('edit') || allows('dock') || !!(SW.partsUI && SW.partsUI.shown && SW.partsUI.shown());
-    showHide($('options-btn'), on);
-  }
-  SW.bus.on('score:loaded', () => syncOptionsBtn());
 
   function syncViewControls() {
-    syncLook();
-    syncOptions();
+    syncSoundLook();
   }
 
-  /* The Sound/Look popover's two tabs (each is a lesson's to leave out:
-     shell keys 'sound' and 'view'); with one left, no tabs. */
-  function slTab() {
-    const sound = allows('sound'), look = lookAllowed();
-    return (view.slTab === 'sound' ? sound || !look : !look) ? 'sound' : 'look';
-  }
-  function syncSoundLook() {
-    const tab = slTab();
-    showHide($('sl-tabs'), allows('sound') && lookAllowed());
-    document.querySelectorAll('#sl-tabs .seg-btn').forEach(b => {
+  /* The Sound/Look popover: which tabs there are, which is up, and that
+     tab's controls. `opening` = the popover is about to show (it is not
+     on screen yet, and Detail still has to be drawn). */
+  function syncSoundLook(opening) {
+    const pop = $('soundlook-popover');
+    if (!pop) return;
+    const sound = soundTabAllowed(), offered = lookTabsOffered(), look = offered.length > 0;
+    const tab = (sound || look) ? slTab() : null;
+    const sub = tab === 'look' ? lookTab() : null;
+    const tabs = $('sl-tabs');
+    tabs.querySelectorAll('.seg-btn').forEach(b => {
       const on = b.dataset.sl === tab;
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', String(on));
     });
+    tabs.classList.toggle('single', !(sound && look));
+    const subTabs = tab === 'look' && offered.length > 1;
+    const lookTabs = $('look-tabs');
+    lookTabs.querySelectorAll('.seg-btn').forEach(b => {
+      const on = b.dataset.look === sub;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+      b.hidden = offered.indexOf(b.dataset.look) === -1;
+    });
+    lookTabs.classList.toggle('single', !subTabs);
+    $('sl-head').classList.toggle('empty', !(sound && look) && !subTabs);
     $('sound-pane').hidden = tab !== 'sound';
     $('look-pane').hidden = tab !== 'look';
-    if (tab === 'sound') syncSoundControls(); else syncLook();
+    LOOK_TABS.forEach(t => { $('look-' + t).hidden = t !== sub; });
+    pop.classList.toggle('help-only', !tab);
+    if (tab === 'sound') syncSoundControls();
+    syncLook();
+    if (sub === 'detail' && layoutEditable() && (opening || pop.classList.contains('show'))) renderLookDetail();
   }
+  /* a tab was changed with the popover up: the new one from its top, the popover where it now fits */
+  function placeSoundLook() {
+    const pop = $('soundlook-popover');
+    if (!pop.classList.contains('show')) return;
+    pop.scrollTop = 0;
+    ui.positionPopover($('soundlook-btn'), pop);
+  }
+  // the parts came or went (a part added, a song with parts opened): the Sound tab may have, too
+  SW.bus.on('score:loaded', () => syncSoundLook());
 
   /* ---------------- View → Key colours ---------------- */
   function syncKeyColours() {
@@ -633,7 +707,9 @@
      preference and is remembered. Chords always sound in Digital
      Accordion's voicings: 1.0's were a choice here until 2026-10-29 (user).
      The Count-in is Setup's since 2026-10-31 (the user) — still a sound
-     switch, so a lesson that leaves out the Sound options takes it too. */
+     switch, so a lesson that leaves out the Sound options takes it too.
+     PARTS (parts-ui.js) is in this tab since 2026-12-21 (the user; Options'
+     until then), between What you hear and How it sounds. */
   const AT_END_NOTES = {
     stop: 'Play stops at the end of the song.',
     round: 'Go round starts again from where Play began, without a count-in.',
@@ -668,6 +744,8 @@
     const note = $('at-end-note');
     if (note) note.textContent = AT_END_NOTES[snd.atEnd] || '';
     syncMixer();
+    // Parts sits in this tab too (2026-12-21) and can be here without the Sound options: these rows are theirs
+    document.querySelectorAll('#sound-pane .sound-own').forEach(el => showHide(el, allows('sound')));
   }
 
   /* ---------------- Sound/Look → Sound — how it sounds ----------------
@@ -742,14 +820,18 @@
   }
 
   function wireViewPopover() {
-    ui.registerPopover('soundlook-btn', 'soundlook-popover', syncSoundLook);
-    ui.registerPopover('options-btn', 'options-popover', syncOptions);
+    ui.registerPopover('soundlook-btn', 'soundlook-popover', () => syncSoundLook(true));
     $('sl-tabs').addEventListener('click', e => {
       const b = e.target.closest('.seg-btn');
       if (!b || b.dataset.sl === slTab()) return;
-      setView({ slTab: b.dataset.sl }, { quiet: true });
-      syncSoundLook();
-      $('soundlook-popover').scrollTop = 0;     // the new tab from its top
+      setView({ slTab: b.dataset.sl === 'sound' ? 'sound' : 'look' }, { quiet: true });   // (applyView syncs the popover)
+      placeSoundLook();
+    });
+    $('look-tabs').addEventListener('click', e => {
+      const b = e.target.closest('.seg-btn');
+      if (!b || LOOK_TABS.indexOf(b.dataset.look) === -1 || b.dataset.look === lookTab()) return;
+      setView({ lookTab: b.dataset.look }, { quiet: true });
+      placeSoundLook();
     });
     document.querySelectorAll('#workspace-switch .side-tab').forEach(t => {
       t.addEventListener('click', () => setPage(t.dataset.page));
@@ -791,7 +873,6 @@
       syncSoundControls();
       SW.bus.emit('sound:changed', { sound: S.sound });
     });
-    $('layout-settings-btn').addEventListener('click', openLayoutSheet);
     $('help-btn').addEventListener('click', () => ui.openSheet('help-sheet'));
     // (a mouse resting on View showed the Scale slider until 2026-10-31; it is the Look tab's first row)
 
@@ -861,11 +942,13 @@
      THE REPAIR (2026-11-30, as Rhythm Poetry's and Ostinato Builder's).
      Until M21 a lesson link, or a song link sent with its layout locked,
      stored the sender's settings as the person's own, locked for good: no
-     Layout settings in Options, and only Start over to clear it. Nothing
+     Layout settings to open, and only Start over to clear it. Nothing
      stores a lock any more, so a stored lock is always someone else's
      settings sitting where the person's own should be — and theirs were
      already written over. They go, and the app is back to everything-on,
-     as it was before any of this arrived. Part two, the songs of their own
+     as it was before any of this arrived. (Layout settings was a button in
+     Options then; it is Look → Detail since 2026-12-21, and a lock takes
+     that tab's settings away as it took the button.) Part two, the songs of their own
      that were saved with those settings, is library.js
      repairStampedPieces(). */
   let repairedLayoutKey = null;   // the settings THE REPAIR took away (layoutIdentity), for repairStampedPieces
@@ -991,9 +1074,9 @@
   }
 
   /* ---- the questions the rest of the app asks ---- */
-  /* The rungs that may be written. Layout settings' range (a choice of the
+  /* The rungs that may be written. The layout's range (Look → Detail: a choice of the
      twenty-two, each key's own) when it is narrowed; otherwise all twenty-two
-     — or, with Look → Create Key Change (js/keys.js), every rung whose notes
+     — or, with Look → Style → Create Key Change (js/keys.js), every rung whose notes
      sound inside A♭2 … G6 in the key given (the key in effect when none).
      A clef with a range of its own (core.js: the bass clef's A1 … A4) holds
      to it in every key, the Layout's narrowing inside that. */
@@ -1101,8 +1184,9 @@
     showHide(chTab, shell('strip'));
     // the page switch is never a lesson's to take away: it only changes how the song is seen (rule 1)
 
-    showHide($('soundlook-btn'), shell('sound') || lookAllowed());
-    syncOptionsBtn();
+    // Sound/Look never goes: How this works is at its popover's foot (2026-12-21; the tabs and
+    // their rows are gated in syncSoundLook, from applyView below)
+    showHide($('soundlook-btn'), true);
     // a student version: the Save my work button (lessons.js), and its Music Page put on for this song
     const sw = $('save-work-btn');
     if (sw) sw.hidden = !(L && L.saveOffered && L.saveOffered());
@@ -1119,9 +1203,7 @@
     showHide($('shelfBtn'), !inLesson);
     showHide($('importExportBtn'), !inLesson);
     showHide($('lessonSetupBtn'), !inLesson);
-    showHide($('layout-settings-btn'), layoutEditable());
-    showHide($('layout-settings-note'), layoutEditable());
-    showHide($('layout-settings-divider'), layoutEditable());
+    // (Look → Detail's settings and On the page go with a locked layout: syncLook)
 
     const strip = $('task-strip');
     if (strip) {
@@ -1142,7 +1224,18 @@
   }
 
   /* ==================================================================
-     THE LAYOUT SETTINGS SHEET
+     THE LAYOUT'S CONTROLS — Look → Style's On the page, Look → Detail
+     ------------------------------------------------------------------
+     A Layout settings sheet of five cards until 2026-12-21 (the user:
+     Rhythm Poetry's Look → Detail, "equally as nice" as Size and Style).
+     On the page is in Style; the rest is the Detail tab, laid out like
+     the other tabs: headings, switch rows with a picture beside each
+     (option-pics.js), and one kind of tile for everything that is ticked
+     several at a time (the note values, the chord places, the keys) — a
+     soft fill and the ink while it is on, so a grid that starts all-on
+     stays readable. The explaining lines fold into an ⓘ (ui.note).
+     Everything applies straight away, to whoever is using the app; a
+     student link carries a copy.
      ================================================================== */
   const RANGE_PRESETS = [
     { id: 'all', name: 'All twenty-two', notes: null },
@@ -1151,36 +1244,54 @@
     { id: 'penta', name: 'Pentatonic', notes: M.noteOrder.filter(n => ['Do', 'Re', 'Mi', 'So', 'La'].indexOf(M.noteToSolfege[n]) !== -1) }
   ];
 
+  /* Look → Style → On the page (Layout settings' first card). The first
+     line's pick-up, its fourth switch, is Detail's (renderLayoutPickup). */
+  const SHOW_SWITCHES = [
+    ['sectionTitles', 'Section titles', 'The A, B … name at the top of each line', 'sectionTitles'],
+    ['barNumbers', 'Bar numbers', 'A small number over the first note of each bar', 'barNumbers'],
+    ['keycaps', 'Letter keys on the chord panel', 'The F D S A … each chord is played with', 'keycaps']
+  ];
   function renderLayoutShow() {
     const list = $('layout-show');
+    if (!list) return;
     list.innerHTML = '';
-    [
-      ['sectionTitles', 'Section titles', 'The A, B … name at the top of each line'],
-      ['keycaps', 'Letter keys on the chord panel', 'The F D S A … and Z X C V B each chord and button is played with'],
-      ['barNumbers', 'Bar numbers', 'A small number over the first note of each bar, on written lines'],
-    ].forEach(([k, name, desc]) => {
-      list.appendChild(ui.switchRow(name, desc, layout.show[k], () => { layout.show[k] = !layout.show[k]; layoutChanged(); renderLayoutShow(); }));
+    SHOW_SWITCHES.forEach(([k, name, desc, pic]) => {
+      list.appendChild(picRow(name, desc, layout.show[k], () => { layout.show[k] = !layout.show[k]; layoutChanged(); }, pic));
     });
-    /* The first line's pick-up (the song's own — lines[0].pickup, saved,
-       shared and sent with it; score.js PICK-UPS). Any other line takes
-       one from Pick-up in the Edit box. */
-    list.appendChild(ui.switchRow('Pick-up (first line)',
-      'The song starts with a pick-up into its first bar. In Edit, select a note in it to choose its rhythm or take it away; Pick-up in the Edit box gives any line one',
-      !!SW.score.firstPickup(), () => { SW.score.setFirstPickup(!SW.score.firstPickup()); renderLayoutShow(); }));
   }
-  SW.bus.on('score:loaded', () => { if ($('layout-show')) renderLayoutShow(); });
+  /* The first line's pick-up (the song's own — lines[0].pickup, saved,
+     shared and sent with it; score.js PICK-UPS). Any other line takes
+     one from Pick-up in the Edit box. */
+  function renderLayoutPickup() {
+    const list = $('layout-pickup');
+    if (!list || !SW.score || !SW.score.firstPickup) return;
+    list.innerHTML = '';
+    list.appendChild(picRow('Pick-up (first line)',
+      'The song starts with a pick-up into its first bar. Pick-up in the Edit box gives any line one',
+      !!SW.score.firstPickup(), () => { SW.score.setFirstPickup(!SW.score.firstPickup()); renderLayoutPickup(); }, 'pickup'));
+  }
+  const detailUp = () => { const d = $('look-detail'), p = $('soundlook-popover'); return !!(d && p && !d.hidden && !$('look-pane').hidden && p.classList.contains('show')); };
+  SW.bus.on('score:loaded', () => { if (detailUp()) renderLayoutPickup(); });
   // the first line's pick-up can change in Edit (or its line move up)
-  SW.bus.on('score:changed', e => { if (e && (e.reason === 'line' || e.reason === 'section') && $('layout-show')) renderLayoutShow(); });
+  SW.bus.on('score:changed', e => { if (e && (e.reason === 'line' || e.reason === 'section') && detailUp()) renderLayoutPickup(); });
+
+  /* a note that folds into its ⓘ, written once (a tap swaps it in place: core.js) */
+  function tip(id, noteId, html) {
+    const el = $(id);
+    if (el && !el.firstChild) el.innerHTML = ui.note(noteId, html);
+  }
 
   function renderLayoutNotes() {
     const presets = $('layout-range-presets');
     presets.innerHTML = '';
-    const cur = layout.notes || M.noteOrder;      // the sheet shows each key's own range
+    const cur = layout.notes || M.noteOrder;      // each key's own range
     RANGE_PRESETS.forEach(p => {
       const on = (p.notes || M.noteOrder).join() === cur.join();
       const chip = document.createElement('button');
+      chip.type = 'button';
       chip.className = 'chip' + (on ? ' active' : '');
       chip.textContent = p.name;
+      chip.setAttribute('aria-pressed', String(on));
       chip.addEventListener('click', () => { layout.notes = p.notes ? p.notes.slice() : null; layoutChanged(); renderLayoutNotes(); });
       presets.appendChild(chip);
     });
@@ -1195,11 +1306,13 @@
       const a = alters[M.STEP_OF[M.noteToSolfege[n]]];
       const sol = M.solfegeOf(n, M.accOf(a === undefined ? 0 : Math.max(-1, Math.min(1, a))));
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'range-block' + (on ? ' on' : '');
       b.style.setProperty('--h', M.NOTE_HEIGHTS[n]);
       b.style.setProperty('--c', M.noteColour(n));
       const oct = M.octaveOf(n);
       b.title = sol + (oct < 0 ? ' (low)' : oct > 1 ? ' (two octaves up)' : oct > 0 ? ' (high)' : '');
+      b.setAttribute('aria-pressed', String(on));
       b.innerHTML = '<span class="range-bar"></span><span class="range-name"></span>';
       b.querySelector('.range-name').textContent = sol.toLowerCase() + (oct < 0 ? ',' : oct > 1 ? '″' : oct > 0 ? '′' : '');
       b.addEventListener('click', () => {
@@ -1219,26 +1332,31 @@
     const build = $('layout-build');
     build.innerHTML = '';
     [
-      ['accidentals', 'Sharps and flats', 'The ♯ ♭ buttons in the Edit box'],
-      ['rests', 'Rests', 'A second tap on the lit value circle'],
-      ['harmony', 'Harmony', 'Stacking notes on the same beat'],
-      ['connected', 'Connected notes', 'Several notes on one syllable']
-    ].forEach(([k, name, desc]) => {
-      build.appendChild(ui.switchRow(name, desc, layout[k], () => { layout[k] = !layout[k]; layoutChanged(); renderLayoutNotes(); }));
+      ['accidentals', 'Sharps and flats', 'The ♯ ♭ buttons in the Edit box', 'accidentals'],
+      ['rests', 'Rests', 'A second tap on the lit value circle', 'rests'],
+      ['harmony', 'Harmony', 'Stacking notes on the same beat', 'harmony'],
+      ['connected', 'Connected notes', 'Several notes on one syllable', 'connected']
+    ].forEach(([k, name, desc, pic]) => {
+      build.appendChild(picRow(name, desc, layout[k], () => { layout[k] = !layout[k]; layoutChanged(); renderLayoutNotes(); }, pic));
     });
   }
 
-  function chipToggleList(boxId, all, current, label, onSet, opts) {
+  /* Detail's tiles: every one of a kind, ticked while it is on. o.render
+     fills a tile; o.locked(id) = that one always stays (o.lockedMsg says why). */
+  function tileList(boxId, all, current, onSet, o) {
     const box = $(boxId);
+    if (!box) return;
     box.innerHTML = '';
-    const o = opts || {};
     all.forEach(id => {
       const on = current.indexOf(id) !== -1;
-      const chip = document.createElement('button');
-      chip.className = 'chip' + (on ? ' active' : '') + (o.cls ? ' ' + o.cls : '');
-      if (o.render) o.render(chip, id); else chip.textContent = label(id);
-      chip.addEventListener('click', () => {
-        if (o.locked && o.locked(id)) { ui.toast(o.lockedMsg || 'That one stays'); return; }
+      const stays = !!(o.locked && o.locked(id));
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'detail-tile' + (on ? ' active' : '') + (stays ? ' static' : '');
+      tile.setAttribute('aria-pressed', String(on));
+      o.render(tile, id);
+      tile.addEventListener('click', () => {
+        if (stays) { ui.toast(o.lockedMsg || 'That one stays'); return; }
         let list = current.slice();
         const at = list.indexOf(id);
         if (at === -1) list.push(id);
@@ -1247,56 +1365,86 @@
         list = all.filter(x => list.indexOf(x) !== -1);
         onSet(list.length === all.length ? null : list);
         layoutChanged();
-        renderLayoutSheet();
+        renderLookDetail();
       });
-      box.appendChild(chip);
+      box.appendChild(tile);
     });
   }
 
-  function renderLayoutSheet() {
-    renderLayoutShow();
+  /* the longer explanations: a few words on the switch, the whole of it in a note under it */
+  function rowWithNote(listId, row, noteId, html) {
+    const list = $(listId);
+    if (!list) return;
+    list.innerHTML = '';
+    list.appendChild(row);
+    const p = document.createElement('p');
+    p.className = 'popover-note detail-more';
+    p.innerHTML = ui.note(noteId, html);
+    list.appendChild(p);
+  }
+
+  /* Look → Detail, each time it comes on screen (syncSoundLook) and after
+     one of its own changes. */
+  function renderLookDetail() {
+    if (!$('look-detail') || !SW.chords || !SW.values) return;
+    tip('detail-note', 'detail', 'What can be written here. These are your working settings &mdash; anything you send to students carries a copy of them. A song that already uses something switched off here still opens exactly as written.');
+    tip('detail-range-note', 'detail-range', 'Tap the blocks to choose the range. The up and down arrows, the letter keys and harmony all stay inside it.');
+    tip('detail-values-note', 'detail-values', 'Which values the value circles offer. A block counts as a quarter note until it is written, so the quarter always stays.');
+    tip('detail-chords-note', 'detail-chords', 'The chord panel, the Chord Progression window and the keys only offer these places (each shows the scale’s chord on it right now).');
+    tip('detail-keys-note', 'detail-keys', 'The keys that Setup offers.');
     renderLayoutNotes();
-    // the fourteen places, each showing the scale's chord on it right now
-    const allowedPlaces = layout.chords || SW.chords.PLACES;
-    chipToggleList('layout-chords', SW.chords.PLACES, allowedPlaces, p => p.toUpperCase(), v => { layout.chords = v; }, {
-      render: (chip, place) => {
-        const e = SW.chords.entry(place);
-        const d = e ? SW.chords.describe(e.spec) : null;
-        chip.innerHTML = '<span class="chip-swatch"></span><span></span><small class="chip-key"></small>';
-        chip.querySelector('.chip-swatch').style.background = d ? d.color : '#8A8A8A';
-        chip.children[1].innerHTML = d ? SW.chords.labelHTML(SW.chords.nameOf(d)) : '—';
-        chip.lastChild.textContent = place.toUpperCase();
-        chip.title = d ? d.roman + ' — ' + d.letter + ' (key ' + place.toUpperCase() + ')' : '';
-      }
-    });
-    chipToggleList('layout-values', SW.values.LIST.map(v => v.id), allowedValues(), id => SW.values.byId(id).name, v => { layout.values = v; }, {
-      cls: 'value-chip',
+    // the nine values, each as it is engraved
+    tileList('layout-values', SW.values.LIST.map(v => v.id), allowedValues(), v => { layout.values = v; }, {
       locked: id => id === 'q',
       lockedMsg: 'Quarter notes stay — a block counts as one beat until it is written',
-      render: (chip, id) => {
-        chip.innerHTML = SW.engrave.value(id, { height: 26 }) + '<span></span>';
-        chip.lastChild.textContent = SW.values.byId(id).name.replace(' note', '');
-        chip.title = SW.values.byId(id).name;
+      render: (tile, id) => {
+        const name = SW.values.byId(id).name;
+        tile.classList.add('value-tile');
+        tile.innerHTML = SW.engrave.value(id, { height: 28 });
+        tile.title = name + (id === 'q' ? ' — always there' : '');
+        tile.setAttribute('aria-label', name);
       }
     });
-    chipToggleList('layout-keys', M.KEYS, allowedKeys(), k => M.displayKey(k), v => { layout.keys = v; });
-    const bendRow = $('layout-bend');
-    if (bendRow) {
-      bendRow.innerHTML = '';
-      bendRow.appendChild(ui.switchRow('Chords bend the keyboard',
-        'As in Digital Accordion: while a chord is in hand, its notes outside the scale take the place of the scale’s note on the same letter — after V/V in C, the melody keys’ fa plays F♯, and the keyboard’s F♯ keys take F’s colour and a white ring, until the chord changes or is cleared. Off, the keyboard keeps to the scale. The song’s notes are never changed',
-        layout.chordBend !== false, () => { layout.chordBend = layout.chordBend === false; layoutChanged(); renderLayoutSheet(); }));
-    }
-    const sc = $('layout-scale');
-    if (sc) {
-      sc.innerHTML = '';
-      sc.appendChild(ui.switchRow('Melody follows the scale',
-        'Choosing a scale shows the song in it — C major to C minor turns mi into me, la into le, ti into te; a note the new scale has no place for (fa in pentatonic) moves to its nearest neighbour. A ♯ or ♭ belongs to the scale it was added in: each scale keeps its own, and comes back as it was. Off, the notes stay as they are and become this scale’s version. Either way ↑ ↓ and the letter keys write the scale’s notes. The progressions’ chords follow too: a chord picked from the panel becomes that key’s chord in the new scale',
-        layout.scaleMorph !== false, () => { layout.scaleMorph = layout.scaleMorph === false; layoutChanged(); renderLayoutSheet(); }));
-    }
+    renderLayoutPickup();
+    // the fourteen places, each showing the scale's chord on it right now
+    tileList('layout-chords', SW.chords.PLACES, layout.chords || SW.chords.PLACES, v => { layout.chords = v; }, {
+      render: (tile, place) => {
+        const e = SW.chords.entry(place);
+        const d = e ? SW.chords.describe(e.spec) : null;
+        tile.classList.add('chord-tile');
+        tile.innerHTML = '<span class="tile-swatch"></span><span class="tile-name"></span><small class="chip-key"></small>';
+        tile.querySelector('.tile-swatch').style.background = d ? d.color : '#8A8A8A';
+        tile.querySelector('.tile-name').innerHTML = d ? SW.chords.labelHTML(SW.chords.nameOf(d)) : '—';
+        tile.lastChild.textContent = place.toUpperCase();
+        tile.title = d ? d.roman + ' — ' + d.letter + ' (key ' + place.toUpperCase() + ')' : '';
+        tile.setAttribute('aria-label', d ? d.roman + ', ' + d.letter + ', key ' + place.toUpperCase() : place.toUpperCase());
+      }
+    });
+    rowWithNote('layout-bend', picRow('Chords bend the keyboard',
+      'A chord in hand lends the keyboard its notes: after V/V in C, fa plays F♯',
+      layout.chordBend !== false, () => { layout.chordBend = layout.chordBend === false; layoutChanged(); renderLookDetail(); }, 'chordBend'),
+      'detail-bend', 'As in Digital Accordion: while a chord is in hand, its notes outside the scale take the place of the scale’s note on the same letter &mdash; after V/V in C, the melody keys’ fa plays F♯, and the keyboard’s F♯ keys take F’s colour and a white ring, until the chord changes or is cleared. Off, the keyboard keeps to the scale. The song’s notes are never changed.');
+    // the thirteen keys, each in its own colour
+    tileList('layout-keys', M.KEYS, allowedKeys(), v => { layout.keys = v; }, {
+      render: (tile, k) => {
+        tile.classList.add('key-tile');
+        tile.innerHTML = '<span class="tile-key"></span>';
+        tile.firstChild.textContent = M.displayKey(k);
+        tile.style.setProperty('--kc', M.keySignatureColors[k] || M.keySignatureColors[M.spelledKey(k)] || '');
+        tile.title = 'Key of ' + M.displayKey(k);
+      }
+    });
+    rowWithNote('layout-scale', picRow('Melody follows the scale',
+      'Choosing a scale shows the song in it: C major to C minor turns mi into me',
+      layout.scaleMorph !== false, () => { layout.scaleMorph = layout.scaleMorph === false; layoutChanged(); renderLookDetail(); }, 'scaleMorph'),
+      'detail-morph', 'Choosing a scale shows the song in it &mdash; C major to C minor turns mi into me, la into le, ti into te; a note the new scale has no place for (fa in pentatonic) moves to its nearest neighbour. A ♯ or ♭ belongs to the scale it was added in: each scale keeps its own, and comes back as it was. Off, the notes stay as they are and become this scale’s version. Either way ↑ ↓ and the letter keys write the scale’s notes. The progressions’ chords follow too: a chord picked from the panel becomes that key’s chord in the new scale.');
   }
 
-  function openLayoutSheet() {
+  /* Straight to Look → Detail, from somewhere that points at it (Set up for
+     students, Make a student version). A caller inside a click has to stop
+     that click first, or the document's own listener closes the popover as
+     the click arrives there. (openLayoutSheet, until 2026-12-21.) */
+  function openLookDetail() {
     if (!layoutEditable()) {
       // rule 3: never swallowed without a word
       ui.toast(pieceLayoutInMemory
@@ -1305,8 +1453,9 @@
       return;
     }
     ui.closeAllPopovers();
-    renderLayoutSheet();
-    ui.openSheet('layout-sheet');
+    Object.assign(view, { slTab: 'look', lookTab: 'detail' });
+    saveView();
+    ui.showPopover($('soundlook-btn'), $('soundlook-popover'), () => syncSoundLook(true));
   }
 
   /* One line each, for the Set up for students sheet. */
@@ -1338,6 +1487,6 @@
     can, allowedNotes, allowedValues, allowedKeys, tempoRange, clampTempo,
     layoutSnapshot, resetLayout, layoutEditable, layoutSummary,
     usePieceLayout, holdLayout, releaseLayout, layoutIdentity, takeRepairedLayout,
-    applyPolicyToShell, openLayoutSheet
+    applyPolicyToShell, openLookDetail, openLayoutSheet: openLookDetail   // (the old name, for anything that still asks)
   };
 })();
