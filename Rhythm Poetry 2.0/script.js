@@ -467,6 +467,7 @@
     canonical12: [],
     beatSubdivisions: { ...DEFAULT_SONGS['instructions'].poetryState.beatSubdivisions },
     linkedBeats: { ...DEFAULT_SONGS['instructions'].poetryState.linkedBeats },
+    barTies: {},        // chains on the bar lines, keyed by the last beat before each
     syncopation: DEFAULT_SONGS['instructions'].poetryState.syncopation.slice(),
     syncopationStates: { ...DEFAULT_SONGS['instructions'].poetryState.syncopationStates },
     lineOverrides: {},
@@ -481,6 +482,7 @@
     beats: JSON.parse(JSON.stringify(DEFAULT_SONGS['rhythm-ta-and-ti-ti'].rhythmState.beats)),
     beatSubdivisions: { ...DEFAULT_SONGS['rhythm-ta-and-ti-ti'].rhythmState.beatSubdivisions },
     linkedBeats: { ...DEFAULT_SONGS['rhythm-ta-and-ti-ti'].rhythmState.linkedBeats },
+    barTies: {},        // chains on the bar lines, keyed by the last beat before each
     tuplets: {},        // run tuplets, keyed by the beat the run starts on
     tupletCells: {},    // their circles, keyed the same way
     lineOverrides: {},
@@ -1083,8 +1085,10 @@
      is a choice (see holdLayout). It rides on the wrapper because the
      layout itself is compared whole to tell whether a piece has changed
      (pieceLayoutKey, stateFingerprint), and a new number in there would
-     make every piece ever saved look edited. */
-  const SNAPSHOT_VERSION = 2;
+     make every piece ever saved look edited. 3 (2026-12-21) says it knew
+     about the chain on the bar line (barTieOffered). */
+  const SNAPSHOT_VERSION = 3;
+  let barTiesWithheld = false;    // held settings from before the bar line's chain
   function layoutSnapshot() {
     return {
       v: SNAPSHOT_VERSION,
@@ -1157,11 +1161,13 @@
        offered a chain in 6/8, 9/8 or 12/8, and a chain there would let a
        student write past the rhythms the lesson chose. They stay as they
        were sent; a lesson or a song sent from now on carries the choice. */
-    if (!(snap && snap.v >= SNAPSHOT_VERSION)) {
+    if (!(snap && snap.v >= 2)) {
       [2, 3, 4].forEach(beats => {
         if (namedSpans('compound', beats).length) layout.spans.compound[beats] = [];
       });
     }
+    // The chain on the bar line came later still, and is held back the same way.
+    barTiesWithheld = !(snap && snap.v >= 3);
     if (snap && snap.show) applySnapshotShow(snap.show);
     layoutLocked = true;
     pieceLayoutInMemory = true;
@@ -1171,6 +1177,7 @@
   function leavePieceLayout() {
     if (!pieceLayoutInMemory) return;
     pieceLayoutInMemory = false;
+    barTiesWithheld = false;
     if (pieceOwnShow) Object.assign(view, pieceOwnShow);
     pieceOwnShow = null;
     loadLayout();
@@ -1268,6 +1275,14 @@
   function cellAllowed(flags, slots, state) {
     const list = cellsFor(slots, state);
     return !list || list.indexOf(flagsToPattern(flags)) !== -1;
+  }
+
+  /* The same, for a beat a note may be tied into. Its opening circle left
+     empty is that note held, not a rest, so — as in a linked run — asking
+     whether the shape is an allowed beat would be the wrong question. */
+  function resolveBeat(beatIndex, currentFlags, proposedFlags, slots, state) {
+    if (!proposedFlags[0] && heldIntoBar(beatIndex)) return proposedFlags;
+    return resolveCell(currentFlags, proposedFlags, slots, state);
   }
 
   /* Tapping a dot proposes a new shape for the beat. When the vocabulary
@@ -1897,13 +1912,13 @@
     if (currentMode === 'rhythm') {
       const cur = beatFlags(beatIndex, 0);
       if (cellAllowed(cur, slots, state)) return;
-      rhythmState.beats[beatIndex] = resolveCell(cur, cur, slots, state);
+      rhythmState.beats[beatIndex] = resolveBeat(beatIndex, cur, cur, slots, state);
     } else {
       if (poetryState.syncopation.length > 0) return;
       const start = getBeatStartIndex(beatIndex, state);
       const cur = beatFlags(beatIndex, start);
       if (cellAllowed(cur, slots, state)) return;
-      writePoetryBeat(start, resolveCell(cur, cur, slots, state));
+      writePoetryBeat(start, resolveBeat(beatIndex, cur, cur, slots, state));
     }
   }
 
@@ -2433,6 +2448,10 @@
       lastWordMeasure = Math.floor(lastWordBeat / beatsPerMeasure);
     }
 
+    // A bar the last word is tied over into is part of the poem, not silence.
+    const lastBeatOf = m => (poetryState.hasPickupMeasure ? m * beatsPerMeasure : (m + 1) * beatsPerMeasure - 1);
+    while (isBarTied(lastBeatOf(lastWordMeasure))) lastWordMeasure++;
+
     // Cap at no more than 1 full measure of rest after the last word's measure
     const maxAllowedMeasures = lastWordMeasure + 1 + 1;
     
@@ -2452,6 +2471,7 @@
       for (const k in poetryState.linkedBeats) {
         if (parseInt(k, 10) >= maxAllowedBeats - 1) delete poetryState.linkedBeats[k];
       }
+      dropBarTies(poetryState, maxAllowedBeats);
       poetryState.words = fromCanonical12(poetryState.canonical12, poetryState);
     }
   }
@@ -2711,11 +2731,13 @@
       return best;
     };
 
-    /* a note runs until the next note starts; silence runs until then too */
+    /* a note runs until the next note starts; silence runs until then too.
+       A span that opens on a hold is the rest of a note tied in over the
+       bar line (heldIntoBar), and is written as a note. */
     const events = [];
     let i = 0;
     while (i < n) {
-      if (roles[i] === 'note') {
+      if (roles[i] === 'note' || (i === 0 && roles[i] === 'hold')) {
         let j = i + 1;
         while (j < n && roles[j] === 'hold') j++;
         events.push({ type: 'note', from: starts[i], to: j < n ? starts[j] : total });
@@ -2830,6 +2852,8 @@
    *   slotCentres   x centre of each circle, in px, inside this svg
    *   width,height  the drawing box in px
    *   triplet       draw a bracket and a 3
+   *   marks         an object to fill in with the first and last note drawn,
+   *                 for a tie that crosses the bar line (drawBarTies)
    */
   function engraveRhythm(opts) {
     const boxH = opts.height || 84;
@@ -2929,6 +2953,12 @@
     /* ---- ties ---- */
     for (let i = 0; i < drawn.length - 1; i++)
       if (drawn[i].tiedTo) parts.push(tieNode(drawn[i], drawn[i + 1], noteY + SS * 0.52, SS));
+    if (opts.marks && drawn.length) {
+      opts.marks.first = drawn[0];
+      opts.marks.last = drawn[drawn.length - 1];
+      opts.marks.tieY = noteY + SS * 0.52;
+      opts.marks.SS = SS;
+    }
 
     /* A number over every stretch that really is a tuplet - and a bracket
        only when the notes are not already gathered under a single beam,
@@ -3451,6 +3481,19 @@
 
 
   // --- SONG STORAGE & LIBRARY FUNCTIONS ---
+  /* The chains on the bar lines, copied from one record to another — and
+     left out altogether when there are none. A piece is compared whole to
+     tell whether it has changed (rawSongKey, stateFingerprint), so an empty
+     entry here would make every piece ever saved look edited. */
+  function keepBarTies(to, from) {
+    const ties = from && from.barTies;
+    if (!to || !ties || typeof ties !== 'object') return;
+    const on = Object.keys(ties).filter(k => ties[k]);
+    if (!on.length) return;
+    to.barTies = {};
+    on.forEach(k => { to.barTies[k] = true; });
+  }
+
   // Strip a record down to the one side it belongs to.
   function normalizeSong(song) {
     const side = songSide(song);
@@ -3499,6 +3542,7 @@
         timeSignatureDenominator: p.timeSignatureDenominator || 4
       };
     }
+    keepBarTies(out.rhythmState || out.poetryState, side === 'rhythm' ? song.rhythmState : song.poetryState);
     // updatedAt, received, receivedAt, derivedFrom — see lib/evm-library.js
     EVM.carry(song, out);
     // the Layout Settings it was saved with (A PIECE'S OWN LAYOUT)
@@ -3698,6 +3742,8 @@
         timeSignatureDenominator: poetryState.timeSignatureDenominator
       };
     }
+    if (side === 'rhythm') keepBarTies(snapshot.rhythmState, rhythmState);
+    else keepBarTies(snapshot.poetryState, poetryState);
     return snapshot;
   }
 
@@ -3919,6 +3965,7 @@
         : poetryState.words.filter(w => w && w !== '-' && w.trim() !== '');
       poetryState.beatSubdivisions = p.beatSubdivisions ? { ...p.beatSubdivisions } : {};
       poetryState.linkedBeats = p.linkedBeats ? { ...p.linkedBeats } : {};
+      poetryState.barTies = p.barTies ? { ...p.barTies } : {};
       poetryState.syncopation = p.syncopation ? p.syncopation.slice() : [];
       poetryState.syncopationStates = p.syncopationStates ? { ...p.syncopationStates } : {};
       poetryState.lineOverrides = p.lineOverrides ? { ...p.lineOverrides } : {};
@@ -3944,6 +3991,7 @@
       rhythmState.tuplets = r.tuplets ? JSON.parse(JSON.stringify(r.tuplets)) : {};
       rhythmState.tupletCells = r.tupletCells ? JSON.parse(JSON.stringify(r.tupletCells)) : {};
       rhythmState.linkedBeats = r.linkedBeats ? { ...r.linkedBeats } : {};
+      rhythmState.barTies = r.barTies ? { ...r.barTies } : {};
       rhythmState.lineOverrides = r.lineOverrides ? { ...r.lineOverrides } : {};
       rhythmState.hasPickupMeasure = !!r.hasPickupMeasure;
       rhythmState.BPM = r.BPM || 82;
@@ -4680,7 +4728,7 @@
 
   /* A rhythm's first bars as the app's own beat dots, small: a note begins
      (sound), still ringing (hold — after its note in the beat, or carried
-     over a link), silence (rest). Tuplets are drawn as their plain cells:
+     over a link or a bar tie), silence (rest). Tuplets are drawn as their plain cells:
      this is a reminder of the piece, not its engraving. */
   function rhythmDots(rec, maxBars) {
     const st = (rec && rec.rhythmState) || {};
@@ -4688,6 +4736,7 @@
     const den = st.timeSignatureDenominator || 4, num = st.timeSignatureNumerator || 4;
     const perBar = (den === 8 ? num / 3 : num) || 4;
     const links = st.linkedBeats || {};
+    const ties = st.barTies || {};
     const shown = Math.min(beats.length, perBar * maxBars + (st.hasPickupMeasure ? 1 : 0));
     const wrap = document.createElement('div');
     wrap.className = 'sb-dots';
@@ -4695,8 +4744,9 @@
     let sounding = false;
     for (let i = 0; i < shown; i++) {
       const fromPickup = st.hasPickupMeasure ? i - 1 : i;
-      if (i && fromPickup >= 0 && fromPickup % perBar === 0) wrap.appendChild(Object.assign(document.createElement('i'), { className: 'bar' }));
-      if (!links[i - 1]) sounding = false;
+      const atBar = i > 0 && fromPickup >= 0 && fromPickup % perBar === 0;
+      if (atBar) wrap.appendChild(Object.assign(document.createElement('i'), { className: 'bar' }));
+      if (!(atBar ? ties : links)[i - 1]) sounding = false;
       const g = document.createElement('span');
       (Array.isArray(beats[i]) ? beats[i] : [!!beats[i]]).forEach(on => {
         const d = document.createElement('i');
@@ -7038,12 +7088,14 @@
         poetryState.timeSignatureDenominator = den;
         poetryState.timeSignatureNumerator = num;
         poetryState.linkedBeats = {};
+        poetryState.barTies = {};
         poetryState.words = fromCanonical12(poetryState.canonical12);
       } else {
         rhythmState.timeSignatureDenominator = den;
         rhythmState.timeSignatureNumerator = num;
         rhythmState.beatSubdivisions = {};
         rhythmState.linkedBeats = {};
+        rhythmState.barTies = {};
         rhythmState.beats = den === 8
           ? rhythmState.beats.map(b => [b[0] ?? true, b[1] ?? true, false])
           : rhythmState.beats.map(b => [b[0] ?? true, b[1] ?? true]);
@@ -7543,6 +7595,7 @@
         for (let j = i + 1; j < map.roles.length && map.roles[j] === 'hold'; j++) {
           heldTicks += map.slotTicks[j];
         }
+        if (i === map.roles.lastIndexOf('note')) heldTicks += tiedOverTicks(grp.end, words);
 
         const time = anchor + at * tickSec;
         const holdSec = heldTicks * tickSec;
@@ -7969,15 +8022,122 @@
 
   /* The reading every part of the app shares: an active circle starts a
      note, the inactive circles after it hold that note, and inactive
-     circles before any note are silence. */
-  function rolesFromFlags(flags) {
+     circles before any note are silence — unless one is `tiedIn`, already
+     sounding from the bar before. */
+  function rolesFromFlags(flags, tiedIn) {
     const roles = [];
-    let started = false;
+    let started = !!tiedIn;
     for (const on of flags) {
       if (on) { roles.push('note'); started = true; }
       else roles.push(started ? 'hold' : 'rest');
     }
     return roles;
+  }
+
+  /* ---- TIES OVER THE BAR LINE (2026-12-21) ---------------------------
+     The chain on a bar line does for two bars what the chain between two
+     beats does inside one: the empty circles that open the next bar stop
+     being silence and hold the note that was sounding. A filled circle
+     there starts a note of its own, exactly as in a linked run, so what
+     the chain ties to is whatever the next bar's circles say, in any
+     division.
+
+     It is kept apart from linkedBeats on purpose. A link makes one run,
+     drawn as one piece; a bar line always ends the run and the note is
+     written again on the other side with a tie between — which is also
+     why the two bars can sit on different lines. And a link left behind on
+     a bar line by a change of meter has always meant nothing, in every
+     piece already saved.
+
+     state.barTies[b] is the chain between beat b, the last of its bar, and
+     beat b + 1. After a change of meter or pickup, one that is no longer
+     on a bar line waits, as links do, and comes back with the old bars. */
+
+  function beatCount(state) {
+    return state === rhythmState ? rhythmState.beats.length : Math.ceil(poetryState.canonical12.length / 12);
+  }
+
+  // Is there a bar line, with a bar after it, right after this beat?
+  function isBarLineAfter(beatIndex) {
+    const state = getActiveState();
+    if (beatIndex < 0 || beatIndex + 1 >= beatCount(state)) return false;
+    if (areBeatsInSameMeasure(beatIndex, beatIndex + 1)) return false;
+    const run = findTupletRun(beatIndex, state);
+    return !run || beatIndex + 1 >= run.start + run.beats;
+  }
+
+  function isBarTied(beatIndex) {
+    const ties = getActiveState().barTies;
+    return !!(ties && ties[beatIndex]) && isBarLineAfter(beatIndex);
+  }
+
+  /* Offered wherever beats can be joined — in EASY too, where no circle
+     reaches past its own bar — but not under settings sent before it
+     existed (holdLayout). One that is there can always be undone. */
+  function barTieOffered() { return joinAllowed('link') && !barTiesWithheld; }
+
+  function toggleBarTie(beatIndex) {
+    if (!rhythmEditable()) return;
+    if (!barTieOffered() && !isBarTied(beatIndex)) return;
+    const state = getActiveState();
+    if (!state.barTies) state.barTies = {};
+    if (state.barTies[beatIndex]) delete state.barTies[beatIndex];
+    else state.barTies[beatIndex] = true;
+    render();
+  }
+
+  // Bars taken off the end take their chains with them.
+  function dropBarTies(state, beatsLeft) {
+    for (const k in state.barTies || {}) {
+      if (parseInt(k, 10) >= beatsLeft - 1) delete state.barTies[k];
+    }
+  }
+
+  /* The beats read together with this one: a run tuplet, a linked run, or
+     the beat alone. */
+  function rhythmGroupOf(beatIndex) {
+    const run = findTupletRun(beatIndex);
+    if (run) return { start: run.start, end: run.start + run.beats - 1, tuplet: run };
+    return getLinkGroup(beatIndex);
+  }
+
+  function rhythmGroupFlags(group) {
+    if (group.tuplet && currentMode === 'rhythm') {
+      return getTupletCells(group.start, group.tuplet.slots, rhythmState).map(Boolean);
+    }
+    return getLinkGroupFlags(group, poetryState.words);
+  }
+
+  /* Is a note tied in over the bar line in front of this beat? (Whether it
+     is held here is up to the beat's own first circle.) A bar held from end
+     to end passes it on, chain by chain. */
+  function heldIntoBar(beatIndex) {
+    if (!isBarTied(beatIndex - 1)) return false;
+    const before = rhythmGroupOf(beatIndex - 1);
+    return rhythmGroupFlags(before).some(Boolean) || heldIntoBar(before.start);
+  }
+
+  /* Does a note really run on over the bar line after this beat? The chain
+     is on, something is sounding, and the next bar does not open with a
+     note of its own. */
+  function tiesOver(beatIndex) {
+    return isBarTied(beatIndex) && heldIntoBar(beatIndex + 1) &&
+      !rhythmGroupFlags(rhythmGroupOf(beatIndex + 1))[0];
+  }
+
+  /* How much longer the last note before the bar line rings, for being
+     tied over it. */
+  function tiedOverTicks(beatIndex, words) {
+    let ticks = 0;
+    while (tiesOver(beatIndex)) {
+      const next = rhythmGroupOf(beatIndex + 1);
+      const map = buildSlotMap(next.start, next.end, words);
+      let i = 0;
+      while (i < map.roles.length && map.roles[i] === 'hold') ticks += map.slotTicks[i++];
+      if (i < map.roles.length) break;
+      beatIndex = next.end;
+    }
+    return ticks;
   }
 
   /* Walk the piece the way it is drawn: a run tuplet is one group, a run
@@ -8016,7 +8176,7 @@
         ? getTupletCells(run.start, run.slots, rhythmState) : [];
       const flags = [];
       for (let i = 0; i < run.slots; i++) flags.push(!!cells[i]);
-      const r = rolesFromFlags(flags);
+      const r = rolesFromFlags(flags, heldIntoBar(startBeat));
       for (let i = 0; i < run.slots; i++) {
         roles.push(r[i]);
         slotTicks.push(T);
@@ -8045,7 +8205,7 @@
         idx++;
       }
     }
-    for (const r of rolesFromFlags(flags)) roles.push(r);
+    for (const r of rolesFromFlags(flags, heldIntoBar(startBeat))) roles.push(r);
     return { roles, slotTicks, slotBeat, slotSubGroup, tuplets, span: endBeat - startBeat + 1, totalSlots: idx,
              compound: isCompoundTime(state) };
   }
@@ -8195,7 +8355,22 @@
     return activeStates.map(a => a ? '?' : '-');
   }
 
+  /* What a circle shows. The beat's own reading comes first; an empty
+     circle that a tie over the bar line keeps sounding is coloured as
+     held, the way the rest of a linked note is. */
   function getCircleColor(circlesInThisBeat, activeStates, circleIndex, beatIndex, displayWords) {
+    const own = ownCircleColor(circlesInThisBeat, activeStates, circleIndex, beatIndex, displayWords);
+    if (own !== 'inactive' || beatIndex === undefined) return own;
+    const group = rhythmGroupOf(beatIndex);
+    let at = circleIndex;
+    if (!group.tuplet) for (let b = group.start; b < beatIndex; b++) at += getBeatSubdivision(b);
+    const begun = rhythmGroupFlags(group).slice(0, at).some(Boolean);
+    const held = begun ? tiesOver(group.end) : heldIntoBar(group.start);
+    if (!held) return own;
+    return circlesInThisBeat === 4 ? 'sustain-green' : 'sustain';
+  }
+
+  function ownCircleColor(circlesInThisBeat, activeStates, circleIndex, beatIndex, displayWords) {
     const isActive = activeStates[circleIndex];
 
     /* A run tuplet's circles belong to the run, not to any one beat, so
@@ -8368,6 +8543,8 @@
   /* Which circle this group is, as an index into easySet(), or -1. */
   function easyLit(group) {
     if (group.tuplet) return -1;
+    // a beat that opens by holding a note tied in is none of the circles
+    if (heldIntoBar(group.start) && !getBeatActiveStates(group.start, poetryState.words)[0]) return -1;
     const key = easyKey(easyBeatsOf(group.start, group.end));
     return easySet().findIndex(c => easyChoiceKey(c) === key);
   }
@@ -8461,6 +8638,11 @@
     if (group.start !== beatIndex) {
       row.classList.add('held');
       if (lit >= 0) row.style.setProperty('--held', EASY_COLOURS[lit]);
+    } else if (beatIndex > 0 && tiesOver(beatIndex - 1)) {
+      // …and so does one a note is tied into from the bar before
+      row.classList.add('held');
+      const from = easyLit(easyGroup(beatIndex - 1));
+      if (from >= 0) row.style.setProperty('--held', EASY_COLOURS[from]);
     }
 
     set.forEach((choice, i) => {
@@ -8543,7 +8725,7 @@
     if (beatIndex === 0 && activeState.hasPickupMeasure) {
         circlesDiv.classList.add('pickup');
     }
-    if (isBeatInLinkedPair(beatIndex)) {
+    if (isBeatInLinkedPair(beatIndex) || isBarTied(beatIndex) || isBarTied(beatIndex - 1)) {
         circlesDiv.classList.add('linked');
     }
 
@@ -8631,9 +8813,7 @@
         linkBtn.classList.add('active');
       }
       linkBtn.title = 'Link beat boxes';
-      linkBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor">
-        <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
-      </svg>`;
+      linkBtn.innerHTML = LINK_ICON;
       linkBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         toggleBeatLink(beatIndex);
@@ -8712,7 +8892,7 @@
               for (let i = 0; i < tupletRun.slots; i++) before.push(!!cells[i]);
               const after = before.slice();
               after[circleIndex] = !after[circleIndex];
-              const settled = resolveCell(before, after, tupletRun.slots, activeState);
+              const settled = resolveBeat(tupletRun.start, before, after, tupletRun.slots, activeState);
               for (let i = 0; i < tupletRun.slots; i++) cells[i] = settled[i];
               render();
               return;
@@ -8721,7 +8901,7 @@
               const before = beatFlags(beatIndex, beatStartPosition);
               const after = before.slice();
               after[circleIndex] = !after[circleIndex];
-              rhythmState.beats[beatIndex] = resolveCell(before, after, circlesInThisBeat, activeState);
+              rhythmState.beats[beatIndex] = resolveBeat(beatIndex, before, after, circlesInThisBeat, activeState);
               render();
               return;
             }
@@ -8757,7 +8937,7 @@
                     const after = beatFlags(beatIndex, beatStartPosition);
                     if (!cellAllowed(after, circlesInThisBeat, activeState)) {
                         writePoetryBeat(beatStartPosition,
-                            resolveCell(before, after, circlesInThisBeat, activeState));
+                            resolveBeat(beatIndex, before, after, circlesInThisBeat, activeState));
                     }
                 }
             }
@@ -8829,6 +9009,8 @@
       }
       fullRunRoles = map.span > 1 ? map.roles : null;
       notesBox._slotMap = map;
+      notesBox._beats = tupletRun
+        ? { start: beatIndex, end: beatIndex + tupletRun.beats - 1 } : { start: linkGroup.start, end: linkGroup.end };
       notesBox.dataset.roles = map.roles.join(',');
       notesBox.dataset.span = String(map.span);
       pendingNotation.push(notesBox);
@@ -8843,10 +9025,11 @@
     // across a bar still reads Orange.
     const FRUIT_SPAN_WORDS = { 2: 'Orange', 3: 'O-re-o', 4: 'Ba-ha hon-ey' };
     let fruitSpanWord = null;
-    if (rhythmState.currentRhythmSystem === 'Fruit Rhythms' && beatIsJoined && !tupletRun) {
+    if (rhythmState.currentRhythmSystem === 'Fruit Rhythms' && !tupletRun &&
+        (beatIsJoined || tiesOver(beatIndex))) {
       const run = getLinkGroup(beatIndex);
       const roles = fullRunRoles && isJoinStart
-        ? fullRunRoles : rolesFromFlags(getLinkGroupFlags(run, displayWords));
+        ? fullRunRoles : rolesFromFlags(getLinkGroupFlags(run, displayWords), heldIntoBar(run.start));
       let at = 0;
       for (let b = run.start; b < beatIndex; b++) at += getBeatSubdivision(b);
       if (roles[at] === 'note') {
@@ -8858,6 +9041,7 @@
           if (rest.some(r => r !== 'hold')) { beats = 0; break; } // ends mid-beat: not a long note
           beats++; slot += n; b++;
         }
+        if (beats && b > run.end) beats += tiedOverTicks(run.end, displayWords) / beatTicks();   // on over the bar line
         fruitSpanWord = beats > 1 ? (FRUIT_SPAN_WORDS[beats] || null) : null;
       }
     }
@@ -9019,6 +9203,8 @@
   const SPLIT_ICON = '<svg viewBox="0 0 24 24"><path d="M20 5v6a3 3 0 0 1-3 3H5"/><path d="m9 10-4 4 4 4"/></svg>';
   const JOIN_ICON  = '<svg viewBox="0 0 24 24"><path d="M4 19v-6a3 3 0 0 1 3-3h12"/><path d="m15 6 4 4-4 4"/></svg>';
 
+  const LINK_ICON  = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>';
+
   function createDivider(opts) {
     const o = opts || {};
     const isFinal = !!o.final;
@@ -9052,6 +9238,26 @@
       divider.appendChild(join);
     }
 
+    /* The chain on the bar line, under the arrow: ties what is sounding here
+       over to the next bar (TIES OVER THE BAR LINE). It is on every bar line
+       with a bar after it, the ends of lines among them, so breaking a line
+       and tying over it never get in each other's way. */
+    if (o.tieAt != null && rhythmEditable() && (barTieOffered() || isBarTied(o.tieAt))) {
+      const on = isBarTied(o.tieAt);
+      const tie = document.createElement('button');
+      tie.type = 'button';
+      tie.className = 'beat-link-btn bar-link-btn' + (on ? ' active' : '');
+      tie.innerHTML = LINK_ICON;
+      tie.title = on ? 'Untie these two bars' : 'Tie over the bar line';
+      tie.setAttribute('aria-label', 'Tie over the bar line');
+      tie.setAttribute('aria-pressed', String(on));
+      tie.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleBarTie(o.tieAt);
+      });
+      divider.appendChild(tie);
+    }
+
     /* How long the piece is counts as rhythm: a lesson that has frozen the
        rhythm, or capped the length, simply does not offer these. */
     const measureCount = Math.ceil(
@@ -9078,6 +9284,7 @@
           for (const k in rhythmState.linkedBeats) {
             if (parseInt(k, 10) >= newLength - 1) delete rhythmState.linkedBeats[k];
           }
+          dropBarTies(rhythmState, newLength);
         } else {
           const ticksToRemove = beatsToRemove * 12;
           const newLength = Math.max(12, poetryState.canonical12.length - ticksToRemove);
@@ -9089,6 +9296,7 @@
           for (const k in poetryState.linkedBeats) {
             if (parseInt(k, 10) >= newTotalBeats - 1) delete poetryState.linkedBeats[k];
           }
+          dropBarTies(poetryState, newTotalBeats);
           poetryState.words = fromCanonical12(poetryState.canonical12);
         }
         render();
@@ -9306,6 +9514,7 @@
       const boxLeft = absOffsetX(box);
 
       const map = box._slotMap;
+      const marks = {};
       const svg = engraveRhythm({
         sizeHeight: sizeH,
         roles: map.roles,
@@ -9316,12 +9525,54 @@
         compound: map.compound,
         slotCentres: centres.map(c => c - left),
         width: width,
-        height: boxH
+        height: boxH,
+        marks: marks
       });
 
       box.insertAdjacentHTML('beforeend', svg);
       const el = box.lastElementChild;
       el.style.left = (left - boxLeft) + 'px';
+
+      // where its first and last notes stand on the page, for drawBarTies
+      const onPage = it => ({ x: left + it.x, headW: it.headW });
+      box._ends = marks.first
+        ? { first: onPage(marks.first), last: onPage(marks.last), y: marks.tieY, SS: marks.SS } : null;
+    }
+    drawBarTies(boxH);
+  }
+
+  /* The ties that cross a bar line, drawn once every note has its place.
+     On one line it is a single arc from note to note. Where the line breaks
+     between the two bars it is written the way a printed score does it: the
+     arc runs out to the bar line at the end of one line, and comes in to
+     the note at the start of the next. Each is an SVG of its own, laid in
+     the note's box like the notes are, so a saved picture gets it too. */
+  function drawBarTies(boxH) {
+    for (let i = 0; i < pendingNotation.length - 1; i++) {
+      const box = pendingNotation[i], next = pendingNotation[i + 1];
+      if (!box._ends || !next._ends || !tiesOver(box._beats.end)) continue;
+      const from = box._ends.last, to = next._ends.first;
+      const y = box._ends.y, SS = box._ends.SS;
+      const line = box.closest('.line');
+
+      const draw = (home, a, b) => {
+        const x0 = a.x - a.headW / 2, w = b.x + b.headW / 2 - x0;
+        const path = tieNode({ x: a.x - x0, headW: a.headW }, { x: b.x - x0, headW: b.headW }, y, SS);
+        if (!path) return;
+        home.insertAdjacentHTML('beforeend',
+          '<svg class="rhythm-svg bar-tie" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + nz(w) + ' ' + nz(boxH)
+          + '" width="' + nz(w) + '" height="' + nz(boxH)
+          + '" fill="#000" stroke="none" aria-hidden="true" focusable="false">' + path + '</svg>');
+        home.lastElementChild.style.left = nz(x0 - absOffsetX(home)) + 'px';
+      };
+
+      if (line === next.closest('.line')) {
+        draw(box, from, to);
+      } else {
+        const bar = line.lastElementChild;                       // the bar line that ends this line
+        draw(box, from, { x: absOffsetX(bar) - 2, headW: 0 });
+        draw(next, { x: Math.max(absOffsetX(next), to.x - SS * 1.7), headW: 0 }, to);
+      }
     }
   }
 
@@ -9425,6 +9676,11 @@
 
     const grouped = buildLines(measureEls, config.measuresPerLine, activeState.lineOverrides || {});
 
+    // the last beat before the bar with this index
+    const lastBeatBefore = index => activeState.hasPickupMeasure
+      ? (index - 1) * config.beatsPerMeasure
+      : index * config.beatsPerMeasure - 1;
+
     grouped.forEach((group, li) => {
       const line = document.createElement('div');
       line.className = 'line';
@@ -9436,6 +9692,7 @@
           // between two measures on the same line: offer to break here
           line.appendChild(createDivider({
             splitAt: group[mi + 1].index,
+            tieAt: lastBeatBefore(group[mi + 1].index),
             cramped: lineIsCramped[li]
           }));
         }
@@ -9445,7 +9702,8 @@
       const next = grouped[li + 1];
       line.appendChild(createDivider({
         final: isLastLine,
-        joinAt: next ? next[0].index : null
+        joinAt: next ? next[0].index : null,
+        tieAt: next ? lastBeatBefore(next[0].index) : null
       }));
 
       container.appendChild(line);
@@ -11762,6 +12020,7 @@
             for (let j = i + 1; j < map.roles.length && map.roles[j] === 'hold'; j++) {
               held += map.slotTicks[j];
             }
+            if (i === map.roles.lastIndexOf('note')) held += tiedOverTicks(grp.end, words);
             notes.push({ tick: at, voice: 'rhythm', holdTicks: held });
           }
         }

@@ -605,6 +605,15 @@ body.capturing .circles.easy .circle { visibility: visible; }
 .beat-link-btn:active { border-color: var(--hold); color: var(--hold); }
 .beat-link-btn.active { background: var(--hold); border-color: var(--hold); color: #fff; }
 
+/* the same chain on a bar line, under the arrow that breaks the line there:
+   it ties a note over into the next bar */
+.bar-link-btn {
+  left: 50%;
+  right: auto;
+  top: calc(var(--note-h) * .42 - 10px);
+  margin-left: -12px;
+}
+
 /* --- the printed notation ---
    Drawn by the notation engine as one SVG per beat, or per linked run of
    beats. The SVG is placed on the measured centres of the dots above it,
@@ -2474,6 +2483,8 @@ body.capturing.capture-color .circles { background: #fff; }
   /* The split / rejoin handles sit above the barline with nothing else
      near them, so these can simply grow. */
   .line-tool { width: 32px; height: 32px; opacity: .5; }
+  /* …and the chain under them stands clear, its collar included */
+  .bar-link-btn { top: calc(var(--note-h) * .42 - 5px); }
   .add-measure-btn, .delete-measure-btn { width: 32px; height: 32px; }
 
   /* --- hover states that would otherwise stay behind ---
