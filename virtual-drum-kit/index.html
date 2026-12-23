@@ -2262,7 +2262,6 @@
                 masterGainNode.connect(audioContext.destination);
                 
                 getNoiseBuffer();
-                tambourine.prepare();
                 getTriangleBuffer();
                 document.removeEventListener('click', initAudio);
                 document.removeEventListener('keydown', initAudio);
@@ -2335,6 +2334,13 @@
             const LEVEL = typeof setup.level === 'number' ? setup.level : 1;
             const PACE = createTambourineVoice.PACE;
             const VARIANTS = 4;                  // no two hits in a row are the same clatter
+            // What the jingles are made of. Few jingles leave gaps between their tones, and that sounds thin; so there
+            // are many, both discs of a pair are heard (a hair out of tune), and bigger, lower discs fill in underneath.
+            // pairs: how many; bounces: how often each clatters again; spread: seconds from the first to the last;
+            // body: how much of the bigger discs; wash: the hiss that glues them together; ring: how long they sound.
+            const JINGLES = Object.assign({ pairs: 24, bounces: 2, spread: 0.04, body: 0.8, wash: 0.15, ring: 1 }, setup.jingles);
+            const DISC = [1, 1.73, 2.33, 3.91, 4.11, 6.3];   // the tones of a small loose disc, counted from its lowest
+            const QUIET = 2e-4;                  // a tone softer than this is over
 
             let seed = 20261128;
             const rand = () => {                 // the same "random" numbers every time: the same tambourine every time
@@ -2347,10 +2353,10 @@
 
             // a pure tone that dies away, added into d from `at` seconds in (worked out by a running sum, not a sine a sample)
             function tone(d, freq, amp, tau, at) {
-                if (freq > SR * 0.46 || amp <= 2e-5) return;
+                if (freq > SR * 0.46 || amp <= QUIET) return;
                 const start = Math.floor(at * SR), w = 2 * Math.PI * freq / SR, ph = rand() * 6.2832;
                 const k = Math.exp(-1 / (tau * SR)), c = 2 * k * Math.cos(w), kk = k * k, RISE = 13;
-                const n = Math.min(d.length - start, Math.ceil(tau * SR * Math.log(amp / 2e-5)));
+                const n = Math.min(d.length - start, Math.ceil(tau * SR * Math.log(amp / QUIET)));
                 let s0 = Math.sin(ph), s1 = k * Math.sin(w + ph), s = 0;
                 for (let i = 0; i < n; i++) {
                     if (i === 0) s = s0;
@@ -2384,20 +2390,37 @@
                 for (let i = 0; i < fade; i++) d[d.length - 1 - i] *= i / fade;
                 return d;
             }
+            // a pair of jingles touching: a spray of very high tones, each sung by both discs
             const clink = (d, at, amp, tones, long) => {
-                for (let m = 0; m < tones; m++) tone(d, 3000 * Math.pow(4.6, rand()), amp * (0.4 + 0.6 * rand()), 0.012 + long * rand() * rand(), at);
+                for (let m = 0; m < tones; m++) {
+                    const f = 3000 * Math.pow(4.6, rand()), a = amp * (0.4 + 0.6 * rand()), tau = 0.012 + long * rand() * rand();
+                    tone(d, f, a, tau, at);
+                    tone(d, f * (1.004 + 0.014 * rand()), a * 0.8, tau * (0.7 + 0.3 * rand()), at + 0.0015 * rand());
+                }
             };
+            // a bigger disc under them, its lowest tone at f: the higher the tone, the softer and shorter
+            const disc = (d, at, amp, f, long) => {
+                if (amp > 0) DISC.forEach((up, m) => tone(d, f * up * (0.96 + 0.08 * rand()), amp * (0.5 + 0.5 * rand()) / (1 + 0.18 * m), (0.02 + long * (0.4 + 0.6 * rand())) / (1 + 0.35 * m), at));
+            };
+            const lowest = () => 1900 + 1500 * rand();
 
             // ----- the three sounds, as numbers -----
-            function makeJingles() {             // a dozen pairs of jingles, each clattering and bouncing once
-                const d = data(0.8);
-                for (let j = 0; j < 12; j++) {
-                    const at = 0.002 + rand() * 0.022, amp = 0.5 + rand() * 0.5;
-                    clink(d, at, amp, 6, 0.24);
-                    clink(d, at + 0.03 + rand() * 0.06, amp * 0.4, 3, 0.14);
+            function addJingles(d, pairs) {      // each clatters with the hit, then bounces, sooner and softer every time
+                for (let j = 0; j < pairs; j++) {
+                    const f = lowest();
+                    let at = 0.002 + rand() * rand() * JINGLES.spread, amp = 0.5 + rand() * 0.5;
+                    for (let b = 0; b <= JINGLES.bounces; b++) {
+                        clink(d, at, amp, b ? 3 : 6, (b ? 0.14 : 0.24) * JINGLES.ring);
+                        disc(d, at, amp * JINGLES.body, f, (b ? 0.05 : 0.09) * JINGLES.ring);
+                        at += (0.028 + rand() * 0.05) * Math.pow(0.8, b);
+                        amp *= 0.5;
+                    }
                 }
+            }
+            function finishJingles(d) {
                 level(d, 1);
                 mix(d, layer(0.25, c => noise(c, 1, 0.03, 8500, 0.7)), 0.3);
+                mix(d, layer(0.5, c => noise(c, 1, 0.075, 5200, 0.6)), JINGLES.wash);
                 return finish(d);
             }
             function makeThump() {               // the head: a low note that drops as it dies
@@ -2411,9 +2434,17 @@
                 mix(d, layer(0.1, c => noise(c, 1, 0.012, 420, 0.8)), 0.5);
                 return finish(d);
             }
-            function makeShimmer() {             // jingles that never settle: this goes round and round under a roll
-                const L = 1.2, long = data(L + 0.3), d = data(L);
-                for (let g = 0; g < 220; g++) clink(long, rand() * L, 0.3 + 0.7 * rand(), 4, 0.05);
+            // jingles that never settle: this goes round and round under a roll
+            const ROUND = 1.2;                   // seconds, once round
+            function addShimmer(long, grains) {
+                for (let g = 0; g < grains; g++) {
+                    const at = rand() * ROUND, amp = 0.3 + 0.7 * rand();
+                    clink(long, at, amp, 3, 0.05);
+                    disc(long, at, amp * JINGLES.body * 0.8, lowest(), 0.03);
+                }
+            }
+            function finishShimmer(long) {
+                const d = data(ROUND);
                 for (let i = 0; i < long.length; i++) d[i % d.length] += long[i];   // what runs past the end comes back in at the start
                 return finish(d, true);
             }
@@ -2422,14 +2453,20 @@
             // background; a hit that comes before they are done makes the rest there and then.
             const raw = { jingles: [], thump: null, shimmer: null };
             const todo = [];
-            for (let v = 0; v < VARIANTS; v++) todo.push(() => raw.jingles.push(makeJingles()));
+            for (let v = 0; v < VARIANTS; v++) {
+                const d = data(0.9);
+                for (let left = JINGLES.pairs; left > 0; left -= 6) todo.push(() => addJingles(d, Math.min(6, left)));
+                todo.push(() => raw.jingles.push(finishJingles(d)));
+            }
             todo.push(() => { raw.thump = makeThump(); });
-            todo.push(() => { raw.shimmer = makeShimmer(); });
+            const long = data(ROUND + 0.3);
+            for (let k = 0; k < 12; k++) todo.push(() => addShimmer(long, Math.round(1.5 * JINGLES.pairs)));
+            todo.push(() => { raw.shimmer = finishShimmer(long); });
             let made = 0, preparing = false;
             function prepare() {
                 if (preparing) return;
                 preparing = true;
-                (function next() { if (made < todo.length) { todo[made++](); setTimeout(next, 40); } })();
+                (function next() { if (made < todo.length) { todo[made++](); setTimeout(next, 25); } })();
             }
             let sound = null;                    // the same three, as sounds the browser can play
             function ready(ctx) {
@@ -2555,8 +2592,10 @@
         createTambourineVoice.PACE = { ROLL_MS: 95, FAST_MS: 170, TAP_MS: 400 };
         /* <<< TAMBOURINE VOICE (shared block) */
 
-        // One tambourine (the shared block above). It makes its sounds in the background once the audio is on.
+        // One tambourine (the shared block above). It makes its sounds in the background as soon as the page is up
+        // (that needs no audio yet), so the first tap never waits for them, even on a slow laptop.
         const tambourine = createTambourineVoice({ level: 0.7 });
+        setTimeout(() => tambourine.prepare(), 150);
 
         let triangleRings = [];         // the triangle's hits that are still ringing (see 'triangle')
 
