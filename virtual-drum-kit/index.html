@@ -1417,12 +1417,15 @@
         }
 
         /* ── A drum's line: a measure (or two) that goes round ──
-           round dots = a steady beat, in its speed's colour; cream blocks = played in */
+           round dots = a steady beat, in its speed's colour; cream blocks = played in.
+           Every mark starts the same small step (--in) after its own grid line, and so do the playhead and the
+           beat numbers. The marks' layer must stay exactly as wide as the grid: any narrower and they drift */
         .rack-frame, .choice-card { --beats: 4; --cells: 16; }
 
         .line {
             --a: #17242E;
             --b: #21323E;
+            --in: 2px;
             display: block;
             position: relative;
             overflow: hidden;
@@ -1432,14 +1435,14 @@
             background: repeating-linear-gradient(90deg, var(--a) 0 calc(100% / var(--beats)), var(--b) calc(100% / var(--beats)) calc(200% / var(--beats)));
         }
 
-        .line .marks { --u: 11px; position: absolute; inset: 0 0 0 5px; }
+        .line .marks { --u: 11px; position: absolute; inset-block: 0; left: var(--in); width: 100%; }
         .line .marks i { position: absolute; top: 50%; width: var(--u); height: var(--u); margin-top: calc(var(--u) / -2); }
         .line .marks .steady { border-radius: 50%; background: var(--c); }
         .line .marks .played { border-radius: 3px; background: var(--cream-head); height: calc(var(--u) * 1.5); margin-top: calc(var(--u) * -0.75); }
         .line .marks .soft { opacity: 0.5; }
         .line.busy .marks .steady { width: 4px; border-radius: 2px; }
         .line.is-out .marks { opacity: 0.28; }
-        .line .playhead { position: absolute; inset-block: 0; left: 0; width: 3px; margin-left: 4px; background: var(--cymbal-yellow); opacity: 0; }
+        .line .playhead { position: absolute; inset-block: 0; left: 0; width: 3px; margin-left: var(--in); background: var(--cymbal-yellow); opacity: 0; }
         .is-playing .line .playhead, .choice-card.is-playing .line .playhead { opacity: 0.95; }
 
         /* two measures: a bar line in the middle, and a little less room for each mark */
@@ -1470,12 +1473,13 @@
         .ruler {
             display: grid;
             grid-template-columns: repeat(var(--beats), 1fr);
-            padding-left: 7px;
+            padding-inline: 2px;             /* the line's own border, so the numbers stand over its beats */
             font-size: 0.82rem;
             font-weight: 600;
             line-height: 1.25;
             color: var(--cymbal-yellow);
         }
+        .ruler span { padding-left: 2px; }
 
         /* ── The drums (Live and Loop) ── */
         .drum-pads {
@@ -1619,7 +1623,7 @@
             -webkit-tap-highlight-color: transparent;
             outline-offset: -4px !important;
         }
-        .pad-line .line { height: 30px; border-color: #41535F; }
+        .pad-line .line { --in: 0px; height: 30px; border-color: #41535F; }      /* no grid lines to clear, and no room to spare */
         .pad-line .line .marks { --u: 9px; }
         .two-measures .pad-line .line .marks { --u: 5px; }
         .pad-line:hover .line, .drum-pad.is-open .line { border-color: var(--cymbal-yellow); }
@@ -1698,9 +1702,8 @@
         }
         .mini > span:first-child { align-self: center; line-height: 1; opacity: 0.85; }
         .mini.is-chosen > span:first-child { color: var(--cymbal-yellow); font-weight: 600; opacity: 1; }
-        .mini .line { height: 100%; border: 0; border-radius: 3px; }
-        .mini .line .marks { --u: 7px; inset-inline-start: 7px; }
-        .mini .line .playhead { margin-left: 6px; }
+        .mini .line { height: 100%; border: 0; border-radius: 3px; margin-inline: 2px; }     /* as wide as the grid above it */
+        .mini .line .marks { --u: 7px; }
         .two-measures .mini .line .marks { --u: 5px; }
         .lw-empty { padding: 14px 0 0 140px; font-size: 0.95rem; font-weight: 500; }
 
@@ -1954,6 +1957,7 @@
             .lw-top, .mini { grid-template-columns: 74px 1fr; gap: 7px; }
             .lw-drum { font-size: 0.8rem; }
             .lw-empty { padding-left: 0; }
+            .line { --in: 1px; }
             .line.big .marks { --u: 12px; }
             .two-measures .line.big .marks { --u: 7px; }
             .lw-steady { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 9px 4px 4px; }
@@ -2259,6 +2263,7 @@
                 
                 getNoiseBuffer();
                 tambourine.prepare();
+                getTriangleBuffer();
                 document.removeEventListener('click', initAudio);
                 document.removeEventListener('keydown', initAudio);
                 document.removeEventListener('touchstart', initAudio);
@@ -2553,6 +2558,43 @@
         // One tambourine (the shared block above). It makes its sounds in the background once the audio is on.
         const tambourine = createTambourineVoice({ level: 0.7 });
 
+        let triangleRings = [];         // the triangle's hits that are still ringing (see 'triangle')
+
+        // The triangle's ring, worked out once. A bent steel rod sings many tones that are not in tune with each other,
+        // each a close pair, which is the shimmer. None stands out (a few strong ones sound like a beep), and the
+        // higher, the shorter. [tone in Hz, strength, seconds to die away]
+        const TRIANGLE_TONES = [[1310, 0.22, 0.6], [1737, 0.42, 0.6], [2290, 0.55, 0.56], [2935, 0.48, 0.5], [3420, 0.34, 0.46],
+            [4105, 0.36, 0.42], [4760, 0.28, 0.38], [5390, 0.3, 0.34], [6120, 0.3, 0.3], [6890, 0.3, 0.27], [7740, 0.28, 0.24],
+            [8630, 0.26, 0.21], [9710, 0.22, 0.18], [10900, 0.17, 0.14], [12300, 0.1, 0.1]];
+        let triangleBuffer = null;
+        function getTriangleBuffer() {
+            if (triangleBuffer) return triangleBuffer;
+            const rate = audioContext.sampleRate, n = Math.floor(2.4 * rate);
+            const buffer = audioContext.createBuffer(1, n, rate), d = buffer.getChannelData(0);
+            let seed = 11;                                   // the same "random" numbers every time, so it always sounds the same
+            const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+            const addTone = (freq, amp, tau, phase) => {     // a dying sine, each sample from the two before it
+                const w = 2 * Math.PI * freq / rate, r = Math.exp(-1 / (tau * rate)), c = 2 * r * Math.cos(w), q = r * r;
+                let y1 = amp * Math.sin(phase - w) / r, y2 = amp * Math.sin(phase - 2 * w) / q;
+                for (let i = 0; i < n; i++) { const y = c * y1 - q * y2; d[i] += y; y2 = y1; y1 = y; }
+            };
+            TRIANGLE_TONES.forEach(([freq, amp, tau]) => {
+                addTone(freq, amp, tau, random() * 6.283);
+                addTone(freq * (1 + 0.0016 * (0.5 + random())), amp * 0.7, tau * 0.85, random() * 6.283);
+            });
+            const attack = 0.005 * rate, tail = 0.15 * rate;
+            for (let i = 0; i < n; i++) {
+                d[i] *= 0.082 * (i < attack ? 0.5 - 0.5 * Math.cos(Math.PI * i / attack) : 1) * (n - i < tail ? (n - i) / tail : 1);
+            }
+            let low = 0, touch = 0;                          // the beater's touch: a very soft tick
+            const k = Math.exp(-6.283 * 5000 / rate);
+            for (let i = 0; i < 0.03 * rate; i++) {
+                low = (random() * 2 - 1) * Math.exp(-i / (0.002 * rate)) * (1 - k) + low * k;
+                touch = 0.95 * (low - touch);
+                d[i] += 0.025 * touch;
+            }
+            return (triangleBuffer = buffer);
+        }
         const sounds = {
             'bass': function(opts = {}) {
                 if (!audioContext) return;
@@ -3565,71 +3607,38 @@
 
                 return { frequency: centerFreq, volume: is32nd ? 0.45 : 0.7 };
             },
+            // "Silver shimmer", the user's pick of three (2026-12-23). It is ONE triangle: a new hit takes over from
+            // the ring before it, so fast taps never pile up into something louder (students love to hammer it).
             'triangle': function() {
                 if (!audioContext) return null;
                 const opts = arguments[0] || {};
                 const t = soundTime();
                 const is32nd = Boolean(opts && (opts.is32nd || (opts.repeatInterval > 0 && opts.repeatInterval <= 70)));
-                const attackScale = is32nd ? 0.25 : 1.0; // 75% lower attack for 32nd notes
 
-                // 1. Initial Metallic Strike Transient (Noise burst 6-12kHz, 15ms decay)
-                const { source: noise, startOffset } = createNoiseSource();
-                const strikeFilter = audioContext.createBiquadFilter();
-                strikeFilter.type = 'bandpass';
-                strikeFilter.frequency.setValueAtTime(8500, t);
-                strikeFilter.Q.setValueAtTime(1.5, t);
+                const source = audioContext.createBufferSource();
+                const ring = audioContext.createGain();
+                source.buffer = getTriangleBuffer();
+                ring.gain.setValueAtTime(is32nd ? 0.6 : 1, t);
+                source.connect(ring);
+                ring.connect(analyser);
+                source.start(t);
 
-                const strikeGain = audioContext.createGain();
-                strikeGain.gain.setValueAtTime(0.35 * attackScale, t);
-                strikeGain.gain.exponentialRampToValueAtTime(0.001, t + (is32nd ? 0.01 : 0.015));
-
-                noise.connect(strikeFilter);
-                strikeFilter.connect(strikeGain);
-                strikeGain.connect(analyser);
-
-                noise.start(t, startOffset);
-                noise.stop(t + (is32nd ? 0.015 : 0.02));
-
-                // 2. Inharmonic Modal Resonator Bank (Frequency vs Decay Decoupling)
-                const modes = [
-                    { freq: 1420, decay: 2.5, amp: 0.18 },
-                    { freq: 2604, decay: 4.8, amp: 0.26 },
-                    { freq: 3851, decay: 6.2, amp: 0.35 },
-                    { freq: 3898, decay: 5.5, amp: 0.32 }, // ~47 Hz beating shimmer with 3851 Hz
-                    { freq: 5836, decay: 7.0, amp: 0.30 }, // High-Q mid-high resonance lingering longest
-                    { freq: 7980, decay: 3.5, amp: 0.20 },
-                    { freq: 9420, decay: 1.8, amp: 0.14 },
-                    { freq: 11600, decay: 1.2, amp: 0.09 },
-                    { freq: 13800, decay: 0.8, amp: 0.05 }
-                ];
-
-                const masterGain = audioContext.createGain();
-                masterGain.gain.setValueAtTime(is32nd ? 0.20 : 0.35, t);
-                masterGain.connect(analyser);
-
-                modes.forEach(mode => {
-                    const osc = audioContext.createOscillator();
-                    const gain = audioContext.createGain();
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(mode.freq, t);
-
-                    if (is32nd) {
-                        gain.gain.setValueAtTime(0.001, t);
-                        gain.gain.linearRampToValueAtTime(mode.amp * 0.7, t + 0.01);
-                        gain.gain.exponentialRampToValueAtTime(0.0005, t + mode.decay);
-                    } else {
-                        gain.gain.setValueAtTime(mode.amp, t);
-                        gain.gain.exponentialRampToValueAtTime(0.0005, t + mode.decay);
+                // hits are booked a little ahead, so a tap can also land before one already booked
+                const mine = {
+                    at: t,
+                    until: t + source.buffer.duration,
+                    hush(when) {
+                        if (when >= this.until) return;
+                        this.until = when;
+                        ring.gain.setTargetAtTime(0, when, 0.16);
+                        source.stop(when + 1.1);
                     }
+                };
+                triangleRings = triangleRings.filter(r => r.until > audioContext.currentTime);
+                triangleRings.forEach(r => { if (r.at < t - 0.002) r.hush(t); else if (r.at > t + 0.002) mine.hush(r.at); });
+                triangleRings.push(mine);
 
-                    osc.connect(gain);
-                    gain.connect(masterGain);
-
-                    osc.start(t);
-                    osc.stop(t + mode.decay + 0.05);
-                });
-
-                return { frequency: 4500, volume: is32nd ? 0.65 : 0.85 };
+                return { frequency: 3000, volume: is32nd ? 0.5 : 0.65 };
             }
         };
         
