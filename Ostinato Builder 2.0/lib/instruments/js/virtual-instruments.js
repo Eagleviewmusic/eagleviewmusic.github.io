@@ -46,7 +46,7 @@
         { id: 'crash',      label: 'Crash',      alt: 'Crash Cymbal',    image: 'images/crash.png',      family: 'cymbal',     pitched: false, repeat: true,  defaultRepeat: 3, decayMs: 3000, baseFrequency: 5500, options: [] },
         { id: 'tambourine', label: 'Tambourine', alt: 'Tambourine',      image: 'images/tambourine.png', family: 'jingle',     pitched: false, repeat: true,  defaultRepeat: 4, decayMs: 350,  baseFrequency: 6300, options: ['stroke', 'length', 'step'] },
         { id: 'shaker',     label: 'Shaker',     alt: 'Shaker',          image: 'images/shaker.png',     family: 'shaken',     pitched: false, repeat: true,  defaultRepeat: 5, decayMs: 600,  baseFrequency: 8500, options: [] },
-        { id: 'triangle',   label: 'Triangle',   alt: 'Triangle',        image: 'images/triangle.png',   family: 'metal',      pitched: true,  repeat: false, defaultRepeat: 0, decayMs: 3500, baseFrequency: 4500, options: [] }
+        { id: 'triangle',   label: 'Triangle',   alt: 'Triangle',        image: 'images/triangle.png',   family: 'metal',      pitched: true,  repeat: false, defaultRepeat: 0, decayMs: 2400, baseFrequency: 3000, options: [] }
     ];
 
     var INSTRUMENT_MAP = {};
@@ -319,6 +319,49 @@
     var tambourine = createTambourineVoice({ level: 0.5 });
 
     /* ------------------------------------------------------------------ *
+     * The triangle's ring: "Silver shimmer", the user's pick of three
+     * (2026-12-23), the same sound as the Virtual Drum Rack's. A bent steel
+     * rod sings many tones that are not in tune with each other, each a
+     * close pair, which is the shimmer. None stands out (a few strong ones
+     * sound like a beep), and the higher, the shorter. Worked out once per
+     * sample rate and shared by every kit.
+     * [tone in Hz, strength, seconds to die away]
+     * ------------------------------------------------------------------ */
+    const TRIANGLE_TONES = [[1310, 0.22, 0.6], [1737, 0.42, 0.6], [2290, 0.55, 0.56], [2935, 0.48, 0.5], [3420, 0.34, 0.46],
+        [4105, 0.36, 0.42], [4760, 0.28, 0.38], [5390, 0.3, 0.34], [6120, 0.3, 0.3], [6890, 0.3, 0.27], [7740, 0.28, 0.24],
+        [8630, 0.26, 0.21], [9710, 0.22, 0.18], [10900, 0.17, 0.14], [12300, 0.1, 0.1]];
+    const triangleBuffers = {};
+    function getTriangleBuffer(ctx) {
+        const rate = ctx.sampleRate;
+        if (triangleBuffers[rate]) return triangleBuffers[rate];
+        const n = Math.floor(2.4 * rate);
+        const buffer = ctx.createBuffer(1, n, rate), d = buffer.getChannelData(0);
+        let seed = 11;                                   // the same "random" numbers every time, so it always sounds the same
+        const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const addTone = (freq, amp, tau, phase) => {     // a dying sine, each sample from the two before it
+            const w = 2 * Math.PI * freq / rate, r = Math.exp(-1 / (tau * rate)), c = 2 * r * Math.cos(w), q = r * r;
+            let y1 = amp * Math.sin(phase - w) / r, y2 = amp * Math.sin(phase - 2 * w) / q;
+            for (let i = 0; i < n; i++) { const y = c * y1 - q * y2; d[i] += y; y2 = y1; y1 = y; }
+        };
+        TRIANGLE_TONES.forEach(([freq, amp, tau]) => {
+            addTone(freq, amp, tau, random() * 6.283);
+            addTone(freq * (1 + 0.0016 * (0.5 + random())), amp * 0.7, tau * 0.85, random() * 6.283);
+        });
+        const attack = 0.005 * rate, tail = 0.15 * rate;
+        for (let i = 0; i < n; i++) {
+            d[i] *= 0.082 * (i < attack ? 0.5 - 0.5 * Math.cos(Math.PI * i / attack) : 1) * (n - i < tail ? (n - i) / tail : 1);
+        }
+        let low = 0, touch = 0;                          // the beater's touch: a very soft tick
+        const k = Math.exp(-6.283 * 5000 / rate);
+        for (let i = 0; i < 0.03 * rate; i++) {
+            low = (random() * 2 - 1) * Math.exp(-i / (0.002 * rate)) * (1 - k) + low * k;
+            touch = 0.95 * (low - touch);
+            d[i] += 0.025 * touch;
+        }
+        return (triangleBuffers[rate] = buffer);
+    }
+
+    /* ------------------------------------------------------------------ *
      * Kit factory — one independent engine per call
      * ------------------------------------------------------------------ */
 
@@ -340,6 +383,7 @@
         var shakerStroke = 0;
         var crashPlateEnergy = 0;
         var lastCrashTime = 0;
+        var triangleRings = [];                 // the triangle's latest hits, so the next one can hush them
 
         /* Master soft-clip safety stage.
          * Single voices are levelled to stay under full scale, but ten pads can
@@ -399,6 +443,7 @@
                 }
                 tail.connect(externalDestination || audioContext.destination);
                 getNoiseBuffer();
+                setTimeout(function () { getTriangleBuffer(audioContext); }, 60);
                 tambourine.prepare();
             }
             if (audioContext.state === 'suspended') {
@@ -1467,71 +1512,38 @@
 
                 return { frequency: centerFreq, volume: is32nd ? 0.45 : 0.7 };
             },
+            // One triangle per kit: a new hit takes over from the ring before it, so fast hits never pile up into
+            // something louder (students love to hammer it). See getTriangleBuffer for the sound itself.
             'triangle': function() {
                 if (!audioContext) return null;
                 const opts = arguments[0] || {};
                 const t = audioContext.currentTime;
                 const is32nd = Boolean(opts && (opts.is32nd || (opts.repeatInterval > 0 && opts.repeatInterval <= 70)));
-                const attackScale = is32nd ? 0.25 : 1.0; // 75% lower attack for 32nd notes
 
-                // 1. Initial Metallic Strike Transient (Noise burst 6-12kHz, 15ms decay)
-                const { source: noise, startOffset } = createNoiseSource();
-                const strikeFilter = audioContext.createBiquadFilter();
-                strikeFilter.type = 'bandpass';
-                strikeFilter.frequency.setValueAtTime(8500, t);
-                strikeFilter.Q.setValueAtTime(1.5, t);
+                const source = audioContext.createBufferSource();
+                const ring = audioContext.createGain();
+                source.buffer = getTriangleBuffer(audioContext);
+                ring.gain.setValueAtTime(is32nd ? 0.6 : 1, t);
+                source.connect(ring);
+                ring.connect(analyser);
+                source.start(t);
 
-                const strikeGain = audioContext.createGain();
-                strikeGain.gain.setValueAtTime(0.35 * attackScale, t);
-                strikeGain.gain.exponentialRampToValueAtTime(0.001, t + (is32nd ? 0.01 : 0.015));
-
-                noise.connect(strikeFilter);
-                strikeFilter.connect(strikeGain);
-                strikeGain.connect(analyser);
-
-                noise.start(t, startOffset);
-                noise.stop(t + (is32nd ? 0.015 : 0.02));
-
-                // 2. Inharmonic Modal Resonator Bank (Frequency vs Decay Decoupling)
-                const modes = [
-                    { freq: 1420, decay: 2.5, amp: 0.18 },
-                    { freq: 2604, decay: 4.8, amp: 0.26 },
-                    { freq: 3851, decay: 6.2, amp: 0.35 },
-                    { freq: 3898, decay: 5.5, amp: 0.32 }, // ~47 Hz beating shimmer with 3851 Hz
-                    { freq: 5836, decay: 7.0, amp: 0.30 }, // High-Q mid-high resonance lingering longest
-                    { freq: 7980, decay: 3.5, amp: 0.20 },
-                    { freq: 9420, decay: 1.8, amp: 0.14 },
-                    { freq: 11600, decay: 1.2, amp: 0.09 },
-                    { freq: 13800, decay: 0.8, amp: 0.05 }
-                ];
-
-                const masterGain = audioContext.createGain();
-                masterGain.gain.setValueAtTime(is32nd ? 0.20 : 0.35, t);
-                masterGain.connect(analyser);
-
-                modes.forEach(mode => {
-                    const osc = audioContext.createOscillator();
-                    const gain = audioContext.createGain();
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(mode.freq, t);
-
-                    if (is32nd) {
-                        gain.gain.setValueAtTime(0.001, t);
-                        gain.gain.linearRampToValueAtTime(mode.amp * 0.7, t + 0.01);
-                        gain.gain.exponentialRampToValueAtTime(0.0005, t + mode.decay);
-                    } else {
-                        gain.gain.setValueAtTime(mode.amp, t);
-                        gain.gain.exponentialRampToValueAtTime(0.0005, t + mode.decay);
+                // apps book hits ahead, and an export books them in any order, so look both ways in time
+                const mine = {
+                    at: t,
+                    until: t + source.buffer.duration,
+                    hush(when) {
+                        if (when >= this.until) return;
+                        this.until = when;
+                        ring.gain.setTargetAtTime(0, when, 0.16);
+                        source.stop(when + 1.1);
                     }
+                };
+                triangleRings.forEach(r => { if (r.at < t - 0.002) r.hush(t); else if (r.at > t + 0.002) mine.hush(r.at); });
+                triangleRings.push(mine);
+                if (triangleRings.length > 100) triangleRings.shift();
 
-                    osc.connect(gain);
-                    gain.connect(masterGain);
-
-                    osc.start(t);
-                    osc.stop(t + mode.decay + 0.05);
-                });
-
-                return { frequency: 4500, volume: is32nd ? 0.65 : 0.85 };
+                return { frequency: 3000, volume: is32nd ? 0.5 : 0.65 };
             }
         };
 
