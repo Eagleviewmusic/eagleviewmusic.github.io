@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Harp</title>
+  <!-- The picture in the browser tab (icon.svg), and on a tablet's home screen (icon-180.png). -->
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <!--
+    VIRTUAL HARP: the orchestra's concert grand pedal harp. 47 strings to pluck or slide across, seven pedals that work,
+    a close-up of the strings with the discs that the pedals turn, and ten examples on a grand staff.
+      harp-shape.js    the instrument in numbers: strings, lengths, tuning, what each pedal does, the pedal settings
+      harp-2d.js       the three drawings: the harp, the close-up, the pedals
+      harp-3d.js       the same harp in 3D, behind the 3D button (three.js is in lib/; harp-3d.bundle.js is both as one
+                       ordinary script, for a page opened by double-click: sh _tools/build-bundle.sh after every edit)
+      harp-sound.js    the recorded harp (the Virtual Keyboard's, loaded from its folder) and how the strings ring
+      harp-music.js    the ten examples and their notation (harp-glyphs.js: the music shapes)
+      harp.js          this page: playing by hand, the computer keys, the pedals, the examples, the settings
+      harp.css         its look
+  -->
+  <link rel="stylesheet" href="harp.css">
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#74B9FF}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 9999; background-color: #ad3f62; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1 style="font-family: 'Lobster', cursive; margin: 0; font-size: clamp(16px, 5vw, 24px); white-space: nowrap; font-weight: normal;">
+          Virtual Harp
+        </h1>
+    </a>
+    <button type="button" class="d3-btn" id="d3Btn" aria-pressed="false" aria-label="3D harp" title="3D is off: click for the harp you can turn round">3D</button>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container" id="scroller">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="layout" id="layout">
+
+        <section class="stage" aria-label="The harp">
+          <svg id="harp" role="img" aria-label="A concert harp. Press a string to pluck it, or slide across the strings."></svg>
+          <!-- the same harp in 3D (harp-3d.js) takes the drawing's place when the 3D button is on -->
+          <div id="harp3d" role="img" aria-label="A concert harp you can turn round. Press a string to pluck it, or slide across the strings."></div>
+          <div class="c-note" id="harpNote">Loading the 3D harp…</div>
+          <div class="c-hint" id="harpHint">Press or slide on the strings to play. Drag beside them to turn the harp. Scroll or pinch to zoom.</div>
+          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the harp from">
+            <div class="vrow">
+              <button type="button" data-look="side" aria-pressed="true" title="From the player's left, as in the flat drawing: the discs face you">Left side</button>
+              <button type="button" data-look="front" title="From in front: the column, and the soundboard behind it">Front</button>
+              <button type="button" data-look="right" title="From the player's right: the far side of the neck">Right side</button>
+              <button type="button" data-look="player" title="From behind, where the player sits: the back of the soundbox and the pedals">Player's seat</button>
+            </div>
+            <div class="vrow">
+              <button type="button" data-look="discs" title="Close on the neck: the discs that turn when a pedal moves">The discs</button>
+              <button type="button" data-look="pedals" title="Close on the base: the seven pedals. Press one to move it a notch">The pedals</button>
+              <span class="sep"></span>
+              <button type="button" id="spinBtn" aria-pressed="false" title="Turn the harp slowly round">Spin</button>
+            </div>
+          </div>
+          <div class="info-card" id="infoCard" aria-live="polite"></div>
+        </section>
+
+        <section class="card close" aria-label="The strings close up">
+          <div class="card-head">
+            <span class="card-title">Strings close up</span><small id="closeRange"></small>
+            <span class="grow"></span>
+            <button type="button" class="mini" id="dampBtn" title="Lay a hand on the strings to stop them (Space)">✋ Damp<kbd>space</kbd></button>
+            <button type="button" class="mini sq" id="lowerBtn" title="An octave lower (left arrow)" aria-label="An octave lower">◀</button>
+            <button type="button" class="mini sq" id="higherBtn" title="An octave higher (right arrow)" aria-label="An octave higher">▶</button>
+          </div>
+          <svg id="closeup" role="img" aria-label="Fifteen strings close up, each with its two discs"></svg>
+        </section>
+
+        <section class="card feet" aria-label="The pedals">
+          <div class="card-head">
+            <span class="card-title">The pedals</span>
+            <span class="grow"></span>
+            <label for="presetSel">Pedals set for</label>
+            <select id="presetSel"></select>
+          </div>
+          <svg id="pedals" role="group" aria-label="Seven pedals, left to right: D, C, B, E, F, G, A"></svg>
+        </section>
+
+        <section class="examples" aria-label="Examples">
+          <div class="ex-list" id="exList"></div>
+          <div class="ex-controls">
+            <button type="button" class="ctl-btn" id="repeatBtn" aria-pressed="false" title="Repeat (\)">↻ <span id="repeatLabel">Repeat: off</span></button>
+            <button type="button" class="ctl-btn" id="stopBtn" disabled title="Stop (Esc)">■ Stop</button>
+            <div class="tempo" role="group" aria-label="Speed">
+              <button type="button" id="slowerBtn" aria-label="Slower" title="Slower">−</button><span><b id="speedValue">100%</b>speed</span><button type="button" id="fasterBtn" aria-label="Faster" title="Faster">+</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card sheet" aria-label="The music">
+          <div class="sheet-head" id="sheetHead" aria-live="polite"></div>
+          <div class="sheet-music" id="sheetMusic"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings"></aside>
+
+  <script src="harp-shape.js"></script>
+  <script src="harp-2d.js"></script>
+  <!-- the recorded strings are the Virtual Keyboard's: its notes are loaded from its folder, never copied -->
+  <script src="harp-sound.js" data-base="../../virtual-keyboard/samples/"></script>
+  <script src="harp-glyphs.js"></script>
+  <script src="harp-music.js"></script>
+  <script src="harp.js"></script>
+</body>
+</html>
