@@ -25,8 +25,14 @@
      visiting   for this visit only: a link on another site's page (Google
                 Sites), Preview as a student, the Classroom's Inbox
 
+   THE BUTTON LEFT OF THE LIBRARY says which (showKeep), as in Song Writer,
+   Rhythm Poetry and the Ostinato Builder: Clear all in the Sandbox; Auto-save
+   or Not saving in a workspace of yours (a press changes it, and asks first
+   when there are changes); Save my copy on one that is not yours; nothing in a
+   lesson, which always keeps itself and has Start again.
+
    THE RACK REMEMBERS ITSELF apart from the Library (index.html, writeRack):
-   changes nobody saved are still there after a reload, marked "Not saved".
+   changes nobody saved are still there after a reload, still "Not saving".
    Nothing leaves the rack without asking; a link that arrives over unsaved
    changes keeps them as a copy.
 
@@ -617,13 +623,59 @@
 
   /* ══ THE LIBRARY BUTTON ══════════════════════════════════════════════════ */
   function showButton() {
-    const lost = unsaved();
-    $('library-btn').classList.toggle('is-unsaved', lost);
-    $('lb-kicker').textContent = lost ? 'Not saved' : cur.mode === 'shared' ? cur.book || 'Shared' : cur.mode === 'lesson' ? 'Lesson' : 'Library';
+    const chip = $('library-btn'), lost = unsaved();
+    $('lb-kicker').textContent = cur.mode === 'shared' ? cur.book || 'Shared' : cur.mode === 'lesson' ? 'Lesson' : 'Library';
     $('lb-title').textContent = cur.title;
-    $('library-btn').title = `The Library: “${cur.title}” is open${lost ? ', with changes that are not saved' : ''}`;
-    $('library-btn').setAttribute('aria-label', $('library-btn').title);
+    chip.title = `The Library: “${cur.title}” is open${lost ? ', with changes that are not saved' : ''}`;
+    chip.setAttribute('aria-label', chip.title);
+    showKeep(lost);
   }
+
+  /* ---- left of it: what happens to the work ---- */
+  const keepBtn = $('keep-btn');
+  const keepIcon = (cls, paths) => `<svg class="${cls}" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const KEEPS = {
+    on: { label: ['Auto-', 'save'], icon: keepIcon('keep-yes', '<path d="M20 6 9 17l-5-5"/>'), says: (t) => `Auto-save is on: every change to “${t}” is saved. Press to stop saving.` },
+    off: { label: ['Not', ' saving'], icon: keepIcon('', '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'), says: (t) => `Not saving: “${t}” stays as it was last saved. Press to save every change again.` },
+    copy: { label: ['Save my', ' copy'], icon: keepIcon('', '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'), says: (t) => `Save my copy: “${t}” stays as it came. Press to keep one of your own.` }
+  };
+  function showKeep(lost) {
+    const how = cur.mode === 'own' ? (cur.auto ? 'on' : 'off') : cur.mode === 'shared' || (cur.mode === 'visiting' && !trying) ? 'copy' : null;
+    loopClearBtn.hidden = cur.mode !== 'sandbox';
+    keepBtn.hidden = !how;
+    if (!how) return;
+    const k = KEEPS[how];
+    if (keepBtn.dataset.how !== how) { keepBtn.dataset.how = how; keepBtn.innerHTML = `${k.icon}<span class="keep-label"><span>${k.label[0]}</span><span>${k.label[1]}</span></span>`; }
+    keepBtn.classList.toggle('is-off', how === 'off');
+    keepBtn.classList.toggle('has-changes', how === 'copy' && lost);
+    if (how === 'copy') keepBtn.removeAttribute('aria-pressed'); else keepBtn.setAttribute('aria-pressed', how === 'on');
+    keepBtn.title = k.says(cur.title);
+    keepBtn.setAttribute('aria-label', keepBtn.title);
+  }
+  // Auto-save on or off. Changes made while it was off are never saved, or lost, without asking
+  function setAuto(on) {
+    if (cur.mode !== 'own') return;
+    if (on && changedSince()) { if (isOpen()) go('keep'); else straightTo(() => go('keep')); return; }
+    if (!on) save();                                             // (what was done a moment ago, while it was still on)
+    cur.auto = on;
+    settled();
+    toast(on ? 'Auto-save is on' : `Not saving: “${cur.title}” stays as it is now`);
+  }
+  function saveAndKeep() {
+    const id = cur.id;
+    cur.auto = true;
+    if (!save(true)) { cur.auto = false; return; }
+    settled();
+    if (cur.id === id) toast('Saved. Auto-save is on');            // (else another tab had changed it, and save() has said so)
+    afterwards();
+  }
+  function dropAndKeep() {
+    openById(cur.id);
+    if (cur.mode === 'own') { cur.auto = true; settled(); toast(`“${cur.title}” is back as it was saved. Auto-save is on`); }
+    afterwards();
+  }
+  keepBtn.addEventListener('click', () => { if (cur.mode === 'own') setAuto(!cur.auto); else straightTo(askSaveAs); });
+  loopClearBtn.addEventListener('click', () => toast('Every drum is cleared. Undo brings it back'));
 
   /* ══ THE LIBRARY WINDOW ══════════════════════════════════════════════════ */
   const box = document.createElement('div');
@@ -646,7 +698,7 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), clamp(text.length * 70, 2600, 7000));
   }
 
-  // page: 'home' | 'name' | 'share' | 'setup' | 'leave' | 'lesson'
+  // page: 'home' | 'name' | 'share' | 'setup' | 'leave' | 'keep' | 'lesson'
   let page = 'home', asking = null, sure = null, link = null, linkSays = '', linkRun = 0, cameFrom = null;
   const isOpen = () => !box.hidden;
   function openLibrary(to) {
@@ -667,18 +719,23 @@
     rack.inert = false;
     document.documentElement.classList.remove('lib-open');
     asking = sure = null;
+    straight = false;
     if (cameFrom && document.contains(cameFrom)) cameFrom.focus({ preventScroll: true });
   }
+  // The button beside the Library opens the window at one question, and Cancel goes back to the drums
+  let straight = false;
+  function straightTo(fn) { openLibrary('home'); if (isOpen()) { straight = true; fn(); } }
+  const afterwards = () => { if (straight) closeLibrary(); else go('home'); };
   function go(to) { page = to; sure = null; newLink(); render(); $('lib-body').scrollTop = 0; }
   function newLink() { link = null; linkSays = ''; linkRun++; }
-  const HEADS = { home: 'Library', share: 'Share & backup', setup: 'Set up for students', lesson: 'This lesson', leave: 'Before it goes' };
+  const HEADS = { home: 'Library', share: 'Share & backup', setup: 'Set up for students', lesson: 'This lesson', leave: 'Before it goes', keep: 'Turn Auto-save on' };
   function render() {
     if (!isOpen()) return;
     const at = $('lib-body').scrollTop, was = document.activeElement, back = box.contains(was) && was !== box.firstElementChild
       ? was.id ? '#' + was.id : [...was.attributes].filter(a => /^data-/.test(a.name)).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : '';
     $('lib-head').textContent = page === 'name' ? asking.head : HEADS[page];
-    $('lib-prev').hidden = page === 'home' || page === 'lesson';
-    $('lib-body').innerHTML = { home: homePage, name: namePage, share: sharePage, setup: setupPage, lesson: lessonPage, leave: leavePage }[page]();
+    $('lib-prev').hidden = page === 'home' || page === 'lesson' || straight;
+    $('lib-body').innerHTML = { home: homePage, name: namePage, share: sharePage, setup: setupPage, lesson: lessonPage, leave: leavePage, keep: keepPage }[page]();
     $('lib-body').scrollTop = at;
     const same = back && box.querySelector(back);                 // (the keyboard stays where it was)
     if (same) same.focus({ preventScroll: true });
@@ -730,7 +787,7 @@
     const other = cur.mode === 'shared' || cur.mode === 'visiting';
     askName({ head: other ? 'Save my copy' : cur.mode === 'sandbox' ? 'Save workspace' : 'Save as', ok: 'Save',
       value: other ? cleanTitle(cur.title.slice(0, 48) + ' (my copy)') : cur.mode === 'sandbox' ? freeTitle(loadLib(), 'My beat') : freeTitle(loadLib(), cur.title),
-      done: (t) => { if (saveAs(t)) go('home'); } });
+      done: (t) => { if (saveAs(t)) afterwards(); } });
   }
 
   /* ---- something else is about to go on the rack ---- */
@@ -742,6 +799,10 @@
   }
   const leavePage = () => `<p class="lib-says">You changed <b>“${esc(cur.title)}”</b>, and the changes are not saved.</p><div class="lib-acts">` +
     (cur.mode === 'own' ? button('leave-save', 'Save them', 'is-main') : button('leave-copy', 'Save my copy', 'is-main')) + button('leave-drop', 'Let them go') + button('prev', 'Cancel') + '</div>';
+
+  // Auto-save comes on over changes made while it was off
+  const keepPage = () => `<p class="lib-says">You changed <b>“${esc(cur.title)}”</b> while it was not saving. What should happen to those changes?</p><div class="lib-acts">` +
+    button('keep-save', 'Save them', 'is-main') + button('keep-drop', 'Let them go') + button('prev', 'Cancel') + '</div>';
 
   /* ---- sharing, and files ---- */
   const linkRow = () => (link || linkSays ? `<div class="lib-link">${link ? `<input class="lib-input" id="lib-link" type="text" readonly value="${esc(link)}" aria-label="The link">${button('copy', 'Copy')}` : ''}<p class="lib-says" role="status">${linkSays}</p></div>` : '');
@@ -843,11 +904,13 @@
   /* ══ WHAT THE BUTTONS DO ═════════════════════════════════════════════════ */
   const DO = {
     close: closeLibrary,
-    prev() { go(page === 'name' && asking.from !== 'name' ? asking.from : 'home'); },
+    prev() { if (straight) { closeLibrary(); return; } go(page === 'name' && asking.from !== 'name' ? asking.from : 'home'); },
     fold(b) { const k = 'vdr_fold_' + b.dataset.id; writeStore(k, readStore(k) === '1' ? '0' : '1'); render(); },
     open: (b) => leaving(() => { openById(b.dataset.id); closeLibrary(); toast(`Opened “${cur.title}”`); }),
     save() { if (save(true)) { settled(); toast(`Saved “${cur.title}”`); } },
-    auto() { cur.auto = !cur.auto; if (cur.auto) save(true); settled(); },
+    auto: () => setAuto(!cur.auto),
+    'keep-save': saveAndKeep,
+    'keep-drop': dropAndKeep,
     reopen() { openById(cur.id); toast(`“${cur.title}” is back as it was saved`); },
     'save-as': askSaveAs,
     new: () => leaving(() => askName({ head: 'New workspace', ok: 'Make it', from: 'home', value: freeTitle(loadLib(), 'New beat'), note: 'The same drums, tempo and time signature as now, with no rhythms yet.', done: (t) => { makeNew(t); closeLibrary(); } })),

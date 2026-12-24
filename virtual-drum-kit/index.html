@@ -929,7 +929,7 @@
             display: block;
         }
 
-        /* Play · loop recorder · Clear, one group after the title */
+        /* Play · loop recorder · Undo, one group after the title */
         .transport {
             display: flex;
             align-items: center;
@@ -1108,49 +1108,35 @@
             outline-offset: 1px;
         }
 
-        /* Clear all: an oval, ALL under CLEAR */
-        .loop-clear-btn {
-            cursor: pointer;
-            flex-shrink: 0;
+        /* Clear all / Auto-save / Not saving / Save my copy: one place, left of the Library */
+        .keep-btn {
             display: inline-flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            width: 72px;
-            height: 44px;
-            padding: 0;
-            border-radius: 50%;
-            font-family: 'Fredoka', sans-serif;
-            font-size: 0.75rem;
-            font-weight: 700;
-            line-height: 1.05;
-            letter-spacing: 1px;
-            color: var(--ink-dark);
-            background: var(--silver-light);
+            flex-shrink: 0;
+            gap: 6px;
+            min-width: 118px;           /* the same for each of them, so nothing beside it moves */
+            height: 40px;
+            padding: 0 11px;
             border: 2.5px solid var(--ink-dark);
+            border-radius: 20px;
+            background: var(--silver-light);
+            color: var(--ink-dark);
             box-shadow: 0 3px 0 var(--ink-dark);
-            outline: none;
+            font-size: 0.86rem;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
             user-select: none;
-            -webkit-tap-highlight-color: transparent;
             touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
             transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease, opacity 0.15s ease;
         }
-
-        .loop-clear-btn:hover:not(:disabled) {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 0 var(--ink-dark);
-            background: #EDF3F7;
-        }
-
-        .loop-clear-btn:active:not(:disabled) {
-            transform: translateY(2px);
-            box-shadow: 0 1px 0 var(--ink-dark);
-        }
-
-        .loop-clear-btn:disabled {
-            cursor: default;
-            opacity: 0.45;
-        }
+        .keep-btn[hidden] { display: none; }
+        .keep-btn svg { flex: none; }
+        .keep-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink-dark); background: #EDF3F7; }
+        .keep-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink-dark); }
+        .keep-btn:disabled { cursor: default; opacity: 0.45; }
 
         /* Cartoon Comic Pop Waves */
         .ripple {
@@ -1329,6 +1315,18 @@
             .rack-title { font-size: 1.4rem; line-height: 1.02; }
             .rack-title span { display: block; }
             .rack-subtitle { display: none; }
+            /* the screens are laid in the very middle; the time signature goes with Play, so the Library has room for a name */
+            .rack-header { display: flex; }
+            .head-left, .head-right, .head-tempo { display: contents; }
+            .view-switch { position: absolute; left: 50%; transform: translateX(-50%); }
+            .view-switch .view-btn { padding: 0 11px; }
+            .transport, .rack-header { gap: 10px; }
+            .transport { margin-left: 6px; }
+            .view-switch, .bpm-selector-wrapper, .head-tools { order: 1; }
+            .meter-selector-wrapper { margin-right: auto; }
+            .head-tools { gap: 8px; }
+            .keep-btn { min-width: 86px; padding: 0 8px; font-size: 0.8rem; line-height: 1.08; text-align: left; }
+            .keep-label span { display: block; }
         }
 
         .rack-status {
@@ -1881,7 +1879,7 @@
         /* ── Tablets and small laptops: the header takes two rows ── */
         @media (max-width: 1279px) {
             .rack-header {
-                grid-template-areas: "brand views tools" "transport transport bpm";
+                grid-template-areas: "brand tools tools" "transport views bpm";
                 row-gap: 22px;   /* room for the metronome's top */
                 padding-bottom: 14px;
             }
@@ -1904,6 +1902,8 @@
             .rack-title { font-size: 1.4rem; line-height: 1.02; }
             .rack-title span { display: block; }
             .rack-subtitle { display: none; }
+            .view-btn svg { display: none; }                         /* (the three words, in the middle between Play and the tempo) */
+            .rack-header { column-gap: 10px; }
             .lw-steady { flex-wrap: wrap; }
             .lw-steady .chips { flex-wrap: wrap; }
             .longest-count .ruler .weak { visibility: hidden; }      /* no room for 24 numbers: the big beats' stay */
@@ -1937,6 +1937,14 @@
             .rack-frame .pad-number { padding: 1px 4px; font-size: 0.68rem; }
         }
 
+        @media (min-width: 621px) and (max-width: 700px) {
+            .rack-header { grid-template-columns: auto 1fr auto; column-gap: 6px; }
+            .view-switch { justify-self: center; }
+            .view-btn { padding: 0 9px; }
+            .transport { gap: 7px; }
+            .bpm-btn .status-led { display: none; }
+        }
+
         /* ── Phones ── */
         @media (max-width: 620px) {
             body { padding: 12px 6px 40px; padding-bottom: max(40px, env(safe-area-inset-bottom, 24px)); }
@@ -1947,24 +1955,27 @@
             .rack-screw { display: none; }
             .rack-chassis { padding: 14px 9px 16px; }
             .rack-header {
-                grid-template-columns: minmax(0, 1fr) auto auto;
-                grid-template-areas: "brand tools tools" "views views meter" "transport bpm bpm";
+                display: flex;             /* name and Library · the screens · Play, time signature and tempo */
+                flex-wrap: wrap;
                 gap: 12px 8px;
                 margin-bottom: 12px;
             }
-            .transport { gap: 7px; margin-top: 14px; }
+            .transport { order: 3; gap: 7px; margin-top: 14px; }
             .head-tempo { display: contents; }
-            .meter-selector-wrapper { grid-area: meter; justify-self: end; }
-            .bpm-selector-wrapper { grid-area: bpm; justify-self: end; margin-top: 14px; }
+            .meter-selector-wrapper { order: 4; margin: 14px 0 0 auto; }
+            .bpm-selector-wrapper { order: 5; margin-top: 14px; }
             .long-count .ruler .weak { visibility: hidden; }
             .rack-title { font-size: 1.35rem; }
             .rack-subtitle { font-size: 0.6rem; letter-spacing: 0; }
-            .view-switch { display: flex; }
+            .view-switch { order: 2; flex: 1 1 100%; display: flex; }
             .view-btn { flex: 1 1 auto; min-height: 40px; padding: 0 5px; gap: 5px; }
+            .view-btn svg { display: block; }
+            .head-tools { order: 1; flex: 1 1 0; justify-content: flex-end; gap: 6px; }
+            .keep-btn { min-width: 0; width: 40px; padding: 0; }     /* the sign alone; a press says the rest */
+            .keep-label { display: none; }
             .play-stop-btn { width: 48px; height: 48px; }
             .loop-rec-btn { width: 42px; height: 42px; }
             .undo-btn { width: 38px; height: 38px; }
-            .loop-clear-btn { width: 60px; height: 40px; font-size: 0.68rem; }
             .rack-status { padding: 9px 9px; gap: 5px; }
             .bpm-text { font-size: 0.8rem; letter-spacing: 0; }
             .settings-wrapper { position: static; }
@@ -2008,8 +2019,8 @@
 
         @media (max-width: 380px) {
             .transport { gap: 5px; }
+            .rack-title { font-size: 1.2rem; }
             .undo-btn { width: 34px; height: 34px; }
-            .loop-clear-btn { width: 52px; font-size: 0.6rem; letter-spacing: 0.4px; }
             .bpm-btn .status-led { display: none; }
             .view-btn { font-size: 0.88rem; }
             .view-btn svg { width: 14px; }
@@ -2058,7 +2069,7 @@
         }
     </style>
     <link rel="stylesheet" href="lib/evm-shelf.css?v=1221a">
-    <link rel="stylesheet" href="library.css?v=1223sig">
+    <link rel="stylesheet" href="library.css?v=1223keep">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -2137,7 +2148,6 @@
                     <button id="undo-btn" class="undo-btn" type="button" aria-label="Undo" title="Undo" disabled>
                         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10a6 6 0 0 1 0 12H9"/><path d="M8 4 3.5 9 8 14"/></svg>
                     </button>
-                    <button id="loop-clear-btn" class="loop-clear-btn" type="button" aria-label="Clear every drum" title="Clear every drum" disabled><span>CLEAR</span><span>ALL</span></button>
                 </div>
                 </div>
 
@@ -2209,6 +2219,13 @@
                 </div>
 
                 <div class="head-tools">
+                <!-- What happens to the work, always beside the Library (library.js): in the Sandbox, Clear all; in a
+                     workspace, Auto-save or Not saving; on one somebody sent, Save my copy; in a lesson, neither -->
+                <button id="loop-clear-btn" class="keep-btn loop-clear-btn" type="button" aria-label="Clear all: every drum's rhythm (Undo brings it back)" title="Clear all: every drum's rhythm (Undo brings it back)" disabled>
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V3.6h8V6"/><path d="M19 6l-1 14.4H6L5 6"/></svg>
+                    <span class="keep-label"><span>Clear</span> <span>all</span></span>
+                </button>
+                <button id="keep-btn" class="keep-btn" type="button" hidden></button>
                 <!-- The Library (library.js): the workspaces kept here, links, and lessons for students -->
                 <button id="library-btn" class="library-btn" type="button" aria-haspopup="dialog" aria-label="Library" title="Library">
                     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16M9 4v16M4 4h5M4 20h5M4 8.5h5"/><path d="m13 5.2 3.9-1 4 15-3.9 1z"/></svg>
@@ -5249,6 +5266,6 @@
     <!-- The Library: workspaces, links and lessons (not in the Recording Studio) -->
     <script src="lib/evm-library.js?v=1221a"></script>
     <script src="lib/evm-shelf.js?v=1221a"></script>
-    <script src="library.js?v=1223lock"></script>
+    <script src="library.js?v=1223keep"></script>
 </body>
 </html>

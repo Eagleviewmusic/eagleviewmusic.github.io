@@ -26,13 +26,18 @@
 .lb-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.12; }
 .lb-text small { font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
 .lb-text b { overflow: hidden; font-size: 0.86rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.library-btn.is-unsaved { background: var(--cymbal-yellow); }
-.no-library .library-btn { display: none; }
+.no-library .library-btn, .no-library .keep-btn { display: none; }
 
-.library-btn:focus-visible, .settings-btn:focus-visible, .lib-win button:focus-visible, .lib-win input:focus-visible, .lesson-strip button:focus-visible {
+/* ── Left of it: is this workspace saving? Saving is quiet; not saving is the one that shows ── */
+.keep-btn .keep-yes { color: #1E7A48; }
+.keep-btn.is-off, .keep-btn.is-off:hover:not(:disabled) { border-style: dashed; border-color: #C92A2D; background: #FFE4DC; color: #A81D20; }
+.keep-btn.has-changes, .keep-btn.has-changes:hover:not(:disabled) { background: var(--cymbal-yellow); }
+
+.library-btn:focus-visible, .keep-btn:focus-visible, .settings-btn:focus-visible, .lib-win button:focus-visible, .lib-win input:focus-visible, .lesson-strip button:focus-visible {
     outline: 3px solid var(--indie-teal);
     outline-offset: 2px;
 }
+
 
 /* ── A lesson's strip, under the header ── */
 .has-strip { --vh: calc(100vh - 54px); }
@@ -56,7 +61,7 @@
 
 /* what a lesson keeps is taken away, not greyed out */
 .no-count .settings-count, .no-speeds .settings-subdivisions, .no-settings .settings-wrapper, .no-record .loop-rec-wrap,
-.no-edit .undo-btn, .no-edit .loop-clear-btn { display: none; }
+.no-edit .undo-btn { display: none; }
 .no-speeds .settings-panel { width: 304px; }
 .bpm-btn:disabled { cursor: default; }
 .bpm-btn:disabled .bpm-arrow { display: none; }
@@ -229,8 +234,11 @@
 .evm-shelf { --font: 'Fredoka', sans-serif; --surface: var(--cream-card); --ink: var(--ink-dark); --ink-2: #45555F; --ink-3: #5B6A74; --paper-2: var(--silver-light); --hairline: rgba(28, 43, 54, 0.22); --accent: #2E3B47; z-index: 3500; }
 
 /* room for the screens to stay in the very middle, whatever the workspace is called */
-@media (min-width: 1280px) and (max-width: 1360px) { .head-left { gap: 11px; } .head-left .transport { gap: 8px; } }
-@media (min-width: 1280px) { .has-library .library-btn { max-width: 136px; } .head-right { gap: 10px; } .head-tools { gap: 8px; } }
+@media (min-width: 1280px) and (max-width: 1360px) { .head-left .transport { gap: 8px; } }
+@media (max-width: 620px), (min-width: 1280px) {              /* the name needs the room */
+    .has-library .library-btn { min-width: 0; max-width: 122px; padding: 0 12px; }
+    .library-btn svg { display: none; }
+}
 @media (min-width: 621px) and (max-width: 1000px) {
     .has-library .library-btn { max-width: 118px; gap: 6px; padding: 0 11px 0 8px; }
     .has-library .view-btn { padding: 0 10px; }
