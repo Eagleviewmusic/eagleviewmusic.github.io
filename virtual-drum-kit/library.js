@@ -33,6 +33,7 @@
 
    THE RACK REMEMBERS ITSELF apart from the Library (index.html, writeRack):
    changes nobody saved are still there after a reload, still "Not saving".
+   Its row in the Library then says Reopen, which brings back the saved one.
    Nothing leaves the rack without asking; a link that arrives over unsaved
    changes keeps them as a copy.
 
@@ -773,8 +774,10 @@
   function row(rec) {
     if (sure === rec.id) return `<div class="lib-row is-sure"><span class="lib-text"><b>Delete “${esc(rec.title)}”?</b><small>This cannot be undone.</small></span><span class="lib-acts">${button('delete-yes', 'Delete', 'is-danger', ` data-id="${esc(rec.id)}"`)}${button('delete-no', 'Keep it')}</span></div>`;
     const here = rec.id === cur.id, own = rec.id !== SANDBOX && !rec.received, id = ` data-id="${esc(rec.id)}"`;
+    const back = here && unsaved();                              // changed on the rack, not in here: this one can be opened again, as it was saved
+    if (back && sure === 'reopen') return `<div class="lib-row is-sure"><span class="lib-text"><b>Reopen “${esc(rec.title)}” as it ${own ? 'was saved' : 'came'}?</b><small>The changes on the rack will be lost.</small></span><span class="lib-acts">${button('reopen-yes', 'Reopen', 'is-main')}${button('delete-no', 'Keep my changes')}</span></div>`;
     return `<div class="lib-row${here ? ' is-here' : ''}">${picture(rec.ws)}<span class="lib-text"><b>${esc(rec.title)}</b><small>${esc(saying(rec.ws))}</small></span><span class="lib-acts">` +
-      (here ? '<span class="lib-here">On the rack</span>' : button('open', 'Open', 'is-main', id)) +
+      (back ? button('reopen-ask', 'Reopen', 'is-main') : here ? '<span class="lib-here">On the rack</span>' : button('open', 'Open', 'is-main', id)) +
       (own ? button('rename', 'Rename', '', id) + button('download', 'Download', '', id) : '') +
       (rec.id !== SANDBOX && !rec.book ? button('delete', '✕', 'is-x', `${id} title="Delete" aria-label="Delete ${esc(rec.title)}"`) : '') + '</span></div>';
   }
@@ -912,6 +915,8 @@
     'keep-save': saveAndKeep,
     'keep-drop': dropAndKeep,
     reopen() { openById(cur.id); toast(`“${cur.title}” is back as it was saved`); },
+    'reopen-ask'() { sure = 'reopen'; render(); },
+    'reopen-yes'() { DO.reopen(); closeLibrary(); },
     'save-as': askSaveAs,
     new: () => leaving(() => askName({ head: 'New workspace', ok: 'Make it', from: 'home', value: freeTitle(loadLib(), 'New beat'), note: 'The same drums, tempo and time signature as now, with no rhythms yet.', done: (t) => { makeNew(t); closeLibrary(); } })),
     rename(b) { const rec = loadLib()[b.dataset.id]; if (rec) askName({ head: 'Rename', ok: 'Rename', value: rec.title, done: (t) => { rename(rec.id, t); go('home'); } }); },
