@@ -11,9 +11,10 @@
 
      ws = { meter: '4/4' (a name in SIGNATURES, index.html), group?: 1|2 (which grouping
             of 5/4 or 7/8; left out for the first), measures: 1|2, bpm, count, speeds: [1–12],
-            drums: [ten of { inst, steady: 0–12, hits: [{ t, v, s?, k? }] }] }
+            drums: [ten of { inst, steady: 0–12, hits: [{ t, v, s?, k?, q? }] }] }
      (before 2026-12-23 meter was 'simple' or 'compound': they open as 4/4 and 12/8)
-     (t: a tick, 24 to the beat BPM counts; v: volume; s: a guiro's stroke; k: a tambourine's)
+     (t: a tick, 24 to the beat BPM counts, to a hundredth when it was put there with the lock off; v: volume;
+      s: a guiro's stroke; k: a tambourine's; q: 1 = the drum's light tone, how it sounds in quick 32nd notes)
 
    WHAT IS OPEN — its MODE says how it is kept:
      sandbox    the scratch workspace you land in; always keeps itself
@@ -98,11 +99,13 @@
       drums: INSTRUMENT_LIST.slice(0, MAX_DRUMS).map((fallback, i) => {
         const d = list[i] && typeof list[i] === 'object' ? list[i] : {}, at = new Map();
         (Array.isArray(d.hits) ? d.hits : []).forEach(h => {
-          if (!h || !Number.isInteger(h.t) || h.t < 0 || h.t >= length || at.has(h.t)) return;
-          const hit = { t: h.t, v: h.v > 0 && h.v < 1 ? Math.max(0.05, Math.round(h.v * 100) / 100) : 1 };
-          if (STROKES.includes(h.s)) hit.s = h.s;
-          if (h.k === 'turn') hit.k = 'turn';
-          at.set(h.t, hit);
+          const t = h && Number.isFinite(h.t) ? tidyTick(h.t) : -1;
+          if (t < 0 || t >= length || at.has(t)) return;
+          const hit = { t, v: h.v > 0 && h.v < 1 ? Math.max(0.05, Math.round(h.v * 100) / 100) : 1 };
+          if (h.q) hit.q = 1;                                  // (a hit has one stroke: the light tone, a guiro's or a tambourine's)
+          else if (STROKES.includes(h.s)) hit.s = h.s;
+          else if (h.k === 'turn') hit.k = 'turn';
+          at.set(t, hit);
         });
         return {
           inst: known(d.inst) ? d.inst : fallback.id,
@@ -124,12 +127,13 @@
   const blankLike = (ws) => Object.assign(clone(ws), { drums: ws.drums.map(d => ({ inst: d.inst, steady: 0, hits: [] })) });
   const withLine = (d) => Boolean(d.steady || d.hits.length);
 
-  // Written small for a link: a drum is "bass:4:0.o.1cV60", its hits as ticks in base 36 (S F P L T = a stroke, V = volume)
+  // Written small for a link: a drum is "bass:4:0.o.1cV60", its hits as ticks in base 36
+  // (_ = and so many hundredths; S F P L T Q = a stroke, Q the light tone; V = volume)
   const CODE = { short: 'S', flick: 'F', part2: 'P', long: 'L' };
   const STROKE_OF = { S: 'short', F: 'flick', P: 'part2', L: 'long' };
   function wire(ws) {
     const w = { b: ws.bpm, d: ws.drums.map(d => d.inst + ':' + (d.steady || '') + ':' + d.hits.map(h =>
-      h.t.toString(36) + (h.s ? CODE[h.s] : h.k ? 'T' : '') + (h.v < 1 ? 'V' + Math.round(h.v * 100) : '')).join('.')).join('|') };
+      Math.floor(h.t).toString(36) + (Number.isInteger(h.t) ? '' : '_' + Math.round(h.t % 1 * 100).toString(36)) + (h.q ? 'Q' : h.s ? CODE[h.s] : h.k ? 'T' : '') + (h.v < 1 ? 'V' + Math.round(h.v * 100) : '')).join('.')).join('|') };
     if (ws.meter !== '4/4') w.m = ws.meter === '12/8' ? 1 : ws.meter;      // (1: the "compound" of the first links)
     if (ws.group) w.g = ws.group;
     if (ws.measures === 2) w.n = 2;
@@ -144,9 +148,9 @@
         const [inst, steady, hits] = text.split(':');
         return {
           inst, steady: +steady || 0,
-          hits: (hits || '').split('.').map(x => /^([0-9a-z]+)([SFPLT])?(?:V(\d+))?$/.exec(x)).filter(Boolean).map(m => {
-            const hit = { t: parseInt(m[1], 36), v: m[3] ? +m[3] / 100 : 1 };
-            if (m[2] === 'T') hit.k = 'turn'; else if (m[2]) hit.s = STROKE_OF[m[2]];
+          hits: (hits || '').split('.').map(x => /^([0-9a-z]+)(?:_([0-9a-z]+))?([SFPLTQ])?(?:V(\d+))?$/.exec(x)).filter(Boolean).map(m => {
+            const hit = { t: parseInt(m[1], 36) + (m[2] ? parseInt(m[2], 36) / 100 : 0), v: m[4] ? +m[4] / 100 : 1 };
+            if (m[3] === 'Q') hit.q = 1; else if (m[3] === 'T') hit.k = 'turn'; else if (m[3]) hit.s = STROKE_OF[m[3]];
             return hit;
           })
         };
@@ -172,7 +176,7 @@
       const y = top + row * (i + 0.5), taken = new Set(d.hits.map(h => h.t)), r = repeaterIn(ws, d.steady);
       const step = r ? r.ticks : 0, color = SPEED_COLORS[repeatSlot(d.steady)];
       if (r) for (const t of r.hits.keys()) if (!taken.has(t)) s += `<circle cx="${(2.6 + t / length * (W - 1)).toFixed(1)}" cy="${y.toFixed(1)}" r="${(Math.min(u, step * W / length * 0.8) / 2).toFixed(1)}" fill="${color}"/>`;
-      d.hits.forEach(h => { s += `<rect x="${(0.8 + h.t / length * (W - 1)).toFixed(1)}" y="${(y - u * 0.6).toFixed(1)}" width="${Math.max(1.6, u * 0.72).toFixed(1)}" height="${(u * 1.2).toFixed(1)}" rx="1" fill="#FDF6E7"/>`; });
+      d.hits.forEach(h => { s += `<rect x="${(0.8 + h.t / length * (W - 1)).toFixed(1)}" y="${(y - u * 0.6).toFixed(1)}" width="${(h.q ? 1.2 : Math.max(1.6, u * 0.72)).toFixed(1)}" height="${(u * 1.2).toFixed(1)}" rx="1" fill="#FDF6E7"/>`; });
     });
     return `<svg class="lib-pic" viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
   }

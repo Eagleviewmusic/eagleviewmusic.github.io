@@ -1411,8 +1411,8 @@
         }
 
         /* ── A drum's line: a measure (or two) that goes round ──
-           round dots = a steady beat, in its speed's colour; cream blocks = played in.
-           Every mark starts the same small step (--in) after its own grid line, and so do the playhead and the
+           round dots = a steady beat, in its speed's colour; cream blocks = your own hits. A thin line, either way, is
+           a hit in the drum's light tone (how it sounds in quick 32nd notes). --gap: to the next mark. Every mark starts the same small step (--in) after its own grid line, and so do the playhead and the
            beat numbers. The marks' layer must stay exactly as wide as the grid: any narrower and they drift */
         .rack-frame, .choice-card { --count: 4; --cells: 16; --shade: linear-gradient(#17242E, #17242E); }      /* (showLength sets them) */
 
@@ -1428,11 +1428,12 @@
         }
 
         .line .marks { --u: 11px; position: absolute; inset-block: 0; left: var(--in); width: 100%; }
-        .line .marks i { position: absolute; top: 50%; width: var(--u); height: var(--u); margin-top: calc(var(--u) / -2); }
-        .line .marks .steady { border-radius: 50%; background: var(--c); }
-        .line .marks .played { border-radius: 3px; background: var(--cream-head); height: calc(var(--u) * 1.5); margin-top: calc(var(--u) * -0.75); }
+        .line .marks i { position: absolute; top: 50%; transform: translateY(-50%); width: max(2px, min(var(--u), calc(var(--gap) * 0.88))); }
+        .line .marks .steady { aspect-ratio: 1; border-radius: 50%; background: var(--c); }
+        .line .marks .played { border-radius: 3px; background: var(--cream-head); height: calc(var(--u) * 1.5); max-width: max(3px, calc(var(--cap, 100%) - 3px)); }
+        .line .marks .quick { aspect-ratio: auto; width: max(1.5px, min(4px, calc(var(--u) * 0.3), calc(var(--gap) * 0.62))); height: calc(var(--u) * 1.9); border-radius: 2px; }
+        .line .marks .steady.quick { height: var(--u); }
         .line .marks .soft { opacity: 0.5; }
-        .line.busy .marks .steady { width: min(4px, calc(var(--step) * 0.62)); border-radius: 2px; }      /* (--step: from one hit to the next) */
         .line.is-out .marks { opacity: 0.28; }
         .line .playhead { position: absolute; inset-block: 0; left: 0; width: 3px; margin-left: var(--in); background: var(--cymbal-yellow); opacity: 0; }
         .is-playing .line .playhead, .choice-card.is-playing .line .playhead { opacity: 0.95; }
@@ -1450,14 +1451,17 @@
         }
         .dense .line .marks { --u: calc(7px * var(--k, 1)); }
 
-        /* a line you can write on shows its grid */
+        /* a line you can write on shows its grid, down to the finest place a hit can go (--fine, and --cap is that
+           place's width: drawLine sets them). With the lock off a hit can go anywhere, so the finest lines are gone */
         .line.can-write {
             cursor: pointer;
             touch-action: manipulation;
             background:
-                repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0 1px, transparent 1px calc(100% / var(--cells))),
+                repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.2) 0 1px, transparent 1px calc(100% / var(--cells))),
+                repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 1px, transparent 1px calc(100% / var(--fine, var(--cells)))),
                 var(--shade);
         }
+        .hits-free .line.can-write { cursor: crosshair; --fine: var(--cells) !important; }
         .line.big { height: 54px; border-radius: 10px; }
         .line.big .marks { --u: 17px; }
         .dense .line.big .marks { --u: calc(12px * var(--k, 1)); }
@@ -1710,6 +1714,31 @@
         }
         .lw-steady .pill { margin-left: auto; }
         .lw-label { font-size: 0.92rem; font-weight: 600; white-space: nowrap; }
+        .lw-head { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+
+        /* The lock: on (yellow, shut), a hit you put on a line goes to the grid; off (open), it stays where you put it */
+        .hit-lock {
+            position: relative;
+            display: inline-grid;
+            place-items: center;
+            flex: none;
+            width: 34px;
+            height: 28px;
+            padding: 0;
+            border: 2.5px solid var(--ink-dark);
+            border-radius: 9px;
+            background: var(--silver-light);
+            color: var(--ink-dark);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .hit-lock::before { content: ''; position: absolute; inset: -8px; }       /* a finger's room */
+        .hit-lock svg { display: block; }
+        .hit-lock .shackle { transition: transform 0.15s ease; transform: translate(4.6px, -0.6px); }
+        .hit-lock.is-on { background: var(--cymbal-yellow); }
+        .hit-lock.is-on .shackle { transform: none; }
+        .hit-lock:focus-visible { outline: 3px solid var(--indie-teal); outline-offset: 2px; }
 
         /* ── Steady beats, each with its own note ── */
         .chips { display: flex; gap: 5px; }
@@ -1838,7 +1867,8 @@
         .card-head b { flex: 1; font-size: 1.15rem; font-weight: 700; }
         .card-x { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2.5px solid var(--ink-dark); background: var(--silver-light); color: var(--ink-dark); cursor: pointer; }
         .card-label { margin: 12px 0 6px; font-size: 0.92rem; font-weight: 600; }
-        .choice-card .chips + .chips { margin: 6px 0 0 55px; }
+        .choice-card .chips + .chips { margin-top: 6px; align-items: center; }
+        .choice-card .chips .hit-lock { margin-inline: 8px; }      /* as wide as the None above it */
         .choice-card .chip.is-on { outline: 2px solid var(--ink-dark); }
         .inst-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
         .inst-btn { min-width: 0; padding: 3px 0 4px; border: 2.5px solid var(--ink-dark); border-radius: 9px; background: #FFF; color: var(--ink-dark); cursor: pointer; touch-action: manipulation; }
@@ -1970,7 +2000,7 @@
 
             .choice-card { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; }
             .choice-card .chips { flex-wrap: wrap; gap: 4px; }
-            .choice-card .chips + .chips { margin-left: 0; }
+            .choice-card .chips .hit-lock { margin-inline: 5px 6px; }
             .choice-card .chip { width: 45px; }
             .choice-card .chip small { font-size: 0.65rem; letter-spacing: -0.03em; }
             .inst-grid { grid-template-columns: repeat(5, 1fr); }
@@ -3753,7 +3783,8 @@
             s.unit = bottom === 4 ? 24 : s.feel === 'compound' ? 8 : 12;      // ticks in the note it counts
             s.measure = top * s.unit;
             s.record = s.feel === 'compound' ? 2 : 3;                         // a 32nd note: what a recorded hit snaps to
-            s.write = bottom === 8 ? s.unit : 6;                              // a finger on a line: 8ths in x/8, 16ths in x/4
+            // a finger on a line: 32nds, or the next coarser notes where those would be too narrow to hit. The last is the bold grid
+            s.write = s.feel === 'compound' ? [2, 4, 8] : bottom === 8 ? [3, 6, 12] : [3, 6];
         });
         // (before 2026-12-23 a beat was only "simple" or "compound", always four beats to the measure)
         const signatureOf = (name) => name === 'simple' ? '4/4' : name === 'compound' ? '12/8'
@@ -3956,7 +3987,9 @@
         let drumCount = 10;
         let view = 'live';                  // 'live' | 'loop' | 'compose'
         let chosen = 0;                     // the drum in the Loop screen's window
-        // steady: a repeat state 0–12 (0 none); hits: [{ t: tick, v: volume, s: guiro stroke, k: tambourine stroke }];
+        // steady: a repeat state 0–12 (0 none); hits: [{ t: tick, v: volume, s: guiro stroke, k: tambourine stroke, q: 1 = the
+        // light tone, how the drum sounds in quick 32nd notes }]. A hit put on a line with the lock off has a t between
+        // two ticks (to a hundredth); all the others are whole.
         // on: in the loop (its light) — for this run only; skip: a tick the hand has just played itself
         let drums = [];
 
@@ -3972,13 +4005,22 @@
         const shownDrums = () => drums.slice(0, drumCount);
         const instOf = (i) => INSTRUMENT_MAP[drums[i].inst] || INSTRUMENT_LIST[0];
 
-        // every hit of a drum's line: tick → { v, s, k } played in, { v, steady, gap } of the steady beat
+        // every hit of a drum's line: tick → { v, s, k, q } of your own, { v, steady, gap } of the steady beat
         function lineOf(d) {
             if (d.line) return d.line;
             const r = repeaterFor(d.steady), line = new Map(r ? r.hits : []), length = loopTicks();
             d.hits.forEach(h => { if (h.t < length) line.set(h.t, h); });
+            d.due = new Map();                  // the same, by the whole tick each one falls in: what bookTick asks for
+            line.forEach((h, t) => { const k = Math.floor(t); if (d.due.has(k)) d.due.get(k).push([t, h]); else d.due.set(k, [[t, h]]); });
             return (d.line = line);
         }
+        const hitsIn = (d, tick) => { lineOf(d); return d.due.get(tick) || []; };
+        const tidyTick = (t) => Math.round(t * 100) / 100;
+
+        // Is this hit heard in the drum's light tone? One you chose it for, or a steady beat quick enough to be played that way
+        const LIGHT_MS = 70;
+        const isLight = (i, h) => h.steady ? h.gap * tickSeconds() * 1000 <= (drums[i].inst === 'tambourine' ? createTambourineVoice.PACE.ROLL_MS : LIGHT_MS)
+            : Boolean(h.q || (h.k === 'turn' && drums[i].inst === 'tambourine'));
 
         // ── kept between visits ──
         const BEAT_KEY = STUDIO ? 'vdr_beat_studio_v1' : 'vdr_beat_v1';   // (the studio sets the time signature, so it keeps its own)
@@ -4010,8 +4052,8 @@
             drums = data.drums.map((d, i) => ({
                 inst: INSTRUMENT_MAP[d.inst] ? d.inst : INSTRUMENT_LIST[i].id,
                 steady: !Number.isInteger(d.steady) ? 0 : closest ? resolveRepeatState(d.steady) : repeaterFor(d.steady) ? d.steady : 0,
-                hits: (Array.isArray(d.hits) ? d.hits : []).filter(h => h && Number.isInteger(h.t) && h.t >= 0 && h.t < loopTicks()).map(h => ({ ...h })),
-                on: drums[i] ? drums[i].on : true, skip: null, line: null
+                hits: (Array.isArray(d.hits) ? d.hits : []).filter(h => h && Number.isFinite(h.t) && h.t >= 0 && h.t < loopTicks()).map(h => ({ ...h })),
+                on: drums[i] ? drums[i].on : true, skip: null, line: null, due: null
             }));
         }
         let savedRack = null;               // what was on the rack last time
@@ -4095,7 +4137,7 @@
 
         // How a drum sounds when a machine repeats it every `ms`
         function repeatOpts(i, ms, velocity) {
-            const opts = { velocity, machine: true, repeatInterval: ms, is32nd: ms > 0 && ms <= 70 };
+            const opts = { velocity, machine: true, repeatInterval: ms, is32nd: ms > 0 && ms <= LIGHT_MS };
             if (drums[i].inst === 'guiro') {
                 if (ms >= 500) { opts.strokeType = 'long'; opts.accentFirst = true; }
                 else { opts.strokeType = ms > 130 ? 'short' : 'flick'; opts.accentFirst = false; }
@@ -4119,22 +4161,25 @@
             for (let i = 0; i < drumCount; i++) {
                 const d = drums[i];
                 if (!d.on) continue;
-                const h = lineOf(d).get(at);
-                if (!h) continue;
-                if (d.skip === tick) { d.skip = null; continue; }   // the hand just played it
-                let opts;
-                if (h.steady) opts = repeatOpts(i, h.gap * tickSeconds() * 1000, h.v);
-                else {
-                    opts = { velocity: h.v || 1, machine: true };
-                    if (h.s) { opts.strokeType = h.s; opts.accentFirst = false; }
-                    if (h.k) opts.stroke = h.k;                       // (a tambourine shake's turns)
+                for (const [t, h] of hitsIn(d, at)) {
+                    const late = t - at;                                 // 0, or a part of a tick (put there with the lock off)
+                    if (!late && d.skip === tick) { d.skip = null; continue; }   // the hand just played it
+                    let opts;
+                    if (h.steady) opts = repeatOpts(i, h.gap * tickSeconds() * 1000, h.v);
+                    else {
+                        opts = { velocity: h.v || 1, machine: true };
+                        if (h.q) opts.is32nd = true;
+                        if (h.s) { opts.strokeType = h.s; opts.accentFirst = false; }
+                        if (h.k) opts.stroke = h.k;                       // (a tambourine shake's turns)
+                    }
+                    const start = time + late * tickSeconds();
+                    sound(i, opts, start, runBus);
+                    const when = momentOf(tick + late, start);            // for the studio's take
+                    atHeard(start, () => {
+                        showHit(i);
+                        if (STUDIO) STUDIO.drum(d.inst, h.v || 1, when);
+                    });
                 }
-                sound(i, opts, time, runBus);
-                const when = momentOf(tick, time);                    // for the studio's take
-                atHeard(time, () => {
-                    showHit(i);
-                    if (STUDIO) STUDIO.drum(d.inst, h.v || 1, when);
-                });
             }
         }
 
@@ -4251,7 +4296,7 @@
             if (!tookThisTake) { remember(); tookThisTake = true; }      // one Undo takes back the whole take
             if (!d.on) { d.on = true; d.steady = 0; d.hits = []; }       // a drum that was out starts afresh: you keep what you heard
             const old = d.hits.find(h => h.t === t);
-            if (old) old.v = Math.max(old.v || 1, hit.v || 1);
+            if (old) { old.v = Math.max(old.v || 1, hit.v || 1); if (!hit.q) delete old.q; }
             else d.hits.push(Object.assign({ t }, hit));
             if (tick >= nextTick) d.skip = tick;                         // a little early: don't play it twice this time round
             linesChanged();
@@ -4339,7 +4384,7 @@
                         if (holds[i] !== h) return;
                         showHit(i);
                         if (STUDIO) STUDIO.drum(drums[i].inst, 1, when);
-                        if (recording && playing) capture(i, k, h.tremolo ? { v: 1, k: 'turn' } : opts.strokeType ? { v: 1, s: opts.strokeType } : { v: 1 });
+                        if (recording && playing) capture(i, k, h.tremolo ? { v: 1, k: 'turn' } : opts.is32nd ? { v: 1, q: 1 } : opts.strokeType ? { v: 1, s: opts.strokeType } : { v: 1 });
                     }, Math.max(0, (t - t0) * 1000));
                     h.next = nextAfter(h.speed, k);
                 }
@@ -4441,25 +4486,67 @@
             if (playing && !recording && !shownDrums().some(hasLine)) stop();
             linesChanged();
         }
-        // A finger on a line: takes away what is in that place, or puts a hit there
-        function writeAt(i, fraction) {
+        // How finely a line is written on, in ticks: its 32nds, or coarser notes where those are too narrow for the hand
+        const coarse = matchMedia('(pointer: coarse)');
+        function stepOf(el) {
+            const tick = el.clientWidth / loopTicks(), sizes = signature().write;
+            return sizes.find(n => n * tick >= (coarse.matches ? 9 : 4.5)) || sizes[sizes.length - 1];
+        }
+        // The lock: on, a hit goes to the line's grid; off, it stays exactly where it is put. (What is played live has its own way)
+        let hitLock = readStore('vdr_hit_lock') !== 'off';
+        const lockSays = () => hitLock ? 'Lock on: notes snap to the grid' : 'Lock off: notes go exactly where you put them';
+        const lockHTML = () => `<button class="hit-lock${hitLock ? ' is-on' : ''}" type="button" data-act="lock" aria-pressed="${hitLock}" aria-label="${lockSays()}" title="${lockSays()}">` +
+            '<svg viewBox="0 0 20 18" width="20" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path class="shackle" d="M6.4 8.4V5.6a3.6 3.6 0 0 1 7.2 0v2.8"/><rect x="3.6" y="8.2" width="12.8" height="8.6" rx="2" fill="currentColor" stroke="none"/></svg></button>';
+        function showLock() {
+            document.documentElement.classList.toggle('hits-free', !hitLock);
+            document.querySelectorAll('.hit-lock').forEach(b => {
+                b.classList.toggle('is-on', hitLock);
+                b.setAttribute('aria-pressed', hitLock);
+                b.setAttribute('aria-label', lockSays());
+                b.title = lockSays();
+            });
+        }
+
+        // A finger on a line. An empty place gets a hit; that hit, pressed again, turns to the drum's light tone (a thin
+        // line); and once more takes it away. A steady beat's hits go the same way: the light tone is laid over the steady
+        // beat, and a steady beat with a gap in it is a line of your own.
+        let lastPress = null;          // { i, t, x }: pressing on in the same spot stays with the same hit
+        function writeAt(el, x) {
+            const i = +el.dataset.line;
             if (isSet(i)) return;
-            const d = drums[i], g = signature().write, length = loopTicks();
-            const t = Math.max(0, Math.min(length - g, Math.floor(fraction * length / g) * g));
-            const line = lineOf(d), here = [...line.keys()].filter(k => k >= t && k < t + g);
+            const d = drums[i], line = lineOf(d), length = loopTicks(), slop = coarse.matches ? 8 : 3;
+            const left = el.getBoundingClientRect().left + el.clientLeft, tick = el.clientWidth / length, step = stepOf(el);
+            const place = Math.max(0, Math.min(length - step, Math.floor((x - left) / tick / step) * step));
+            const marks = [...el.querySelectorAll('.marks i')].map(m => {
+                const r = m.getBoundingClientRect();
+                return { t: +m.dataset.t, off: Math.max(r.left - x, x - r.right, 0), far: Math.abs(x - (r.left + r.right) / 2) };
+            }).sort((a, b) => a.off - b.off || a.far - b.far);
+            let found = hitLock
+                ? marks.find(m => !m.off || (m.t >= place && m.t < place + step && (Number.isInteger(m.t) || m.off <= slop)))
+                : marks.find(m => m.off <= slop);
+            if (!found && !hitLock && lastPress && lastPress.i === i && Math.abs(lastPress.x - x) <= slop + 2 && line.has(lastPress.t)) found = lastPress;
+            const hear = (opts) => { if (!playing) { initAudio(); if (audioContext) { sound(i, opts); showHit(i); } } };
+            let t = found ? found.t : place;
             remember();
-            if (!here.length) {
-                d.hits.push(drums[i].inst === 'guiro' ? { t, v: 1, s: 'short' } : { t, v: 1 });
-                if (!playing) { initAudio(); if (audioContext) { sound(i, {}); showHit(i); } }
-            } else if (here.some(k => line.get(k).steady)) {
-                // a steady beat with a gap in it is a line of your own
-                const stroke = (h) => drums[i].inst === 'guiro' ? { s: repeatOpts(i, h.gap * tickSeconds() * 1000, 1).strokeType } : {};
-                const rest = [...line.entries()].filter(([k]) => !here.includes(k));
-                d.steady = 0;
-                d.hits = rest.map(([k, h]) => h.steady ? Object.assign({ t: k, v: h.v }, stroke(h)) : h);
+            if (!found) {
+                // with the lock off the hit's left edge, which is its moment, goes right where the finger is
+                if (!hitLock) t = tidyTick(Math.max(0, Math.min(length - 5 / tick, (x - left - (parseFloat(getComputedStyle(el).getPropertyValue('--in')) || 0)) / tick)));
+                d.hits.push(d.inst === 'guiro' ? { t, v: 1, s: 'short' } : { t, v: 1 });
+                hear({});
+            } else if (!isLight(i, line.get(t))) {
+                const h = line.get(t);
+                if (h.steady) d.hits.push({ t, v: h.v, q: 1 });
+                else { h.q = 1; delete h.s; delete h.k; }
+                hear({ is32nd: true });
             } else {
-                d.hits = d.hits.filter(h => !here.includes(h.t));
+                const r = repeaterFor(d.steady);
+                if (r && r.hits.has(t)) {
+                    const own = (k, h) => Object.assign({ t: k, v: h.v }, isLight(i, h) ? { q: 1 } : d.inst === 'guiro' ? { s: repeatOpts(i, h.gap * tickSeconds() * 1000, 1).strokeType } : {});
+                    d.hits = [...line.entries()].filter(([k]) => k !== t).map(([k, h]) => h.steady ? own(k, h) : h);
+                    d.steady = 0;
+                } else d.hits = d.hits.filter(h => h.t !== t);
             }
+            lastPress = { i, t, x };
             linesChanged();
         }
 
@@ -4476,8 +4563,8 @@
                 for (let m = 0; m < length; m++) d.hits.forEach(h => {
                     let into = h.t % a.measure * k;
                     if (Math.floor(h.t / a.measure) !== m % beat.measures || into >= b.measure) return;
-                    if (snap) into = Math.min(Math.round(into / b.record) * b.record, b.measure - b.record);      // onto the new 32nds
-                    const t = m * b.measure + into;
+                    if (snap && Number.isInteger(h.t)) into = Math.min(Math.round(into / b.record) * b.record, b.measure - b.record);      // onto the new 32nds
+                    const t = tidyTick(m * b.measure + into);
                     if (!hits.has(t)) hits.set(t, Object.assign({}, h, { t }));
                 });
                 return { inst: d.inst, steady: d.steady === once ? nowOnce : d.steady, hits: [...hits.values()] };
@@ -4521,7 +4608,7 @@
             return `<svg viewBox="0 0 ${wide} ${tall}" width="${(height * wide / tall).toFixed(1)}" height="${height}" aria-hidden="true">${s}</svg>`;
         }
         const LOCK = '<svg class="lock" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2.8" y="7" width="10.4" height="7" rx="1.8" fill="currentColor"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>';
-        function steadyChips(i) {
+        function steadyChips(i, inCard) {         // (in the card the lock starts the second row; in the Loop screen it is under the words)
             if (isSet(i)) return `<p class="set-note">${LOCK} ${hasLine(drums[i]) ? 'This rhythm stays as it is.' : 'No rhythm here: play it yourself.'}</p>`;
             const now = drums[i].steady;
             const chip = (state) => {
@@ -4532,7 +4619,7 @@
             };
             const main = [1, 2, 3, 4, 5, 6].map(chip).join(''), counter = [7, 8, 9, 10, 11, 12].map(chip).join('');
             return `<div class="chips"><button class="chip${now ? '' : ' is-on'}" type="button" data-act="steady" data-i="${i}" data-state="0" aria-pressed="${!now}" title="No steady beat" aria-label="No steady beat"><span class="chip-note">–</span><small>None</small></button>${main}</div>` +
-                (counter ? `<div class="chips">${counter}</div>` : '');
+                (counter || inCard ? `<div class="chips">${inCard ? lockHTML() : ''}${counter}</div>` : '');
         }
         const LIGHT = '<svg class="i-out" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3.5 1.6v10.8L12.4 7z"/></svg><svg class="i-in" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="2.4" y="1.8" width="3.4" height="10.4" rx="1"/><rect x="8.2" y="1.8" width="3.4" height="10.4" rx="1"/></svg>';
         const lineHTML = (i, cls, tag) => `<${tag || 'div'} class="line ${cls || ''}" data-line="${i}"><span class="marks"></span><span class="playhead"></span></${tag || 'div'}>`;
@@ -4585,17 +4672,21 @@
             });
         }
         function drawLine(el) {
-            const d = drums[+el.dataset.line], length = loopTicks(), color = SPEED_COLORS[repeatSlot(d.steady)] || '#FFF';
-            let marks = '';
-            lineOf(d).forEach((h, t) => { marks += `<i class="${h.steady ? 'steady' : 'played'}${h.v < 1 ? ' soft' : ''}" style="left:${(t / length * 100).toFixed(3)}%;--c:${color}"></i>`; });
-            el.querySelector('.marks').innerHTML = marks;
-            const r = repeaterFor(d.steady);
-            el.style.setProperty('--step', (r ? 100 / r.hits.size : 100).toFixed(3) + '%');
-            el.classList.toggle('busy', Boolean(r) && r.hits.size > (isDense() ? 28 : 20));       // too many for round dots
+            const i = +el.dataset.line, d = drums[i], length = loopTicks(), color = SPEED_COLORS[repeatSlot(d.steady)] || '#FFF';
+            const line = [...lineOf(d).entries()].sort((a, b) => a[0] - b[0]), pc = (t) => (t / length * 100).toFixed(3) + '%';
+            if (el.classList.contains('can-write')) {
+                const step = stepOf(el);
+                el.style.setProperty('--fine', length / step);
+                el.style.setProperty('--cap', pc(step));
+            }
+            el.querySelector('.marks').innerHTML = line.map(([t, h], k) =>
+                `<i class="${h.steady ? 'steady' : 'played'}${isLight(i, h) ? ' quick' : ''}${h.v < 1 ? ' soft' : ''}" data-t="${t}" style="left:${pc(t)};--gap:${pc((k + 1 < line.length ? line[k + 1][0] : length) - t)};--c:${color}"></i>`).join('');
             el.classList.toggle('is-out', !d.on);
-            el.classList.toggle('is-set', isSet(+el.dataset.line));
+            el.classList.toggle('is-set', isSet(i));
         }
         function drawLines() { document.querySelectorAll('.line[data-line]').forEach(drawLine); }
+        // which drums' steady beats are quick enough for the light tone: a new tempo can change that
+        const lightSteadies = () => drums.map((d, i) => { const r = repeaterFor(d.steady); return r && [...r.hits.values()].some(h => isLight(i, h)) ? 1 : 0; }).join('');
 
         function choose(i) { chosen = i; drawLoopWindow(); }
         function drawLoopWindow() {
@@ -4613,7 +4704,7 @@
                 || '<p class="lw-empty">Nothing in the loop yet. Pick a steady beat, or press record and play.</p>';
             lwAll.querySelectorAll('.line').forEach(drawLine);
             const x = lwSteady.scrollLeft;
-            lwSteady.innerHTML = `<span class="lw-label">Steady beat</span>${steadyChips(i)}${isSet(i) ? '' : `<button class="pill" type="button" data-act="clear" data-i="${i}"${hasLine(d) ? '' : ' disabled'}>Clear<span class="name">${name}</span></button>`}`;
+            lwSteady.innerHTML = `<span class="lw-head"><span class="lw-label">Steady beat</span>${isSet(i) ? '' : lockHTML()}</span>${steadyChips(i)}${isSet(i) ? '' : `<button class="pill" type="button" data-act="clear" data-i="${i}"${hasLine(d) ? '' : ' disabled'}>Clear<span class="name">${name}</span></button>`}`;
             lwSteady.scrollLeft = x;
             [...padsEl.children].forEach((p, k) => p.classList.toggle('is-chosen', k === i));
         }
@@ -4691,7 +4782,7 @@
             [rack, card && card.el].forEach(el => {
                 if (!el) return;
                 el.style.setProperty('--shade', `linear-gradient(90deg,${shade})`);
-                el.style.setProperty('--cells', length / s.write);
+                el.style.setProperty('--cells', length / s.write[s.write.length - 1]);
                 el.style.setProperty('--count', s.top * measures);
             });
             const at = (k) => beats.get(k * s.unit) || {};
@@ -4712,6 +4803,7 @@
             rack.dataset.view = view;
             document.querySelectorAll('.view-btn').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
             if (view === 'loop') drawLoopWindow(); else [...padsEl.children].forEach(p => p.classList.remove('is-chosen'));
+            drawLines();                                             // (a line's grid goes by how wide it is on the screen)
         }
 
         function setVoiceCount(count) {
@@ -4804,7 +4896,7 @@
         }
         function refreshCard() {
             const { el, i } = card, chips = el.querySelector('[data-chips]'), clear = el.querySelector('[data-clear]'), key = el.querySelector('[data-act="key"]');
-            if (chips) chips.innerHTML = steadyChips(i);
+            if (chips) chips.innerHTML = steadyChips(i, true);
             if (clear) clear.disabled = !hasLine(drums[i]);
             key.classList.toggle('is-listening', rebinding === i);
             key.innerHTML = rebinding === i ? 'Press a key…' : `Key <span class="key">${padHotkeys[i] === '0' ? '0' : keyName(i)}</span>`;
@@ -4924,7 +5016,9 @@
             const n = parseInt(value, 10);
             if (isNaN(n)) return;
             const [low, high] = rules ? [rules.tempo.min, rules.tempo.max] : STUDIO ? [30, 300] : [40, 240];
+            const were = lightSteadies();
             BPM = Math.max(low, Math.min(high, n));
+            if (were !== lightSteadies()) drawLines();
             if (!STUDIO) { keep('vdr_bpm', String(BPM)); saveBeat(); }    // (the studio's project sets it)
             document.querySelector('.bpm-text').textContent = `${BPM} BPM`;
             if (from !== 'input' || BPM !== n) bpmInput.value = BPM;
@@ -5008,10 +5102,7 @@
                 return;
             }
             const line = e.target.closest('.line.can-write');
-            if (line) {
-                const r = line.getBoundingClientRect(), edge = line.clientLeft;
-                writeAt(+line.dataset.line, (e.clientX - r.left - edge) / (r.width - 2 * edge));
-            }
+            if (line) writeAt(line, e.clientX);
         });
         const lift = (e) => {
             const f = fingers.get(e.pointerId);
@@ -5039,6 +5130,7 @@
             choose: (b) => choose(+b.dataset.i),
             steady: (b) => setSteady(+b.dataset.i, +b.dataset.state),
             clear: (b) => clearDrum(+b.dataset.i),
+            lock() { hitLock = !hitLock; lastPress = null; writeStore('vdr_hit_lock', hitLock ? 'on' : 'off'); showLock(); },
             inst(b) { setInstrument(+b.dataset.i, b.dataset.id); if (card && card.only) closeCard(); },
             playin() { chosen = card.i; if (!recording) toggleRecord(); },
             key(b) { rebinding = rebinding === null ? +b.dataset.i : null; refreshCard(); b.blur(); },
@@ -5055,7 +5147,7 @@
             if (!gone && !e.target.closest('.bpm-selector-wrapper')) toggleBpmPopover(false);
             if (!gone && !e.target.closest('.meter-selector-wrapper')) toggleMeterPopover(false);
         });
-        window.addEventListener('resize', () => { if (card) placeCard(); });
+        window.addEventListener('resize', () => { drawLines(); if (card) placeCard(); });
 
         const heldKeys = {};          // key → drum index
         const typing = (el) => el && el.closest && el.closest('input:not([type="range"]), textarea, select');
@@ -5118,6 +5210,7 @@
             drawInstruments();
             showMeter();
             showView();
+            showLock();
             setVoiceCount(count >= 1 && count <= MAX_DRUMS ? count : MAX_DRUMS);
             drawRowNames();
             drawLines();
@@ -5156,6 +5249,6 @@
     <!-- The Library: workspaces, links and lessons (not in the Recording Studio) -->
     <script src="lib/evm-library.js?v=1221a"></script>
     <script src="lib/evm-shelf.js?v=1221a"></script>
-    <script src="library.js?v=1223sig"></script>
+    <script src="library.js?v=1223lock"></script>
 </body>
 </html>
