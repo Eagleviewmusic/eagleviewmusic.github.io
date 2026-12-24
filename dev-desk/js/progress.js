@@ -8,8 +8,12 @@
   const state = {
     range: prefs.range || '30', group: prefs.group || '', showArchived: false,
     sort: prefs.sort || { key: 'range', dir: -1 },
-    hbarAll: false, heatAll: false, sessionsN: 12, pushesN: 12
+    hbarAll: false, heatAll: false, sessionsN: 12, pushesN: 12,
+    hbarPie: !!prefs.hbarPie, daysPie: !!prefs.daysPie,          // bars or pie, per card
+    span: prefs.pieSpan || 'all', spanDay: null                  // the Day by day pie: how long, and a day inside it
   };
+
+  if (state.group && !DD.groups.some(g => g.id === state.group)) state.group = '';   // a category that was renamed since
 
   /* ------------------------------------------------------------ the time window */
   const scanDay = D.generatedAt ? DD.toDate(D.generatedAt) : new Date();
@@ -34,9 +38,12 @@
     for (const d of days) { const v = a.daily && a.daily[d]; if (v) { m += v[0]; e += v[1]; p += v[2] || 0; } }
     return { m, e, p };
   }
+  const minutesOn = (a, d) => { const v = a.daily && a.daily[d]; return v ? v[0] : 0; };
+  const mondayOf = k => { const d = DD.parseDay(k); return DD.dayKey(DD.addDays(d, -((d.getDay() + 6) % 7))); };
   const rangeName = () => state.range === 'all' ? 'since ' + fmt.date(firstDay) : `last ${state.range} days`;
 
   /* ------------------------------------------------------------ render all */
+  let shown = { days: [], apps: [] };                            // what the bars cover right now, for the legend's hover
   function render() {
     if (!DD.hasData) {
       $('#prog-sub').innerHTML = 'No scan yet. In Terminal, run <code>node dev-desk/_tools/scan.mjs</code> from the Claude Apps folder, then reload.';
@@ -46,6 +53,8 @@
     const apps = visibleApps();
     const sums = new Map(apps.map(a => [a.id, sumRange(a, days)]));
     const ctx = { days, apps, sums };
+    shown = ctx;
+    DD.tip.hide();
     renderTiles(ctx);
     renderHbar(ctx);
     renderDays(ctx);
@@ -64,7 +73,7 @@
     $('#group-filter').innerHTML = `<option value="">All groups</option>` + DD.groups.filter(g => g.id !== 'custom' || DD.apps().some(a => a.group === 'custom')).map(g => `<option value="${esc(g.id)}"${g.id === state.group ? ' selected' : ''}>${esc(g.name)}</option>`).join('');
     DD.setSeg($('#range-seg'), 'range', state.range);
     const groups = DD.groups.filter(g => !state.group || g.id === state.group).filter(g => DD.apps().some(a => a.group === g.id));
-    const legend = groups.map(g => `<span><i style="--c:${g.color}"></i>${esc(g.name)}</span>`).join('');
+    const legend = groups.map(g => `<button type="button" data-group="${esc(g.id)}"><i style="--c:${g.color}"></i>${esc(g.name)}</button>`).join('');
     $$('.legend-groups').forEach(el => { el.innerHTML = legend; });
     $('#legend-heat').innerHTML = `<span>Less</span><span class="heat-scale">${[1, 2, 3, 4, 5, 6].map(l => `<i style="background:var(--heat-${l})"></i>`).join('')}</span><span>More</span><span class="hint">under 10 min · 10–30 min · 30–60 min · 1–2 h · 2–4 h · 4 h +</span>`;
     const foot = [`<b>How the hours are counted:</b> every 5-minute slice of a Claude session counts toward the app folders it read, edited or opened in the browser; a quiet slice (thinking, talking) counts toward the last app for up to 30 minutes. Sessions can run side by side, so hours can add up past the clock.`,
@@ -101,20 +110,81 @@
     ].join('');
   }
 
+  /* ------------------------------------------------------------ bars or pie */
+  const ICON = {
+    pie: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M8.8 3.2a7.3 7.3 0 1 0 8 8h-8z"/><path d="M11.2 1.4v7.4h7.4a7.4 7.4 0 0 0-7.4-7.4z"/></svg>',
+    bars: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2" y="3" width="16" height="3.6" rx="1"/><rect x="2" y="8.2" width="11" height="3.6" rx="1"/><rect x="2" y="13.4" width="6" height="3.6" rx="1"/></svg>',
+    cols: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="3" y="9" width="3.6" height="8" rx="1"/><rect x="8.2" y="3" width="3.6" height="14" rx="1"/><rect x="13.4" y="6" width="3.6" height="11" rx="1"/></svg>'
+  };
+  const CHEVRON = '<svg class="chev" viewBox="0 0 10 16" width="9" height="14" aria-hidden="true"><path d="M2 2l6 6-6 6"/></svg>';
+  /* the side arrow: shows the view it goes to */
+  function paintSwap(btn, isPie, barsIcon) {
+    btn.innerHTML = (isPie ? ICON[barsIcon] : ICON.pie) + CHEVRON;
+    btn.title = isPie ? 'Show as bars' : 'Show as a pie';
+    btn.setAttribute('aria-label', btn.title);
+  }
+  const pct = (m, total) => { const p = 100 * m / Math.max(total, 1e-9); return !(m > 0) ? '' : p < 1 ? '<1%' : Math.round(p) + '%'; };
+  const mins = m => (m > 0 && m < 1 ? '<1 min' : fmt.hours(m));
+
+  /* one group's apps, most time first: what the legend and the pie show on hover */
+  function groupTip(g, apps, days, when, total) {
+    const list = apps.filter(a => a.group === g.id).map(a => ({ a, m: sumRange(a, days).m })).sort((x, y) => y.m - x.m || DD.byName(x.a, y.a));
+    const on = list.filter(x => x.m > 0), off = list.filter(x => !(x.m > 0));
+    const m = on.reduce((s, x) => s + x.m, 0);
+    const name = a => `${esc(a.emoji)} ${esc(a.name)}`;
+    return `<div class="t-row t-head"><span><i style="--c:${g.color}"></i><b>${esc(g.name)}</b></span><span class="num">${mins(m)}${total && m ? ` · ${esc(pct(m, total))}` : ''}</span></div>
+      <div class="t-muted">${esc(when)}</div>
+      ${on.length ? `<div class="t-apps${on.length > 10 ? ' t-two' : ''}">${on.map(x => `<div class="t-row"><span>${name(x.a)}</span><span class="num">${mins(x.m)}</span></div>`).join('')}</div>` : ''}
+      ${off.length ? `<div class="t-off"><span class="t-muted">No time then:</span> ${off.map(x => name(x.a)).join(', ')}</div>` : ''}`;
+  }
+
+  /* a pie of apps: each group's apps sit together in the group's colour, and a group's
+     slivers share one slice. The key ranks the apps, most time first. */
+  function appPie(el, { apps, sums, days, when, limit, head, least = 0 }) {
+    const ranked = apps.filter(a => sums.get(a.id).m > 0 && sums.get(a.id).m >= least).sort((a, b) => sums.get(b.id).m - sums.get(a.id).m);
+    const total = ranked.reduce((s, a) => s + sums.get(a.id).m, 0);
+    const slices = [], sliceOf = {};
+    for (const g of DD.groups) {
+      const mine = ranked.filter(a => a.group === g.id);
+      let small = mine.filter(a => sums.get(a.id).m / total < 0.015);
+      if (small.length < 2) small = [];
+      for (const a of mine) {
+        if (small.includes(a)) continue;
+        sliceOf[a.id] = a.id;
+        slices.push({ k: a.id, id: a.id, group: g.id, value: sums.get(a.id).m, color: g.color, label: a.emoji, tip: appTip(a, sums.get(a.id), days, when, total) });
+      }
+      if (!small.length) continue;
+      const m = small.reduce((s, a) => s + sums.get(a.id).m, 0), k = 'rest-' + g.id;
+      small.forEach(a => { sliceOf[a.id] = k; });
+      slices.push({
+        k, group: g.id, value: m, color: g.color, label: '',
+        tip: `<div class="t-row t-head"><span><i style="--c:${g.color}"></i><b>${fmt.plural(small.length, 'more app')} in ${esc(g.name)}</b></span><span class="num">${fmt.hours(m)} · ${esc(pct(m, total))}</span></div>
+          <div class="t-apps${small.length > 10 ? ' t-two' : ''}">${small.map(a => `<div class="t-row"><span>${esc(a.emoji)} ${esc(a.name)}</span><span class="num">${mins(sums.get(a.id).m)}</span></div>`).join('')}</div>`
+      });
+    }
+    const rows = ranked.slice(0, limit || ranked.length).map(a => ({
+      k: sliceOf[a.id], id: a.id, name: `${a.emoji} ${a.name}`, color: DD.appColor(a),
+      valueText: mins(sums.get(a.id).m), pctText: pct(sums.get(a.id).m, total), tip: appTip(a, sums.get(a.id), days, when, total)
+    }));
+    DD.charts.pie(el, slices, rows, { label: `Share of the hours with Claude per app, ${when}`, head, onClick: id => DD.drawer.open(id) });
+  }
+
   /* ------------------------------------------------------------ where the time went */
-  function appTip(a, s, days) {
+  function appTip(a, s, days, when = rangeName(), total) {
     const sess = D.sessions.filter(x => (inWindow(x.start, days) || inWindow(x.end, days)) && x.apps.some(y => y[0] === a.id)).length;
-    return `<b>${esc(a.emoji)} ${esc(a.name)}</b><br>${fmt.hours(s.m)} with Claude · ${fmt.plural(s.e, 'edit')}<br>${fmt.plural(sess, 'session')} · ${esc(rangeName())}<br><span class="t-muted">Last active ${esc(fmt.since(DD.lastActive(a)))} · click for details</span>`;
+    return `<b>${esc(a.emoji)} ${esc(a.name)}</b><br>${mins(s.m)} with Claude${total ? ` (${esc(pct(s.m, total))})` : ''} · ${fmt.plural(s.e, 'edit')}<br>${fmt.plural(sess, 'session')} · ${esc(when)}<br><span class="t-muted">Last active ${esc(fmt.since(DD.lastActive(a)))} · click for details</span>`;
   }
   function renderHbar({ days, apps, sums }) {
     const ranked = apps.filter(a => sums.get(a.id).m >= 1).sort((a, b) => sums.get(b.id).m - sums.get(a.id).m);
     const shown = state.hbarAll ? ranked : ranked.slice(0, 12);
     $('#hbar-note').textContent = `hours with Claude · ${rangeName()}`;
     const el = $('#chart-hbar');
+    paintSwap($('#hbar-swap'), state.hbarPie, 'bars');
     if (!ranked.length) { el.innerHTML = `<p class="hint">No Claude work ${esc(rangeName())} for these apps.</p>`; $('#hbar-more').hidden = true; return; }
-    DD.charts.hbar(el, shown.map(a => {
+    if (state.hbarPie) appPie(el, { apps, sums, days, when: rangeName(), limit: state.hbarAll ? 0 : 12, least: 1 });
+    else DD.charts.hbar(el, shown.map(a => {
       const s = sums.get(a.id);
-      return { id: a.id, label: `${a.emoji} ${a.name}`, value: s.m, color: DD.appColor(a), valueText: fmt.hours(s.m), tip: appTip(a, s, days) };
+      return { id: a.id, group: a.group, label: `${a.emoji} ${a.name}`, value: s.m, color: DD.appColor(a), valueText: fmt.hours(s.m), tip: appTip(a, s, days) };
     }), { label: 'Hours with Claude per app', onClick: id => DD.drawer.open(id) });
     const more = $('#hbar-more');
     more.hidden = ranked.length <= 12;
@@ -122,12 +192,88 @@
   }
 
   /* ------------------------------------------------------------ day by day */
-  function renderDays({ days, apps }) {
+  function renderDays(ctx) {
+    paintSwap($('#days-swap'), state.daysPie, 'cols');
+    $('#legend-days').hidden = state.daysPie;
+    $('#pie-when').hidden = !state.daysPie;
+    if (state.daysPie) renderDaysPie(ctx); else renderDaysBars(ctx);
+  }
+
+  /* the pie picks its own stretch of time: everything, or one month, week (Monday to Sunday) or day */
+  const allDays = (() => { const out = []; for (let d = new Date(firstDay); d <= scanDay; d = DD.addDays(d, 1)) out.push(DD.dayKey(d)); return out; })();
+  const spanKey = d => state.span === 'month' ? d.slice(0, 7) : state.span === 'week' ? mondayOf(d) : state.span === 'day' ? d : 'all';
+  function spanName(key) {
+    if (state.span === 'all') return `${fmt.date(firstDay)} – ${fmt.date(scanDay)}`;
+    if (state.span === 'month') return DD.parseDay(key + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const d = DD.parseDay(key);
+    if (state.span === 'day') return `${fmt.weekday(d)}, ${fmt.date(d)}`;
+    const end = DD.addDays(d, 6);
+    return `${fmt.date(d)} – ${end.getMonth() === d.getMonth() ? end.getDate() : fmt.date(end)}`;
+  }
+  /* every stretch with work in it, oldest first: [{ key, days, m }] */
+  function spanList(apps) {
+    const by = new Map();
+    for (const d of allDays) {
+      const k = spanKey(d); if (!by.has(k)) by.set(k, { key: k, days: [], m: 0 });
+      const s = by.get(k); s.days.push(d); for (const a of apps) s.m += minutesOn(a, d);
+    }
+    return [...by.values()];
+  }
+  /* keep the day being looked at when the stretch changes; if nothing happened then, take the last time something did */
+  function settleSpan() {
+    const list = spanList(visibleApps()), key = spanKey(state.spanDay || allDays[allDays.length - 1]);
+    const here = list.find(s => s.key === key);
+    if (here && here.m > 0) { state.spanDay ||= allDays[allDays.length - 1]; return; }
+    const worked = list.filter(s => s.m > 0), pick = worked.filter(s => s.key < key).pop() || worked[0];
+    state.spanDay = pick ? pick.days[pick.days.length - 1] : allDays[allDays.length - 1];
+  }
+  function renderDaysPie({ apps }) {
+    if (!state.spanDay) settleSpan();
+    const key = spanKey(state.spanDay);
+    const list = spanList(apps).filter(s => s.m > 0 || s.key === key);
+    const at = list.findIndex(s => s.key === key), cur = list[at], when = spanName(key);
+    DD.setSeg($('#span-seg'), 'span', state.span);
+    $('#days-note').textContent = `share of the hours with Claude${state.span === 'all' ? ` · ${when}` : ''}`;
+    $('#span-pick').hidden = state.span === 'all';
+    if (state.span !== 'all') {
+      const opt = s => `<option value="${esc(s.days[s.days.length - 1])}"${s.key === key ? ' selected' : ''}>${esc(spanName(s.key))} · ${esc(mins(s.m))}</option>`;
+      const newest = list.slice().reverse();
+      let html = '';
+      if (state.span === 'day') {
+        const months = [...new Set(newest.map(s => s.key.slice(0, 7)))];
+        html = months.map(mo => `<optgroup label="${esc(DD.parseDay(mo + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }))}">${newest.filter(s => s.key.startsWith(mo)).map(opt).join('')}</optgroup>`).join('');
+      } else html = newest.map(opt).join('');
+      const sel = $('#span-select'), what = { month: 'month', week: 'week', day: 'day' }[state.span];
+      sel.innerHTML = html; sel.setAttribute('aria-label', `Which ${what}`);
+      const prev = $('#span-prev'), next = $('#span-next');
+      prev.dataset.day = at > 0 ? list[at - 1].days[list[at - 1].days.length - 1] : ''; prev.disabled = at <= 0;
+      next.dataset.day = at < list.length - 1 ? list[at + 1].days[list[at + 1].days.length - 1] : ''; next.disabled = at >= list.length - 1;
+      prev.title = `The ${what} before`; next.title = `The ${what} after`;
+      prev.setAttribute('aria-label', prev.title); next.setAttribute('aria-label', next.title);
+    }
+    const el = $('#chart-days'), days = cur ? cur.days : [];
+    if (!cur || !(cur.m > 0)) { el.innerHTML = `<p class="hint">No Claude work for these apps, ${esc(when)}.</p>`; return; }
+    const sums = new Map(apps.map(a => [a.id, sumRange(a, days)]));
+    const head = `<div class="pie-total"><b>${mins(cur.m)}</b> <span>${fmt.plural(apps.filter(a => sums.get(a.id).m > 0).length, 'app')}</span></div>`;
+    if (state.group) { appPie(el, { apps, sums, days, when, head }); return; }     // one group on its own: split it into its apps
+    /* the slices keep the groups' fixed order, so they stay put while stepping from day to day */
+    const parts = DD.groups.filter(g => apps.some(a => a.group === g.id)).map(g => {
+      const m = apps.reduce((s, a) => s + (a.group === g.id ? sums.get(a.id).m : 0), 0);
+      return { g, m, tip: groupTip(g, apps, days, when, cur.m) };
+    });
+    DD.charts.pie(el,
+      parts.filter(p => p.m > 0).map(p => ({ k: p.g.id, group: p.g.id, value: p.m, color: p.g.color, label: pct(p.m, cur.m), tip: p.tip })),
+      parts.map(p => ({ k: p.g.id, name: p.g.name, color: p.g.color, valueText: p.m > 0 ? mins(p.m) : '—', pctText: pct(p.m, cur.m), tip: p.tip, off: !(p.m > 0) })),
+      { label: `Share of the hours with Claude per group, ${when}`, head });
+  }
+
+  function renderDaysBars({ days, apps }) {
+    $('#days-note').textContent = 'hours with Claude, by group';
     const groups = DD.groups.filter(g => !state.group || g.id === state.group);
     const weekly = days.length > 120;
     const buckets = [];
     if (weekly) {
-      for (let i = 0; i < days.length; i += 7) buckets.push(days.slice(i, i + 7));
+      for (const d of days) { const b = buckets[buckets.length - 1]; if (b && mondayOf(b[0]) === mondayOf(d)) b.push(d); else buckets.push([d]); }
     } else days.forEach(d => buckets.push([d]));
     const cols = buckets.map((ds, i) => {
       const values = {};
@@ -135,7 +281,7 @@
       const total = Object.values(values).reduce((s, v) => s + v, 0);
       const dt = DD.parseDay(ds[0]);
       const sessions = ds.reduce((s, d) => s + ((D.days[d] || {}).sessions || 0), 0);
-      const head = weekly ? `Week of ${fmt.date(dt)}` : `${fmt.weekday(dt)}, ${fmt.date(dt)}`;
+      const head = weekly ? `Week of ${fmt.date(mondayOf(ds[0]))}` : `${fmt.weekday(dt)}, ${fmt.date(dt)}`;
       const rows = groups.filter(g => values[g.id] > 0).sort((x, y) => values[y.id] - values[x.id])
         .map(g => `<div class="t-row"><span><i style="--c:${g.color}"></i>${esc(g.name)}</span><span class="num">${fmt.hours(values[g.id] * 60)}</span></div>`).join('');
       const mon = fmt.date(dt).replace(/,.*$/, '');
@@ -145,12 +291,13 @@
       else if (days.length <= 45) label = dt.getDay() === 1 ? mon : '';
       else label = dt.getDate() === 1 || (i === 0 && dt.getDate() < 20) ? mon : '';
       return {
-        key: ds[0], label, values,
-        tip: `<b>${esc(head)}</b> · ${fmt.hours(total * 60)}${sessions ? ` · ${fmt.plural(sessions, 'session')}` : ''}${rows ? '<br>' + rows : '<br><span class="t-muted">no Claude work</span>'}`
+        key: ds[0], id: total > 0 ? ds[ds.length - 1] : '', label, values,
+        tip: `<b>${esc(head)}</b> · ${fmt.hours(total * 60)}${sessions ? ` · ${fmt.plural(sessions, 'session')}` : ''}${rows ? '<br>' + rows + '<br><span class="t-muted">click for the pie</span>' : '<br><span class="t-muted">no Claude work</span>'}`
       };
     });
     DD.charts.stacked($('#chart-days'), cols, groups.map(g => ({ id: g.id, color: g.color })), {
-      label: 'Hours with Claude per day, by group', height: 236, tickFmt: t => t ? t + 'h' : '0'
+      label: 'Hours with Claude per day, by group', height: 236, tickFmt: t => t ? t + 'h' : '0',
+      onClick: d => { state.daysPie = true; state.span = weekly ? 'week' : 'day'; state.spanDay = d; savePie(); render(); }
     });
   }
 
@@ -322,6 +469,34 @@
       }
     }
   });
+  /* bars or pie, and the pie's own stretch of time */
+  function savePie() { DD.store.setPref('hbarPie', state.hbarPie); DD.store.setPref('daysPie', state.daysPie); DD.store.setPref('pieSpan', state.span); }
+  $('#hbar-swap').addEventListener('click', () => { state.hbarPie = !state.hbarPie; savePie(); render(); });
+  $('#days-swap').addEventListener('click', () => { state.daysPie = !state.daysPie; savePie(); render(); });
+  $('#span-seg').addEventListener('click', e => {
+    const b = e.target.closest('[data-span]'); if (!b) return;
+    state.span = b.dataset.span; settleSpan(); savePie(); render();
+  });
+  $('#span-pick').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && b.dataset.day) { state.spanDay = b.dataset.day; render(); } });
+  $('#span-select').addEventListener('change', e => { state.spanDay = e.target.value; render(); });
+
+  /* a category in the legend: its apps on hover, tap or focus, and its part of the chart lit up */
+  $$('.legend-groups').forEach(el => {
+    const chart = $('#' + el.dataset.chart);
+    const show = (e, b) => {
+      if (!b) { off(); return; }
+      DD.tip.showAt(groupTip(DD.group(b.dataset.group), shown.apps, shown.days, rangeName()), e, b);
+      DD.charts.light(chart, 'g', b.dataset.group);
+    };
+    const off = () => { DD.tip.hide(); DD.charts.light(chart, 'g', null); };
+    const btn = e => e.target.closest('[data-group]');
+    el.addEventListener('pointermove', e => show(e, btn(e)));
+    el.addEventListener('click', e => { if (btn(e)) show(e, btn(e)); });
+    el.addEventListener('focusin', e => { const b = btn(e); if (b && b.matches(':focus-visible')) show(null, b); });
+    el.addEventListener('pointerleave', off);
+    el.addEventListener('focusout', off);
+  });
+
   $('#range-seg').addEventListener('click', e => {
     const b = e.target.closest('[data-range]'); if (!b) return;
     state.range = b.dataset.range; DD.store.setPref('range', state.range);

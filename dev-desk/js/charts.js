@@ -25,27 +25,37 @@
     return `M${x},${y + h}v${-(h - r)}a${r},${r} 0 0 1 ${r},${-r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z`;
   }
 
-  /* hover + tap tooltips: marks carry data-i, tips[i] holds the html */
-  function wireTips(svg, tips, onClick) {
-    let last = null;
+  /* fade every mark that is not part of the thing being pointed at.
+     Marks say what they are: data-g = the group they belong to, data-k = their own slice. */
+  C.light = (root, attr, value) => {
+    DD.$$('.mark', root).forEach(m => m.classList.toggle('mark-dim', value != null && m.dataset[attr] !== value));
+  };
+
+  /* hover + tap tooltips: marks carry data-i, tips[i] holds the html. onHover(mark or null) is optional */
+  function wireTips(svg, tips, onClick, onHover) {
+    let last = null, over = null;
+    const hover = m => { if (onHover && m !== over) { over = m; onHover(m); } };
     const find = e => { const m = e.target.closest('[data-i]'); return m && svg.contains(m) ? m : null; };
     svg.addEventListener('pointermove', e => {
-      const m = find(e);
+      const m = find(e); hover(m);
       if (!m) { DD.tip.hide(); if (last) last.classList.remove('hover-row'); last = null; return; }
       DD.tip.show(tips[+m.dataset.i], e.clientX, e.clientY);
       const row = m.closest('.row'); if (row !== last) { if (last) last.classList.remove('hover-row'); if (row) row.classList.add('hover-row'); last = row; }
     });
-    svg.addEventListener('pointerleave', () => { DD.tip.hide(); if (last) last.classList.remove('hover-row'); last = null; });
+    svg.addEventListener('pointerleave', () => { hover(null); DD.tip.hide(); if (last) last.classList.remove('hover-row'); last = null; });
     svg.addEventListener('click', e => {
       const m = find(e); if (!m) return;
       if (onClick && m.dataset.id) { DD.tip.hide(); onClick(m.dataset.id, m); }
-      else DD.tip.show(tips[+m.dataset.i], e.clientX, e.clientY);
+      else { hover(m); DD.tip.showAt(tips[+m.dataset.i], e, m); }
     });
+    /* the same details from the keyboard */
+    svg.addEventListener('focusin', e => { const m = find(e); if (m && m.matches(':focus-visible')) { hover(m); DD.tip.showAt(tips[+m.dataset.i], null, m); } });
+    svg.addEventListener('focusout', () => { hover(null); DD.tip.hide(); });
   }
   const trunc = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
   /* ------------------------------------------------------------ ranked horizontal bars */
-  /* rows: [{ id, label, value, color, tip, valueText }] */
+  /* rows: [{ id, group, label, value, color, tip, valueText }] */
   C.hbar = (el, rows, opts = {}) => {
     const width = Math.max(280, el.clientWidth || 600);
     const rowH = 28, barH = 14, top = 4;
@@ -61,7 +71,7 @@
       g += `<g class="row">
         <rect class="hit" x="0" y="${y}" width="${width}" height="${rowH}" data-i="${i}" data-id="${esc(r.id)}"></rect>
         <text class="lbl" x="${labelW - 10}" y="${y + rowH / 2 + 4.5}" text-anchor="end" pointer-events="none">${esc(trunc(r.label, Math.floor(labelW / 7.4)))}</text>
-        <path d="${barPath(labelW, y + (rowH - barH) / 2, w, barH, 'right')}" fill="${r.color}" pointer-events="none"></path>
+        <path class="mark" data-g="${esc(r.group || '')}" d="${barPath(labelW, y + (rowH - barH) / 2, w, barH, 'right')}" fill="${r.color}" pointer-events="none"></path>
         <text class="val" x="${labelW + w + 6}" y="${y + rowH / 2 + 4}" pointer-events="none">${esc(r.valueText)}</text>
       </g>`;
     });
@@ -71,7 +81,7 @@
   };
 
   /* ------------------------------------------------------------ stacked columns */
-  /* cols: [{ key, label, values: { seriesId: v }, tip }], series: [{ id, color }] */
+  /* cols: [{ key, id, label, values: { seriesId: v }, tip }], series: [{ id, color }]; a column with an id can be clicked */
   C.stacked = (el, cols, series, opts = {}) => {
     const width = Math.max(280, el.clientWidth || 600), height = opts.height || 230;
     const m = { l: 34, r: 6, t: 10, b: 26 };
@@ -95,7 +105,7 @@
         let h = (s.v / max) * plotH;
         const isTop = j === segs.length - 1;
         const drawH = j === 0 ? h : h - gap;              // 2px surface gap between segments
-        if (drawH > 0.4) bars += `<path d="${barPath(x, base - (j === 0 ? 0 : gap) - drawH, barW, drawH, 'up', isTop ? 4 : 0)}" fill="${s.se.color}" pointer-events="none"></path>`;
+        if (drawH > 0.4) bars += `<path class="mark" data-g="${esc(s.se.id)}" d="${barPath(x, base - (j === 0 ? 0 : gap) - drawH, barW, drawH, 'up', isTop ? 4 : 0)}" fill="${s.se.color}" pointer-events="none"></path>`;
         base -= h;
       });
       bars += `<rect class="hit" x="${m.l + i * band}" y="${m.t}" width="${band}" height="${plotH}" data-i="${i}"${c.id ? ` data-id="${esc(c.id)}"` : ''}></rect>`;
@@ -106,6 +116,48 @@
       <line class="axis" x1="${m.l}" x2="${width - m.r}" y1="${m.t + plotH + 0.5}" y2="${m.t + plotH + 0.5}"></line>
       ${labels}${bars}</svg>`;
     wireTips(el.querySelector('svg'), tips, opts.onClick);
+  };
+
+  /* ------------------------------------------------------------ pie, with its key beside it */
+  /* slices: [{ k, group, value, color, label, tip, id }], drawn clockwise from 12 o'clock in the order given;
+     rows:   [{ k, id, name, color, valueText, pctText, tip, off }], the key. Hovering a slice lights its
+     row and the other way round (same k). label sits outside the slice, when the slice is wide enough. */
+  C.pie = (el, slices, rows, opts = {}) => {
+    const avail = Math.max(240, el.clientWidth || 500);
+    const side = avail >= 420;
+    const box = Math.min(256, side ? Math.round(avail * 0.48) : avail);
+    const c = box / 2, r = c - 26;
+    const total = slices.reduce((s, x) => s + x.value, 0) || 1;
+    const at = (turn, rad) => [c + rad * Math.sin(turn * 2 * Math.PI), c - rad * Math.cos(turn * 2 * Math.PI)].map(v => v.toFixed(2)).join(',');
+    const tips = [];
+    let marks = '', labels = '', from = 0;
+    slices.forEach(s => {
+      const share = s.value / total, to = from + share;
+      const d = share > 0.9999
+        ? `M${at(0, r)}A${r},${r} 0 1 1 ${at(0.5, r)}A${r},${r} 0 1 1 ${at(0, r)}z`
+        : `M${c},${c}L${at(from, r)}A${r},${r} 0 ${share > 0.5 ? 1 : 0} 1 ${at(to, r)}z`;
+      marks += `<path class="mark slice" d="${d}" fill="${s.color}" data-i="${tips.length}" data-k="${esc(s.k)}" data-g="${esc(s.group || '')}"${s.id ? ` data-id="${esc(s.id)}"` : ''}></path>`;
+      tips.push(s.tip);
+      if (s.label && share >= 0.045) {
+        const mid = (from + to) * Math.PI;                  // a little further out at the sides, where words are wider than tall
+        labels += `<text class="slice-lbl" x="${(c + (r + 18) * Math.sin(mid)).toFixed(2)}" y="${(c - (r + 13) * Math.cos(mid) + 4.5).toFixed(2)}" text-anchor="middle" pointer-events="none">${esc(s.label)}</text>`;
+      }
+      from = to;
+    });
+    const key = rows.map(x => {
+      const i = tips.push(x.tip) - 1;
+      return `<li><button type="button" class="pie-row${x.off ? ' off' : ''}" data-i="${i}" data-k="${esc(x.k)}"${x.id ? ` data-id="${esc(x.id)}"` : ''}>
+        <i style="--c:${x.color}"></i><span class="n">${esc(x.name)}</span><span class="v num">${esc(x.valueText)}</span><span class="p num">${esc(x.pctText)}</span></button></li>`;
+    }).join('');
+    el.innerHTML = `<div class="pie${side ? '' : ' pie-stack'}">
+      <svg width="${box}" height="${box}" role="img" aria-label="${esc(opts.label || 'Pie chart')}">${marks}${labels}</svg>
+      <div class="pie-key">${opts.head || ''}<ul>${key}</ul></div></div>`;
+    const pie = el.querySelector('.pie');
+    wireTips(pie, tips, opts.onClick, m => {
+      const k = m ? m.dataset.k : null;
+      C.light(pie, 'k', k);
+      DD.$$('.pie-row', pie).forEach(b => b.classList.toggle('hot', k !== null && b.dataset.k === k));
+    });
   };
 
   /* ------------------------------------------------------------ heat map (apps × days) */

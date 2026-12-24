@@ -10,7 +10,8 @@
   DD.hasData = !!window.DEV_DESK_DATA;
 
   const GROUP_COLORS = ['var(--g1)', 'var(--g2)', 'var(--g3)', 'var(--g4)', 'var(--g5)', 'var(--g6)', 'var(--g7)', 'var(--g8)'];
-  DD.groups = DD.data.groups.map((g, i) => ({ ...g, color: GROUP_COLORS[i] || 'var(--g0)' }));
+  let slot = 0;                                   // Everything Else is grey and takes no colour from the others
+  DD.groups = DD.data.groups.map(g => ({ ...g, color: g.id === 'else' ? 'var(--g0)' : GROUP_COLORS[slot++] || 'var(--g0)' }));
   DD.groups.push({ id: 'custom', name: 'Added by you', color: 'var(--g0)' });
   DD.group = id => DD.groups.find(g => g.id === id) || DD.groups[DD.groups.length - 1];
 
@@ -236,8 +237,15 @@
       if (top + r.height > window.innerHeight - 8) top = y - r.height - pad;
       t.style.left = Math.max(8, left) + 'px'; t.style.top = Math.max(8, top) + 'px';
     },
+    /* at the pointer; from the keyboard (no pointer position) under the thing itself */
+    showAt(html, e, el) {
+      if (e && (e.clientX || e.clientY)) return DD.tip.show(html, e.clientX, e.clientY);
+      const r = el.getBoundingClientRect(); DD.tip.show(html, r.left, r.bottom - 8);
+    },
     hide() { tip().hidden = true; }
   };
+  /* on a touch screen a tapped tooltip stays up until the next tap somewhere else */
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('[data-i], [data-group]')) DD.tip.hide(); });
 
   /* ------------------------------------------------------------ toast */
   let toastTimer;

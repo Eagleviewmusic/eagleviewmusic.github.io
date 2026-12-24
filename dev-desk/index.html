@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Dev Desk</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=about1">
+  <link rel="stylesheet" href="style.css?v=pie2">
   <script>
     /* theme before paint: saved choice, else the system's */
     (function () {
@@ -156,14 +156,27 @@
     <section class="grid-2">
       <article class="card chart-card">
         <header class="card-head"><h2>Where the time went</h2><span class="card-note" id="hbar-note"></span></header>
-        <div class="legend legend-groups"></div>
-        <div class="chart" id="chart-hbar"></div>
+        <div class="legend legend-groups" data-chart="chart-hbar"></div>
+        <div class="swap"><div class="chart" id="chart-hbar"></div><button type="button" class="swap-btn" id="hbar-swap"></button></div>
         <button type="button" class="link-btn" id="hbar-more" hidden></button>
       </article>
       <article class="card chart-card">
         <header class="card-head"><h2>Day by day</h2><span class="card-note" id="days-note">hours with Claude, by group</span></header>
-        <div class="legend legend-groups"></div>
-        <div class="chart" id="chart-days"></div>
+        <div class="legend legend-groups" id="legend-days" data-chart="chart-days"></div>
+        <div class="pie-when" id="pie-when" hidden>
+          <div class="seg seg-small" role="radiogroup" aria-label="How much time the pie covers" id="span-seg">
+            <button type="button" role="radio" data-span="all">Full timeline</button>
+            <button type="button" role="radio" data-span="month">Month</button>
+            <button type="button" role="radio" data-span="week">Week</button>
+            <button type="button" role="radio" data-span="day">Day</button>
+          </div>
+          <div class="span-pick" id="span-pick" hidden>
+            <button type="button" id="span-prev" data-day="">‹</button>
+            <select id="span-select"></select>
+            <button type="button" id="span-next" data-day="">›</button>
+          </div>
+        </div>
+        <div class="swap"><div class="chart" id="chart-days"></div><button type="button" class="swap-btn" id="days-swap"></button></div>
       </article>
     </section>
 
@@ -213,12 +226,12 @@
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="data/desk-data.js?v=data1221"></script>
-  <script src="js/common.js"></script>
-  <script src="js/charts.js"></script>
+  <script src="data/desk-data.js?v=data1223"></script>
+  <script src="js/common.js?v=pie2"></script>
+  <script src="js/charts.js?v=pie2"></script>
   <script src="js/issues.js"></script>
   <script src="js/sync.js?v=get1"></script>
-  <script src="js/progress.js"></script>
+  <script src="js/progress.js?v=pie2"></script>
   <script src="js/drawer.js?v=about1"></script>
   <script src="js/main.js"></script>
 </body>
