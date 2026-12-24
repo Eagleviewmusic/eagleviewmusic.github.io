@@ -937,35 +937,42 @@
             flex-shrink: 0;
         }
 
-        /* Finish: there only while the loop plays. Its place is kept, so nothing moves when it comes and goes */
+        /* Finish: a small circle on Stop's bottom corner, there only while the loop plays. Grey; red from the press until it stops */
+        .play-wrap {
+            position: relative;
+            display: inline-flex;
+            flex-shrink: 0;
+            margin-right: 6px;          /* (the circle reaches a little past Stop) */
+        }
         .finish-btn {
+            position: absolute;
+            right: -10px;
+            bottom: -10px;
+            z-index: 2;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            flex-shrink: 0;
-            width: 42px;
-            height: 42px;
+            width: 31px;
+            height: 31px;
             padding: 0;
             border: 2.5px solid var(--ink-dark);
             border-radius: 50%;
-            background: var(--silver-light);
+            background: #B3BEC6;
             color: var(--ink-dark);
-            box-shadow: 0 3px 0 var(--ink-dark);
             cursor: pointer;
             touch-action: manipulation;
             -webkit-tap-highlight-color: transparent;
             visibility: hidden;
             opacity: 0;
-            transform: translateX(-14px) scale(0.6);
-            transition: transform 0.16s ease, opacity 0.16s ease, visibility 0.16s, background 0.15s ease, box-shadow 0.12s ease;
+            transform: scale(0.4);
+            transition: transform 0.14s ease, opacity 0.14s ease, visibility 0.14s, background 0.12s ease, color 0.12s ease;
         }
-        .finish-btn svg { width: 65%; height: 65%; }
+        .finish-btn::before { content: ''; position: absolute; inset: -4px -4px -11px -4px; border-radius: 16px; }      /* room for a finger, away from Stop */
         .is-playing .finish-btn { visibility: visible; opacity: 1; transform: none; }
-        .is-playing .finish-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink-dark); }
-        .is-playing .finish-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink-dark); }
+        .is-playing .finish-btn:hover { background: #CBD4DA; }
+        .is-playing .finish-btn:active { transform: scale(0.92); }
+        .is-playing .finish-btn.is-on, .is-playing .finish-btn.is-on:hover { background: #E5383B; color: #FFF; }
         .finish-btn:focus-visible { outline: 3px solid var(--indie-teal); outline-offset: 2px; }
-        .finish-btn.is-on { background: var(--cymbal-yellow); animation: finish-wait 0.5s ease-in-out infinite alternate; }
-        @keyframes finish-wait { to { background: #FFF3CE; } }
 
         /* Loop recorder: a circle a little smaller than Play — a loop arrow round a red record dot */
         .loop-rec-btn {
@@ -1349,10 +1356,9 @@
             .rack-header { display: flex; }
             .head-left, .head-right, .head-tempo { display: contents; }
             .view-switch { position: absolute; left: 50%; transform: translateX(-50%); }
-            .view-switch .view-btn { padding: 0 10px; }
+            .view-switch .view-btn { padding: 0 11px; }
             .transport, .rack-header { gap: 10px; }
-            .rack-title { font-size: 1.3rem; }
-            .transport .undo-btn, .transport .finish-btn { width: 40px; height: 40px; }
+            .transport { margin-left: 6px; }
             .view-switch, .bpm-selector-wrapper, .head-tools { order: 1; }
             .meter-selector-wrapper { margin-right: auto; }
             .head-tools { gap: 8px; }
@@ -1986,19 +1992,19 @@
             .rack-screw { display: none; }
             .rack-chassis { padding: 14px 9px 16px; }
             .rack-header {
-                display: flex;             /* name and Library · the screens and time signature · Play and tempo */
+                display: flex;             /* name and Library · the screens · Play, time signature and tempo */
                 flex-wrap: wrap;
                 gap: 12px 8px;
                 margin-bottom: 12px;
             }
             .transport { order: 3; gap: 7px; margin-top: 14px; }
             .head-tempo { display: contents; }
-            .meter-selector-wrapper { order: 2; }
-            .bpm-selector-wrapper { order: 5; margin: 14px 0 0 auto; }
+            .meter-selector-wrapper { order: 4; margin: 14px 0 0 auto; }
+            .bpm-selector-wrapper { order: 5; margin-top: 14px; }
             .long-count .ruler .weak { visibility: hidden; }
             .rack-title { font-size: 1.35rem; }
             .rack-subtitle { font-size: 0.6rem; letter-spacing: 0; }
-            .view-switch { order: 2; flex: 1 1 calc(100% - 70px); display: flex; }
+            .view-switch { order: 2; flex: 1 1 100%; display: flex; }
             .view-btn { flex: 1 1 auto; min-height: 40px; padding: 0 5px; gap: 5px; }
             .view-btn svg { display: block; }
             .head-tools { order: 1; flex: 1 1 0; justify-content: flex-end; gap: 6px; }
@@ -2006,7 +2012,8 @@
             .keep-label { display: none; }
             .play-stop-btn { width: 48px; height: 48px; }
             .loop-rec-btn { width: 42px; height: 42px; }
-            .undo-btn, .finish-btn { width: 38px; height: 38px; }
+            .undo-btn { width: 38px; height: 38px; }
+            .finish-btn { width: 29px; height: 29px; }
             .rack-status { padding: 9px 9px; gap: 5px; }
             .bpm-text { font-size: 0.8rem; letter-spacing: 0; }
             .settings-wrapper { position: static; }
@@ -2051,7 +2058,7 @@
         @media (max-width: 380px) {
             .transport { gap: 5px; }
             .rack-title { font-size: 1.2rem; }
-            .undo-btn, .finish-btn { width: 34px; height: 34px; }
+            .undo-btn { width: 34px; height: 34px; }
             .bpm-btn .status-led { display: none; }
             .view-btn { font-size: 0.88rem; }
             .view-btn svg { width: 14px; }
@@ -2096,11 +2103,11 @@
         .in-studio .pad-line .line { height: 22px; }
 
         @media (prefers-reduced-motion: reduce) {
-            .drum-pad.active, .choice-card, .play-stop-btn.is-playing, .loop-rec-btn.is-recording, .finish-btn.is-on { animation: none; }
+            .drum-pad.active, .choice-card, .play-stop-btn.is-playing, .loop-rec-btn.is-recording { animation: none; }
         }
     </style>
     <link rel="stylesheet" href="lib/evm-shelf.css?v=1221a">
-    <link rel="stylesheet" href="library.css?v=1223finish">
+    <link rel="stylesheet" href="library.css?v=1223corner">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -2146,6 +2153,7 @@
                 </a>
 
                 <div class="transport">
+                    <span class="play-wrap">
                     <button id="play-stop-btn" class="play-stop-btn" type="button" aria-label="Play" title="Play">
                         <svg class="play-icon" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
                             <polygon points="7,4 20,12 7,20"></polygon>
@@ -2154,10 +2162,11 @@
                             <rect x="5" y="5" width="14" height="14" rx="2" ry="2"></rect>
                         </svg>
                     </button>
-                    <!-- Finish: beside Stop while the loop plays. It plays to its last beat, then stops -->
+                    <!-- Finish: on Stop's corner while the loop plays. It plays to its last beat, then stops -->
                     <button id="finish-btn" class="finish-btn" type="button" aria-pressed="false" aria-label="Stop after the last beat" title="Stop after the last beat">
-                        <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.6 15.4A6.6 6.6 0 1 1 9.6 6.2H16"/><path d="m13.2 3 3.4 3.2-3.4 3.2"/><path d="M20.8 2.6v18.8"/></svg>
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.6 15.4A6.6 6.6 0 1 1 9.6 6.2H16"/><path d="m13.2 3 3.4 3.2-3.4 3.2"/><path d="M20.8 2.6v18.8"/></svg>
                     </button>
+                    </span>
                     <!-- Record. Behind it stands a little metronome: blue = the click is on while recording, grey = off -->
                     <span class="loop-rec-wrap">
                         <button id="loop-click-btn" class="loop-click-btn is-on" type="button" aria-pressed="true" aria-label="Metronome on" title="Metronome on">

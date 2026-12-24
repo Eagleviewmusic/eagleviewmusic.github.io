@@ -234,7 +234,7 @@
 .evm-shelf { --font: 'Fredoka', sans-serif; --surface: var(--cream-card); --ink: var(--ink-dark); --ink-2: #45555F; --ink-3: #5B6A74; --paper-2: var(--silver-light); --hairline: rgba(28, 43, 54, 0.22); --accent: #2E3B47; z-index: 3500; }
 
 /* room for the screens to stay in the very middle, whatever the workspace is called */
-@media (min-width: 1280px) { .head-left .transport { gap: 6px; } }
+@media (min-width: 1280px) and (max-width: 1360px) { .head-left .transport { gap: 8px; } }
 @media (max-width: 620px), (min-width: 1280px) {              /* the name needs the room */
     .has-library .library-btn { min-width: 0; max-width: 122px; padding: 0 12px; }
     .library-btn svg { display: none; }
