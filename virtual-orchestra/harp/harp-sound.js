@@ -1,8 +1,9 @@
 // Virtual Harp: its sound.
-// The notes are the Virtual Keyboard's recorded concert harp (VCSL, free to use), loaded from the keyboard's own folder,
-// never copied: this script's tag says where that is (data-base). Eighteen strings were recorded; the ones between are
-// played from the nearest. Until they have loaded, or where they cannot be (a page opened from a file), a plucked string
-// worked out here (Karplus–Strong) plays instead, so a string is never silent.
+// The notes are the Virtual Keyboard's recorded concert harp (VCSL, free to use), loaded from the keyboard's own folder:
+// this script's tag says where that is (data-base). Where they cannot be read (a page opened straight from the Finder)
+// recordings.js hands over the same ones out of recordings-notes.js. Eighteen strings were recorded; the ones between
+// are played from the nearest. Nothing made up stands in: a string plucked before they are in is silent, and the page
+// says it is loading.
 //
 // It behaves like the strings do:
 //   - one string has one voice: plucking it again stops what it was doing;
@@ -24,7 +25,7 @@
   const settings = { volume: 0.9, room: 0.28, ring: 'long' };
   const AC = global.AudioContext || global.webkitAudioContext;
   let ctx = null, master = null, wet = null, bus = null, loading = null, state = 'idle';
-  const voices = new Map(), made = new Map(), listeners = [];
+  const voices = new Map(), listeners = [];
   const tell = () => listeners.forEach(f => f(state));
 
   function hall(c) {                         // a concert hall, the same as the orchestra's percussion
@@ -71,37 +72,19 @@
       let pk = 0; for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
       let i = 0; while (i < d.length && Math.abs(d[i]) < pk * 0.02) i++;
       z.at = Math.max(0, i / b.sampleRate - 0.003); z.buffer = b;
-    })).then(() => { state = 'ready'; tell(); }, e => { state = 'failed'; tell(); if (global.console) console.warn('The recorded harp did not load, so the made-up strings play:', e && e.message); });
+    })).then(() => { state = 'ready'; tell(); }, e => { state = 'failed'; tell(); if (global.console) console.warn('The recorded harp did not load:', e && e.message); });
     return loading;
   }
   const zoneFor = midi => ZONES.reduce((a, b) => { const da = Math.abs(a.m - midi), db = Math.abs(b.m - midi); return db < da || (db === da && b.m > a.m) ? b : a; });
-
-  // a plucked string made from nothing: a burst of noise going round a loop as long as the note, a little duller each time
-  function makeString(midi) {
-    if (made.has(midi)) return made.get(midi);
-    const sr = 44100, f = 440 * Math.pow(2, (midi - 69) / 12), secs = Math.min(4, 0.8 + 90 / f), len = Math.floor(sr * secs);
-    const b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0), period = sr / f - 0.5, N = Math.floor(period), frac = period - N;
-    const loop = new Float32Array(N + 2); let seed = 12345 + midi, lp = 0;
-    for (let i = 0; i < loop.length; i++) { seed = (seed * 1664525 + 1013904223) >>> 0; lp += 0.42 * (seed / 2147483648 - 1 - lp); loop[i] = lp; }
-    const keep = Math.pow(0.001, 1 / (f * secs * 0.9)); let p = 0, ap = 0, before = 0, pk = 0;
-    for (let i = 0; i < len; i++) {
-      const v = loop[p], q = (v + before) * 0.5 * keep; before = v;
-      const y = (1 - frac) * q + frac * ap; ap = q;
-      loop[p] = y; p = (p + 1) % N; d[i] = v; if (Math.abs(v) > pk) pk = Math.abs(v);
-    }
-    for (let i = 0; i < len; i++) d[i] *= 0.5 / (pk || 1);
-    const o = { buffer: b, m: midi, cents: 0, at: 0, gain: 1 };
-    made.set(midi, o);
-    return o;
-  }
 
   // Pluck a string. o: { when (audio time), amp 0–1, harmonic, soft }.
   //   harmonic: the side of the hand touches the string half way, and it sounds an octave higher, like a small bell
   function pluck(i, midi, o) {
     if (!ctx) return;
+    if (state !== 'ready') { if (global.OrchestraRecordings) global.OrchestraRecordings.waiting(state === 'failed'); return; }
     o = o || {};
     const t = Math.max(o.when || 0, ctx.currentTime), up = o.harmonic ? 12 : 0, want = midi + up;
-    const z = state === 'ready' ? zoneFor(want) : makeString(want);
+    const z = zoneFor(want);
     const src = ctx.createBufferSource(), env = ctx.createGain(), tone = ctx.createBiquadFilter();
     src.buffer = z.buffer;
     const rate = m => Math.pow(2, (m + up - z.m - z.cents / 100) / 12);

@@ -69,8 +69,18 @@
     .hide-lens #lens { display: none; }
     /* a sounding string: the part between the finger and the bridge blurs as it swings */
     @keyframes vib { from { transform: scaleX(1); opacity: 0.5; } to { transform: scaleX(0.22); opacity: 0.85; } }
+    /* a plucked string: it rings out by itself, and a ring spreads from where the finger plucked it (--ring: how long, and
+       a negative delay: how long ago) */
+    @keyframes ringOut { from { opacity: 1; } to { opacity: 0.12; } }
+    @keyframes calm { from { transform: scaleX(1.25); } to { transform: scaleX(0.08); } }
+    @keyframes ripple { from { transform: scale(0.35); opacity: 0.95; } to { transform: scale(2.3); opacity: 0; } }
+    .ring-out { animation: ringOut var(--ring) cubic-bezier(0.15, 0.6, 0.5, 1) both; }
+    .calm { transform-box: fill-box; transform-origin: center; animation: calm var(--ring) cubic-bezier(0.1, 0.6, 0.4, 1) both; }
+    .ripple { transform-box: fill-box; transform-origin: center; animation: ripple 0.45s ease-out both; }
+    #bow { transition: opacity 0.25s ease; }
+    .plucking #bow { opacity: 0; }
     .vib { transform-box: fill-box; transform-origin: center; animation: vib 0.065s linear infinite alternate; }
-    @media (prefers-reduced-motion: reduce) { .vib { animation: none; opacity: 0.6; } }
+    @media (prefers-reduced-motion: reduce) { .vib { animation: none; opacity: 0.6; } .calm, .ripple { animation: none; } }
 
     /* what is being played: its name, the note on the staff, which string and which finger */
     .info-card {
@@ -201,9 +211,24 @@
       mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
     }
     .stage.d3 #stage3d { display: block; }
-    .stage.d3 #stage { display: none; }
+    .stage.d3 #stage { visibility: hidden; }      /* (not display: none: the close-up borrows its colours from this drawing) */
+    /* under the picture: where to look from (3D only), and how the strings are played */
+    .stage-foot {
+      position: absolute; left: 6px; right: 6px; bottom: 7px;
+      display: flex; flex-wrap: wrap-reverse; justify-content: center; align-items: center; gap: 6px 8px; pointer-events: none;
+    }
+    .stage-foot > * { pointer-events: auto; }
+    /* Bow or Pluck: the button says how the strings are played now, and a press changes it */
+    .play-btn {
+      display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 11px; box-sizing: border-box;
+      border: 2px solid #7d2a4f; border-radius: 9999px; background: #ffffff; color: #7d2a4f; box-shadow: 0 1px 6px rgba(80, 50, 20, 0.2);
+      font: 700 14px/1 system-ui, -apple-system, sans-serif; white-space: nowrap; cursor: pointer;
+    }
+    .play-btn svg { width: 19px; height: 19px; }
+    .play-btn .pluck-pic, .play-btn[aria-pressed="true"] .bow-pic { display: none; }
+    .play-btn[aria-pressed="true"] .pluck-pic { display: block; }
+    .play-btn[aria-pressed="true"] { background: #7d2a4f; color: #ffffff; }
     .view-bar {
-      position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%);
       display: none; gap: 2px; padding: 3px;
       border-radius: 9999px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 6px rgba(80, 50, 20, 0.2);
       white-space: nowrap;
@@ -381,8 +406,14 @@
           <div id="stage3d"></div>
           <div class="bow-chip" id="bowChip"></div>
           <div class="d3-hint" id="d3Hint">Drag to turn the cello. Scroll or pinch to zoom. Double-click to put it back.</div>
-          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the cello from">
-            <button type="button" data-look="front">Front</button><button type="button" data-look="angle">Angle</button><button type="button" data-look="side">Side</button><button type="button" data-look="back">Back</button><span class="sep"></span><button type="button" data-look="fingers" title="Close to the left hand: the fingerboard">Fingers</button><button type="button" data-look="bow" title="Close to the bow and the bridge">Bow</button>
+          <div class="stage-foot">
+            <div class="view-bar" id="viewBar" role="group" aria-label="Look at the cello from">
+              <button type="button" data-look="front">Front</button><button type="button" data-look="angle">Angle</button><button type="button" data-look="side">Side</button><button type="button" data-look="back">Back</button><span class="sep"></span><button type="button" data-look="fingers" title="Close to the left hand: the fingerboard">Fingers</button><button type="button" data-look="bow" title="Close to the bridge, where the strings are played">Bridge</button>
+            </div>
+            <button type="button" class="play-btn" id="playBtn" aria-pressed="false">
+              <svg class="bow-pic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M2.5 15.5C7 9 11 5.5 17.5 2.5" stroke-width="2.2"/><path d="M4.5 17.5 18 4.5" stroke-width="1.1"/><path d="M2.5 15.5l2 2" stroke-width="2.6"/></svg>
+              <svg class="pluck-pic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 1.5 9.5 10 5 18.5" stroke-width="1.5"/><circle cx="12.8" cy="10" r="3.3" fill="currentColor" stroke="none"/><path d="M17.3 6.5a5.5 5.5 0 0 1 0 7" stroke-width="1.5"/></svg>
+              <span id="playWord">Bow</span></button>
           </div>
         </div>
         <div class="note-pad" id="notePad"></div>
@@ -439,9 +470,11 @@
     </div>
   </aside>
 
-  <!-- The recorded strings are the Virtual Keyboard's: its notes are loaded from its folder, never copied
-       (lib/audio.js and lib/samples.js are copies of the keyboard's audio.js and samples.js). -->
+  <!-- The recorded cello is the Virtual Keyboard's Cellos: its notes are loaded from the keyboard's folder (lib/audio.js and
+       lib/samples.js are copies of the keyboard's audio.js and samples.js), or from recordings-notes.js beside this page
+       where that cannot be read. Its plucked notes are the orchestra's own, in pluck-notes.js (recordings.js; all made by virtual-orchestra/_tools/pack-recordings.mjs). -->
   <script src="../../virtual-keyboard/samples/manifest.js"></script>
+  <script src="recordings.js"></script>
   <script src="lib/audio.js"></script>
   <script src="lib/samples.js" data-base="../../virtual-keyboard/samples/"></script>
   <script src="orchestra-keys.js"></script>
@@ -563,6 +596,11 @@
 
     // ----- what is sounding, and what is shown -----
     const held = new Map();        // pitch -> { note, place, voice }: one note a string, like the real thing
+    // Bowed, or plucked with a finger (pizzicato): the button under the picture. A bowed note lasts as long as its key is
+    // down. A plucked one rings out by itself, however short the press: it stays in `held` (plucked, at, down: its key is
+    // still down, rungOut) until it has died away, or its string is needed again.
+    let plucking = false;
+    const RING = 1.8;                 // seconds a plucked string is seen to swing
     let shown = null;              // { note, place }: stays lit after the note is let go, until something else is pressed
     const placeOf = note => note.places[0];
     // where a place is on the cello, in its millimetres (an open string is marked on the nut)
@@ -631,10 +669,11 @@
         </g>`;
     }
 
+    const rung = plucked => `--ring:${plucked.ring}s;animation-delay:${(-plucked.age).toFixed(2)}s`;
     /* What is lit, drawn for one picture. `at` turns the cello's millimetres into that picture's units;
        `z` is how many of its units a millimetre is, and sets how big the marks are. */
     function litMarkup(entry, at, o) {
-      const { note, place, sounding } = entry, s = place.s;
+      const { note, place, sounding, plucked } = entry, s = place.s;
       const mid = noteMid(note), spot = spotOf(note, place);
       const [x, y] = at(...placeXY(place));
       let glow = '';
@@ -649,9 +688,10 @@
         glow = `<path d="${d}" fill="none" stroke="${mid}" stroke-width="${o.glow}" stroke-linecap="round" filter="url(#${o.filter})" />
           <path d="${d}" fill="none" stroke="${mid}" stroke-width="${o.glow * 0.55}" stroke-linecap="round" opacity="0.9" />
           <g transform="translate(${from[0].toFixed(1)} ${from[1].toFixed(1)}) rotate(${turn.toFixed(2)})">
-            <path class="vib" d="M0,0 Q${o.swing},${(len / 2).toFixed(1)} 0,${len.toFixed(1)} Q${-o.swing},${(len / 2).toFixed(1)} 0,0 Z" fill="${mix(mid, '#ffffff', 0.35)}" />
+            ${plucked ? `<g class="calm" style="${rung(plucked)}">` : ''}<path class="vib" d="M0,0 Q${o.swing},${(len / 2).toFixed(1)} 0,${len.toFixed(1)} Q${-o.swing},${(len / 2).toFixed(1)} 0,0 Z" fill="${mix(mid, '#ffffff', 0.35)}" />${plucked ? '</g>' : ''}
           </g>
           <path d="${d}" fill="none" stroke="${mix(mid, '#ffffff', 0.6)}" stroke-width="${A.STRING_WIDTH[s] * o.z * o.core}" stroke-linecap="round" />`;
+        if (plucked) glow = `<g class="ring-out" style="${rung(plucked)}">${glow}</g>`;
       }
       const ink = textColorOn(mid);
       let mark = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
@@ -667,19 +707,25 @@
       return { glow, mark };
     }
     // the stage's marks are sized in px and turned into the cello's millimetres
+    const PLUCK_Y = M.bridge - (M.bridge - M.nut) * 0.25;      // a finger plucks over the end of the fingerboard
     const STAGE_LOOK = { z: 1, r: 6.9 * U, ring: 1.1 * U, font: 10.2 * U, glow: 4.4 * U, swing: 2.4 * U, core: 1.3, filter: 'stGlow', halo: 'stHalo' };
     const CLOSE_LOOK = { z: CLOSE.zoom, r: 11.6, ring: 2, font: 15.4, glow: 9, swing: 6.5, core: 0.62, filter: 'clGlow', halo: 'clHalo', tag: true };
 
     function drawLit() {
-      const lit = [...held.values()].map(h => ({ note: h.note, place: h.place, sounding: true }));
+      const lit = [...held.values()].map(h => ({ note: h.note, place: h.place, sounding: !h.rungOut, plucked: h.plucked && !h.rungOut ? { age: (performance.now() - h.at) / 1000, ring: RING } : null }));
       if (shown && !held.has(shown.note.pitch) && !lit.some(e => e.place.s === shown.place.s)) lit.push({ note: shown.note, place: shown.place, sounding: false });
       if (player) player.setLit(lit.map(lit3d));
       const on = lit.map(e => litMarkup(e, (x, y) => [x, y], STAGE_LOOK));
       document.getElementById('stageGlow').innerHTML = on.map(m => m.glow).join('');
       document.getElementById('stageMarks').innerHTML = on.map(m => m.mark).join('');
-      // where the hair meets each sounding string
+      // where the hair meets each sounding string, or the finger plucked it
       document.getElementById('stageSparks').innerHTML = lit.filter(e => e.sounding).map(e => {
-        const x = A.stringX(e.place.s, M.bow).toFixed(1), mid = noteMid(e.note);
+        const mid = noteMid(e.note);
+        if (e.plucked) {
+          if (e.plucked.age > 0.45) return '';
+          return `<circle class="ripple" style="animation-delay:${(-e.plucked.age).toFixed(2)}s" cx="${A.stringX(e.place.s, PLUCK_Y).toFixed(1)}" cy="${PLUCK_Y.toFixed(1)}" r="${(7.5 * U).toFixed(1)}" fill="none" stroke="${mid}" stroke-width="${(2 * U).toFixed(1)}" />`;
+        }
+        const x = A.stringX(e.place.s, M.bow).toFixed(1);
         return `<ellipse cx="${x}" cy="${M.bow}" rx="${(5 * U).toFixed(1)}" ry="${(3.4 * U).toFixed(1)}" fill="${mid}" opacity="0.9" filter="url(#stHalo)" /><ellipse cx="${x}" cy="${M.bow}" rx="${(2 * U).toFixed(1)}" ry="${(1.4 * U).toFixed(1)}" fill="#ffffff" />`;
       }).join('');
       if (closeupOn) {
@@ -725,7 +771,7 @@
     }
     function showInfo() {
       if (!shown) {
-        infoCard.innerHTML = '<span class="hint">Press a note to see where it is on the cello: which string, which finger, and the bow across it.</span>';
+        infoCard.innerHTML = `<span class="hint">Press a note to see where it is on the cello: which string, which finger, and ${plucking ? 'where it is plucked' : 'the bow across it'}.</span>`;
         return;
       }
       const { note, place } = shown, spot = spotOf(note, place), mid = noteMid(note), str = STRINGS[place.s];
@@ -738,7 +784,7 @@
           <div><div class="ic-string">${str.name} string</div>
             <div class="ic-finger"><span class="ic-num" style="background:${bg};color:${textColorOn(mid)}">${spot.num}</span>${spot.label}</div></div>
         </div>
-        <div class="ic-tip">${spot.tip}</div>`;
+        <div class="ic-tip">${plucking ? spot.tip.replace('just bow the string', 'just pluck the string') : spot.tip}</div>`;
       infoCard.innerHTML = html;
     }
     function refresh() {
@@ -792,11 +838,18 @@
 
     // ----- sound -----
     // The Virtual Keyboard's recorded Cellos (lib/samples.js loads its notes; lib/audio.js plays them and bends the
-    // nearest recording to each pitch). Where that instrument is missing (an older copy of the keyboard's samples),
-    // its recorded Violas stand in, played lower. If neither can be found, a synth string sound plays.
-    const SAMPLED = ['cellos', 'violas'].find(id => window.Samples && Samples.isSampled(id));
-    const RECORDED = !!SAMPLED, OWN_SOUND = SAMPLED === 'cellos';
-    const VOICE = SAMPLED || 'strings';
+    // nearest recording to each pitch). Nothing made up stands in for them: a note pressed before they are in is silent,
+    // the page says it is loading, and the note sounds as soon as it can.
+    const VOICE = 'cellos';
+    const PLUCKED = 'cellos-pizz';      // the same players, plucking: the orchestra's own recordings (pluck-notes.js, through recordings.js)
+    const PLUCK_SOUND = { attack: 0.002, release: 0.12, gain: 0.95 };      // gain: measured, as loud as the bowed notes
+    const voiceNow = () => plucking ? PLUCKED : VOICE;
+    const soundIn = () => Samples.status(voiceNow()).state === 'ready';
+    const sounded = note => {
+      if (soundIn()) return Audio.play('cello', [freqOf(note.midi)], voiceNow());
+      OrchestraRecordings.waiting(Samples.status(voiceNow()).state === 'failed');
+      return null;
+    };
     const SOUND_DEFAULTS = { volume: 0.8, room: 0.45, attack: 0.02, release: 0.4 };
     const pct = v => Math.round(v * 100) + '%';
     const ms = v => Math.round(v * 1000) + ' ms';
@@ -812,54 +865,89 @@
       const v = (saved.sound || {})[s.key];
       if (typeof v === 'number' && v >= s.min && v <= s.max) soundSettings[s.key] = v;
     });
+    Object.assign(Audio.PRESETS[PLUCKED], PLUCK_SOUND);
     let soundSet = false;   // the level and the room need the sound switched on, which waits for the first press
     function applySound() {
       const P = Audio.PRESETS[VOICE];
-      if (RECORDED) { P.attack = soundSettings.attack; P.release = soundSettings.release; }
+      P.attack = soundSettings.attack; P.release = soundSettings.release;
       Audio.setLevel('cello', soundSettings.volume);
       Audio.setReverb(soundSettings.room);
       soundSet = true;
     }
     const soundStatus = document.getElementById('soundStatus');
     function tellSound() {
-      if (!RECORDED) { soundStatus.textContent = 'No recorded strings could be found, so a synth string sound is playing.'; return; }
-      const st = Samples.status(SAMPLED);
-      const what = OWN_SOUND ? 'the recorded cello' : 'the recorded Violas';
-      soundStatus.textContent = st.state === 'ready' ? (OWN_SOUND ? 'Recorded cello (the Virtual Keyboard’s Cellos).' : 'The Virtual Keyboard’s recorded Violas, played lower: a stand-in, because the recorded cello could not be found.')
-        : st.state === 'failed' ? `${what[0].toUpperCase() + what.slice(1)} did not load, so a synth string sound is playing.`
-        : `Loading ${what}… ${st.total ? Math.round(100 * st.got / st.total) : 0}%`;
+      const st = Samples.status(VOICE);
+      soundStatus.textContent = st.state === 'ready' ? 'Recorded cello (the Virtual Keyboard’s Cellos).'
+        : st.state === 'failed' ? 'The recorded cello did not load. Open the page again.'
+        : `Loading the recorded cello… ${st.total ? Math.round(100 * st.got / st.total) : 0}%`;
+      if (soundIn()) held.forEach(h => { if (h.voice == null && (!h.plucked || h.down)) h.voice = sounded(h.note); });
     }
-    if (RECORDED) { Samples.onChange(tellSound); Samples.want(SAMPLED); }
+    Samples.onChange(tellSound); Samples.want(VOICE);
+    Samples.ready(VOICE).then(() => Samples.want(PLUCKED));      // the plucked notes after the bowed ones
     tellSound();
 
     const freqOf = midi => 440 * Math.pow(2, (midi - 69) / 12);
 
     function press(note) {
-      if (held.has(note.pitch)) return;
+      const before = held.get(note.pitch);
+      if (before && !(before.plucked && !before.down)) return;      // its key is down already
+      if (before) letGo(note.pitch);                                // still ringing: plucked again
       place = placeOf(note);
       const slurred = held.size > 0;
       // one note a string: a new finger on a sounding string takes the string over
       [...held.values()].filter(h => h.place.s === place.s).forEach(h => letGo(h.note.pitch));
       if (!soundSet) applySound();
-      held.set(note.pitch, { note, place, voice: Audio.play('cello', [freqOf(note.midi)], VOICE) });
+      const h = { note, place, voice: sounded(note), plucked: plucking, down: true, at: performance.now() };
+      held.set(note.pitch, h);
+      if (plucking) h.timer = setTimeout(() => rungOut(h), RING * 1000);
       shown = { note, place };
-      bowStart(slurred);
+      if (!plucking) bowStart(slurred);
       refresh();
       buttonFor(note.pitch)?.classList.add('active');
     }
     function letGo(pitch) {
       const h = held.get(pitch);
       if (!h) return;
-      Audio.stop(h.voice);
+      clearTimeout(h.timer);
+      if (h.voice != null) Audio.stop(h.voice);
       held.delete(pitch);
       buttonFor(pitch)?.classList.remove('active');
     }
+    // a plucked string has died away: its note goes, or stays lit without swinging while its key is still down
+    function rungOut(h) {
+      if (held.get(h.note.pitch) !== h) return;
+      if (h.down) h.rungOut = true; else letGo(h.note.pitch);
+      refresh();
+    }
     function release(note) {
-      if (!held.has(note.pitch)) return;
+      const h = held.get(note.pitch);
+      if (!h) return;
+      if (h.plucked && !h.rungOut) {            // the finger has left the string already: let it ring
+        h.down = false;
+        buttonFor(note.pitch)?.classList.remove('active');
+        return;
+      }
       letGo(note.pitch);
       bowRest();
       refresh();
     }
+
+    // ----- Bow or Pluck -----
+    const playBtn = document.getElementById('playBtn');
+    function setPlucking(on) {
+      releaseAll();
+      plucking = on;
+      playBtn.setAttribute('aria-pressed', String(on));
+      document.getElementById('playWord').textContent = on ? 'Pluck' : 'Bow';
+      playBtn.title = on ? 'The strings are plucked with a finger (pizzicato). Press to play with the bow' : 'The strings are played with the bow. Press to pluck them with a finger (pizzicato)';
+      playBtn.setAttribute('aria-label', on ? 'Pluck: press for the bow' : 'Bow: press to pluck');
+      stageBox.classList.toggle('plucking', on);
+      if (on) bowChip.classList.remove('on');
+      if (player) player.setBowing(!on);
+      if (on) Samples.want(PLUCKED);
+      showInfo();
+    }
+    playBtn.addEventListener('click', () => { setPlucking(!plucking); playBtn.blur(); });
 
     // ----- the note buttons -----
     const notePad = document.getElementById('notePad');
@@ -999,7 +1087,7 @@
     document.body.addEventListener('pointerdown', e => {
       if (e.target.closest('.settings-panel, #app-header')) return;
       if (!e.target.closest('.note-btn')) closeSettings();
-      if (!e.target.closest('.note-btn, .info-card, .closeup-col, #stage3d, .view-bar')) showNote(null);   // (turning the 3D picture keeps the note)
+      if (!e.target.closest('.note-btn, .info-card, .closeup-col, #stage3d, .stage-foot')) showNote(null);   // (turning the 3D picture keeps the note)
     });
 
     // ----- the settings panel -----
@@ -1156,7 +1244,7 @@
     // flat drawing takes its place.
     const stage3d = document.getElementById('stage3d'), viewBar = document.getElementById('viewBar'), d3Btn = document.getElementById('d3Btn');
     const TAPES_3D = [2, 4, 5];   // the finger tapes, in semitones above the open string (as cello-art.js draws them)
-    const lit3d = e => ({ s: e.place.s, n: e.place.n, color: e.note.color, color2: e.note.sharp ? e.note.upperColor : null, num: spotOf(e.note, e.place).num, sounding: e.sounding });
+    const lit3d = e => ({ s: e.place.s, n: e.place.n, color: e.note.color, color2: e.note.sharp ? e.note.upperColor : null, num: spotOf(e.note, e.place).num, sounding: e.sounding, plucked: e.plucked });
     let failed3d = false, loading3d = null;
     function markLook(name) {
       viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
@@ -1166,7 +1254,7 @@
       loading3d = new Promise((resolve, reject) => {
         if (window.Strings3D && Strings3D.createPlayer) return resolve();
         const s = document.createElement('script');
-        s.src = 'strings-3d.bundle.js';
+        s.src = 'strings-3d.bundle.js?v=2026-12-23';
         s.onload = () => (window.Strings3D && Strings3D.createPlayer ? resolve() : reject(new Error('strings-3d.bundle.js loaded without createPlayer')));
         s.onerror = () => reject(new Error('strings-3d.bundle.js could not be loaded'));
         document.head.appendChild(s);
@@ -1175,6 +1263,7 @@
         player.onViewChange(name => { markLook(name || null); document.getElementById('d3Hint').classList.add('used'); });
         markLook(player.home);
         window.player3d = player;
+        if (plucking) player.setBowing(false, true);
         layout();
         placeBow();
         drawLit();
@@ -1216,6 +1305,7 @@
     closeupCol.hidden = !closeupOn;
     stageBox.classList.toggle('hide-lens', !closeupOn);
     placeBow();
+    setPlucking(false);
     buildSoundControls();
     refreshSoundControls();
     refreshChoices();

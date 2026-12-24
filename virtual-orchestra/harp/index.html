@@ -144,10 +144,12 @@
 
   <script src="harp-shape.js"></script>
   <script src="harp-2d.js"></script>
-  <!-- the recorded strings are the Virtual Keyboard's: its notes are loaded from its folder, never copied -->
-  <script src="harp-sound.js" data-base="../../virtual-keyboard/samples/"></script>
+  <!-- the recorded strings are the Virtual Keyboard's: its notes are loaded from its folder, or from
+       recordings-notes.js beside this page where that cannot be read (recordings.js; made by virtual-orchestra/_tools/pack-recordings.mjs) -->
+  <script src="recordings.js"></script>
+  <script src="harp-sound.js?v=2026-12-23" data-base="../../virtual-keyboard/samples/"></script>
   <script src="harp-glyphs.js"></script>
   <script src="harp-music.js"></script>
-  <script src="harp.js"></script>
+  <script src="harp.js?v=2026-12-23"></script>
 </body>
 </html>

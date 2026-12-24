@@ -192,8 +192,9 @@
     if (base !== x.look) look(x.look);
     const p = playing = { x, next: 0, at: 0, time: 0, timers: new Set(), queue: [...x.events].sort((a, b) => a.at - b.at) };
     refresh();
-    // the first time, the recorded strings may still be arriving: wait for them (but not for ever)
-    const wait = Sound.state === 'ready' || Sound.state === 'failed' ? Promise.resolve() : Promise.race([Sound.load(), new Promise(ok => setTimeout(ok, 4000))]);
+    // the first time, the recorded strings may still be arriving: wait for them
+    if (Sound.state !== 'ready' && window.OrchestraRecordings) OrchestraRecordings.waiting(Sound.state === 'failed');
+    const wait = Sound.state === 'ready' || Sound.state === 'failed' ? Promise.resolve() : Sound.load();
     wait.then(() => { if (playing !== p) return; p.time = Sound.now + 0.18; p.tick = setInterval(() => step(p), 25); step(p); });
   }
   const secs = x => 60 / (x.beat * speed) / M.METERS[x.meter].beat;
@@ -373,7 +374,7 @@
     panel.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-checked', String(typeof settings[b.dataset.set] === 'boolean' ? !!b.dataset.v === settings[b.dataset.set] : b.dataset.v === settings[b.dataset.set])));
     panel.querySelectorAll('[data-set="picture"]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.v === (in3d() ? '3d' : 'drawing'))); if (b.dataset.v === '3d') b.disabled = failed3d; });
     ['volume', 'room'].forEach(k => { $('sl-' + k).value = settings[k]; $('sv-' + k).textContent = Math.round(settings[k] * 100) + '%'; });
-    $('soundState').textContent = { idle: '', loading: 'Loading the recorded harp…', ready: 'The strings are recordings of a real concert harp.', failed: 'The recorded harp could not be loaded, so the strings are made by this page.' }[Sound.state];
+    $('soundState').textContent = { idle: '', loading: 'Loading the recorded harp…', ready: 'The strings are recordings of a real concert harp.', failed: 'The recorded harp did not load. Open the page again.' }[Sound.state];
   }
   const changed = () => { save(); useSound(); refreshSettings(); };
   panel.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.set; if (k === 'picture') { setPicture(b.dataset.v); refreshSettings(); return; } settings[k] = typeof DEFAULTS[k] === 'boolean' ? !!b.dataset.v : b.dataset.v; changed(); if (k === 'keys') drawClose(); }));
