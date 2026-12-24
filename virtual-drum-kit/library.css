@@ -55,10 +55,9 @@
 .lesson-strip .pill { flex: none; min-height: 32px; padding: 0 12px; }
 
 /* what a lesson keeps is taken away, not greyed out */
-.no-count .settings-count, .no-meter .settings-meter, .no-speeds .settings-subdivisions, .no-settings .settings-wrapper, .no-record .loop-rec-wrap,
+.no-count .settings-count, .no-speeds .settings-subdivisions, .no-settings .settings-wrapper, .no-record .loop-rec-wrap,
 .no-edit .undo-btn, .no-edit .loop-clear-btn { display: none; }
 .no-speeds .settings-panel { width: 304px; }
-.no-speeds .settings-body { display: block; }
 .bpm-btn:disabled { cursor: default; }
 .bpm-btn:disabled .bpm-arrow { display: none; }
 
@@ -67,7 +66,7 @@
 .set-note { margin: 0; padding: 8px 0; font-size: 0.95rem; font-weight: 500; }
 .line.can-write.is-set {
     cursor: default;
-    background: repeating-linear-gradient(90deg, var(--a) 0 calc(100% / var(--beats)), var(--b) calc(100% / var(--beats)) calc(200% / var(--beats)));
+    background: var(--shade);
 }
 .drum-pad.is-set:not(.has-line) .pad-line .line::before { content: none; }
 .drum-pad.is-set.has-line .pad-number::before, .sheet-row.is-set.has-line .row-name i::before {
@@ -231,6 +230,7 @@
 
 /* room for the screens to stay in the very middle, whatever the workspace is called */
 @media (min-width: 1280px) and (max-width: 1360px) { .head-left { gap: 11px; } .head-left .transport { gap: 8px; } }
+@media (min-width: 1280px) { .has-library .library-btn { max-width: 136px; } .head-right { gap: 10px; } .head-tools { gap: 8px; } }
 @media (min-width: 621px) and (max-width: 1000px) {
     .has-library .library-btn { max-width: 118px; gap: 6px; padding: 0 11px 0 8px; }
     .has-library .view-btn { padding: 0 10px; }

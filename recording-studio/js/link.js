@@ -219,7 +219,7 @@
     if (!src || !src.api || !src.api.setTempo || !Studio.project) return;
     const p = Studio.project, k = p.tempo + ' ' + p.meter;
     if (src.tempoGiven === k) return;
-    try { src.api.setTempo(p.tempo, p.meter.endsWith('/8')); src.tempoGiven = k; } catch (e) {}
+    try { src.api.setTempo(p.tempo, p.meter.endsWith('/8'), p.meter); src.tempoGiven = k; } catch (e) {}
   }
   function setTempo() { Object.values(SOURCES).forEach(giveTempo); }
   function giveGrid(src) {

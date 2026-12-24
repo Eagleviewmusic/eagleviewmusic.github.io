@@ -5,13 +5,15 @@
    closest relative: the Virtual Chordophone).
 
    A WORKSPACE is everything on the rack: every drum's rhythm and instrument,
-   how many drums, the tempo, the meter, the loop's length and the steady beats
+   how many drums, the tempo, the time signature, the loop's length and the steady beats
    on offer. Nothing in it says what plays first or for how long. That will be
    an ARRANGEMENT (later): another `kind`, made of workspaces, kept beside them.
 
-     ws = { meter: 'simple'|'compound', measures: 1|2, bpm, count, speeds: [1–12],
+     ws = { meter: '4/4' (a name in SIGNATURES, index.html), group?: 1|2 (which grouping
+            of 5/4 or 7/8; left out for the first), measures: 1|2, bpm, count, speeds: [1–12],
             drums: [ten of { inst, steady: 0–12, hits: [{ t, v, s?, k? }] }] }
-     (t: a tick, 24 a beat; v: volume; s: a guiro's stroke; k: a tambourine's)
+     (before 2026-12-23 meter was 'simple' or 'compound': they open as 4/4 and 12/8)
+     (t: a tick, 24 to the beat BPM counts; v: volume; s: a guiro's stroke; k: a tambourine's)
 
    WHAT IS OPEN — its MODE says how it is kept:
      sandbox    the scratch workspace you land in; always keeps itself
@@ -77,18 +79,16 @@
   const newId = () => EVM.newId('drums');
 
   /* ══ A WORKSPACE ═════════════════════════════════════════════════════════ */
-  const repeaterIn = (meter, state) => {
-    if (!(state >= 1 && state <= 12)) return null;
-    const set = METER_REPEATERS[meter];
-    return (state > 6 ? set.counterpart[state - 7] : set.main[state - 1]) || null;
-  };
+  const repeaterIn = (ws, state) => { const r = speedsOf(ws.meter, ws.group, ws.measures)[state]; return r && !r.needsTwo ? r : null; };
+  const lengthOf = (ws) => ws.measures * SIGNATURES[ws.meter].measure;
   const known = (inst) => Object.prototype.hasOwnProperty.call(INSTRUMENT_MAP, inst);
   const STROKES = ['short', 'flick', 'part2', 'long'];
 
   // Anything missing, unknown or out of range falls back, so every link and file opens
   function cleanWs(raw) {
     const w = raw && typeof raw === 'object' ? raw : {};
-    const meter = w.meter === 'compound' ? 'compound' : 'simple', measures = w.measures === 2 ? 2 : 1, length = measures * MEASURE;
+    const named = signatureOf(w.meter), meter = SIGNATURES[named].studioOnly ? '4/4' : named, measures = w.measures === 2 ? 2 : 1;
+    const ways = SIGNATURES[meter].groupings, group = ways && ways[w.group] ? w.group : 0, shape = { meter, group, measures }, length = lengthOf(shape);
     const list = Array.isArray(w.drums) ? w.drums : [];
     const out = {
       meter, measures,
@@ -106,12 +106,14 @@
         });
         return {
           inst: known(d.inst) ? d.inst : fallback.id,
-          steady: Number.isInteger(d.steady) && repeaterIn(meter, d.steady) ? d.steady : 0,
+          steady: Number.isInteger(d.steady) && repeaterIn(shape, d.steady) ? d.steady : 0,
           hits: [...at.values()].sort((a, b) => a.t - b.t)
         };
       })
     };
+    if (group) out.group = group;
     if (!out.speeds.some(s => s <= 6)) out.speeds = ALL_SUBDIVISIONS.slice();
+    if (!out.speeds.some(s => s <= 6 && repeaterIn(shape, s))) out.speeds.push(3);      // (the beat, which every time signature has)
     const used = out.drums.map(d => d.steady).filter(Boolean);     // a speed it plays is a speed it offers
     out.speeds = ALL_SUBDIVISIONS.filter(s => out.speeds.includes(s) || used.includes(s));
     return out;
@@ -128,7 +130,8 @@
   function wire(ws) {
     const w = { b: ws.bpm, d: ws.drums.map(d => d.inst + ':' + (d.steady || '') + ':' + d.hits.map(h =>
       h.t.toString(36) + (h.s ? CODE[h.s] : h.k ? 'T' : '') + (h.v < 1 ? 'V' + Math.round(h.v * 100) : '')).join('.')).join('|') };
-    if (ws.meter === 'compound') w.m = 1;
+    if (ws.meter !== '4/4') w.m = ws.meter === '12/8' ? 1 : ws.meter;      // (1: the "compound" of the first links)
+    if (ws.group) w.g = ws.group;
     if (ws.measures === 2) w.n = 2;
     if (ws.count !== MAX_DRUMS) w.c = ws.count;
     if (ws.speeds.length !== ALL_SUBDIVISIONS.length) w.s = ws.speeds;
@@ -136,7 +139,7 @@
   }
   function unwire(w) {
     return {
-      meter: w.m ? 'compound' : 'simple', measures: w.n, bpm: w.b, count: w.c, speeds: w.s,
+      meter: typeof w.m === 'string' ? w.m : w.m ? '12/8' : '4/4', group: w.g, measures: w.n, bpm: w.b, count: w.c, speeds: w.s,
       drums: String(w.d || '').split('|').slice(0, MAX_DRUMS).map(text => {
         const [inst, steady, hits] = text.split(':');
         return {
@@ -156,17 +159,19 @@
   function saying(ws) {
     const names = ws.drums.slice(0, ws.count).filter(withLine).map(d => INSTRUMENT_MAP[d.inst].label);
     const who = !names.length ? 'No rhythms yet' : names.length <= 3 ? names.join(', ') : names.slice(0, 2).join(', ') + ` and ${names.length - 2} more`;
-    return [who, `${ws.bpm} BPM`, ws.meter === 'compound' ? 'Compound' : '', ws.measures === 2 ? '2 measures' : ''].filter(Boolean).join(' · ');
+    return [who, `${ws.bpm} BPM`, ws.meter, ws.measures === 2 ? '2 measures' : ''].filter(Boolean).join(' · ');
   }
   function picture(ws) {
-    const W = 92, H = 46, length = ws.measures * MEASURE, used = ws.drums.slice(0, ws.count).filter(withLine);
+    const W = 92, H = 46, length = lengthOf(ws), measure = SIGNATURES[ws.meter].measure, used = ws.drums.slice(0, ws.count).filter(withLine);
     const row = H / Math.max(used.length, 4), top = (H - row * used.length) / 2, u = Math.min(row * 0.62, 5);
     let s = '';
-    for (let b = 0; b < 4 * ws.measures; b += 2) s += `<rect x="${b * W / (4 * ws.measures)}" width="${W / (4 * ws.measures)}" height="${H}" fill="#21323E"/>`;
+    const felt = [...beatsOf(ws.meter, ws.group).entries()].filter(([, b]) => b.gap).sort((a, b) => a[0] - b[0]);
+    for (let m = 0; m < ws.measures; m++) felt.forEach(([t, b], k) => { if (k % 2) s += `<rect x="${((m * measure + t) * W / length).toFixed(2)}" width="${(b.gap * W / length).toFixed(2)}" height="${H}" fill="#21323E"/>`; });
+    if (ws.measures === 2) s += `<rect x="${W / 2 - 0.5}" width="1" height="${H}" fill="#FDF6E7" opacity="0.5"/>`;
     used.forEach((d, i) => {
-      const y = top + row * (i + 0.5), taken = new Set(d.hits.map(h => h.t)), r = repeaterIn(ws.meter, d.steady);
-      const step = r ? Math.round(r.beats * TICKS_PER_BEAT) : 0, color = SPEED_COLORS[repeatSlot(d.steady)];
-      for (let t = 0; step && t < length; t += step) if (!taken.has(t)) s += `<circle cx="${(2.6 + t / length * (W - 1)).toFixed(1)}" cy="${y.toFixed(1)}" r="${(Math.min(u, step * W / length * 0.8) / 2).toFixed(1)}" fill="${color}"/>`;
+      const y = top + row * (i + 0.5), taken = new Set(d.hits.map(h => h.t)), r = repeaterIn(ws, d.steady);
+      const step = r ? r.ticks : 0, color = SPEED_COLORS[repeatSlot(d.steady)];
+      if (r) for (const t of r.hits.keys()) if (!taken.has(t)) s += `<circle cx="${(2.6 + t / length * (W - 1)).toFixed(1)}" cy="${y.toFixed(1)}" r="${(Math.min(u, step * W / length * 0.8) / 2).toFixed(1)}" fill="${color}"/>`;
       d.hits.forEach(h => { s += `<rect x="${(0.8 + h.t / length * (W - 1)).toFixed(1)}" y="${(y - u * 0.6).toFixed(1)}" width="${Math.max(1.6, u * 0.72).toFixed(1)}" height="${(u * 1.2).toFixed(1)}" rx="1" fill="#FDF6E7"/>`; });
     });
     return `<svg class="lib-pic" viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
@@ -448,9 +453,10 @@
     bpmBtn.disabled = low === high;
     const has = (name, on) => document.documentElement.classList.toggle(name, Boolean(on));
     has('no-count', rules && rules.instruments);
-    has('no-meter', rules && rules.setup);
     has('no-speeds', rules);
-    has('no-settings', rules && rules.instruments && rules.setup);
+    has('no-settings', rules && rules.instruments);
+    meterBtn.disabled = Boolean(rules && rules.setup);           // (it still shows which one it is)
+    toggleMeterPopover(false);
     has('no-record', !mayRecord());
     has('no-edit', rules && rules.instruments && rules.lines.size === MAX_DRUMS);
     document.querySelectorAll('.view-btn').forEach(b => { b.hidden = Boolean(rules && !rules.views.includes(b.dataset.view)); });
@@ -585,7 +591,7 @@
       `<input class="lib-input" id="su-note" type="text" maxlength="160" placeholder="Directions at the top of their screen (you can leave this out)" value="${esc(p.note)}" aria-label="Directions"></section>` +
       `<section><h3>What they can choose</h3>` +
       `<div class="lib-opt"><span>Instruments, and how many drums</span>${seg('instruments', p.instruments, [['free', 'Their choice'], ['set', 'Stay as set']])}</div>` +
-      (p.task === 'explore' ? `<div class="lib-opt"><span>Meter and loop length</span>${seg('meter', p.meter, [['free', 'Their choice'], ['set', 'Stay as set']])}</div>` : '') +
+      (p.task === 'explore' ? `<div class="lib-opt"><span>Time signature and loop length</span>${seg('meter', p.meter, [['free', 'Their choice'], ['set', 'Stay as set']])}</div>` : '') +
       `<div class="lib-opt"><span>Tempo</span>${seg('tempo', tempo, [['any', 'Any'], ['between', 'Between'], ['locked', 'Stays as set']])}</div>` +
       (tempo === 'between' ? `<div class="lib-opt"><span></span><span class="lib-range"><input class="lib-input" id="su-min" type="number" min="40" max="240" value="${p.tempo.min}" aria-label="Slowest"> to <input class="lib-input" id="su-max" type="number" min="40" max="240" value="${p.tempo.max}" aria-label="Fastest"> BPM</span></div>` : '') +
       `<div class="lib-opt"><span>Screens</span><span class="lib-seg" role="group">${VIEWS.map(v => `<button type="button" data-set="view" data-v="${v}" aria-pressed="${p.views.includes(v)}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</span></div>` +
@@ -643,7 +649,7 @@
     if (trying) { toast('In a lesson, students find the lesson and their work here'); return; }
     if (recording) endRecording();                               // nothing else may be opened under a take; the loop plays on
     save();
-    closeCard(); toggleSettings(false); toggleBpmPopover(false);
+    closeCard(); toggleSettings(false); toggleBpmPopover(false); toggleMeterPopover(false);
     if (!isOpen()) cameFrom = document.activeElement;
     box.hidden = false;
     rack.inert = true;
@@ -701,7 +707,7 @@
       (lib[SANDBOX] && cur.id !== SANDBOX ? group('Sandbox', [lib[SANDBOX]]) : '') +
       Object.keys(books).sort().map(b => group('📚 ' + esc(b), books[b])).join('') +
       group('Shared with you', shared) +
-      group('My workspaces', own, 'Nothing here yet. <b>Save workspace…</b> keeps everything on the rack under a name: every drum’s rhythm, the instruments, the tempo and the meter.');
+      group('My workspaces', own, 'Nothing here yet. <b>Save workspace…</b> keeps everything on the rack under a name: every drum’s rhythm, the instruments, the tempo and the time signature.');
   }
   function row(rec) {
     if (sure === rec.id) return `<div class="lib-row is-sure"><span class="lib-text"><b>Delete “${esc(rec.title)}”?</b><small>This cannot be undone.</small></span><span class="lib-acts">${button('delete-yes', 'Delete', 'is-danger', ` data-id="${esc(rec.id)}"`)}${button('delete-no', 'Keep it')}</span></div>`;
@@ -840,7 +846,7 @@
     auto() { cur.auto = !cur.auto; if (cur.auto) save(true); settled(); },
     reopen() { openById(cur.id); toast(`“${cur.title}” is back as it was saved`); },
     'save-as': askSaveAs,
-    new: () => leaving(() => askName({ head: 'New workspace', ok: 'Make it', from: 'home', value: freeTitle(loadLib(), 'New beat'), note: 'The same drums, tempo and meter as now, with no rhythms yet.', done: (t) => { makeNew(t); closeLibrary(); } })),
+    new: () => leaving(() => askName({ head: 'New workspace', ok: 'Make it', from: 'home', value: freeTitle(loadLib(), 'New beat'), note: 'The same drums, tempo and time signature as now, with no rhythms yet.', done: (t) => { makeNew(t); closeLibrary(); } })),
     rename(b) { const rec = loadLib()[b.dataset.id]; if (rec) askName({ head: 'Rename', ok: 'Rename', value: rec.title, done: (t) => { rename(rec.id, t); go('home'); } }); },
     delete(b) { sure = b.dataset.id; render(); },
     'delete-no'() { sure = null; render(); },

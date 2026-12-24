@@ -257,7 +257,7 @@
             border-radius: 14px;
             padding: 12px 14px 14px;
             box-shadow: 0 6px 0 var(--ink-dark), 0 12px 28px rgba(0,0,0,0.35);
-            width: 304px;
+            width: 352px;
             max-width: calc(100vw - 32px);
             animation: popover-slide-in 0.16s cubic-bezier(0.175, 0.885, 0.32, 1.275);
         }
@@ -304,28 +304,6 @@
             margin-top: 12px;
             padding-top: 12px;
             border-top: 2px dashed rgba(28, 43, 54, 0.2);
-        }
-
-        /* Wide screens: Instruments and Meter on the left, Subdivisions on the right, so the panel stays short */
-        @media (min-width: 769px) {
-            .settings-panel {
-                width: 600px;
-            }
-            .settings-body {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-                grid-template-rows: auto 1fr;
-                column-gap: 18px;
-            }
-            .settings-body .settings-subdivisions {
-                grid-column: 2;
-                grid-row: 1 / span 2;
-                margin-top: 0;
-                padding-top: 0;
-                padding-left: 18px;
-                border-top: none;
-                border-left: 2px dashed rgba(28, 43, 54, 0.2);
-            }
         }
 
         .settings-label {
@@ -390,12 +368,23 @@
             outline-offset: 2px;
         }
 
-        .meter-sub {
-            font-family: 'DM Mono', monospace;
-            font-size: 0.62rem;
-            font-weight: 700;
-            opacity: 0.7;
-        }
+        /* A time signature, written as on the staff */
+        .time-sig { display: inline-flex; flex-direction: column; align-items: center; font-family: 'Fredoka', sans-serif; font-weight: 700; line-height: 0.86; }
+        .time-sig b { font-weight: inherit; }
+
+        .meter-pill { padding: 3px 10px 4px 13px; }
+        .meter-pill .time-sig { min-width: 13px; font-size: 1.06rem; color: var(--cream-head); }
+        .meter-pill:focus-visible { outline: 3px solid var(--indie-teal); outline-offset: 2px; }
+
+        .meter-popover { width: 272px; }
+        .meter-popover::before { right: 14px; }
+        .meter-popover::after { right: 15px; }
+        .meter-popover.is-open { animation-duration: 0.12s; }
+        .meter-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px 6px; }
+        .meter-grid .meter-btn { padding: 6px 0 7px; font-size: 1.28rem; }
+        .group-options { display: flex; gap: 6px; }
+        .group-options .meter-btn { flex: 1; font-size: 0.82rem; white-space: nowrap; }
+        .meter-popover .settings-hint { min-height: 2.6em; }
 
         .subdiv-heads {
             display: grid;
@@ -429,12 +418,14 @@
             display: none;
         }
 
-        /* A slot with no counterpart in this meter */
+        /* A speed this time signature doesn't have, or has only in two measures */
         .subdiv-none {
             display: flex;
             align-items: center;
             justify-content: center;
             min-height: 30px;
+            text-align: center;
+            line-height: 1.1;
             border: 2px dashed rgba(28, 43, 54, 0.3);
             border-radius: 8px;
             font-family: 'Fredoka', sans-serif;
@@ -1325,10 +1316,13 @@
             white-space: nowrap;
         }
 
-        .head-left, .head-right, .head-tools { display: flex; align-items: center; min-width: 0; }
+        .head-left, .head-right, .head-tempo, .head-tools { display: flex; align-items: center; min-width: 0; }
         .head-left { gap: 16px; }
         .head-right { grid-column: 3; gap: 12px; justify-content: flex-end; }
         .head-tools { gap: 10px; }
+        .head-tempo { gap: 8px; }
+        .meter-selector-wrapper { position: relative; display: inline-block; z-index: 101; }
+        .rack-header .has-open { z-index: 110; }          /* an open one lies over its neighbours */
 
         /* one row: the name takes two lines, to leave the middle to the screens */
         @media (min-width: 1280px) {
@@ -1420,11 +1414,9 @@
            round dots = a steady beat, in its speed's colour; cream blocks = played in.
            Every mark starts the same small step (--in) after its own grid line, and so do the playhead and the
            beat numbers. The marks' layer must stay exactly as wide as the grid: any narrower and they drift */
-        .rack-frame, .choice-card { --beats: 4; --cells: 16; }
+        .rack-frame, .choice-card { --count: 4; --cells: 16; --shade: linear-gradient(#17242E, #17242E); }      /* (showLength sets them) */
 
         .line {
-            --a: #17242E;
-            --b: #21323E;
             --in: 2px;
             display: block;
             position: relative;
@@ -1432,7 +1424,7 @@
             height: 24px;
             border: 2px solid var(--ink-dark);
             border-radius: 7px;
-            background: repeating-linear-gradient(90deg, var(--a) 0 calc(100% / var(--beats)), var(--b) calc(100% / var(--beats)) calc(200% / var(--beats)));
+            background: var(--shade);          /* one shade a beat */
         }
 
         .line .marks { --u: 11px; position: absolute; inset-block: 0; left: var(--in); width: 100%; }
@@ -1440,12 +1432,12 @@
         .line .marks .steady { border-radius: 50%; background: var(--c); }
         .line .marks .played { border-radius: 3px; background: var(--cream-head); height: calc(var(--u) * 1.5); margin-top: calc(var(--u) * -0.75); }
         .line .marks .soft { opacity: 0.5; }
-        .line.busy .marks .steady { width: 4px; border-radius: 2px; }
+        .line.busy .marks .steady { width: min(4px, calc(var(--step) * 0.62)); border-radius: 2px; }      /* (--step: from one hit to the next) */
         .line.is-out .marks { opacity: 0.28; }
         .line .playhead { position: absolute; inset-block: 0; left: 0; width: 3px; margin-left: var(--in); background: var(--cymbal-yellow); opacity: 0; }
         .is-playing .line .playhead, .choice-card.is-playing .line .playhead { opacity: 0.95; }
 
-        /* two measures: a bar line in the middle, and a little less room for each mark */
+        /* two measures: a bar line in the middle. A long loop (.dense) has less room for each mark */
         .two-measures .line::after {
             content: '';
             position: absolute;
@@ -1456,7 +1448,7 @@
             background: rgba(253, 246, 231, 0.5);
             pointer-events: none;
         }
-        .two-measures .line .marks { --u: 7px; }
+        .dense .line .marks { --u: calc(7px * var(--k, 1)); }
 
         /* a line you can write on shows its grid */
         .line.can-write {
@@ -1464,15 +1456,15 @@
             touch-action: manipulation;
             background:
                 repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0 1px, transparent 1px calc(100% / var(--cells))),
-                repeating-linear-gradient(90deg, var(--a) 0 calc(100% / var(--beats)), var(--b) calc(100% / var(--beats)) calc(200% / var(--beats)));
+                var(--shade);
         }
         .line.big { height: 54px; border-radius: 10px; }
         .line.big .marks { --u: 17px; }
-        .two-measures .line.big .marks { --u: 12px; }
+        .dense .line.big .marks { --u: calc(12px * var(--k, 1)); }
 
         .ruler {
             display: grid;
-            grid-template-columns: repeat(var(--beats), 1fr);
+            grid-template-columns: repeat(var(--count), minmax(0, 1fr));
             padding-inline: 2px;             /* the line's own border, so the numbers stand over its beats */
             font-size: 0.82rem;
             font-weight: 600;
@@ -1480,6 +1472,7 @@
             color: var(--cymbal-yellow);
         }
         .ruler span { padding-left: 2px; }
+        .ruler .weak { font-weight: 500; color: var(--cream-head); opacity: 0.62; }      /* counted, but not a big beat */
 
         /* ── The drums (Live and Loop) ── */
         .drum-pads {
@@ -1625,7 +1618,7 @@
         }
         .pad-line .line { --in: 0px; height: 30px; border-color: #41535F; }      /* no grid lines to clear, and no room to spare */
         .pad-line .line .marks { --u: 9px; }
-        .two-measures .pad-line .line .marks { --u: 5px; }
+        .dense .pad-line .line .marks { --u: calc(5px * var(--k, 1)); }
         .pad-line:hover .line, .drum-pad.is-open .line { border-color: var(--cymbal-yellow); }
 
         .drum-pad:not(.has-line) .pad-line .line::before {      /* nothing in it yet: tap to add */
@@ -1704,7 +1697,7 @@
         .mini.is-chosen > span:first-child { color: var(--cymbal-yellow); font-weight: 600; opacity: 1; }
         .mini .line { height: 100%; border: 0; border-radius: 3px; margin-inline: 2px; }     /* as wide as the grid above it */
         .mini .line .marks { --u: 7px; }
-        .two-measures .mini .line .marks { --u: 5px; }
+        .dense .mini .line .marks { --u: calc(5px * var(--k, 1)); }
         .lw-empty { padding: 14px 0 0 140px; font-size: 0.95rem; font-weight: 500; }
 
         .lw-steady {
@@ -1753,6 +1746,8 @@
             line-height: 1.1;
         }
 
+        .chip-groups { font-size: 0.84rem; letter-spacing: -0.03em; }
+
         .pill {
             display: inline-flex;
             align-items: center;
@@ -1796,7 +1791,7 @@
         .sheet-row.active .pad-hit { background: #FFD873; }
         .sheet-row .line { height: 100%; border-radius: 9px; }
         .sheet-row .line .marks { --u: 14px; }
-        .two-measures .sheet-row .line .marks { --u: 11px; }
+        .dense .sheet-row .line .marks { --u: calc(11px * var(--k, 1)); }
         .row-name {
             display: grid;
             grid-template-columns: 1fr auto;
@@ -1861,11 +1856,11 @@
                 padding-bottom: 14px;
             }
             .head-left, .head-right { display: contents; }
+            .head-tempo { grid-area: bpm; justify-self: end; }
             .rack-brand { grid-area: brand; }
             .transport { grid-area: transport; justify-self: start; }
             .view-switch { grid-area: views; }
             .head-tools { grid-area: tools; justify-self: end; }
-            .bpm-selector-wrapper { grid-area: bpm; justify-self: end; }
             .lw-steady { column-gap: 12px; }
             .lw-steady .chips { gap: 4px; }
             .lw-steady .chip { width: 47px; }
@@ -1881,6 +1876,7 @@
             .rack-subtitle { display: none; }
             .lw-steady { flex-wrap: wrap; }
             .lw-steady .chips { flex-wrap: wrap; }
+            .longest-count .ruler .weak { visibility: hidden; }      /* no room for 24 numbers: the big beats' stay */
             .sheet-row, .sheet-ruler { grid-template-columns: 34px 56px 150px minmax(0, 1fr); gap: 8px; }
         }
 
@@ -1903,7 +1899,7 @@
             .rack-frame .sound-info { font-size: 0.8rem; letter-spacing: -0.01em; text-transform: none; padding-inline: 7px; gap: 3px; }
             .rack-frame .pad-number { padding: 1px 5px; font-size: 0.72rem; }
             .pad-line .line .marks { --u: 6px; }
-            .two-measures .pad-line .line .marks { --u: 4px; }
+            .dense .pad-line .line .marks { --u: 4px; }
         }
 
         @media (min-width: 621px) and (max-width: 720px) {
@@ -1921,17 +1917,20 @@
             .rack-screw { display: none; }
             .rack-chassis { padding: 14px 9px 16px; }
             .rack-header {
-                grid-template-columns: minmax(0, 1fr) auto;
-                grid-template-areas: "brand tools" "views views" "transport bpm";
+                grid-template-columns: minmax(0, 1fr) auto auto;
+                grid-template-areas: "brand tools tools" "views views meter" "transport bpm bpm";
                 gap: 12px 8px;
                 margin-bottom: 12px;
             }
             .transport { gap: 7px; margin-top: 14px; }
-            .bpm-selector-wrapper { margin-top: 14px; }
+            .head-tempo { display: contents; }
+            .meter-selector-wrapper { grid-area: meter; justify-self: end; }
+            .bpm-selector-wrapper { grid-area: bpm; justify-self: end; margin-top: 14px; }
+            .long-count .ruler .weak { visibility: hidden; }
             .rack-title { font-size: 1.35rem; }
             .rack-subtitle { font-size: 0.6rem; letter-spacing: 0; }
             .view-switch { display: flex; }
-            .view-btn { flex: 1; min-height: 40px; padding: 0 6px; }
+            .view-btn { flex: 1 1 auto; min-height: 40px; padding: 0 5px; gap: 5px; }
             .play-stop-btn { width: 48px; height: 48px; }
             .loop-rec-btn { width: 42px; height: 42px; }
             .undo-btn { width: 38px; height: 38px; }
@@ -1959,7 +1958,7 @@
             .lw-empty { padding-left: 0; }
             .line { --in: 1px; }
             .line.big .marks { --u: 12px; }
-            .two-measures .line.big .marks { --u: 7px; }
+            .dense .line.big .marks { --u: calc(7px * var(--k, 1)); }
             .lw-steady { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 9px 4px 4px; }
             .lw-steady .chips { flex-wrap: nowrap; }
             .lw-label { display: none; }
@@ -1982,6 +1981,8 @@
             .undo-btn { width: 34px; height: 34px; }
             .loop-clear-btn { width: 52px; font-size: 0.6rem; letter-spacing: 0.4px; }
             .bpm-btn .status-led { display: none; }
+            .view-btn { font-size: 0.88rem; }
+            .view-btn svg { width: 14px; }
             .rack-status { padding: 9px 7px; }
         }
 
@@ -2027,7 +2028,7 @@
         }
     </style>
     <link rel="stylesheet" href="lib/evm-shelf.css?v=1221a">
-    <link rel="stylesheet" href="library.css?v=1221a">
+    <link rel="stylesheet" href="library.css?v=1223sig">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -2121,6 +2122,28 @@
                 </div>
 
                 <div class="head-right">
+                <div class="head-tempo">
+                <!-- The time signature: how many beats go round, and how they are felt -->
+                <div class="meter-selector-wrapper">
+                    <button id="meter-btn" class="rack-status bpm-btn meter-pill" type="button" aria-label="Time signature: 4/4" title="Time signature: 4/4" aria-haspopup="dialog" aria-expanded="false" aria-controls="meter-popover">
+                        <span class="time-sig"><b>4</b><b>4</b></span>
+                        <span class="bpm-arrow">▾</span>
+                    </button>
+                    <div id="meter-popover" class="bpm-popover meter-popover" role="dialog" aria-label="Time signature">
+                        <div class="bpm-popover-title">Time signature</div>
+                        <div class="meter-grid" id="meter-options"></div>
+                        <div class="meter-groups" id="meter-groups" hidden>
+                            <div class="settings-label settings-label-next">BIG BEATS</div>
+                            <div class="group-options" id="group-options"></div>
+                        </div>
+                        <div class="settings-hint" id="meter-hint"></div>
+                        <div class="settings-label settings-label-next">LOOP LENGTH</div>
+                        <div class="meter-options">
+                            <button class="meter-btn length-btn" type="button" data-measures="1" aria-pressed="true">1 measure</button>
+                            <button class="meter-btn length-btn" type="button" data-measures="2" aria-pressed="false">2 measures</button>
+                        </div>
+                    </div>
+                </div>
                 <div class="bpm-selector-wrapper">
                     <button id="bpm-btn" class="rack-status bpm-btn" type="button" aria-label="Change tempo (BPM)" aria-haspopup="dialog" aria-expanded="false">
                         <span class="status-led"></span>
@@ -2153,6 +2176,7 @@
                             </button>
                         </div>
                 </div>
+                </div>
 
                 <div class="head-tools">
                 <!-- The Library (library.js): the workspaces kept here, links, and lessons for students -->
@@ -2171,24 +2195,11 @@
                                 <div class="settings-label">INSTRUMENTS</div>
                                 <div class="voice-options-grid" id="voice-options"></div>
                             </div>
-                            <div class="settings-section settings-meter">
-                                <div class="settings-label">METER</div>
-                                <div class="meter-options">
-                                    <button class="meter-btn" type="button" data-meter="simple" aria-pressed="true">Simple<span class="meter-sub">2/4 · 3/4 · 4/4</span></button>
-                                    <button class="meter-btn" type="button" data-meter="compound" aria-pressed="false">Compound<span class="meter-sub">6/8 · 9/8 · 12/8</span></button>
-                                </div>
-                                <div class="settings-hint" id="meter-hint"></div>
-                                <div class="settings-label settings-label-next">LOOP LENGTH</div>
-                                <div class="meter-options">
-                                    <button class="meter-btn length-btn" type="button" data-measures="1" aria-pressed="true">1 measure</button>
-                                    <button class="meter-btn length-btn" type="button" data-measures="2" aria-pressed="false">2 measures</button>
-                                </div>
-                            </div>
                             <div class="settings-section settings-subdivisions">
                                 <div class="settings-label">SUBDIVISIONS</div>
                                 <div class="subdiv-heads"><span>MAIN</span><span>COUNTERPART</span></div>
                                 <div class="subdiv-options" id="subdiv-options"></div>
-                                <div class="settings-hint">The steady beats a drum can play. Keep at least one main speed.</div>
+                                <div class="settings-hint">The steady beats a drum can play in this time signature. Keep at least one main speed.</div>
                             </div>
                         </div>
                     </div>
@@ -3719,71 +3730,147 @@
             console.warn('Could not load custom pad layout:', e);
         }
 
-        // Repeat speeds, in beats. Simple meter: the beat is a quarter note. Compound meter: the beat is a dotted quarter.
-        // A pad's repeat state is a slot 1–6 (that slot's main speed) or slot + 6 (7–12, its counterpart); 0 is Off.
-        // The slots keep their colours in both meters (1 Blue, 2 Green, 3 Yellow, 4 Orange, 5 Red, 6 Purple),
-        // and a counterpart wears its main's colour with its tuplet number.
-        // snap: the grid a repeat may start on. accentEvery: how the 6- and 12-a-beat streams group in this meter.
-        const METER_REPEATERS = {
-            simple: {
-                main: [
-                    { beats: 4,    snap: 1,   label: 'Whole',   name: 'Whole note' },
-                    { beats: 2,    snap: 1/2, label: 'Half',    name: 'Half note' },
-                    { beats: 1,    snap: 1/2, label: 'Quarter', name: 'Quarter note' },
-                    { beats: 1/2,  snap: 1/2, label: '8th',     name: '8th note' },
-                    { beats: 1/4,  snap: 1/4, label: '16th',    name: '16th note' },
-                    { beats: 1/8,  snap: 1/4, label: '32nd',    name: '32nd note' }
-                ],
-                counterpart: [
-                    { beats: 4/3,  snap: 1,   tuplet: 3, label: 'Half triplet',    name: 'Half-note triplet (3 in a whole note)' },
-                    { beats: 2/3,  snap: 1/3, tuplet: 3, label: 'Quarter triplet', name: 'Quarter-note triplet (3 in a half note)' },
-                    { beats: 1/3,  snap: 1/3, tuplet: 3, label: '8th triplet',     name: '8th-note triplet (3 in a beat)' },
-                    { beats: 1/6,  snap: 1/6, tuplet: 3, label: '16th triplet',    name: '16th-note triplet (6 in a beat)', accentEvery: 3 },
-                    { beats: 1/12, snap: 1/6, tuplet: 3, label: '32nd triplet',    name: '32nd-note triplet (12 in a beat)', accentEvery: 3 },
-                    null // the 64th-note triplet is left out: 48 hits a second at 120 BPM
-                ]
-            },
-            compound: {
-                main: [
-                    { beats: 4,    snap: 1,   label: 'Dotted whole',   name: 'Dotted whole note (4 beats)' },
-                    { beats: 2,    snap: 1/3, label: 'Dotted half',    name: 'Dotted half note (2 beats)' },
-                    { beats: 1,    snap: 1/3, label: 'Dotted quarter', name: 'Dotted quarter note (the beat)' },
-                    { beats: 1/3,  snap: 1/3, label: '8th',            name: '8th note (3 in a beat)' },
-                    { beats: 1/6,  snap: 1/6, label: '16th',           name: '16th note (6 in a beat)', accentEvery: 2 },
-                    { beats: 1/12, snap: 1/6, label: '32nd',           name: '32nd note (12 in a beat)', accentEvery: 4 }
-                ],
-                counterpart: [
-                    { beats: 4/3,  snap: 1,   tuplet: 3, label: '3-over-4 hemiola', name: 'Dotted-half triplet: 3 across 4 beats' },
-                    { beats: 2/3,  snap: 1/3, tuplet: 3, label: '3-over-2 hemiola', name: 'Quarter-note hemiola: 3 across 2 beats' },
-                    null, // the dotted quarter is the beat itself, shared by both meters
-                    { beats: 1/2,  snap: 1/2, tuplet: 2, label: '8th duplet',       name: '8th-note duplet (2 in a beat)' },
-                    { beats: 1/4,  snap: 1/4, tuplet: 4, label: '16th quadruplet',  name: '16th-note quadruplet (4 in a beat)' },
-                    { beats: 1/8,  snap: 1/4, tuplet: 8, label: '32nd octuplet',    name: '32nd-note octuplet (8 in a beat)' }
-                ]
-            }
+        // ══ TIME SIGNATURES ════════════════════════════════════════════════════════
+        // Time is counted in ticks, 24 to the beat that BPM counts: a quarter note in 2/4 to 5/4 and in 7/8,
+        // a dotted quarter in 6/8, 9/8 and 12/8. Every repeat speed is a whole number of ticks.
+        // groupings: the ways an uneven measure falls into big beats, counted in the signature's own notes.
+        const TICKS_PER_BEAT = 24;
+        const SIGNATURES = {
+            '2/4':  { feel: 'simple' },
+            '3/4':  { feel: 'simple' },
+            '4/4':  { feel: 'simple' },
+            '5/4':  { feel: 'simple', groupings: [[3, 2], [2, 3]] },
+            '6/8':  { feel: 'compound' },
+            '7/8':  { feel: 'uneven', groupings: [[2, 2, 3], [3, 2, 2], [2, 3, 2]] },
+            '9/8':  { feel: 'compound' },
+            '12/8': { feel: 'compound' },
+            '6/4':  { feel: 'simple', studioOnly: true }       // (the Recording Studio's projects can be in it)
         };
+        Object.keys(SIGNATURES).forEach(name => {
+            const s = SIGNATURES[name], [top, bottom] = name.split('/').map(Number);
+            s.top = top;
+            s.bottom = bottom;
+            s.unit = bottom === 4 ? 24 : s.feel === 'compound' ? 8 : 12;      // ticks in the note it counts
+            s.measure = top * s.unit;
+            s.record = s.feel === 'compound' ? 2 : 3;                         // a 32nd note: what a recorded hit snaps to
+            s.write = bottom === 8 ? s.unit : 6;                              // a finger on a line: 8ths in x/8, 16ths in x/4
+        });
+        // (before 2026-12-23 a beat was only "simple" or "compound", always four beats to the measure)
+        const signatureOf = (name) => name === 'simple' ? '4/4' : name === 'compound' ? '12/8'
+            : Object.prototype.hasOwnProperty.call(SIGNATURES, name) ? name : '4/4';
+        const groupsOf = (sig, group) => { const s = SIGNATURES[sig]; return s.groupings && (s.groupings[group] || s.groupings[0]); };
 
-        const METER_HINTS = {
-            simple: 'The beat is a quarter note. Its counterparts are triplets.',
-            compound: 'The beat is a dotted quarter, and BPM counts dotted quarters. Its counterparts are duplets and hemiolas.'
-        };
+        // Where the measure is felt: tick → { level, gap (ticks to the next beat) }. It is what the click plays, the
+        // light flashes and the lines are shaded by. Levels: 'one' · 'big' (5/4's other strong beat) · 'beat' ·
+        // 'small' (7/8's 8th notes, heard softly between its uneven beats)
+        const beatCache = {};
+        function beatsOf(sig, group) {
+            const id = sig + ' ' + (group || 0);
+            if (beatCache[id]) return beatCache[id];
+            const s = SIGNATURES[sig], groups = groupsOf(sig, group), beats = new Map(), strong = [];
+            if (groups) groups.reduce((t, n) => { strong.push(t); return t + n * s.unit; }, 0);
+            const uneven = s.feel === 'uneven', felt = uneven ? strong : Array.from({ length: s.measure / 24 }, (x, k) => k * 24);
+            if (uneven) for (let t = 0; t < s.measure; t += s.unit) beats.set(t, { level: 'small' });
+            felt.forEach((t, k) => beats.set(t, { level: !t ? 'one' : !uneven && strong.includes(t) ? 'big' : 'beat', gap: (k + 1 < felt.length ? felt[k + 1] : s.measure) - t }));
+            return (beatCache[id] = beats);
+        }
 
-        let currentMeter = 'simple';
+        // The repeat speeds. A pad's repeat state is a slot 1–6 (that slot's main speed) or slot + 6 (7–12, its
+        // counterpart); 0 is Off. The slots keep their colours in every signature (1 Blue, 2 Green, 3 Yellow = the beat,
+        // 4 Orange, 5 Red, 6 Purple), and a counterpart wears its main's colour with its tuplet number.
+        // snap: the grid a held drum may start on. accentEvery: how the fast streams group in this signature.
+        // groups: one hit on each big beat, however long each is.
+        const often = (ticks, s, says) => ticks === s.measure ? 'once a measure' : ticks === 2 * s.measure ? 'once in 2 measures' : says;
+        function speedList(sig, group) {
+            const s = SIGNATURES[sig], groups = groupsOf(sig, group);
+            const sp = (ticks, snap, label, name, note, more) => Object.assign({ ticks, snap, label, name, note, short: label }, more);
+            const n = (kind, dots, tuplet) => ({ kind, dots: dots || 0, tuplet: tuplet || 0 });
+            const big = groups && { groups, ticks: Math.min(...groups) * s.unit, snap: s.unit, label: 'Big beats ' + groups.join('+'), short: 'Big beats',
+                name: `The big beats: ${groups.join(' + ')}`, note: { text: groups.join('+') } };
+            if (s.feel === 'compound') return [
+                s.top === 9 ? sp(72, 24, 'Once a measure', 'One long note for the whole measure (a dotted half tied to a dotted quarter)', { tie: [n('half', 1), n('quarter', 1)] }, { short: 'Measure' })
+                    : sp(96, 24, 'Dotted whole', `Dotted whole note (${often(96, s, '4 beats')})`, n('whole', 1)),
+                sp(48, 8, 'Dotted half', `Dotted half note (${often(48, s, '2 beats')})`, n('half', 1)),
+                sp(24, 8, 'Dotted quarter', 'Dotted quarter note (the beat)', n('quarter', 1)),
+                sp(8, 8, '8th', '8th note (3 in a beat)', n(8)),
+                sp(4, 4, '16th', '16th note (6 in a beat)', n(16), { accentEvery: 2 }),
+                sp(2, 4, '32nd', '32nd note (12 in a beat)', n(32), { accentEvery: 4 }),
+                sp(32, 24, '3-over-4 hemiola', 'Dotted-half triplet: 3 across 4 beats', n('half', 1, 3), { short: '3 over 4' }),
+                sp(16, 8, '3-over-2 hemiola', 'Quarter-note hemiola: 3 across 2 beats', n('quarter', 0, 3), { short: '3 over 2' }),
+                null, // the dotted quarter is the beat itself, shared by both kinds of beat
+                sp(12, 12, '8th duplet', '8th-note duplet (2 in a beat)', n(8, 0, 2), { short: '8th' }),
+                sp(6, 6, '16th quadruplet', '16th-note quadruplet (4 in a beat)', n(16, 0, 4), { short: '16th' }),
+                sp(3, 6, '32nd octuplet', '32nd-note octuplet (8 in a beat)', n(32, 0, 8), { short: '32nd' })
+            ];
+            if (s.feel === 'uneven') return [
+                sp(84, 12, 'Once a measure', 'One long note for the whole measure (a double-dotted half)', n('half', 2), { short: 'Measure' }),
+                null,
+                big,
+                sp(12, 12, '8th', '8th note (7 in a measure)', n(8), { accentGroups: true }),
+                sp(6, 6, '16th', '16th note (2 in an 8th)', n(16), { accentGroups: true }),
+                sp(3, 6, '32nd', '32nd note (4 in an 8th)', n(32), { accentEvery: 4 }),
+                null, null,
+                sp(24, 12, 'Even quarters', 'Quarter notes straight through (7 in 2 measures)', n('quarter'), { short: 'Quarter' }),
+                sp(4, 4, '16th triplet', '16th-note triplet (3 in an 8th)', n(16, 0, 3), { short: '16th', accentEvery: 3 }),
+                sp(2, 4, '32nd triplet', '32nd-note triplet (6 in an 8th)', n(32, 0, 3), { short: '32nd', accentEvery: 3 }),
+                null
+            ];
+            return [
+                s.top === 3 ? sp(72, 24, 'Dotted half', 'Dotted half note (once a measure)', n('half', 1))
+                    : s.top === 5 ? sp(120, 24, 'Once a measure', 'One long note for the whole measure (a whole tied to a quarter)', { tie: [n('whole'), n('quarter')] }, { short: 'Measure' })
+                    : s.top === 6 ? sp(144, 24, 'Dotted whole', 'Dotted whole note (once a measure)', n('whole', 1))
+                    : sp(96, 24, 'Whole', `Whole note (${often(96, s)})`, n('whole')),
+                big || sp(48, 12, 'Half', `Half note (${often(48, s, '2 beats')})`, n('half')),
+                sp(24, 12, 'Quarter', 'Quarter note (the beat)', n('quarter')),
+                sp(12, 12, '8th', '8th note (2 in a beat)', n(8)),
+                sp(6, 6, '16th', '16th note (4 in a beat)', n(16)),
+                sp(3, 6, '32nd', '32nd note (8 in a beat)', n(32)),
+                // across the beats: 3 against 4 or 2, and in 3/4 the two that belong to it, 2 and 4 against 3
+                s.top === 5 ? null : s.top === 3 ? sp(36, 12, '2 over 3', 'Dotted quarter notes: 2 across the 3 beats', n('quarter', 1))
+                    : sp(32, 24, 'Half triplet', 'Half-note triplet (3 in a whole note)', n('half', 0, 3), { short: 'Half' }),
+                s.top === 5 ? null : s.top === 3 ? sp(18, 6, '4 over 3', 'Dotted 8th notes: 4 across the 3 beats', n(8, 1))
+                    : sp(16, 8, 'Quarter triplet', 'Quarter-note triplet (3 in a half note)', n('quarter', 0, 3), { short: 'Quarter' }),
+                sp(8, 8, '8th triplet', '8th-note triplet (3 in a beat)', n(8, 0, 3), { short: '8th' }),
+                sp(4, 4, '16th triplet', '16th-note triplet (6 in a beat)', n(16, 0, 3), { short: '16th', accentEvery: 3 }),
+                sp(2, 4, '32nd triplet', '32nd-note triplet (12 in a beat)', n(32, 0, 3), { short: '32nd', accentEvery: 3 }),
+                null // the 64th-note triplet is left out: 48 hits a second at 120 BPM
+            ];
+        }
 
-        try {
-            const savedMeter = localStorage.getItem('vdr_meter');
-            if (METER_REPEATERS[savedMeter]) currentMeter = savedMeter;
-        } catch (e) {}
+        // The speeds of a loop of `length` measures, by repeat state (1–12), each with its hits: tick → { v, gap }.
+        // A steady beat has to stay steady when the loop starts over, so a speed that doesn't come round evenly isn't
+        // offered: half notes in 3/4 are { needsTwo } in one measure, and at home in two.
+        const speedCache = {};
+        function speedsOf(sig, group, length) {
+            const id = [sig, group || 0, length].join(' ');
+            if (speedCache[id]) return speedCache[id];
+            const s = SIGNATURES[sig], end = length * s.measure, beats = beatsOf(sig, group);
+            const strong = (t) => beats.get(t % s.measure) && beats.get(t % s.measure).level !== 'small';
+            return (speedCache[id] = [null].concat(speedList(sig, group).map(r => {
+                if (!r) return null;
+                const at = [];
+                if (r.groups) for (let m = 0; m < length; m++) r.groups.reduce((t, n) => { at.push(t); return t + n * s.unit; }, m * s.measure);
+                else if (end % r.ticks) return 2 * s.measure % r.ticks ? null : { needsTwo: true, label: r.label, name: r.name };
+                else for (let t = 0; t < end; t += r.ticks) at.push(t);
+                const soft = (t, k) => r.accentGroups ? !strong(t) : Boolean(r.accentEvery && k % r.accentEvery);
+                return Object.assign({ hits: new Map(at.map((t, k) => [t, { v: soft(t, k) ? 0.6 : 1, steady: true, gap: (k + 1 < at.length ? at[k + 1] : end) - t }])) }, r);
+            })));
+        }
+
+        let currentMeter = '4/4';           // a name in SIGNATURES
+        let grouping = 0;                   // which of its groupings (5/4 and 7/8)
+        let measures = 1;                   // the loop's length: 1 or 2
+
+        try { currentMeter = signatureOf(localStorage.getItem('vdr_meter')); } catch (e) {}
 
         function repeatSlot(state) {
             return state > 6 ? state - 6 : state;
         }
 
-        // What a repeat state means in the current meter, or null (Off, or a counterpart this meter doesn't have)
+        // What a repeat state means in this time signature and loop, or null (Off, or a speed it doesn't have)
         function repeaterFor(state) {
-            if (!(state >= 1 && state <= 12)) return null;
-            const set = METER_REPEATERS[currentMeter];
-            return state > 6 ? set.counterpart[state - 7] : set.main[state - 1];
+            const r = speedsOf(currentMeter, grouping, measures)[state];
+            return r && !r.needsTwo ? r : null;
         }
 
         // …and the repeat speed each of them had
@@ -3833,27 +3920,30 @@
             keep('vdr_subdivisions', JSON.stringify(enabledSubdivisions));
         }
 
+        // At least one main speed that this time signature has stays on offer (the beat, if there is no other)
+        function keepASpeed() {
+            if (!enabledSubdivisions.some(s => s <= 6 && repeaterFor(s))) enabledSubdivisions = ALL_SUBDIVISIONS.filter(s => s === 3 || enabledSubdivisions.includes(s));
+        }
+
         // A repeat speed that isn't offered becomes the closest one that is: a counterpart falls back to its main,
         // and a main to the nearest main still on (ties go to the slower one)
         function resolveRepeatState(state) {
             if (state <= 0) return 0;
             if (repeaterFor(state) && enabledSubdivisions.includes(state)) return state;
             const slot = repeatSlot(state);
-            const mains = enabledSubdivisions.filter(s => s <= 6);
+            const mains = enabledSubdivisions.filter(s => s <= 6 && repeaterFor(s));
             let best = mains[0];
             mains.forEach(s => {
                 if (Math.abs(s - slot) < Math.abs(best - slot)) best = s;
             });
-            return best;
+            return best || 3;
         }
 
 
         // ══ ONE BEAT ═══════════════════════════════════════════════════════════════
-        // Every drum has one line: a loop of 4 beats (or 8), 24 ticks a beat. A line is filled by a
+        // Every drum has one line: a loop of one measure (or two) of the time signature. A line is filled by a
         // steady beat, by hits played in, or by both. Live, Loop and Compose are three ways to see
         // and change the same lines; nothing stops when you go from one to another.
-        const TICKS_PER_BEAT = 24;          // every repeat speed is a whole number of ticks
-        const MEASURE = 4 * TICKS_PER_BEAT;
         const MAX_DRUMS = 10;
         const LOOKAHEAD = 0.12;             // seconds booked ahead on the audio clock
         const SPEED_COLORS = [null, '#48CAE4', '#57CC99', '#F5C542', '#FF7B54', '#E63946', '#C77DFF'];
@@ -3862,9 +3952,8 @@
         const readStore = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
         const writeStore = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
 
-        let BPM = 120;                      // of the meter's beat (a quarter; a dotted quarter in compound)
+        let BPM = 120;                      // a quarter note a beat; a dotted quarter in 6/8, 9/8 and 12/8
         let drumCount = 10;
-        let measures = 1;
         let view = 'live';                  // 'live' | 'loop' | 'compose'
         let chosen = 0;                     // the drum in the Loop screen's window
         // steady: a repeat state 0–12 (0 none); hits: [{ t: tick, v: volume, s: guiro stroke, k: tambourine stroke }];
@@ -3872,33 +3961,27 @@
         let drums = [];
 
         // A lesson opened from the Library keeps some things as the teacher set them (library.js fills this in; null = all is free):
-        // { lines: Set of drums whose rhythm stays, instruments, setup (meter and length), tempo: { min, max }, views: [...] }
+        // { lines: Set of drums whose rhythm stays, instruments, setup (time signature and length), tempo: { min, max }, views: [...] }
         let rules = null;
         const isSet = (i) => Boolean(rules && rules.lines.has(i));
         const mayRecord = () => !rules || (rules.views.includes('loop') && shownDrums().some((d, i) => !isSet(i)));
 
-        const loopTicks = () => measures * MEASURE;
-        const speedTicks = (state) => { const r = repeaterFor(state); return r ? Math.round(r.beats * TICKS_PER_BEAT) : 0; };
-        const recordGrid = () => currentMeter === 'compound' ? 2 : 3;      // a 32nd note
-        const writeGrid = () => currentMeter === 'compound' ? 8 : 6;       // a finger on a line: 8ths in compound, 16ths in simple
+        const signature = () => SIGNATURES[currentMeter];
+        const loopTicks = () => measures * signature().measure;
         const hasLine = (d) => Boolean(d.steady || d.hits.length);
         const shownDrums = () => drums.slice(0, drumCount);
         const instOf = (i) => INSTRUMENT_MAP[drums[i].inst] || INSTRUMENT_LIST[0];
 
-        // every hit of a drum's line: tick → { v, s, k, steady }
+        // every hit of a drum's line: tick → { v, s, k } played in, { v, steady, gap } of the steady beat
         function lineOf(d) {
             if (d.line) return d.line;
-            const line = new Map(), step = speedTicks(d.steady), length = loopTicks();
-            if (step) {
-                const every = repeaterFor(d.steady).accentEvery;   // the 6- and 12-a-beat streams sound their meter's grouping
-                for (let t = 0, n = 0; t < length; t += step, n++) line.set(t, { v: every && n % every ? 0.6 : 1, steady: true });
-            }
+            const r = repeaterFor(d.steady), line = new Map(r ? r.hits : []), length = loopTicks();
             d.hits.forEach(h => { if (h.t < length) line.set(h.t, h); });
             return (d.line = line);
         }
 
         // ── kept between visits ──
-        const BEAT_KEY = STUDIO ? 'vdr_beat_studio_v1' : 'vdr_beat_v1';   // (the studio sets the meter, so it keeps its own)
+        const BEAT_KEY = STUDIO ? 'vdr_beat_studio_v1' : 'vdr_beat_v1';   // (the studio sets the time signature, so it keeps its own)
         let saveTimer = null;
         let keepRack = true;                // false while a lesson or a visiting beat is on the rack: this browser's own stays as it was
         let rackOpen = null;                // which workspace of the Library this is: { id, auto, at } (library.js)
@@ -3914,15 +3997,19 @@
             saveTimer = setTimeout(writeRack, 250);
             rackChanged();
         }
-        const beatData = () => ({ v: 1, meter: currentMeter, measures, drums: drums.map(d => ({ inst: d.inst, steady: d.steady, hits: d.hits })) });
+        const beatData = () => ({ v: 1, meter: currentMeter, group: grouping, measures, drums: drums.map(d => ({ inst: d.inst, steady: d.steady, hits: d.hits })) });
         window.addEventListener('pagehide', writeRack);
 
-        function takeBeat(data) {
-            currentMeter = METER_REPEATERS[data.meter] ? data.meter : 'simple';
+        // `closest`: a steady beat this time signature doesn't have becomes the closest one it has (else it goes)
+        function takeBeat(data, closest) {
+            currentMeter = signatureOf(data.meter);
+            const ways = signature().groupings;
+            grouping = ways && ways[data.group] ? data.group : 0;
             measures = data.measures === 2 ? 2 : 1;
+            if (closest) keepASpeed();
             drums = data.drums.map((d, i) => ({
                 inst: INSTRUMENT_MAP[d.inst] ? d.inst : INSTRUMENT_LIST[i].id,
-                steady: Number.isInteger(d.steady) && repeaterFor(d.steady) ? d.steady : 0,
+                steady: !Number.isInteger(d.steady) ? 0 : closest ? resolveRepeatState(d.steady) : repeaterFor(d.steady) ? d.steady : 0,
                 hits: (Array.isArray(d.hits) ? d.hits : []).filter(h => h && Number.isInteger(h.t) && h.t >= 0 && h.t < loopTicks()).map(h => ({ ...h })),
                 on: drums[i] ? drums[i].on : true, skip: null, line: null
             }));
@@ -3950,7 +4037,10 @@
         function undo() {
             const last = undoStack.pop();
             if (!last) return;
-            takeBeat(JSON.parse(last));
+            const back = JSON.parse(last);
+            if (back.meter !== currentMeter) endAllHolds();
+            keepPlace(() => takeBeat(back));
+            keepASpeed();
             tookThisTake = false;
             showMeter(); showLength(); drawInstruments(); linesChanged();
         }
@@ -4015,15 +4105,15 @@
 
         function bookTick(tick, time) {
             const at = tick % loopTicks();
-            if (at % TICKS_PER_BEAT === 0) {
-                const one = at % MEASURE === 0;
+            const beat = beatsOf(currentMeter, grouping).get(at % signature().measure);
+            if (beat) {
                 // the click: while recording, and when there is nothing in the loop to hear
                 const clicks = clickOn && (recording || !shownDrums().some(hasLine));
-                if (clicks) metronomeClick(time, one);
-                atHeard(time, () => {
+                if (clicks) metronomeClick(time, beat.level);
+                if (beat.level !== 'small') atHeard(time, () => {
                     pulseLed();
-                    if (recording) flashRecordDot(one);
-                    if (clicks) swingMetronome();
+                    if (recording) flashRecordDot(beat.level === 'one');
+                    if (clicks) swingMetronome(beat.gap * tickSeconds());
                 });
             }
             for (let i = 0; i < drumCount; i++) {
@@ -4033,7 +4123,7 @@
                 if (!h) continue;
                 if (d.skip === tick) { d.skip = null; continue; }   // the hand just played it
                 let opts;
-                if (h.steady) opts = repeatOpts(i, speedTicks(d.steady) * tickSeconds() * 1000, h.v);
+                if (h.steady) opts = repeatOpts(i, h.gap * tickSeconds() * 1000, h.v);
                 else {
                     opts = { velocity: h.v || 1, machine: true };
                     if (h.s) { opts.strokeType = h.s; opts.accentFirst = false; }
@@ -4078,6 +4168,16 @@
             const k = Math.max(0, Math.ceil((now + 40 - studioGrid.origin) / tick));
             nextTick = k;
             nextTime = audioContext.currentTime + (studioGrid.origin + k * tick - now) / 1000;
+        }
+
+        // The time signature or the loop's length changes under a loop that is playing: it plays on from the same
+        // place in the measure, without missing a beat (past the end of a shorter measure is the start of the next)
+        function keepPlace(change) {
+            const was = signature(), measure = Math.floor(nextTick / was.measure), into = nextTick - measure * was.measure;
+            change();
+            const now = signature();
+            // (in the studio ticks are counted from its own beat 1, so they stay as they are)
+            if (playing && !studioGrid && now !== was) nextTick = measure * now.measure + Math.round(into * eighthForEighth(was, now));
         }
 
         // Play brings every drum in; `only` starts with that one drum, and the rest come in by their lights
@@ -4158,7 +4258,7 @@
         }
 
         // ── hands ──
-        const holds = {};             // drum index → { steps, next, origin, timer, booked, tremolo } while it is held down
+        const holds = {};             // drum index → { speed, next, origin, timer, booked, tremolo } while it is held down
         const TAMBOURINE_HOLD_MS = 180;
         const guiroTimers = {};
 
@@ -4169,7 +4269,7 @@
             const d = drums[i], repeats = holdSpeed(i);
             const opts = {};
             if (d.inst === 'guiro') {
-                const ms = repeats ? repeats.step * tickSeconds() * 1000 : 0;
+                const ms = repeats ? repeats.speed.ticks * tickSeconds() * 1000 : 0;
                 opts.strokeType = ms && ms <= 130 ? 'flick' : 'short';
                 opts.accentFirst = false;
                 if (!ms || ms >= 500) {                                  // held: the scrape goes on
@@ -4180,7 +4280,7 @@
             sound(i, opts);
             if (STUDIO) STUDIO.drum(d.inst, 1, null);
             if (recording && playing) {
-                const g = recordGrid();
+                const g = signature().record;
                 const hit = { v: 1 };
                 if (opts.strokeType) hit.s = opts.strokeType;
                 capture(i, Math.max(0, Math.round(tickAt(heardAudioTime()) / g) * g), hit);
@@ -4201,23 +4301,33 @@
         // for as long as it is held, when the loop is not already playing it
         function holdSpeed(i) {
             const d = drums[i];
-            if (d.inst === 'tambourine') return { step: speedTicks(6), snap: Math.round(METER_REPEATERS[currentMeter].main[5].snap * TICKS_PER_BEAT), wait: TAMBOURINE_HOLD_MS, tremolo: true };
+            if (d.inst === 'tambourine') return { speed: repeaterFor(6), wait: TAMBOURINE_HOLD_MS, tremolo: true };
             if (!d.steady || (playing && d.on)) return null;
-            return { step: speedTicks(d.steady), snap: Math.round(repeaterFor(d.steady).snap * TICKS_PER_BEAT), wait: beatMs(), tremolo: false };
+            return { speed: repeaterFor(d.steady), wait: beatMs(), tremolo: false };
         }
+        // a speed's first tick at or after `tick`, and the one after that (big beats keep their place in the measure)
+        function firstFrom(r, tick) {
+            if (!r.groups) return Math.ceil(tick / r.snap - 1e-6) * r.snap;
+            const { measure, unit } = signature();
+            for (let start = Math.floor(tick / measure) * measure; ; start += measure) {
+                let t = start;
+                for (const n of r.groups) { if (t >= tick - 1e-6) return t; t += n * unit; }
+            }
+        }
+        const nextAfter = (r, tick) => r.groups ? firstFrom(r, tick + 1) : tick + r.ticks;
         function startHold(i, r) {
             endHold(i);
             const now = audioContext.currentTime, first = now + r.wait / 1000;
-            const h = holds[i] = { step: r.step, tremolo: r.tremolo, origin: now, timer: null, booked: [], next: 0 };
+            const h = holds[i] = { speed: r.speed, tremolo: r.tremolo, origin: now, timer: null, booked: [], next: 0 };
             const from = playing ? tickAt(first) : (first - h.origin) / tickSeconds();
-            h.next = Math.ceil(from / r.snap - 1e-6) * r.snap;
+            h.next = firstFrom(h.speed, from);
             const timeOf = (k) => playing ? nextTime + (k - nextTick) * tickSeconds() : h.origin + k * tickSeconds();
             const go = () => {
                 if (holds[i] !== h) return;
                 const t0 = audioContext.currentTime;
                 h.booked = h.booked.filter(b => b.t > t0 - 0.05);
                 while (timeOf(h.next) < t0 + 0.05) {
-                    const k = h.next, t = Math.max(t0, timeOf(k)), ms = h.step * tickSeconds() * 1000;
+                    const k = h.next, t = Math.max(t0, timeOf(k)), ms = (nextAfter(h.speed, k) - k) * tickSeconds() * 1000;
                     const opts = repeatOpts(i, ms, 1);
                     if (h.tremolo) { opts.stroke = 'turn'; opts.length = ms / 1000; }
                     const node = audioContext.createGain();
@@ -4231,7 +4341,7 @@
                         if (STUDIO) STUDIO.drum(drums[i].inst, 1, when);
                         if (recording && playing) capture(i, k, h.tremolo ? { v: 1, k: 'turn' } : opts.strokeType ? { v: 1, s: opts.strokeType } : { v: 1 });
                     }, Math.max(0, (t - t0) * 1000));
-                    h.next += h.step;
+                    h.next = nextAfter(h.speed, k);
                 }
                 h.timer = setTimeout(go, 15);
             };
@@ -4248,12 +4358,13 @@
         function endAllHolds() { Object.keys(holds).forEach(i => endHold(+i)); }
 
         // ── the click, the light on the tempo, the tower's arm, the record dot ──
-        function metronomeClick(time, accent) {
-            const osc = audioContext.createOscillator(), g = audioContext.createGain();
+        const CLICKS = { one: [1760, 0.6], big: [1540, 0.5], beat: [1320, 0.4], small: [1100, 0.15] };       // level → pitch, volume
+        function metronomeClick(time, level) {
+            const osc = audioContext.createOscillator(), g = audioContext.createGain(), [pitch, volume] = CLICKS[level];
             osc.type = 'triangle';
-            osc.frequency.setValueAtTime(accent ? 1760 : 1320, time);
+            osc.frequency.setValueAtTime(pitch, time);
             g.gain.setValueAtTime(0.0001, time);
-            g.gain.exponentialRampToValueAtTime(accent ? 0.6 : 0.4, time + 0.002);
+            g.gain.exponentialRampToValueAtTime(volume, time + 0.002);
             g.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
             osc.connect(g);
             g.connect(runBus);
@@ -4266,6 +4377,7 @@
         const loopClearBtn = document.getElementById('loop-clear-btn');
         const undoBtn = document.getElementById('undo-btn');
         const statusLed = document.querySelector('.status-led');
+        const meterBtn = document.getElementById('meter-btn'), meterPopover = document.getElementById('meter-popover');
         const loopRing = loopRecBtn.querySelector('.loop-ring');
         const loopDot = loopRecBtn.querySelector('.loop-dot');
         const metroArm = loopClickBtn.querySelector('.metro-arm');
@@ -4279,9 +4391,9 @@
             loopDot.classList.add(beatOne ? 'beat-one' : 'beat');
             setTimeout(() => loopDot.classList.remove('beat', 'beat-one'), 110);
         }
-        function swingMetronome() {
+        function swingMetronome(seconds) {
             metronomeSide = -metronomeSide;
-            metroArm.style.transitionDuration = (beatMs() / 1000).toFixed(3) + 's';
+            metroArm.style.transitionDuration = seconds.toFixed(3) + 's';
             metroArm.style.transform = `rotate(${metronomeSide * 16}deg)`;
         }
 
@@ -4332,7 +4444,7 @@
         // A finger on a line: takes away what is in that place, or puts a hit there
         function writeAt(i, fraction) {
             if (isSet(i)) return;
-            const d = drums[i], g = writeGrid(), length = loopTicks();
+            const d = drums[i], g = signature().write, length = loopTicks();
             const t = Math.max(0, Math.min(length - g, Math.floor(fraction * length / g) * g));
             const line = lineOf(d), here = [...line.keys()].filter(k => k >= t && k < t + g);
             remember();
@@ -4341,66 +4453,72 @@
                 if (!playing) { initAudio(); if (audioContext) { sound(i, {}); showHit(i); } }
             } else if (here.some(k => line.get(k).steady)) {
                 // a steady beat with a gap in it is a line of your own
-                const step = speedTicks(d.steady) * tickSeconds() * 1000;
-                const stroke = drums[i].inst === 'guiro' ? repeatOpts(i, step, 1).strokeType : null;
+                const stroke = (h) => drums[i].inst === 'guiro' ? { s: repeatOpts(i, h.gap * tickSeconds() * 1000, 1).strokeType } : {};
                 const rest = [...line.entries()].filter(([k]) => !here.includes(k));
                 d.steady = 0;
-                d.hits = rest.map(([k, h]) => h.steady ? Object.assign({ t: k, v: h.v }, stroke ? { s: stroke } : {}) : h);
+                d.hits = rest.map(([k, h]) => h.steady ? Object.assign({ t: k, v: h.v }, stroke(h)) : h);
             } else {
                 d.hits = d.hits.filter(h => !here.includes(h.t));
             }
             linesChanged();
         }
 
-        // Simple ↔ Compound: every speed takes its new meaning, and played hits move to the new meter's 32nds
-        function setMeter(meter, keepUndo) {
-            if (!METER_REPEATERS[meter] || meter === currentMeter) return;
+        // ── another time signature, or another length ──
+        // Beat for beat: 4/4 into 3/4 lets beat 4 go, and into 5/4 leaves an empty beat at the end. Between 7/8 and the
+        // dotted-quarter signatures it is 8th for 8th (6/8 into 7/8 gets one more 8th). A steady beat keeps its slot,
+        // which has the new signature's meaning, and once a measure stays once a measure. The second measure of a longer loop starts as a copy of the first.
+        const eighthForEighth = (a, b) => a.bottom === 8 && b.bottom === 8 ? b.unit / a.unit : 1;
+        const onceState = (sig) => speedList(sig).findIndex(r => r && r.ticks === SIGNATURES[sig].measure) + 1;
+        function reshape(beat, meter, group, length) {
+            const a = SIGNATURES[beat.meter], b = SIGNATURES[meter], once = onceState(beat.meter), nowOnce = onceState(meter), k = eighthForEighth(a, b), snap = a.record !== b.record;
+            return { meter, group, measures: length, drums: beat.drums.map(d => {
+                const hits = new Map();
+                for (let m = 0; m < length; m++) d.hits.forEach(h => {
+                    let into = h.t % a.measure * k;
+                    if (Math.floor(h.t / a.measure) !== m % beat.measures || into >= b.measure) return;
+                    if (snap) into = Math.min(Math.round(into / b.record) * b.record, b.measure - b.record);      // onto the new 32nds
+                    const t = m * b.measure + into;
+                    if (!hits.has(t)) hits.set(t, Object.assign({}, h, { t }));
+                });
+                return { inst: d.inst, steady: d.steady === once ? nowOnce : d.steady, hits: [...hits.values()] };
+            }) };
+        }
+        // Trying one signature after another loses nothing: until something is changed in the new one, the next is made
+        // from the beat as it was. shape: { made: the beat as it went on the rack, from: the beat it was made from }
+        let shape = null;
+        const lastGrouping = {};
+        function setShape(meter, group, length, keepUndo) {
+            if (meter === currentMeter && group === grouping && length === measures) return;
+            const now = JSON.stringify(beatData()), from = shape && shape.made === now ? shape.from : JSON.parse(now);
             if (!keepUndo) remember();
-            currentMeter = meter;
-            const g = recordGrid();
-            drums.forEach(d => {
-                const seen = new Set();
-                d.hits.forEach(h => { h.t = Math.round(h.t / g) * g % loopTicks(); });
-                d.hits = d.hits.filter(h => !seen.has(h.t) && seen.add(h.t));
-                d.steady = resolveRepeatState(d.steady);
-            });
             endAllHolds();
+            keepPlace(() => takeBeat(reshape(from, meter, group, length), true));
+            shape = { made: JSON.stringify(beatData()), from };
+            lastGrouping[meter] = group;
             showMeter();
             linesChanged();
             if (card) buildCard();
         }
-        // 1 → 2 measures: the second starts as a copy of the first. 2 → 1: the first one stays
-        function setMeasures(n) {
-            if (n === measures) return;
-            remember();
-            drums.forEach(d => {
-                d.hits = n === 2 ? d.hits.concat(d.hits.map(h => Object.assign({}, h, { t: h.t + MEASURE }))) : d.hits.filter(h => h.t < MEASURE);
-            });
-            measures = n;
-            showLength();
-            linesChanged();
-        }
+        const setMeter = (meter, keepUndo) => setShape(meter, lastGrouping[meter] || 0, measures, keepUndo);
+        const setGrouping = (group) => setShape(currentMeter, group, measures);
+        const setMeasures = (n) => setShape(currentMeter, grouping, n);
 
         // ══ THE SCREENS ════════════════════════════════════════════════════════════
-        const NOTE_KIND = ['whole', 'half', 'quarter', 8, 16, 32];
-        // the note a repeat speed is written with, its tuplet number, and a short name for its button
-        function noteOf(state) {
-            const r = repeaterFor(state), slot = repeatSlot(state), compound = currentMeter === 'compound';
-            // in simple a counterpart is the next shorter note, three in the time of two; so are compound's two hemiolas
-            const at = state > 6 && (!compound || slot <= 2) ? slot : slot - 1;
-            const n = { kind: NOTE_KIND[at], dot: compound && (state <= 3 || state === 7), tuplet: r.tuplet || 0 };
-            const name = ['whole', 'half', 'quarter', '8th', '16th', '32nd'][at];
-            n.short = compound && state === 7 ? '3 over 4' : compound && state === 8 ? '3 over 2'
-                : n.dot ? 'Dotted ' + name : name[0].toUpperCase() + name.slice(1);
-            return n;
-        }
-        function noteSVG(n, height) {
-            const open = n.kind === 'whole' || n.kind === 'half', flags = { 8: 1, 16: 2, 32: 3 }[n.kind] || 0;
-            let s = `<ellipse cx="9" cy="24" rx="4.9" ry="3.5" transform="rotate(-22 9 24)" fill="${open ? 'none' : 'currentColor'}" stroke="currentColor" stroke-width="${open ? 2 : 1}"/>`;
-            if (n.kind !== 'whole') s += '<path d="M13.4 22.6V5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
-            for (let k = 0; k < flags; k++) s += `<path d="M13.4 ${5.4 + k * 4.6}c.6 3.4 5.6 3.6 4.4 8.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
-            if (n.dot) s += '<circle cx="17.8" cy="24" r="1.7" fill="currentColor"/>';
-            return `<svg viewBox="0 0 22 30" width="${(height * 0.73).toFixed(1)}" height="${height}" aria-hidden="true">${s}</svg>`;
+        // the note a repeat speed is written with: one note, two tied, or an uneven measure's groups in numbers
+        function noteSVG(note, height) {
+            if (note.text) return `<span class="chip-groups">${note.text}</span>`;
+            const glyph = (n, x) => {
+                const open = n.kind === 'whole' || n.kind === 'half', flags = { 8: 1, 16: 2, 32: 3 }[n.kind] || 0;
+                let s = `<ellipse cx="9" cy="24" rx="4.9" ry="3.5" transform="rotate(-22 9 24)" fill="${open ? 'none' : 'currentColor'}" stroke="currentColor" stroke-width="${open ? 2 : 1}"/>`;
+                if (n.kind !== 'whole') s += '<path d="M13.4 22.6V5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+                for (let k = 0; k < flags; k++) s += `<path d="M13.4 ${5.4 + k * 4.6}c.6 3.4 5.6 3.6 4.4 8.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
+                for (let k = 0; k < n.dots; k++) s += `<circle cx="${17.8 + k * 4.4}" cy="24" r="1.7" fill="currentColor"/>`;
+                return x ? `<g transform="translate(${x} 0)">${s}</g>` : s;
+            };
+            const tie = note.tie, wide = tie ? 43 : note.dots > 1 ? 26 : 22;
+            const s = tie ? glyph(tie[0]) + glyph(tie[1], 20) + '<path d="M9.5 29.4q9.7 4.6 19.5 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>' : glyph(note);
+            const tall = tie ? 33 : 30;
+            return `<svg viewBox="0 0 ${wide} ${tall}" width="${(height * wide / tall).toFixed(1)}" height="${height}" aria-hidden="true">${s}</svg>`;
         }
         const LOCK = '<svg class="lock" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2.8" y="7" width="10.4" height="7" rx="1.8" fill="currentColor"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>';
         function steadyChips(i) {
@@ -4409,9 +4527,8 @@
             const chip = (state) => {
                 const r = repeaterFor(state);
                 if (!r || !enabledSubdivisions.includes(state)) return '';
-                const n = noteOf(state);
                 return `<button class="chip${now === state ? ' is-on' : ''}" type="button" data-act="steady" data-i="${i}" data-state="${state}" aria-pressed="${now === state}" title="${r.name}" aria-label="Steady beat: ${r.name}" style="--c:${SPEED_COLORS[repeatSlot(state)]}">` +
-                    `<span class="chip-note">${noteSVG(n, 26)}${n.tuplet ? `<em>${n.tuplet}</em>` : ''}</span><small>${n.short}</small></button>`;
+                    `<span class="chip-note">${noteSVG(r.note, 26)}${r.note.tuplet ? `<em>${r.note.tuplet}</em>` : ''}</span><small>${r.short}</small></button>`;
             };
             const main = [1, 2, 3, 4, 5, 6].map(chip).join(''), counter = [7, 8, 9, 10, 11, 12].map(chip).join('');
             return `<div class="chips"><button class="chip${now ? '' : ' is-on'}" type="button" data-act="steady" data-i="${i}" data-state="0" aria-pressed="${!now}" title="No steady beat" aria-label="No steady beat"><span class="chip-note">–</span><small>None</small></button>${main}</div>` +
@@ -4472,8 +4589,9 @@
             let marks = '';
             lineOf(d).forEach((h, t) => { marks += `<i class="${h.steady ? 'steady' : 'played'}${h.v < 1 ? ' soft' : ''}" style="left:${(t / length * 100).toFixed(3)}%;--c:${color}"></i>`; });
             el.querySelector('.marks').innerHTML = marks;
-            const step = speedTicks(d.steady);
-            el.classList.toggle('busy', step > 0 && step * (measures === 2 ? 0.75 : 1) < 6);
+            const r = repeaterFor(d.steady);
+            el.style.setProperty('--step', (r ? 100 / r.hits.size : 100).toFixed(3) + '%');
+            el.classList.toggle('busy', Boolean(r) && r.hits.size > (isDense() ? 28 : 20));       // too many for round dots
             el.classList.toggle('is-out', !d.on);
             el.classList.toggle('is-set', isSet(+el.dataset.line));
         }
@@ -4534,25 +4652,52 @@
             if (playing && !spinning) { spinning = true; requestAnimationFrame(spin); }
         }
         function showMeter() {
-            document.querySelectorAll('.meter-btn[data-meter]').forEach(b => {
-                const on = b.dataset.meter === currentMeter;
-                b.classList.toggle('is-active', on);
-                b.setAttribute('aria-pressed', on);
-            });
-            document.getElementById('meter-hint').textContent = METER_HINTS[currentMeter];
+            const s = signature();
+            meterBtn.querySelector('.time-sig').innerHTML = `<b>${s.top}</b><b>${s.bottom}</b>`;
+            meterBtn.setAttribute('aria-label', `Time signature: ${currentMeter}`);
+            meterBtn.title = `Time signature: ${currentMeter}`;
+            const press = (b, on) => { b.classList.toggle('is-active', on); b.setAttribute('aria-pressed', on); };
+            document.querySelectorAll('.meter-btn[data-meter]').forEach(b => press(b, b.dataset.meter === currentMeter));
+            document.getElementById('meter-groups').hidden = !s.groupings;
+            document.getElementById('group-options').innerHTML = (s.groupings || []).map((g, k) =>
+                `<button class="meter-btn${k === grouping ? ' is-active' : ''}" type="button" data-group="${k}" aria-pressed="${k === grouping}">${g.join(' + ')}</button>`).join('');
+            document.getElementById('meter-hint').textContent = meterHint();
+            document.querySelectorAll('.length-btn').forEach(b => press(b, +b.dataset.measures === measures));
             showSubdivisions();
             showLength();
         }
+        function meterHint() {
+            const s = signature(), count = Array.from({ length: s.top }, (x, k) => k + 1).join('\u2002'), big = s.top / 3;
+            if (s.feel === 'compound') return `Count ${s.top > 9 ? '1 to 12' : count}, in ${big} big beats of three. BPM counts the big beats (dotted quarter notes).`;
+            if (s.feel === 'uneven') return `Count ${count}, in ${groupsOf(currentMeter, grouping).length} uneven big beats. BPM counts quarter notes.`;
+            if (s.groupings) return `Count ${count}, strong on 1 and ${groupsOf(currentMeter, grouping)[0] + 1}. The beat is a quarter note.`;
+            return `Count ${count}. The beat is a quarter note.`;
+        }
+        // The lines' shading (one shade a beat, starting over in each measure), their grid, and the numbers over them:
+        // the signature's own count, with the big beats bright
+        const isDense = () => loopTicks() > 132;
         function showLength() {
-            document.querySelectorAll('.length-btn').forEach(b => {
-                const on = +b.dataset.measures === measures;
-                b.classList.toggle('is-active', on);
-                b.setAttribute('aria-pressed', on);
+            const s = signature(), length = loopTicks(), beats = beatsOf(currentMeter, grouping);
+            const felt = [...beats.entries()].filter(([, b]) => b.gap).sort((a, b) => a[0] - b[0]);
+            const pc = (t) => (t / length * 100).toFixed(4) + '%';
+            const shade = Array.from({ length: measures }, (x, m) => felt.map(([t, b], k) =>
+                `${k % 2 ? '#21323E' : '#17242E'} ${pc(m * s.measure + t)} ${pc(m * s.measure + t + b.gap)}`)).flat().join(',');
+            const root = document.documentElement;
+            root.classList.toggle('two-measures', measures === 2);
+            root.classList.toggle('dense', isDense());
+            root.classList.toggle('long-count', s.top * measures > 12);
+            root.classList.toggle('longest-count', s.top * measures > 18);
+            root.style.setProperty('--k', Math.min(1, 192 / length).toFixed(3));
+            [rack, card && card.el].forEach(el => {
+                if (!el) return;
+                el.style.setProperty('--shade', `linear-gradient(90deg,${shade})`);
+                el.style.setProperty('--cells', length / s.write);
+                el.style.setProperty('--count', s.top * measures);
             });
-            document.documentElement.classList.toggle('two-measures', measures === 2);
-            const beats = 4 * measures, cells = loopTicks() / writeGrid();
-            [rack, card && card.el].forEach(el => { if (el) { el.style.setProperty('--beats', beats); el.style.setProperty('--cells', cells); } });
-            document.querySelectorAll('[data-ruler]').forEach(r => { r.innerHTML = Array.from({ length: beats }, (x, k) => `<span>${k % 4 + 1}</span>`).join(''); });
+            const at = (k) => beats.get(k * s.unit) || {};
+            const strong = (k) => s.bottom === 8 ? Boolean(at(k).gap) : !s.groupings || at(k).level !== 'beat';
+            document.querySelectorAll('[data-ruler]').forEach(r => { r.innerHTML = Array.from({ length: s.top * measures }, (x, k) =>
+                `<span${strong(k % s.top) ? '' : ' class="weak"'}>${k % s.top + 1}</span>`).join(''); });
         }
 
         function setView(v) {
@@ -4633,7 +4778,7 @@
             const again = card && card.i === i && card.from === from;
             closeCard();
             if (again) return;
-            toggleBpmPopover(false); toggleSettings(false);
+            PANELS.forEach(p => togglePanel(...p, false));
             const el = document.createElement('div');
             el.className = 'choice-card';
             el.setAttribute('role', 'dialog');
@@ -4722,39 +4867,47 @@
         function togglePanel(panel, btn, force) {
             const open = force == null ? !panel.classList.contains('is-open') : force;
             panel.classList.toggle('is-open', open);
+            panel.parentElement.classList.toggle('has-open', open);
             btn.setAttribute('aria-expanded', open);
             return open;
         }
-        function toggleSettings(force) { if (togglePanel(settingsPanel, settingsBtn, force)) { toggleBpmPopover(false); closeCard(); } }
-        function toggleBpmPopover(force) { if (togglePanel(bpmPopover, bpmBtn, force)) { togglePanel(settingsPanel, settingsBtn, false); closeCard(); } }
+        // one at a time: opening one puts the others, and the card, away
+        const PANELS = [[settingsPanel, settingsBtn], [bpmPopover, bpmBtn], [meterPopover, meterBtn]];
+        function openOnly(panel, force) {
+            if (togglePanel(...PANELS.find(p => p[0] === panel), force)) { PANELS.forEach(p => { if (p[0] !== panel) togglePanel(...p, false); }); closeCard(); }
+        }
+        const toggleSettings = (force) => openOnly(settingsPanel, force);
+        const toggleBpmPopover = (force) => openOnly(bpmPopover, force);
+        const toggleMeterPopover = (force) => openOnly(meterPopover, force);
 
         (function buildSubdivisions() {
             document.getElementById('subdiv-options').innerHTML = [1, 2, 3, 4, 5, 6].map(slot => [slot, slot + 6].map(state =>
-                `<div class="subdiv-cell"><button class="subdiv-btn" type="button" data-repeat-state="${state}"><span class="subdiv-dot${state > 6 ? ' is-counterpart' : ''}" style="background:${SPEED_COLORS[slot]}"></span><span class="subdiv-text"></span></button>${state > 6 ? '<span class="subdiv-none"></span>' : ''}</div>`).join('')).join('');
+                `<div class="subdiv-cell"><button class="subdiv-btn" type="button" data-repeat-state="${state}"><span class="subdiv-dot${state > 6 ? ' is-counterpart' : ''}" style="background:${SPEED_COLORS[slot]}"></span><span class="subdiv-text"></span></button><span class="subdiv-none"></span></div>`).join('')).join('');
         })();
         function showSubdivisions() {
             document.querySelectorAll('.subdiv-btn').forEach(btn => {
                 const state = +btn.dataset.repeatState, r = repeaterFor(state), none = btn.parentElement.querySelector('.subdiv-none');
                 btn.hidden = !r;
-                if (none) {
-                    none.hidden = Boolean(r);
-                    none.textContent = currentMeter === 'compound' ? 'Is the beat' : '—';
-                    none.title = currentMeter === 'compound' ? 'The dotted quarter is the beat both meters share' : 'No counterpart for 32nd notes';
+                none.hidden = Boolean(r);
+                if (!r) {
+                    const later = speedsOf(currentMeter, grouping, measures)[state], isBeat = state === 9 && signature().feel === 'compound';
+                    none.textContent = later ? `${later.label.replace(' hemiola', '')}: 2 measures` : isBeat ? 'Is the beat' : '—';
+                    none.title = later ? `${later.name}: it comes round evenly in a loop of 2 measures` : isBeat ? 'The dotted quarter is the beat itself' : `Not in ${currentMeter}`;
+                    return;
                 }
-                if (!r) return;
                 const on = enabledSubdivisions.includes(state);
                 btn.classList.toggle('is-on', on);
                 btn.setAttribute('aria-pressed', on);
                 btn.title = r.name;
                 btn.querySelector('.subdiv-text').textContent = r.label;
-                btn.querySelector('.subdiv-dot').textContent = r.tuplet || '';
+                btn.querySelector('.subdiv-dot').textContent = r.note.tuplet || '';
             });
         }
         // Returns false when refused: the last main speed left stays on
         function toggleSubdivision(state) {
             if (!repeaterFor(state)) return false;
             if (enabledSubdivisions.includes(state)) {
-                if (state <= 6 && enabledSubdivisions.filter(s => s <= 6).length === 1) return false;
+                if (state <= 6 && enabledSubdivisions.filter(s => s <= 6 && repeaterFor(s)).length === 1) return false;
                 enabledSubdivisions = enabledSubdivisions.filter(s => s !== state);
             } else {
                 enabledSubdivisions = ALL_SUBDIVISIONS.filter(s => s === state || enabledSubdivisions.includes(s));
@@ -4806,13 +4959,25 @@
             const b = e.target.closest('button');
             if (!b) return;
             if (b.dataset.voices) setVoiceCount(+b.dataset.voices);
-            else if (b.dataset.meter) setMeter(b.dataset.meter);
-            else if (b.dataset.measures) setMeasures(+b.dataset.measures);
             else if (b.dataset.repeatState && !toggleSubdivision(+b.dataset.repeatState)) {
                 b.classList.remove('is-refused');
                 void b.offsetWidth;
                 b.classList.add('is-refused');
             }
+        });
+
+        // The time signature, an uneven one's big beats, and how many measures go round. It stays open too
+        document.getElementById('meter-options').innerHTML = Object.keys(SIGNATURES).filter(name => !SIGNATURES[name].studioOnly).map(name =>
+            `<button class="meter-btn" type="button" data-meter="${name}" aria-label="${name}"><span class="time-sig"><b>${SIGNATURES[name].top}</b><b>${SIGNATURES[name].bottom}</b></span></button>`).join('');
+        meterBtn.addEventListener('click', () => toggleMeterPopover());
+        meterPopover.addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.meter) setMeter(b.dataset.meter);
+            else if (b.dataset.group) {
+                setGrouping(+b.dataset.group);
+                meterPopover.querySelector(`[data-group="${grouping}"]`).focus({ preventScroll: true });       // (they were drawn again)
+            } else if (b.dataset.measures) setMeasures(+b.dataset.measures);
         });
 
         // ══ FINGERS, MICE AND KEYS ═════════════════════════════════════════════════
@@ -4888,6 +5053,7 @@
             if (card && !gone && !e.target.closest('.choice-card, [data-hit], .lw-drum, .line.can-write, .transport')) closeCard();
             if (!gone && !e.target.closest('.settings-wrapper')) toggleSettings(false);
             if (!gone && !e.target.closest('.bpm-selector-wrapper')) toggleBpmPopover(false);
+            if (!gone && !e.target.closest('.meter-selector-wrapper')) toggleMeterPopover(false);
         });
         window.addEventListener('resize', () => { if (card) placeCard(); });
 
@@ -4899,6 +5065,7 @@
                 if (card) closeCard();
                 else if (settingsPanel.classList.contains('is-open')) toggleSettings(false);
                 else if (bpmPopover.classList.contains('is-open')) toggleBpmPopover(false);
+                else if (meterPopover.classList.contains('is-open')) { toggleMeterPopover(false); meterBtn.focus({ preventScroll: true }); }
                 else stop();
                 return;
             }
@@ -4944,6 +5111,7 @@
                 const speeds = ALL_SUBDIVISIONS.filter(s => was.speeds.includes(s));
                 if (speeds.some(s => s <= 6)) enabledSubdivisions = speeds;
             }
+            keepASpeed();
             drums.forEach(d => { d.steady = resolveRepeatState(d.steady); });
             if (!STUDIO && ['live', 'loop', 'compose'].includes(v)) view = v;
             setBpm(bpm >= 40 && bpm <= 240 ? bpm : 120);
@@ -4960,9 +5128,9 @@
         // it runs (withdrawn when it stops, and the loop stops with it); and let every sound go when
         // another instrument is shown.
         if (STUDIO) STUDIO.offer({
-            setTempo(bpm, compound) {
+            setTempo(bpm, compound, meter) {
                 setBpm(bpm);
-                setMeter(compound ? 'compound' : 'simple', true);
+                setMeter(meter ? signatureOf(meter) : compound ? '12/8' : '4/4', true);
             },
             setGrid(origin, ms) {
                 if (origin == null) { studioGrid = null; stop(); return; }
@@ -4988,6 +5156,6 @@
     <!-- The Library: workspaces, links and lessons (not in the Recording Studio) -->
     <script src="lib/evm-library.js?v=1221a"></script>
     <script src="lib/evm-shelf.js?v=1221a"></script>
-    <script src="library.js?v=1221a"></script>
+    <script src="library.js?v=1223sig"></script>
 </body>
 </html>
