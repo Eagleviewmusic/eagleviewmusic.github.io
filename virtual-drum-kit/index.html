@@ -937,6 +937,36 @@
             flex-shrink: 0;
         }
 
+        /* Finish: there only while the loop plays. Its place is kept, so nothing moves when it comes and goes */
+        .finish-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 42px;
+            height: 42px;
+            padding: 0;
+            border: 2.5px solid var(--ink-dark);
+            border-radius: 50%;
+            background: var(--silver-light);
+            color: var(--ink-dark);
+            box-shadow: 0 3px 0 var(--ink-dark);
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            visibility: hidden;
+            opacity: 0;
+            transform: translateX(-14px) scale(0.6);
+            transition: transform 0.16s ease, opacity 0.16s ease, visibility 0.16s, background 0.15s ease, box-shadow 0.12s ease;
+        }
+        .finish-btn svg { width: 65%; height: 65%; }
+        .is-playing .finish-btn { visibility: visible; opacity: 1; transform: none; }
+        .is-playing .finish-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 0 var(--ink-dark); }
+        .is-playing .finish-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink-dark); }
+        .finish-btn:focus-visible { outline: 3px solid var(--indie-teal); outline-offset: 2px; }
+        .finish-btn.is-on { background: var(--cymbal-yellow); animation: finish-wait 0.5s ease-in-out infinite alternate; }
+        @keyframes finish-wait { to { background: #FFF3CE; } }
+
         /* Loop recorder: a circle a little smaller than Play — a loop arrow round a red record dot */
         .loop-rec-btn {
             --rec-red: #E5383B;
@@ -1319,9 +1349,10 @@
             .rack-header { display: flex; }
             .head-left, .head-right, .head-tempo { display: contents; }
             .view-switch { position: absolute; left: 50%; transform: translateX(-50%); }
-            .view-switch .view-btn { padding: 0 11px; }
+            .view-switch .view-btn { padding: 0 10px; }
             .transport, .rack-header { gap: 10px; }
-            .transport { margin-left: 6px; }
+            .rack-title { font-size: 1.3rem; }
+            .transport .undo-btn, .transport .finish-btn { width: 40px; height: 40px; }
             .view-switch, .bpm-selector-wrapper, .head-tools { order: 1; }
             .meter-selector-wrapper { margin-right: auto; }
             .head-tools { gap: 8px; }
@@ -1955,19 +1986,19 @@
             .rack-screw { display: none; }
             .rack-chassis { padding: 14px 9px 16px; }
             .rack-header {
-                display: flex;             /* name and Library · the screens · Play, time signature and tempo */
+                display: flex;             /* name and Library · the screens and time signature · Play and tempo */
                 flex-wrap: wrap;
                 gap: 12px 8px;
                 margin-bottom: 12px;
             }
             .transport { order: 3; gap: 7px; margin-top: 14px; }
             .head-tempo { display: contents; }
-            .meter-selector-wrapper { order: 4; margin: 14px 0 0 auto; }
-            .bpm-selector-wrapper { order: 5; margin-top: 14px; }
+            .meter-selector-wrapper { order: 2; }
+            .bpm-selector-wrapper { order: 5; margin: 14px 0 0 auto; }
             .long-count .ruler .weak { visibility: hidden; }
             .rack-title { font-size: 1.35rem; }
             .rack-subtitle { font-size: 0.6rem; letter-spacing: 0; }
-            .view-switch { order: 2; flex: 1 1 100%; display: flex; }
+            .view-switch { order: 2; flex: 1 1 calc(100% - 70px); display: flex; }
             .view-btn { flex: 1 1 auto; min-height: 40px; padding: 0 5px; gap: 5px; }
             .view-btn svg { display: block; }
             .head-tools { order: 1; flex: 1 1 0; justify-content: flex-end; gap: 6px; }
@@ -1975,7 +2006,7 @@
             .keep-label { display: none; }
             .play-stop-btn { width: 48px; height: 48px; }
             .loop-rec-btn { width: 42px; height: 42px; }
-            .undo-btn { width: 38px; height: 38px; }
+            .undo-btn, .finish-btn { width: 38px; height: 38px; }
             .rack-status { padding: 9px 9px; gap: 5px; }
             .bpm-text { font-size: 0.8rem; letter-spacing: 0; }
             .settings-wrapper { position: static; }
@@ -2020,7 +2051,7 @@
         @media (max-width: 380px) {
             .transport { gap: 5px; }
             .rack-title { font-size: 1.2rem; }
-            .undo-btn { width: 34px; height: 34px; }
+            .undo-btn, .finish-btn { width: 34px; height: 34px; }
             .bpm-btn .status-led { display: none; }
             .view-btn { font-size: 0.88rem; }
             .view-btn svg { width: 14px; }
@@ -2065,11 +2096,11 @@
         .in-studio .pad-line .line { height: 22px; }
 
         @media (prefers-reduced-motion: reduce) {
-            .drum-pad.active, .choice-card, .play-stop-btn.is-playing, .loop-rec-btn.is-recording { animation: none; }
+            .drum-pad.active, .choice-card, .play-stop-btn.is-playing, .loop-rec-btn.is-recording, .finish-btn.is-on { animation: none; }
         }
     </style>
     <link rel="stylesheet" href="lib/evm-shelf.css?v=1221a">
-    <link rel="stylesheet" href="library.css?v=1223keep">
+    <link rel="stylesheet" href="library.css?v=1223finish">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -2122,6 +2153,10 @@
                         <svg class="stop-icon" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
                             <rect x="5" y="5" width="14" height="14" rx="2" ry="2"></rect>
                         </svg>
+                    </button>
+                    <!-- Finish: beside Stop while the loop plays. It plays to its last beat, then stops -->
+                    <button id="finish-btn" class="finish-btn" type="button" aria-pressed="false" aria-label="Stop after the last beat" title="Stop after the last beat">
+                        <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.6 15.4A6.6 6.6 0 1 1 9.6 6.2H16"/><path d="m13.2 3 3.4 3.2-3.4 3.2"/><path d="M20.8 2.6v18.8"/></svg>
                     </button>
                     <!-- Record. Behind it stands a little metronome: blue = the click is on while recording, grey = off -->
                     <span class="loop-rec-wrap">
@@ -4111,6 +4146,7 @@
         let clickOn = readStore('vdr_loop_metronome') !== 'off';
         let nextTick = 0, nextTime = 0;     // the next tick to book (counted from beat 1 of the first loop) and its audio time
         let pumpTimer = null, runBus = null, runId = 0;
+        let finishing = false, endsAt = Infinity, endTimer = null;     // Finish: the loop stops after its last beat, at that audio time
 
         const beatMs = () => 60000 / BPM;
         const tickSeconds = () => 60 / BPM / TICKS_PER_BEAT;
@@ -4131,7 +4167,7 @@
         // when a booked time is heard, if the same run is still going
         function atHeard(time, fn) {
             const run = runId;
-            setTimeout(() => { if (run === runId && playing) fn(); }, Math.max(0, (time - heardAudioTime()) * 1000));
+            setTimeout(() => { if (run === runId && playing && time < endsAt - 0.001) fn(); }, Math.max(0, (time - heardAudioTime()) * 1000));
         }
 
         // One drum's sound, now or at a booked time, through a node of the caller's
@@ -4202,15 +4238,20 @@
 
         function pump() {
             clearTimeout(pumpTimer);
-            if (!playing) return;
+            if (!playing || endsAt < Infinity) return;
             const now = audioContext.currentTime;
             if (nextTime < now - 0.03) {       // fell behind: pick up from now rather than play the backlog
-                const n = Math.ceil((now - nextTime) / tickSeconds());
+                const n = Math.ceil((now - nextTime) / tickSeconds()), last = Math.ceil(nextTick / loopTicks()) * loopTicks();
+                if (finishing && nextTick > 0 && nextTick + n >= last) return endAt(now);      // (the end went by meanwhile)
                 nextTick += n;
                 nextTime += n * tickSeconds();
             }
             const ahead = document.hidden ? 1.3 : LOOKAHEAD;      // a hidden tab's timers run once a second
             while (nextTime < now + ahead) {
+                if (nextTick > 0 && nextTick % loopTicks() === 0) {
+                    if (finishing) return endAt(nextTime);
+                    addBus(nextTime);
+                }
                 bookTick(nextTick, nextTime);
                 nextTick++;
                 nextTime += tickSeconds();
@@ -4218,10 +4259,42 @@
             pumpTimer = setTimeout(pump, 25);
         }
 
+        // Every time round the loop has its own way out, so a round booked ahead can be dropped while the one before rings on
+        const buses = new Set();
+        function addBus(at) {
+            const bus = runBus = audioContext.createGain();
+            bus.startsAt = at || audioContext.currentTime;
+            bus.connect(analyser);
+            buses.add(bus);
+            buses.forEach(b => { if (b.startsAt < audioContext.currentTime - 20) cutBus(b); });      // (long quiet)
+        }
+        function cutBus(bus) { buses.delete(bus); try { bus.disconnect(); } catch (e) {} }
         function newBus() {
-            if (runBus) { try { runBus.disconnect(); } catch (e) {} }    // cuts what was booked ahead
-            runBus = audioContext.createGain();
-            runBus.connect(analyser);
+            buses.forEach(cutBus);              // cuts what was booked ahead
+            addBus();
+        }
+
+        // Finish: play to the end of the loop and stop there by itself, the last beat whole and every sound left to ring.
+        // Pressed again, the loop plays on
+        function finish() {
+            if (!playing) return;
+            finishing = !finishing;
+            clearTimeout(endTimer);
+            endsAt = Infinity;
+            // the next round may be booked already: drop it, and the end is where it would have begun
+            const early = [...buses].filter(b => b.startsAt > audioContext.currentTime + 0.01).sort((a, b) => a.startsAt - b.startsAt);
+            if (finishing && early.length) {
+                nextTick = (Math.ceil(nextTick / loopTicks()) - early.length) * loopTicks();
+                nextTime = early[0].startsAt;
+                early.forEach(cutBus);
+                drums.forEach(d => { d.skip = null; });
+            }
+            pump();
+            showTransport();
+        }
+        function endAt(time) {
+            endsAt = time;
+            endTimer = setTimeout(() => stop(true), Math.max(0, (time - heardAudioTime()) * 1000));
         }
 
         // in the studio: beat 1 is the studio's, even before it arrives (a count-in)
@@ -4247,7 +4320,7 @@
             initAudio();
             if (!audioContext) return;
             endAllHolds();
-            newBus();
+            addBus();                           // (a loop that came to its end may still be ringing)
             runId++;
             playing = true;
             drums.forEach((d, i) => { d.on = only == null || i === only; d.skip = null; });
@@ -4257,15 +4330,19 @@
             pump();
             showTransport();
         }
-        function stop() {
+        // `ringing`: it came to its end by itself, so what still sounds may die away
+        function stop(ringing) {
             clearTimeout(pumpTimer);
+            clearTimeout(endTimer);
             endAllHolds();
             const was = playing;
             playing = false;
             recording = false;
+            finishing = false;
+            endsAt = Infinity;
             runId++;
-            if (runBus) { try { runBus.disconnect(); } catch (e) {} runBus = null; }
-            if (was) {
+            if (ringing !== true) { buses.forEach(cutBus); runBus = null; }
+            if (was && ringing !== true) {
                 tambourine.hush();
                 crashPlateEnergy = 0;
                 if (masterGainNode && audioContext) {       // quiet what still rings
@@ -4295,6 +4372,7 @@
         function toggleRecord() {
             if (recording) return endRecording();
             if (!mayRecord()) return;
+            if (finishing) finish();                          // a take needs the loop to go on
             setView('loop');
             tookThisTake = false;
             recording = true;
@@ -4434,6 +4512,7 @@
             osc.stop(time + 0.07);
         }
         const playStopBtn = document.getElementById('play-stop-btn');
+        const finishBtn = document.getElementById('finish-btn');
         const loopRecBtn = document.getElementById('loop-rec-btn');
         const loopClickBtn = document.getElementById('loop-click-btn');
         const loopClearBtn = document.getElementById('loop-clear-btn');
@@ -4744,6 +4823,11 @@
             playStopBtn.classList.toggle('is-playing', playing);
             playStopBtn.setAttribute('aria-label', playing ? 'Stop' : 'Play');
             playStopBtn.title = playing ? 'Stop' : 'Play';
+            if (!playing && document.activeElement === finishBtn) playStopBtn.focus({ preventScroll: true });      // (it is about to go)
+            finishBtn.classList.toggle('is-on', finishing);
+            finishBtn.setAttribute('aria-pressed', finishing);
+            finishBtn.title = finishing ? 'Stopping after the last beat. Press to play on' : 'Stop after the last beat';
+            finishBtn.setAttribute('aria-label', finishBtn.title);
             loopRecBtn.classList.toggle('is-recording', recording);
             loopRecBtn.setAttribute('aria-pressed', recording);
             const says = recording ? 'Stop recording (the loop plays on)' : 'Record into the loop';
@@ -5100,6 +5184,7 @@
             ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, () => setTimeout(() => { pressed = false; }, 0)));
         }
         onPress(playStopBtn, () => playing ? stop() : play());
+        onPress(finishBtn, finish);
         onPress(loopRecBtn, toggleRecord);
         loopClickBtn.addEventListener('click', () => { clickOn = !clickOn; writeStore('vdr_loop_metronome', clickOn ? 'on' : 'off'); showTransport(); });
         loopClearBtn.addEventListener('click', clearAll);
