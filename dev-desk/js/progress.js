@@ -10,7 +10,8 @@
     sort: prefs.sort || { key: 'range', dir: -1 },
     hbarAll: false, heatAll: false, sessionsN: 12, pushesN: 12,
     hbarPie: !!prefs.hbarPie, daysPie: !!prefs.daysPie,          // bars or pie, per card
-    span: prefs.pieSpan || 'all', spanDay: null                  // the Day by day pie: how long, and a day inside it
+    span: prefs.pieSpan || 'all', spanDay: null,                 // the Day by day pie: how long, and a day inside it
+    pins: {}                                                     // chart id -> the category kept lit by a click in its legend
   };
 
   if (state.group && !DD.groups.some(g => g.id === state.group)) state.group = '';   // a category that was renamed since
@@ -58,6 +59,7 @@
     renderTiles(ctx);
     renderHbar(ctx);
     renderDays(ctx);
+    paintPins();
     renderHeat(ctx);
     renderTable(ctx);
     renderSessions(ctx);
@@ -480,18 +482,41 @@
   $('#span-pick').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b && b.dataset.day) { state.spanDay = b.dataset.day; render(); } });
   $('#span-select').addEventListener('change', e => { state.spanDay = e.target.value; render(); });
 
-  /* a category in the legend: its apps on hover, tap or focus, and its part of the chart lit up */
+  /* the category kept lit on each chart. The Day by day pie has no legend above it, so there it waits for the bars */
+  function paintPins() {
+    $$('.legend-groups').forEach(el => {
+      const chart = $('#' + el.dataset.chart), id = state.pins[chart.id];
+      const here = !!id && !!$(`[data-group="${id}"]`, el);
+      chart.dataset.pin = here && !el.hidden ? id : '';
+      $$('[data-group]', el).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.group === id)));
+      DD.charts.light(chart, 'g', null);
+    });
+  }
+
+  /* a category in the legend: its apps on hover or focus, and its part of the chart lit up.
+     A click keeps it lit (again to let go) and puts the list away, so the whole chart can be seen. */
   $$('.legend-groups').forEach(el => {
     const chart = $('#' + el.dataset.chart);
+    let quiet = null, touch = false;                             // quiet: just clicked, no list until the pointer has left it
     const show = (e, b) => {
       if (!b) { off(); return; }
+      if (b === quiet) return;
+      quiet = null;
       DD.tip.showAt(groupTip(DD.group(b.dataset.group), shown.apps, shown.days, rangeName()), e, b);
       DD.charts.light(chart, 'g', b.dataset.group);
     };
-    const off = () => { DD.tip.hide(); DD.charts.light(chart, 'g', null); };
+    const off = () => { quiet = null; DD.tip.hide(); DD.charts.light(chart, 'g', null); };
     const btn = e => e.target.closest('[data-group]');
     el.addEventListener('pointermove', e => show(e, btn(e)));
-    el.addEventListener('click', e => { if (btn(e)) show(e, btn(e)); });
+    el.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; });
+    el.addEventListener('click', e => {
+      const b = btn(e); if (!b) return;
+      const on = state.pins[chart.id] !== b.dataset.group;
+      state.pins[chart.id] = on ? b.dataset.group : null;
+      off(); paintPins();
+      if (touch && on) show(e, b);                               // no hover on a touch screen, so a tap shows the list too
+      else quiet = b;
+    });
     el.addEventListener('focusin', e => { const b = btn(e); if (b && b.matches(':focus-visible')) show(null, b); });
     el.addEventListener('pointerleave', off);
     el.addEventListener('focusout', off);

@@ -26,8 +26,10 @@
   }
 
   /* fade every mark that is not part of the thing being pointed at.
-     Marks say what they are: data-g = the group they belong to, data-k = their own slice. */
+     Marks say what they are: data-g = the group they belong to, data-k = their own slice.
+     With nothing pointed at, a group kept lit on this chart (data-pin) stays lit. */
   C.light = (root, attr, value) => {
+    if (value == null) { const pin = root.closest('.chart').dataset.pin; if (pin) { attr = 'g'; value = pin; } }
     DD.$$('.mark', root).forEach(m => m.classList.toggle('mark-dim', value != null && m.dataset[attr] !== value));
   };
 
