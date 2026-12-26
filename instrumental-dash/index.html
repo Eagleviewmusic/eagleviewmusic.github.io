@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Instrumental Dash</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#3aa6c9">
+<!-- Change the ?v= on style.css, pictures.js and instrumental-dash.js whenever they change (and in src/music.js for the music). -->
+<link rel="stylesheet" href="style.css?v=17">
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="title shut">
+<canvas id="stage" aria-label="A road drawn as a music staff, with four pictures of instruments coming towards you"></canvas>
+
+<div id="top">
+  <div id="hearts" role="img"></div>
+  <div id="pace" role="group" aria-label="Speed"><button id="slower" type="button" aria-label="Slower">&minus;</button><span id="paceNow" aria-live="polite">Speed 4</span><button id="faster" type="button" aria-label="Faster">+</button></div>
+  <div id="scoreBox"><svg id="score" role="img"></svg></div>
+  <div id="right"><span id="points" aria-label="Score">0</span><span id="plus" aria-hidden="true"></span><button id="pauseBtn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+</div>
+<div id="say" aria-live="polite"></div>
+<p id="hint" hidden></p>
+<button id="dash" type="button" hidden>Run!</button>
+
+<main id="title">
+  <h1>Instrumental <span>Dash</span></h1>
+  <p class="how" id="how">Listen. Then run to the instrument you hear.</p>
+  <div id="levels" role="radiogroup" aria-label="Level"><button type="button" role="radio" aria-checked="true">Elementary</button><button type="button" role="radio" aria-checked="false">Middle School</button><button type="button" role="radio" aria-checked="false">High School</button><button type="button" role="radio" aria-checked="false">College</button><button type="button" role="radio" aria-checked="false" hidden>Mozart</button></div>
+  <div class="row"><button id="open" class="go" type="button" disabled>Tuning up…</button><button id="start" class="go" type="button">Start the concert</button><button id="rehearsal" class="go gold" type="button">Rehearsal</button></div>
+  <div class="row"><button id="mine" type="button">My progress</button><button id="meet" type="button">Hear the players</button><button class="names" type="button" aria-pressed="true">Names <i>On</i></button></div>
+  <p id="best"></p>
+</main>
+<button id="tune" type="button" aria-label="Title music" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M3 9h4l5.500-4.500v15L7 15H3z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.300a8 8 0 0 1 0 11.400"/><path class="off" d="M15.600 8.800l6.400 6.400M22 8.800l-6.400 6.400"/></svg></button>
+
+<section id="players" class="sheet" hidden aria-label="Hear the players">
+  <header><h2>Hear the players</h2><button id="back" type="button">Back</button></header>
+  <div id="pGrid" class="grid"></div>
+</section>
+
+<section id="progress" class="sheet" hidden aria-label="My progress">
+  <header><h2>My progress</h2><button id="progressBack" type="button">Back</button></header>
+  <div id="pTop"><p id="pLine"></p><button id="over" type="button">Start over</button></div>
+  <table id="tops"><thead><tr><th scope="col">Best scores</th><th scope="col">Concert</th><th scope="col">Rehearsal</th></tr></thead><tbody></tbody></table>
+  <div id="most"></div>
+</section>
+
+<section id="erase" class="sheet small" hidden aria-label="Start over">
+  <h2>Start over?</h2>
+  <p id="eLine"></p>
+  <button id="keep" class="go" type="button">Keep my scores</button><button id="wipe" type="button">Erase everything</button>
+</section>
+
+<section id="setup" class="sheet" hidden aria-label="Set up a rehearsal">
+  <header><h2>Rehearsal</h2><button id="setupBack" type="button">Back</button></header>
+  <h3 id="hLevel">Level</h3><div id="reLevel" class="strip" role="radiogroup" aria-labelledby="hLevel"></div><p id="reNote" aria-live="polite"></p>
+  <h3 id="hSong">Song</h3><div id="reSong" class="strip" role="radiogroup" aria-labelledby="hSong"></div>
+  <h3 id="hPace">Speed</h3><div id="rePace" class="strip" role="radiogroup" aria-labelledby="hPace"></div><p id="reTime" aria-live="polite"></p>
+  <footer><button id="rehearse" class="go" type="button">Start the rehearsal</button><p id="reBest"></p></footer>
+</section>
+
+<section id="results" class="sheet" hidden aria-label="Results">
+  <header><h2 id="rTitle"></h2><p><span id="rLine"></span> <span id="rScore"></span></p></header>
+  <div id="rGrid" class="grid"></div>
+  <footer><p id="secret" hidden></p><button id="again" class="go" type="button">Play again</button><button id="next" type="button" hidden></button><button id="change" type="button" hidden>Change</button><button id="home" type="button">Title</button></footer>
+</section>
+
+<section id="pause" class="sheet small" hidden aria-label="Paused">
+  <h2>Paused</h2>
+  <button id="resume" class="go" type="button">Keep going</button><button class="names" type="button" aria-pressed="true">Names <i>On</i></button><button id="quit" type="button">Leave the concert</button>
+</section>
+
+<script src="pictures.js?v=1"></script>
+<script src="instrumental-dash.js?v=15"></script>
+</body>
+</html>
