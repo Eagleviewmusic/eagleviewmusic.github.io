@@ -1,4 +1,4 @@
-// The Virtual Orchestra: what the percussion share (triangle, woodblocks, castanets, tambourine, timpani, snare drum, xylophone).
+// The Virtual Orchestra: what the percussion share (triangle, woodblocks, castanets, tambourine, timpani, snare drum, xylophone, cymbals).
 //
 // These instruments have no notes to finger, so instead of a note pad each one has TEN RHYTHMS, one bar long:
 // five in 4/4 and five in 6/8, easy at the top. Press one and it plays once; with Repeat on it goes round until Stop.
@@ -29,6 +29,7 @@
 // THE TIMPANI are the one percussion instrument here with notes. Their file says `pitched: { pitchOf }`, and the
 // rhythms are written on a bass staff at whatever notes the four drums are tuned to (engravePitched, below); when a
 // pedal changes a note, the file calls app.renotate() and every rhythm is written again. Its other hooks: no3d,
+// hall (a number: how much of the orchestra's hall this instrument gets at the same Room setting; 1 unless said),
 // tipText(r), hint, settingsHtml + refreshSettings(panel), ready(app), and for its 3D model ready3d(view) (called once
 // the model is there) and part3d(id) (a part of the model that is not struck was pressed: a pedal).
 // The xylophone's 3D hooks: part3d(id, slide) is how its bars are played (slide: the press has slid on from another
@@ -45,6 +46,14 @@
 // examples, one for two mallets and one for four: each rhythm says its `slot` (0 to 9: its key and its number), and
 // `shown(r)` says whether it is on the page now; when the player picks up the other mallets the file calls
 // app.reshow(). Instruments without these hooks are untouched: slot = the rhythm's place in the list, all shown.
+//
+// THE CYMBALS are two instruments on one page (a suspended cymbal and a pair of crash cymbals), each with its own ten
+// examples (set by `shown` and `slot`, like the xylophone's) and its own ways to strike: `padShown(p)` says which of
+// the `pads` are on the page now (the others' buttons hide and their keys are free); app.reshow() looks again.
+// Their notation adds three things any instrument may use:
+//   a mark whose value in `marks` is 'lv'   a short open tie after the note: let it ring (laissez vibrer)
+//   dim                                      a hairpin that closes: it fades (cresc is the one that opens)
+//   `under: { p: 'p', ff: 'ff' }`            marks printed UNDER the staff, as dynamics are
 (function (global) {
   'use strict';
 
@@ -117,6 +126,10 @@
     const lines = two ? [49, 63] : [55], midY = two ? 56 : 55, stemTop = lines[0] - 23.5;
     const marks = inst.marks || {}, rollMods = inst.rolls || ['roll'];
     const isRoll = e => rollMods.some(m => e.mods.has(m));
+    // what is printed under the staff at a note (a dynamic: p, ff …), and how wide it is
+    const under = inst.under || {};
+    const underOf = e => { let t = ''; if (e && !e.rest) e.mods.forEach(m => { if (under[m]) t = under[m]; }); return t; };
+    const underW = e => underOf(e).length * 6.4;
 
     // where each one sits: a longer note gets more room, and the bar is stretched to fill the staff
     const X0 = 42, X1 = W - 13;
@@ -194,6 +207,11 @@
         e.mods.forEach(m => {
           const mark = marks[m];
           if (!mark) return;
+          if (mark === 'lv') {           // let it ring: a short open tie from the notehead, curving away from the stem
+            const x1 = e.x + e.hw + (e.dotted ? 1.2 : 1.6), x2 = x1 + 10.5, ty = y + 3.1;
+            g += `<path d="M${f(x1)},${f(ty)}Q${f((x1 + x2) / 2)},${f(ty + 7.4)} ${f(x2)},${f(ty)}Q${f((x1 + x2) / 2)},${f(ty + 5)} ${f(x1)},${f(ty)}Z" fill="currentColor" stroke="currentColor" stroke-width=".35" stroke-linejoin="round"/>`;
+            return;
+          }
           if (mark === 'o') g += `<circle cx="${f(cx)}" cy="${f(my - 3.3)}" r="3" fill="none" stroke="currentColor" stroke-width="1.25"/>`;
           else if (mark === '+') g += `<path d="M${f(cx - 3.6)},${f(my - 3.3)}h7.2M${f(cx)},${f(my - 6.9)}v7.2" stroke="currentColor" stroke-width="1.5" fill="none"/>`;
           else {
@@ -203,9 +221,17 @@
           my -= 10;
         });
         if (e.mods.has('>')) { const G = GLYPHS.articAccentAbove; g += glyph('articAccentAbove', cx - G.w * GS / 2, my + 0.5); }
-        if (e.mods.has('cresc')) {       // a hairpin from this note to the next one
-          const next = ev[idx + 1], x1 = e.x, x2 = (next ? next.x - pre(next) - 4 : X1), yc = H - 9;
-          g += `<path d="M${f(x2)},${f(yc - 3.6)}L${f(x1)},${yc}L${f(x2)},${f(yc + 3.6)}" stroke="currentColor" stroke-width="1" fill="none"/>`;
+        // under the staff: a dynamic, and a hairpin from this note to the next one (cresc opens, dim closes);
+        // the hairpin starts after this note's dynamic and stops short of the next note's
+        const dyn = underOf(e);
+        if (dyn) g += `<text x="${f(cx)}" y="${H - 4.6}" font-family="Georgia, 'Times New Roman', serif" font-size="12.5" font-style="italic" font-weight="bold" text-anchor="middle" fill="currentColor">${dyn}</text>`;
+        const opens = e.mods.has('cresc'), closes = !opens && e.mods.has('dim');
+        if (opens || closes) {
+          const next = ev[idx + 1], yc = H - 9;
+          const x1 = dyn ? cx + underW(e) / 2 + 3 : e.x;
+          const x2 = (next ? next.x - pre(next) - 4 - Math.max(0, underW(next) / 2 - 1.5) : X1);
+          g += opens ? `<path d="M${f(x2)},${f(yc - 3.6)}L${f(x1)},${yc}L${f(x2)},${f(yc + 3.6)}" stroke="currentColor" stroke-width="1" fill="none"/>`
+            : `<path d="M${f(x1)},${f(yc - 3.6)}L${f(x2)},${yc}L${f(x1)},${f(yc + 3.6)}" stroke="currentColor" stroke-width="1" fill="none"/>`;
         }
       }
       notes += `<g class="ev" data-i="${e.i}">${g}</g>`;
@@ -591,12 +617,15 @@
     function reshow() {
       stop();
       buttons.forEach((b, i) => { b.hidden = !shown(rhythms[i]); });
+      padRow.querySelectorAll('.pad-btn').forEach(b => { b.hidden = !padOn(pads[Number(b.dataset.p)]); });
       showTip(null);
     }
 
     // ----- play it yourself: one button for each way to strike it (and the picture itself) -----
+    // (an instrument that is two instruments, the cymbals: `padShown` says which buttons are on the page now)
     const padRow = $('padRow'), pads = inst.pads || [];
-    padRow.innerHTML = pads.map((p, i) => `<button type="button" class="pad-btn" data-p="${i}" title="Press ${p.key.toUpperCase()}">${esc(p.label)}<span class="key">${p.key}</span></button>`).join('');
+    const padOn = p => !inst.padShown || inst.padShown(p);
+    padRow.innerHTML = pads.map((p, i) => `<button type="button" class="pad-btn" data-p="${i}"${padOn(p) ? '' : ' hidden'} title="Press ${p.key.toUpperCase()}">${esc(p.label)}<span class="key">${p.key}</span></button>`).join('');
     padRow.querySelectorAll('.pad-btn').forEach(b => {
       b.addEventListener('pointerdown', e => { e.preventDefault(); strike(pads[Number(b.dataset.p)]); });
       b.addEventListener('click', e => { if (e.detail === 0) strike(pads[Number(b.dataset.p)]); });   // Enter or Space on a focused button
@@ -671,7 +700,7 @@
     function applySound() {
       if (!ctx) return;
       master.gain.value = 0.7 * settings.volume;
-      wet.gain.value = 1.1 * settings.room * settings.volume;
+      wet.gain.value = 1.1 * settings.room * (inst.hall || 1) * settings.volume;      // (hall: an instrument that wants less of it)
     }
     function newBus() { const b = ctx.createGain(); b.connect(master); b.connect(send); return b; }
     function click(t, strong) {            // the click on the beat (Settings)
@@ -788,7 +817,7 @@
       const byKey = k.length === 1 && i >= 0 ? rhythms.find(r => slotOf(r) === i && shown(r)) : null;
       if (byKey) { e.preventDefault(); pressRhythm(byKey.i); return; }
       if (k === 'r') { setRepeat(!repeat); return; }
-      const p = pads.find(p => p.key === k);
+      const p = pads.find(p => p.key === k && padOn(p));
       if (p) { e.preventDefault(); strike(p); }
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });

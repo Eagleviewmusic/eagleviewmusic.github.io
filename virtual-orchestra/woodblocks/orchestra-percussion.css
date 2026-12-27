@@ -139,6 +139,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
+.pad-btn[hidden], .rhythm-btn[hidden] { display: none; }   /* (an instrument with more than one set: the xylophone, the cymbals) */
 .pad-btn:hover { filter: brightness(0.96); }
 .pad-btn.active { background: var(--accent); color: #ffffff; }
 .pad-btn .key { font: 11px monospace; opacity: 0.65; text-transform: uppercase; }
