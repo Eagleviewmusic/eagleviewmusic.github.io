@@ -164,8 +164,11 @@ short on the way) opens the sandbox with a message, never the last song.
 | `syllables[].hy` | `true` | **2.5, 2026-10-26.** This syllable's word goes on in the next syllable (the hyphen): `wa`·`ter`·`mel`·`on` are four syllables, the first three with `hy`. The text never holds the hyphen — the app draws it halfway between the two syllables on Notation and Rhythm, and joins the word whole on its notes on Pitch. Across a line's end it means the word runs on into the next line. **Omitted when false**, so every song saved before reads unchanged. In the text format it is a `-` after the word (`wa-[M1:e]`); a word written `-ter` (the old way) joins the word before it. |
 | `syllables[].chord` | *(2.5: still read; the chord track replaces the lane — see `track`)* a chord id (`I`, `V7`, `ii`, `bVI`, `#iv°7`, `Imaj7`, `V:inv64`, `I:sus4,add9`) | Optional; one per syllable, drawn in the chord lane. The id is a roman numeral the engine (`js/chords.js`) reads back in any key: ♭/♯ + numeral (lower case = the minor family) + Theory's quality suffix, then `:` and the functions applied, comma-separated. The fourteen ids written before 2026-09-27 (`I ii iii IV V vi V/V V/vi IV/IV bVI iv vii°7/V V/iii V/ii`) still read (`V/V` → `II`, `vii°7/V` → `#iv°7`). An id the engine cannot read is kept and drawn grey. |
 | `syllables[].cols` | ≥ 1 column | One column per note in time; a syllable can hold several (a melisma). |
+| `syllables[].mel` | `true` | **3.5, 2026-12-26.** Only on a `"-"`: its notes are the word's before it, standing apart because they start in a later bar (`score.js` splitAtBarLines — the staff can begin a row only before a syllable). The Pitch page and Lyrics show them on their word. |
 | `cols[].v` | `w h. h q. q e. e s`; 2.5 also `w.` (dotted whole, 144 ticks) | The note value. **Omitted = a block**: pitch only, length undecided, counted as a quarter until written. |
 | `cols[].tie` | `true` | Optional (2026-09-25). Tied to the next column: every pitch the two share sounds once, held for both. Only on a written column (`v`), never a rest. |
+| `cols[].wait` | `true` | **3.5, 2026-12-26** (`js/flow.js` TWO SEQUENCES). A **pitch with no beat yet**: the line's rhythm has fewer beats than it has pitches, and this is one of the last of them. It takes **no time** (no `v`, no `tie`): shown on the Pitch page with its word, not drawn on the staff, not heard. A reader that does not know it sees a block (one beat). |
+| `cols[].open` | `true` | **3.5, 2026-12-26.** A **beat with no pitch chosen**: made by the Rhythm page past the line's last pitch. `notes` holds the pitch before it, which it sounds; drawn grey, and not shown on the Pitch page. It stops being open when it is given a pitch or a word, or when a pitch follows it. A reader that does not know it sees an ordinary note. |
 | `cols[].ghost` | `true` | **Read only** (2.5, written 2026-10-01 → 10-26, never since). A note the rhythm made (`js/flow.js`) when a rhythm had more notes than the melody had pitches. Since 2026-10-26 a saved ghost is read as the silence it stood in for (and since 2026-11-04 a rhythm gesture past the melody makes a plain note on a `-` syllable, nothing ghostly): its notes become rests (on the word they sat on); a ghost that had been given a word of its own is read as a plain note. Never written again; older readers see an ordinary note. Not carried by the text format. |
 | `cols[].key` | `C Db D Eb E F F# Gb G Ab A Bb B` | **3.0, 2026-10-31 — KEY CHANGES** (`js/keys.js`). A key change's **trigger**: the column of the note selected when it was made (Setup's key chips with Look → *When the key is changed: Create Key Change*). The new key starts on the **first beat of the bar this column is in** — wherever the rhythm puts it — and runs to the next key change's bar; the song's `key` is the key it **opens** in. Each note's `n`/`acc` is solfège in the key of the bar it is in (a note in the trigger's bar before the trigger included); when a rhythm change carries notes across that bar line the app re-writes them in their new key so they keep their pitch. Two in one bar: the later one's key. One that repeats the key before it, or sits on the song's very first column, is tidied away on reading (the first becomes the song's `key`). **Omitted** on every other column. Older readers drop it — they play every note in the opening key. Not carried by the text format. |
 | `cols[].notes` | ≥ 1 note | Several notes in one column = harmony, sounded together. |
@@ -209,6 +212,7 @@ in the head (2026-09-28 to 2026-10-01) is still read: a quarter on every line.
 
 `[X1]` note shorthand, `,` next column, `+` harmony, `:q` a value, `~` a rest,
 `_` at a column's end a tie to the next (`D1:q_,D1:e`),
+`?` at a column's end a pitch with no beat yet and `!` a beat with no pitch chosen (`D1?`, `D1:q!` — `cols[].wait`, `cols[].open`), `_[…]` in place of `-[…]` a word's notes over the bar line (`syllables[].mel`; all three 2026-12-26),
 `@` and a key after the value a key change starting at that column (`D1:q@G` —
 Create Key Change, `cols[].key`; 2026-11-22, the text used to drop them),
 `#`/`b` after the letter an accidental, `{…}` a chord before the syllable.
@@ -422,10 +426,10 @@ sees it (files are unchanged):
 - `c` — the score with every `lines` (Part 1's, and each part's) as one
   string: **COMPACT LINES** (`js/core.js`). A row a line —
   `label[^pickup[^bars]]`, then `|` + each syllable: its columns
-  (`[value 0–8 = w. w h. h q. q e. e s][@a–m key change][notes][~ tie][! ghost]`,
+  (`[value 0–8 = w. w h. h q. q e. e s][@a–m key change][notes][~ tie][! ghost][? wait][% open]`,
   a note = a rung letter `A–Z a–i` (do,, … ti″′, the 35 rungs low to high)
-  `[# sharp | _ flat][* rest][>rung step]`), `,` between columns, `-` for
-  `hy`, a space, then the text up to the next `|`. Written only when it reads
+  `[# sharp | _ flat][* rest][>rung step]`), `,` between columns, `=` for
+  `mel` and `-` for `hy`, a space, then the text up to the next `|`. Written only when it reads
   back exactly; otherwise `s` holds the score as it is.
 - `t` title, `i`/`vt` the version's id and title (`vt` only when it differs
   from `t`), `n` the student's name. `savedAt` and the song's record fields

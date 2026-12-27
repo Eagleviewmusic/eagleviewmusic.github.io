@@ -4,7 +4,8 @@
    SW.engrave draws the two pictures the note-value preview needs:
 
      value(id)      one note value on its own — the picture on a Value
-                    circle and the little mark under a block
+                    circle and the mark in a Pitch block
+     tied(ids)      note values in a row, tied — one sound (pitch-marks.js)
      staff(spec)    a treble staff with one block written on it: the right
                     letter on the right line, ledger lines, accidental,
                     stem, flag, dot or rest — "a quarter-note G"
@@ -84,13 +85,18 @@
       return svg(W, H, parts.join(''), 'engraving value-pic');
     }
 
+    const one = noteParts(v, 2, H, SS, k);
+    return svg(one.end, H, one.parts.join(''), 'engraving value-pic');
+  }
+  /* a note with its stem, flag and dot, its head's left edge at x: { parts, hw, noteY, end } */
+  function noteParts(v, x, H, SS, k) {
+    const parts = [];
     const head = headFor(v);
     const hw = gw(head, k);
     const noteY = H - SS * 0.62;
-    const x = 2;
     parts.push(at(head, x, noteY, k));
     const flags = flagsFor(v);
-    W = hw + 4;
+    let W = x + hw + 2;
     if (v.base !== 'w') {
       const stemW = Math.max(1.3, SS * 0.16);
       const stemTop = noteY - SS * 3.2;
@@ -109,7 +115,37 @@
       parts.push(boxAt('augmentationDot', dx, noteY - SS * 0.12 - gh('augmentationDot', k) / 2, k));
       W = Math.max(W, dx + gw('augmentationDot', k) + 2);
     }
-    return svg(W, H, parts.join(''), 'engraving value-pic');
+    return { parts, hw, noteY, end: W };
+  }
+
+  /* ---------------------------------------------------------------
+     tied(ids, { height }) — the values of one sound in a row, each tied to
+     the next. `height` is a note's own, as in value(); the arcs hang below
+     it, so with more than one value the picture is TIE_ROOM taller. One
+     value alone is value()'s picture. Drawn in a box narrower than itself
+     it shrinks onto its foot.
+     --------------------------------------------------------------- */
+  const TIE_ROOM = 0.9 / 4.6;               // of a note's height (style.css .value-mark.tied)
+  function tied(ids, opts) {
+    if (!G) return '';
+    const H = (opts && opts.height) || 30;
+    const SS = H / 4.6, k = SS / UNITS;
+    const parts = [], heads = [];
+    let end = 2;
+    ids.forEach((id, i) => {
+      const x = i ? end + SS * 0.25 : 2;
+      const one = noteParts(SW.values.byId(id), x, H, SS, k);
+      parts.push(one.parts.join(''));
+      heads.push({ x: x + one.hw / 2, y: one.noteY });
+      end = one.end;
+    });
+    for (let i = 1; i < heads.length; i++) {
+      const a = heads[i - 1], b = heads[i], y = a.y + SS * 0.72, m = (a.x + b.x) / 2;
+      parts.push('<path class="tie" d="M' + n2(a.x) + ' ' + n2(y) + 'Q' + n2(m) + ' ' + n2(y + SS * 1.5) + ' ' + n2(b.x) + ' ' + n2(y) +
+        'Q' + n2(m) + ' ' + n2(y + SS * 0.95) + ' ' + n2(a.x) + ' ' + n2(y) + 'Z"/>');
+    }
+    return svg(end, H * (ids.length > 1 ? 1 + TIE_ROOM : 1), parts.join(''), 'engraving value-pic')
+      .replace('<svg ', '<svg preserveAspectRatio="xMidYMax meet" ');
   }
 
   /* ---------------------------------------------------------------
@@ -515,5 +551,5 @@
     return svg(W, H, parts.join(''), 'engraving rhythm-line');
   }
 
-  SW.engrave = { value, staff, rhythm, spellBeats, pitchName, available: !!G };
+  SW.engrave = { value, tied, staff, rhythm, spellBeats, pitchName, available: !!G };
 })();

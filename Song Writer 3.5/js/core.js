@@ -1185,9 +1185,9 @@
      to a row (\n), its syllables after `|`:
 
        row       label [^pickup [^bars]] (|syllable)*        an instrumental line: label^^bars, no syllables
-       syllable  col(,col)*[-] text                          `-` = hy; the text runs from the first space to the next |
-       col       [value][@key] note+ [~][!]                  value 0…8 = w. w h. h q. q e. e s (none: a block);
-                                                             @ + a…m = a key change (C … B); ~ tie; ! ghost
+       syllable  col(,col)*[=][-] text                       `=` = mel, `-` = hy; the text runs from the first space to the next |
+       col       [value][@key] note+ [~][!][?][%]            value 0…8 = w. w h. h q. q e. e s (none: a block);
+                                                             @ + a…m = a key change (C … B); ~ tie; ! ghost; ? wait; % open
        note      rung [#|_] [*] [>rung]                      rung A…Z a…i = do,, … ti″′ (35, low to high);
                                                              # sharp, _ flat, * rest, > its step
 
@@ -1218,13 +1218,15 @@
     return s;
   }
   function lcCol(c) {
-    if (!only(c, ['v', 'key', 'notes', 'tie', 'ghost']) || !Array.isArray(c.notes) || !c.notes.length) return null;
+    if (!only(c, ['v', 'key', 'notes', 'tie', 'ghost', 'wait', 'open']) || !Array.isArray(c.notes) || !c.notes.length) return null;
     let s = '';
     if (c.v !== undefined) { const v = LC_VALUES.indexOf(c.v); if (v === -1) return null; s += v; }
     if (c.key !== undefined) { const k = LC_KEYS.indexOf(c.key); if (k === -1) return null; s += '@' + LC_KEY_CH[k]; }
     for (const n of c.notes) { const t = lcNote(n); if (t === null) return null; s += t; }
     if (c.tie !== undefined) { if (c.tie !== true) return null; s += '~'; }
     if (c.ghost !== undefined) { if (c.ghost !== true) return null; s += '!'; }
+    if (c.wait !== undefined) { if (c.wait !== true) return null; s += '?'; }      // flow.js TWO SEQUENCES (2026-12-26)
+    if (c.open !== undefined) { if (c.open !== true) return null; s += '%'; }
     return s;
   }
   const lcText = t => typeof t === 'string' && !/[|\n\r]/.test(t);
@@ -1238,11 +1240,12 @@
     if (l.bars !== undefined) return l.syllables === undefined ? s : null;      // (an instrumental line is written as bars alone)
     if (!Array.isArray(l.syllables)) return null;
     for (const sy of l.syllables) {
-      if (!only(sy, ['text', 'cols', 'hy']) || !lcText(sy.text) || !Array.isArray(sy.cols) || !sy.cols.length) return null;
+      if (!only(sy, ['text', 'cols', 'hy', 'mel']) || !lcText(sy.text) || !Array.isArray(sy.cols) || !sy.cols.length) return null;
       const cols = sy.cols.map(lcCol);
       if (cols.indexOf(null) !== -1) return null;
       if (sy.hy !== undefined && sy.hy !== true) return null;
-      s += '|' + cols.join(',') + (sy.hy ? '-' : '') + ' ' + sy.text;
+      if (sy.mel !== undefined && sy.mel !== true) return null;
+      s += '|' + cols.join(',') + (sy.mel ? '=' : '') + (sy.hy ? '-' : '') + ' ' + sy.text;
     }
     return s;
   }
@@ -1261,6 +1264,8 @@
     }
     if (s[i] === '~') { c.tie = true; i++; }
     if (s[i] === '!') { c.ghost = true; i++; }
+    if (s[i] === '?') { c.wait = true; i++; }
+    if (s[i] === '%') { c.open = true; i++; }
     if (i !== s.length) throw new Error('compact column');
     return c;
   }
@@ -1275,6 +1280,7 @@
       let code = t.slice(0, sp);
       const sy = { text: t.slice(sp + 1) };
       if (code.slice(-1) === '-') { sy.hy = true; code = code.slice(0, -1); }
+      if (code.slice(-1) === '=') { sy.mel = true; code = code.slice(0, -1); }
       sy.cols = code.split(',').map(lcUnCol);
       return sy;
     });

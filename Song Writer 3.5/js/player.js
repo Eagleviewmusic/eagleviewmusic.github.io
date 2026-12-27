@@ -189,7 +189,7 @@
      every later pass repeats. Ticks are absolute, from the song's top.
      The song lasts as long as the longer of the melody and the chord
      track. `fromTick`: where to start (else the selection, else the top). */
-  let heardWith = null;                // the page and the chords shown when the run was planned (a change replans: see below)
+  let heardWith = null;                // the chords heard when the run was planned (a change replans: see below)
   function makePlan(fromTick, opts) {
     const o = opts || {};
     const song = (typeof o.song === 'function' ? o.song() : o.song) || SW.timing.song();   // the Time Line's draft: its sections in its order
@@ -197,14 +197,13 @@
     // the other parts, from the model (PARTS): { part, meta, all, total }
     const focus = SW.parts.focused();
     const others = [];
-    // which: the PITCH page plays the part on it alone (the user: blocks are pitch, not rhythm — a half
-    // over an eighth would put every chord after it out of line); Notation and Rhythm play every part,
-    // or with Sound → Hear hidden parts off only the parts turned on (parts.js SHOWN)
-    const pitchPage = document.body.dataset.page === 'pitch';
-    heardWith = { page: document.body.dataset.page, chords: chordsHeard() };
+    // which: every part, or with Sound → Hear hidden parts off only the parts turned on (parts.js SHOWN) — on
+    // the PITCH page too: it has no rhythm of its own to play, so Play there plays what is written on the
+    // Notation page (2026-12-26, the user; until then it played the part on it alone)
+    heardWith = { chords: chordsHeard() };
     const hearAll = SW.settings.view.hearHidden !== false;
     for (let i = 0; i < SW.parts.count(); i++) {
-      if (i === focus || pitchPage || (!hearAll && !SW.parts.isShown(i))) continue;
+      if (i === focus || (!hearAll && !SW.parts.isShown(i))) continue;
       const sg = SW.parts.song(i);
       others.push({ part: i, meta: SW.parts.meta(i), all: flatten(sg), total: sg.total });
     }
@@ -466,9 +465,11 @@
       const ev = cue.ev;
       if (ev) {
         if (!document.contains(ev.stack)) { stop(); return; }
-        const first = ev.stack.querySelector('.note');
+        // on the Pitch page a tie is one block, lit until it ends; silence and a beat with no pitch light none
+        const at = SW.score.shownFor(ev.stack);
+        const first = at && at.querySelector('.note');
         if (first) SW.score.setNoteAsActive(first, false);
-        markSounding(ev.syllable, ev.stack);
+        markSounding(at && at.closest('.syllable'), at);
       }
       // the keyboard's chord wash and the corner go with the chord panel; without it the chords are only heard
       if (cue.chord && SW.settings.panelOut()) { SW.chords.announce(cue.chord.id, cue.chord.list, 'track'); announced = S.soundingChord; }
@@ -585,12 +586,11 @@
   // Sound → Hear hidden parts, or a part turned on or off while only the parts on are heard: the music goes on with it
   SW.bus.on('sound:changed', d => { if (d && 'hearHidden' in d) replan(); });
   SW.bus.on('parts:shown', () => { if (SW.settings.view.hearHidden === false) replan(); });
-  // to or from the Pitch page (the part on it alone): the music goes on with the parts it now plays
-  // … or the chords turned on or off (the part strip's Chords switch: heard or not)
+  // the chords turned on or off (the part strip's Chords switch: heard or not): the music goes on with it
   // (against what the run was planned with: makePlan notes it)
   const heardChange = () => {
     if (!S.playing || !heardWith) return;
-    if (document.body.dataset.page !== heardWith.page || chordsHeard() !== heardWith.chords) replan();
+    if (chordsHeard() !== heardWith.chords) replan();
   };
   SW.bus.on('view:changed', heardChange);
   SW.bus.on('sound:changed', d => { if (d && !('hearHidden' in d)) heardChange(); });   // Sound → Chords (a quiet view change)

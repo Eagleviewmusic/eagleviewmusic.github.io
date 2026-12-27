@@ -457,7 +457,7 @@
 
     if (S.editing && (event.key === '[' || event.key === ']')) {
       event.preventDefault();
-      SW.rhythm.step(event.key === ']' ? 1 : -1);
+      if (SW.settings.page() !== 'pitch') SW.rhythm.step(event.key === ']' ? 1 : -1);      // no rhythm on the Pitch page
       return;
     }
 

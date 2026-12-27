@@ -127,7 +127,7 @@
     return Array.from(line.querySelectorAll('.harmony-stack')).map(st => {
       const v = SW.score.isNotated(st) ? st.dataset.v : null;
       const o = { stack: st, bar: Math.floor((t + shift) / mt.barTicks) };
-      t += v ? SW.values.byId(v).ticks : mt.beatTicks;
+      if (!st.dataset.wait) t += v ? SW.values.byId(v).ticks : mt.beatTicks;
       return o;
     });
   }
@@ -387,7 +387,13 @@
   function paint() {
     const c = container();
     if (!c) return;
-    const st = starts();
+    // (on a column the Pitch page shows: a bar can begin with a rest, or with a held note)
+    const seen = x => {
+      if (!x.classList.contains('off')) return x;
+      const all = Array.from(x.closest('.notation-line').querySelectorAll('.harmony-stack'));
+      return all.slice(all.indexOf(x)).find(y => !y.classList.contains('off')) || x;
+    };
+    const st = starts().map(e => Object.assign({}, e, { stack: seen(e.stack) }));
     const on = new Set(st.map(e => e.stack));
     c.querySelectorAll('.harmony-stack[data-key-label]').forEach(x => { if (!on.has(x)) delete x.dataset.keyLabel; });
     st.forEach(e => {

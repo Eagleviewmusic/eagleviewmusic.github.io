@@ -17,10 +17,11 @@
    2 (eighths) or 4 (sixteenths, after +) in simple time, 3 or 6 in
    compound. A slot wears the cell at its start: orange a note starts,
    yellow it goes on, grey silence (a word's own rest is grey with a ring,
-   its word under it: tap it and the word sounds). The melody never grows
-   here (flow.js R2): a tap past the line's last note lengthens that note
-   when it sits right before, and otherwise says that every note is
-   placed. The bar's rhythm is engraved once
+   its word under it: tap it and the word sounds). A tap changes the rhythm
+   and never the pitches (flow.js TWO SEQUENCES): the pitches run through
+   the notes in their order, one a note; a note past the last of them is
+   drawn grey (no pitch yet), and a pitch with no note left waits
+   (components/waiting.js). The bar's rhythm is engraved once
    under its pills (SW.engrave.rhythm, placed on the circles' centres) and
    the words sit under their start slot.
 
@@ -210,6 +211,7 @@
     mark();
     if (typing) openBox();
     hyphens();
+    if (SW.waiting) SW.waiting.draw();
   }
 
   /* ================= PARTS (2026-11-03, js/parts.js) =================
@@ -628,7 +630,11 @@
       const li = Number(m.dataset.line);
       if (all[li] && !dataCache.has(li)) dataCache.set(li, lineData(all[li]));
     });
-    dataCache.forEach(d => { d.steps = d.cells.map(c => stepOf(c, d.keyOfCol)); });
+    dataCache.forEach(d => {
+      // (a beat with no pitch yet stays at the height of the note before it)
+      let last = null;
+      d.steps = d.cells.map(c => { const s = stepOf(c, d.keyOfCol); if (s !== null) last = s; return s === null && c.open ? last : s; });
+    });
     const lift = lifter([].concat(...Array.from(dataCache.values()).map(d => d.steps)));
     measures.forEach(m => {
       const li = Number(m.dataset.line);
@@ -676,6 +682,7 @@
         const cell = d.cells[a];
         const col = colourOf(cell, d.keyOfCol);
         if (col) g.style.setProperty('--c', col);
+        if (cell && cell.open) g.classList.add('open');              // no pitch chosen yet: grey (style.css)
         if (cell && (cell.t === 'bon' || cell.t === 'bhold')) g.classList.add('block');
       });
     });
@@ -1108,8 +1115,9 @@
         if (stack && SW.score.unrestColumn(stack)) return;
       }
       const wasBlock = cell.t === 'bon' || cell.t === 'bhold';
-      let next = F.tapSlot(cells, c, span, c0, c1);
-      if (wasBlock && c === c0) next = F.tapSlot(next, c, span, c0, c1);     // written, then the tap itself: one tap does both
+      const spare = d.cs.st.items.filter(it => it.wait).length;                // pitches waiting for a beat
+      let next = F.tapSlot(cells, c, span, c0, c1, spare);
+      if (wasBlock && c === c0) next = F.tapSlot(next, c, span, c0, c1, spare);     // written, then the tap itself: one tap does both
       // a lesson that locks the notes: silence past the melody's last note, with nothing to lengthen (flow.js R2)
       if (SILENCE[cell.t] && next.every((x, i) => x.t === (cells[i] || { t: 'fill' }).t)) { SW.ui.toast(NO_NOTE_MSG); return; }
       if (!pour(d, next, c) && F.emptied()) SW.ui.toast('This is the line\'s only note — delete the line in Edit instead');
@@ -1125,12 +1133,12 @@
       } else {
         const a = Math.max(0, at), z = at + d.BAR;
         // nothing of the line outside this bar: there would be nothing left (bug report 1f — flow.js apply
-        // will not pour a line empty; the wordless notes of its only bar all went, and its circles threw)
+        // will not pour a line empty)
         const alone = !cells.some((c, i) => (i < a || i >= z) && c.t !== 'fill');
         // the pick-up's bar: the pick-up goes with it, as the staff's × takes it, so the line starts on
         // the downbeat and its beats stay on the beat (bug report H8: they all moved onto the "and")
         const unpick = k === 0 && d.cs.shift > 0;
-        if (pour(d, deleteBar(cells, at, d.BAR), a, { dropIn: [a * CELL, z * CELL], unpick })) moveFine(li, z, a - z);
+        if (pour(d, deleteBar(cells, at, d.BAR), a, { unpick })) moveFine(li, z, a - z);
         else if (alone || F.emptied()) SW.ui.toast('This is the line\'s only bar — delete the line in Edit instead');
       }
     }

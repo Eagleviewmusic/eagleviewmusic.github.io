@@ -140,10 +140,6 @@
   const sharp = button('eb-btn', '<span class="eb-glyph">♯</span><span>Sharp</span>', 'Sharp', 'sharp', () => SW.score.handleAccidentalClick('sharp'));
   const flat = button('eb-btn', '<span class="eb-glyph">♭</span><span>Flat</span>', 'Flat', 'flat', () => SW.score.handleAccidentalClick('flat'));
   accRow.append(sharp, flat);
-  // the Pitch page's Rest: the selected block goes quiet (grey), and back
-  const restRow = div('eb-row', secNote);
-  const pitchRest = button('eb-btn eb-rest', '<span class="eb-rest-pic" aria-hidden="true">' + SW.engrave.value('q', { height: 17, rest: true }) + '</span><span>Rest</span>', 'Rest', 'rest', () => SW.score.toggleRestOnCurrentNote());
-  restRow.appendChild(pitchRest);
   /* HARMONY (2026-10-30, the user's design): the button reads Harmony
      until it is pressed; then, in its place, one circle per note of the
      harmony in that note's colour, low to high — tap one to pick it — and
@@ -209,10 +205,13 @@
   /* ================= BY PAGE (2026-10-30, the user's call) =================
      Each page's box holds only what that page is for:
 
-       PITCH      Note: ♯ ♭, Rest (the block goes grey), Harmony;
-                  Lines: Join up, New line. No value circles, Dotted,
-                  Tie or Pick-up — the page's Beats toggle moves onto
-                  the Note kicker, since the Rhythm section is away.
+       PITCH      Note: ♯ ♭, Harmony; Lines: Join up, New line. Nothing
+                  that changes the rhythm (2026-12-26, the user: "I don't
+                  want it to connect with the rhythm at all"): no value
+                  circles, Dotted, Tie, Rest or Pick-up. The page's Beats
+                  toggle — a picture of the rhythm in the blocks, no more
+                  (pitch-marks.js) — sits on the Note kicker, since the
+                  Rhythm section is away.
        NOTATION   Rhythm (the value circles — no block circle — Dotted,
                   Tie, Rest), Note, Lines: as before.
        RHYTHM     Rhythm and Lines; no Note section. (No Chords tab
@@ -233,19 +232,18 @@
   function render() {
     if (!isOpen()) return;
     const pg = SW.settings.page ? SW.settings.page() : 'notation';
+    seatBeats(pg);
     const note = SW.score.getActiveNote();
     const syl = note && note.closest('.syllable');
     const rest = !!note && note.classList.contains('rest-note');
     const typing = !!score.querySelector('.syllable.editing');     // a word open for typing (not always the selected one)
 
     secValues.hidden = pg === 'pitch';
-    seatBeats(pg);
 
-    // Note: ♯ ♭, the Pitch page's Rest, harmony (none of it on the Rhythm page)
-    const accOn = can('accidentals'), harmOn = can('harmony'), restOn = pg === 'pitch' && can('rest');
-    secNote.hidden = pg === 'rhythm' || (!accOn && !harmOn && !restOn);
+    // Note: ♯ ♭, harmony (none of it on the Rhythm page)
+    const accOn = can('accidentals'), harmOn = can('harmony');
+    secNote.hidden = pg === 'rhythm' || (!accOn && !harmOn);
     accRow.hidden = !accOn;
-    restRow.hidden = !restOn;
     harmRow.hidden = !harmOn;
     const acc = note && !rest ? SW.score.getAccidentalFromNote(note) : null;
     sharp.disabled = flat.disabled = !note || rest;
@@ -253,10 +251,6 @@
     flat.classList.toggle('on', acc === 'flat');
     setTitle(sharp, acc === 'sharp' ? 'Sharp — tap again for natural' : 'Sharp');
     setTitle(flat, acc === 'flat' ? 'Flat — tap again for natural' : 'Flat');
-    pitchRest.disabled = !note;
-    pitchRest.classList.toggle('on', rest);
-    pitchRest.setAttribute('aria-pressed', String(rest));
-    setTitle(pitchRest, rest ? 'A rest — tap for the note again' : 'Rest — this block goes quiet (grey)');
     const harm = SW.score.harmonyState();
     const stack = note && note.closest('.harmony-stack');
     const many = harmOn && !!stack && harm.count > 1;

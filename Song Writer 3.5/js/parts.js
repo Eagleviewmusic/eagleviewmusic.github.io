@@ -263,6 +263,7 @@
      first of its syllables that starts there or later (never inside a
      syllable), and a side with nothing left holds a rest. */
   function colTicks(c) {
+    if (c && c.wait) return 0;                                  // a pitch with no beat yet (flow.js)
     return c && SW.values.isValid(c.v) ? SW.values.byId(c.v).ticks : SW.meters.byId(S.meter).beatTicks;
   }
   function splitSyllables(syls, tick) {
@@ -324,7 +325,8 @@
      taken or left on its own:
        rhythm  every column's value and tie, rests where the rests were;
                without it the columns are blocks (no value: a quarter until
-               written) and the rests are left out
+               written), one a pitch (a tie is one), the rests and the beats
+               with no pitch chosen left out
        notes   every column's pitches (harmony and accidentals too);
                without them every note is do
        words   every syllable's word and hyphen; without them '-' (no
@@ -332,15 +334,19 @@
      Nothing left in a line → one rest, as an empty part's line. The
      syllables' chords and key changes are the song's: never copied. */
   const isRestCol = c => (c.notes || []).length > 0 && c.notes.every(n => n.rest);
+  const pitches = c => (c.notes || []).map(n => n.n + (n.acc || '')).sort().join(',');
   function copySyllables(syls, what) {
     const w = what || {};
     const out = [];
+    let before = null;                                          // the column before (a tie is one pitch)
     (syls || []).forEach(sy => {
       const word = !!w.words && typeof sy.text === 'string' && sy.text !== '-' && sy.text !== '';
       let cols = [];
-      if (w.rhythm) cols = (sy.cols || []).map(c => {
+      if (w.rhythm) cols = (sy.cols || []).filter(c => !c.wait || w.notes || word).map(c => {
         const col = {};
         if (c.v) col.v = c.v;
+        if (c.wait) col.wait = true;
+        if (c.open) col.open = true;
         if (isRestCol(c)) col.notes = [{ n: w.notes && c.notes[0].n ? c.notes[0].n : 'do', rest: true }];
         else {
           col.notes = w.notes ? clone(c.notes || []).map(n => { delete n.rest; return n; }) : [{ n: 'do' }];
@@ -349,13 +355,20 @@
         if (!col.notes.length) col.notes = [{ n: 'do' }];
         return col;
       });
-      else if (w.notes) cols = (sy.cols || []).filter(c => !isRestCol(c) && (c.notes || []).length).map(c => ({ notes: clone(c.notes) }));
+      else if (w.notes) {
+        (sy.cols || []).forEach(c => {
+          const held = before && before.tie && !isRestCol(c) && pitches(before) === pitches(c);
+          before = c;
+          if (!held && !c.open && !isRestCol(c) && (c.notes || []).length) cols.push({ notes: clone(c.notes) });
+        });
+      }
       if (!cols.length) {
         if (!word) return;
         cols = [{ notes: [{ n: 'do' }] }];
       }
       const o = { text: word ? sy.text : '-', cols };
       if (word && sy.hy) o.hy = true;
+      if (w.words && !word && sy.mel) o.mel = true;              // still the word before's (score.js A WORD OVER THE BAR LINE)
       out.push(o);
     });
     return out.length ? out : restSyllables();

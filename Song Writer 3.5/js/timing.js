@@ -12,7 +12,9 @@
    value) lasts its value. A BLOCK (no value yet) lasts one beat, a
    quarter: the rhythm is still to be decided, and until it is the block
    stands in for a beat, so bar lines and playback always know where they
-   are. A rest column is a rest of the same length.
+   are. A rest column is a rest of the same length. A WAITING pitch
+   (`cols[].wait`, data-wait — flow.js TWO SEQUENCES) has no time: it is no
+   event at all, so it is neither drawn nor heard until it has a beat.
 
    BARS — each line of the song starts a new bar (a line is a phrase, and
    a phrase that comes out a beat short must not throw every bar after it
@@ -139,6 +141,7 @@
     // in the key the column is in (KEY CHANGES, js/keys.js)
     const pitches = o && o.pitches === false ? [] : pitchesOf(sounding, SW.keys ? SW.keys.at(stack) : S.key);
     return Object.assign(columnOf(v, rest, stack.dataset.tie), {
+      open: !!stack.dataset.open && !rest,               // a beat with no pitch chosen yet (flow.js R2): drawn grey
       stack, notes, pitches, spec: null,
       syllable: stack.closest('.syllable')
     });
@@ -149,6 +152,7 @@
     const notes = Array.isArray(spec.notes) ? spec.notes : [];
     const rest = notes.length > 0 && notes.every(n => n.rest);
     return Object.assign(columnOf(SW.values.isValid(spec.v) ? spec.v : null, rest, spec.tie), {
+      open: !!spec.open && !rest,
       stack: null, notes: [], pitches: [], spec, syllable: null
     });
   }
@@ -166,7 +170,7 @@
       pickup: bars ? 0 : linePickup(line, mt),
       nextPickup: bars && next === line ? 0 : Pn,
       last: i < 0 || i === lines.length - 1,
-      columns: bars ? [] : Array.from(line.querySelectorAll('.harmony-stack')).map(st => column(st, o))
+      columns: bars ? [] : Array.from(line.querySelectorAll('.harmony-stack')).filter(st => !st.dataset.wait).map(st => column(st, o))
     };
   }
   /* a line of the model as a source */
@@ -181,6 +185,7 @@
     const columns = [];
     // a column's word (its syllable's text, on the syllable's first column — components/part-rows.js draws it)
     if (!bars) (Array.isArray(l.syllables) ? l.syllables : []).forEach((s, si) => (Array.isArray(s.cols) ? s.cols : []).forEach((c, j) => {
+      if (c && c.wait) return;
       const ev = modelColumn(c);
       ev.sylIndex = si;                                // its syllable (the engraver's joint plan groups by it)
       ev.sylFirst = j === 0;

@@ -4,7 +4,7 @@ The top switch is now **Pitch · Notation · Rhythm** (was Song · Keyboard · C
 
 | Tab | What it is | How it is stored |
 | --- | --- | --- |
-| Pitch | the coloured note blocks (the song as 1.0 showed it): decide the notes | `view.showStaff = false`, `view.rhythmPage = false` |
+| Pitch | the coloured note blocks, one a pitch, on their words: decide the notes (no rests, ties or rhythm — 2026-12-26) | `view.showStaff = false`, `view.rhythmPage = false` |
 | Notation | the treble staff: fine-tune, add chords, see what the song has become | `view.showStaff = true`, `view.rhythmPage = false` |
 | Rhythm | NEW — Rhythm Poetry's circle system over the same song: shape the rhythm | `view.rhythmPage = true` (showStaff untouched) |
 
@@ -15,9 +15,10 @@ and written (nothing depends on it now), so saved preferences load as before.
 `setView({ showStaff })` from anywhere (View popover, the Edit box's switch)
 also clears `rhythmPage`, so the three tabs always agree with the page.
 
-Intended flow: **Pitch** (choose the notes; every column is a block, one beat
-long) → **Rhythm** (tap the circles; each tap writes the beat) → **Notation**
-(fine-tune, chords, the result).
+Intended flow: **Pitch** (choose the notes) → **Rhythm** (tap the circles) →
+**Notation** (the two together: fine-tune, chords, the result — and what Play
+plays on every page). Pitch and Rhythm can be shaped in either order; neither
+changes the other.
 
 ## The song model and the circle editor
 
@@ -52,31 +53,36 @@ line (DOM)  --readLine-->  lineModel  --F.cellsOf-->  cells[]   (one per sixteen
   rest, and holds after it go silent); yellow → a new note starts; grey → a
   note that is held to the end of its beat. A block beat is written as it was
   (a quarter / dotted quarter) and then the tap applies, so one tap does both.
-* **A note needs no word** (flow.js R2, 2026-11-04 — the user: "lets allow notes
-  to be added even when there are no words to place under them"). A circle makes
-  what it shows: an onset past the melody's last pitch is a new note, the pitch
-  before it on a `-` syllable of its own, ready for a word. So a grey circle past
-  the last note, or a yellow one inside it, starts a note; tapped again it goes
-  (at a beat's start to silence, off the beat back into the note before). A
-  wordless note goes when its own time has gone or when it only repeats the pitch
-  before it; a note with a word, or its own pitch elsewhere in the line, waits at
-  the end, and takes its time back when a tap makes room (THE WAITING NOTES).
-  **A circle tapped twice gives the line back** (2026-11-22, bug report 1e —
-  `flow.js` A CIRCLE TAPPED TWICE): the page remembers the line as it was before
-  the last gesture, for as long as nothing else has changed it, and a gesture
-  that brings the circles back to just what they showed then brings that line
-  back, pitches and words too (a wordless last note tapped off and on had come
-  back as the pitch before it: do re mi fa → do re mi mi). × on a bar takes its
-  wordless notes with it; × never leaves a line empty (its only bar, or its only
-  note, says to delete the line in Edit). Silence runs together (two rests that
-  each began are one), and the silence after the last note inside its bar is never
-  written (whole empty bars from + stay, and so does a rest the line already had
-  there — a Rest put in at the line's end). A lesson that locks the melody or the words keeps the rule of
-  10-26: an onset the melody cannot fill is silence, a yellow circle inside the
-  last note ends it, a grey one right after it lengthens it, and any other says
-  every note is placed. History: a hollow **ghost** note (10-01), a tie from the
-  note before (10-25), silence for everyone (10-26: taps made ties no tap could
-  undo); a saved ghost still reads as the rest it stood in for.
+* **The rhythm never changes the pitches** (2026-12-26, the user: "I want the
+  Rhythm side to really focus on the rhythmic sequence in the music, but not to
+  lock in the pitch" — `flow.js` TWO SEQUENCES). The line's pitches run through
+  the notes the circles make, one a note, in their order; a tap moves them along
+  and never makes, copies or deletes one.
+  * More notes than pitches: a note past the last pitch is **open** — grey, at
+    the height of the note before it (whose pitch it sounds), not on the Pitch
+    page. Tapped again it is gone. A pitch or a word given to it on Notation, or
+    a pitch added on the Pitch page, makes it a note like any other.
+  * Fewer notes than pitches: the last pitches **wait**. They take no time, so
+    nothing appears after the line's end; the line's top right corner names them
+    (`components/waiting.js`: give them a beat, or delete them), and the next
+    note a tap makes is theirs.
+  * × on a bar takes out that bar's rhythm alone; × never leaves a line empty
+    (its only bar, or its only note, says to delete the line in Edit).
+  * **A circle tapped twice gives the line back** (`flow.js` A CIRCLE TAPPED
+    TWICE): the page remembers the line as it was before the last gestures, for
+    as long as nothing else has changed it.
+  * Silence runs together (two rests that each began are one), and the silence
+    after the last note inside its bar is never written (whole empty bars from +
+    stay, and so does a rest the line already had there).
+  * A lesson that locks the melody or the words makes no open notes: a yellow
+    circle inside the last note ends it, a grey one right after it lengthens it,
+    any other says every note is placed — unless a pitch waits: then it is that
+    pitch's.
+
+  History: a hollow **ghost** note (10-01), a tie from the note before (10-25),
+  silence for everyone (10-26: taps made ties no tap could undo), a new note on a
+  "-" with left-over pitches as beats at the line's end (11-04: notes that then
+  had to be cleared away on the Pitch page, and came back when tapped off here).
 * **A word's own rest** (a word rested in Edit) is a grey circle with a ring,
   its word under it, and reads `R` in the notation box; a tap on that circle
   makes the word sound again (`score.unrestColumn`, one Undo step). Its later
@@ -93,8 +99,7 @@ line (DOM)  --readLine-->  lineModel  --F.cellsOf-->  cells[]   (one per sixteen
   Easy circles, beat-strip.js, are a different place and stay.)
 * **Bar lines**: `+` inserts an empty bar (a bar of rests) after that bar,
   `×` removes the bar. The melody pours into what is left (Rhythm Poetry's
-  words re-flow): a removed bar's notes wait at the line's end as blocks (R1 —
-  no word is ever deleted). `×` on a **pick-up's bar** takes the pick-up away
+  words re-flow): the pitches left over wait (above) — no word is ever deleted. `×` on a **pick-up's bar** takes the pick-up away
   too, as the staff's × does (`flow.applyCells` opts.unpick): the line starts on
   the downbeat and its beats stay on the beat (2026-11-22, bug report H8 — the
   pick-up stayed marked and every note moved onto the "and"). The beats shown

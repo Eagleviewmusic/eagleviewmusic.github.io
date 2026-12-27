@@ -362,7 +362,7 @@ body.box-open .dock-corner, body.box-open.show-strip.show-dock .dock-corner { di
 .notation-line.is-empty { min-height: 90px; }
 body.colors-inactive .notation-line { background-color: #ffffff !important; box-shadow: inset 0 0 0 1px var(--hairline); }
 /* the Notation page's Colors off (the Edit box, 2026-10-26): every head and note name in ink */
-body.staff-mono .staff-svg path.head { fill: #2B1D38; }
+body.staff-mono .staff-svg path.head:not(.open) { fill: #2B1D38; }
 body.staff-mono .staff-svg text.name { fill: #2B1D38; }
 
 /* ---- the section head: the line's name in the corner, and in Edit
@@ -610,37 +610,41 @@ body.names-letter .solfege-name, body.names-sol .letter-name { opacity: 0; }
 /* a line of blocks (Notation, nothing written yet): a little more white after a syllable whose word goes on */
 body.show-staff:not(.page-rhythm) .notation-line:not(.has-staff) .syllable[data-hy]:not(.joined) { margin-right: calc(2px + 10px * var(--text-scale)); }
 
-/* the mark inside a written column — only when the staff is switched off.
-   Black, standing on the foot of the bar (so a line's rhythms read along
-   one level just above the words), and never taller than the bar allows:
-   a low block (mi, fa below do) gets a smaller mark rather than one that
-   pokes out of its top. With names showing, the mark leaves the top of the
-   bar to the solfège (down to a floor, where a tiny bar must share). A ♯/♭
-   stands just left of the notehead, as it would on the staff, and the mark
-   steps right to make room. */
+/* THE PITCH PAGE (score.js, 2026-12-26): one block a pitch, and nothing of the
+   rhythm. A column the page does not show — a tie's held part, a rest, a beat
+   with no pitch chosen; elsewhere a pitch with no beat yet — is .off. */
+.harmony-stack.off, .syllable.off { display: none !important; }
+/* its rhythm, drawn in the block (Beats — components/pitch-marks.js): a picture,
+   nothing to tap. Black, standing on the foot of the block, so a line's rhythms
+   read along one level just above the words; a low block's mark stands out of its
+   top. With solfège in the block the mark leaves the top to it. A tied note's
+   values stand in a row over their arcs, made smaller to fit the one block. A ♯/♭
+   goes just left of the note, as on the staff, and the mark makes room. */
 .value-mark {
-  --vm-h: min(calc(26px * var(--bs)), calc(100% - 8px * var(--bs)));
-  position: absolute; bottom: calc(5px * var(--bs)); left: 50%; transform: translateX(-50%);
-  height: var(--vm-h); line-height: 0;
-  display: none; color: #111; pointer-events: none; z-index: 22;
+  --vm-h: max(calc(16px * var(--bs)), min(calc(26px * var(--bs)), calc(100% - 10px * var(--bs))));
+  --vm-b: max(calc(1px * var(--bs)), min(calc(7px * var(--bs)), calc(50% - 6px * var(--bs))));   /* lower in a block too low for it */
+  position: absolute; left: 0; right: 0; bottom: var(--vm-b); height: var(--vm-h);
+  display: none; justify-content: center; align-items: flex-end; line-height: 0;
+  color: #111; pointer-events: none; z-index: 22;
 }
-.value-mark svg { display: block; height: 100%; width: auto; }
-body:not(.show-staff) .value-mark { display: block; }
-/* the Pitch page's Beats off (the Edit box, 2026-10-26): no rhythm marks — the rhythm still plays */
-body.hide-marks:not(.show-staff) .value-mark { display: none; }
-body.hide-marks:not(.show-staff) .harmony-stack.notated[data-tie]::before { display: none; }
-body.show-names:not(.names-letter) .value-mark { --vm-h: max(calc(12px * var(--bs)), min(calc(26px * var(--bs)), calc(100% - 27px * var(--bs)))); }
-body:not(.show-staff) .harmony-stack.notated:has(.accidental-symbol) .value-mark { left: calc(50% + 4px * var(--bs)); }
-body:not(.show-staff) .harmony-stack.notated .accidental-symbol {
-  bottom: calc(4px * var(--bs)); left: calc(50% - 9px * var(--bs));
+.value-mark svg { display: block; flex: none; height: 100%; width: auto; max-width: 100%; }
+.value-mark.tied { height: calc(var(--vm-h) * 1.1957); bottom: calc(var(--vm-b) - var(--vm-h) * .1957); }
+body[data-page="pitch"] .value-mark { display: flex; }
+body[data-page="pitch"].show-names .value-mark { --vm-h: max(calc(12px * var(--bs)), min(calc(26px * var(--bs)), calc(100% - 10px * var(--bs)))); }
+body[data-page="pitch"].show-names:not(.names-letter) .value-mark { --vm-h: max(calc(12px * var(--bs)), min(calc(26px * var(--bs)), calc(100% - 28px * var(--bs)))); }
+body[data-page="pitch"] .harmony-stack:has(.accidental-symbol) > .value-mark { left: calc(9px * var(--bs)); }
+body[data-page="pitch"] .harmony-stack:has(> .value-mark) .accidental-symbol {
+  bottom: calc(5px * var(--bs)); left: calc(50% - 9px * var(--bs));
   font-size: calc(15px * var(--bs)); color: #111; text-shadow: none; z-index: 23;
 }
-/* a tie, with the staff off: an arc under the noteheads, from this column's
-   to the next one's (a tie's two notes sit side by side in one syllable) */
-body:not(.show-staff) .harmony-stack.notated[data-tie]::before {
-  content: ''; position: absolute; z-index: 22; pointer-events: none;
-  bottom: calc(1px * var(--bs)); left: calc(50% + 3px); width: calc(100% - 6px); height: calc(5px * var(--bs));
-  border-bottom: 2px solid #111; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+/* a word's notes with others off between them keep their round ends */
+.notes-container > .harmony-stack.first-on:not(:only-child) .note { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+.notes-container > .harmony-stack.last-on:not(:only-child) .note { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+.notes-container > .harmony-stack.first-on.last-on:not(:only-child) .note { box-shadow: none; }
+/* a word with no pitch (its own rest), or a line with none yet: an empty place to give one to */
+body[data-page="pitch"] .harmony-stack.no-pitch .note.rest-note {
+  background-color: transparent !important; opacity: 1; height: calc(34px * var(--bs));
+  border: 2px dashed rgba(82,73,94,.32); border-radius: 6px;
 }
 
 /* ---- the staff (staff.js) ----
@@ -678,7 +682,7 @@ body:not(.show-staff) .harmony-stack.notated[data-tie]::before {
 .pickup-cut:hover .pickup-cut-bar { background: var(--danger); box-shadow: 0 0 0 3px rgba(192,57,43,.18); }
 .pickup-cut-btn:hover { background: var(--danger); color: #fff; }
 @media (hover: none) { .pickup-cut-btn { opacity: .6; transform: none; } }
-body.capturing .pickup-cut { display: none; }
+body.capturing .pickup-cut, body.capturing .wait-chip { display: none; }
 /* The selected note's × and +, in Edit (note-tools.js, 2026-10-08): × over
    the note deletes it, + to its right adds one after it — on a written line
    hugging the note's own ink (2026-10-26), on a line of blocks on its box.
@@ -878,9 +882,6 @@ body.pane-chords .eb-chords .chord-strip { display: flex; }   /* the pane brings
 .eb-btn:disabled { opacity: .35; }
 .eb-square { flex: 0 0 var(--eb-btn-h); padding: 0; font-size: 20px; font-weight: 900; }
 .eb-wide { grid-column: 1 / -1; }
-/* the Pitch page's Rest (edit-box.js BY PAGE): the rest's picture beside the word */
-.eb-rest-pic { display: inline-flex; align-items: center; height: 17px; }
-.eb-btn .eb-rest-pic svg.engraving { width: auto; height: 17px; }
 /* HARMONY (edit-box.js): once a column holds two notes or more, a circle
    per note in its colour, low to high, in the Harmony button's place —
    the picked one full and ringed — and a small + for another */
@@ -1606,6 +1607,22 @@ body:not(.editing) #textEditorBtn { display: none; }
 .clef-choice svg { display: block; width: 52px; height: 62px; }
 .clef-note { margin-top: 10px; }
 .clef-note .fold-note { font-size: 12px; }
+/* pitches with no beat yet (components/waiting.js): a chip in the line's top right corner, and its menu */
+.wait-chip {
+  position: absolute; top: 7px; right: 9px; z-index: 24;
+  display: inline-flex; align-items: center; gap: 8px; max-width: 60%;
+  padding: 3px 10px; min-height: 26px; border-radius: 999px;
+  background: var(--surface); border: 1.5px dashed #B9AEC4;
+  font-size: 13px; font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden;
+}
+.wait-chip:hover { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse) { .wait-chip { min-height: 32px; padding: 4px 13px; } }
+.wait-note { display: inline-flex; align-items: center; gap: 5px; }
+.wait-note i { width: 9px; height: 15px; border-radius: 3px; background: var(--c, #9487A2); }
+.wait-popover { width: 236px; }
+.wait-list { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 2px 0 12px; font-size: 15px; font-weight: 700; color: var(--ink); }
+.wait-acts { display: flex; flex-direction: column; gap: 7px; }
+.wait-acts .btn { justify-content: center; width: 100%; }
 .popover.show { display: block; }
 .popover.pinned {
   left: 10px !important; right: 10px !important; width: auto !important;
@@ -2452,6 +2469,13 @@ body.capturing:not(.capture-colour) .notation-line::after,
 body.capturing.colors-inactive .notation-line::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--hairline); border-radius: inherit; pointer-events: none; }
 body.capturing:not(.capture-colour) .notation-line::after { border-color: #e6e6e6; }
 body.capturing:not(.capture-colour) .line-label { background: #f2f2f2; }
+/* The same fault slanted the shading on a joined block's rounded end, so in
+   a picture the seams between joined blocks are two plain 1px strips. */
+body.capturing .notes-container > .harmony-stack:not(:only-child) .note { box-shadow: none !important; }
+body.capturing .notes-container > .harmony-stack:not(:only-child):not(.first-on) .note::before,
+body.capturing .notes-container > .harmony-stack:not(:only-child):not(.last-on) .note::after { content: ''; position: absolute; top: 0; bottom: 0; width: 1px; pointer-events: none; }
+body.capturing .notes-container > .harmony-stack:not(:only-child):not(.first-on) .note::before { left: 0; background: rgba(0,0,0,.1); }
+body.capturing .notes-container > .harmony-stack:not(:only-child):not(.last-on) .note::after { right: 0; background: rgba(255,255,255,.4); }
 
 /* ============================================================
    RESPONSIVE — the family's breakpoints. Both bars stay one row on a
@@ -4018,13 +4042,15 @@ body.rp-no-circles .rhythm-page .rp-measure,
 body.notes-locked .rhythm-page .rp-measure,
 body.rhythm-fixed .rhythm-page .rp-measure { padding-top: 26px; }
 /* the cycle's first step: the notes in ink (the words and the circles keep their colours) */
-body.rp-mono .rhythm-page .rp-notes .engraving g[data-a] .head { fill: var(--ink); }
+body.rp-mono .rhythm-page .rp-notes .engraving g[data-a]:not(.open) .head { fill: var(--ink); }
 body.rp-no-circles .rhythm-page .rp-notes,
 body.notes-locked .rhythm-page .rp-notes,
 body.rhythm-fixed .rhythm-page .rp-notes { margin-top: 0; }
 /* the head inside an ink ring, as on the Notation page; --ring (glyph units) is set per picture */
 .rp-notes .engraving g[data-a] .head { fill: var(--c, var(--ink)); stroke: var(--ink); stroke-width: var(--ring, 20); stroke-linejoin: round; }
 .rp-notes .engraving g.block { opacity: .55; }
+/* a beat with no pitch chosen yet (flow.js R2): grey, whatever the colours */
+.rp-notes .engraving g[data-a].open .head { fill: #CFC7D8; stroke: #8B7F99; }
 
 /* the words, each under the slot its note starts on */
 .rp-words {
@@ -4184,7 +4210,7 @@ body.capturing #part-strip { display: none; }
 .pr-ev.sounding .head, .pr-ev.sounding .pm-block { stroke: var(--sound); stroke-width: 90; }
 .pr-ev.sounding .pm-block { stroke-width: 2.5; }
 .pr-ev.sounding { filter: drop-shadow(0 0 4px rgba(156,22,142,.6)); }
-body.staff-mono .part-row .head { fill: var(--ink); }
+body.staff-mono .part-row .head:not(.open) { fill: var(--ink); }
 .part-tail { width: 100%; padding: 6px 20px 14px; margin-top: 4px; border-radius: 12px; background: #f5f5f5; }
 .part-tail .part-row { margin-top: 6px; }
 body.page-rhythm .part-tail { display: none; }

@@ -684,8 +684,8 @@
 
   /* A. what they can change in the music: ON = theirs */
   const SV_MUSIC = [
-    { k: 'pitchLocked',  name: 'Pitch',  desc: 'Which note: the Pitch page blocks, the letter and arrow keys that write notes, ♯ ♭, harmony, connected notes, the clef, Create Key Change' },
-    { k: 'rhythmLocked', name: 'Rhythm', desc: 'Note lengths and rests: the value circles, Dotted, Tie, Rest, the Rhythm page circles, adding notes without words, the time signature' },
+    { k: 'pitchLocked',  name: 'Pitch',  desc: 'Which note: the Pitch page blocks, the letter and arrow keys that write notes, ♯ ♭, harmony, the clef, Create Key Change. With Rhythm on too, adding and deleting notes (+ and ×)' },
+    { k: 'rhythmLocked', name: 'Rhythm', desc: 'Note lengths and rests: the value circles, Dotted, Tie, Rest, the Rhythm page circles, the time signature. Off, they can change the pitches but not add or delete any' },
     { k: 'chordsLocked', name: 'Chords', desc: 'Changing the chords. Off, they still see and hear them' },
     { k: 'wordsLocked',  name: 'Lyrics', desc: 'Typing words: tap or double-click a word. With Pitch and Rhythm on too, the Lyrics editor and Split into syllables (they can add notes)' }
   ];
@@ -1119,8 +1119,8 @@
      pristine copy; in a preview, the page) in what nothing else they may do
      can move: the words (wordsLocked: none new or changed — with the rhythm
      theirs, a bar taken out on the Rhythm page can take its words with it,
-     so fewer is allowed then); each note's length, tie and rest, and the
-     time signature (rhythmLocked; a block counts as the beat, as it sounds);
+     so fewer is allowed then); where each note starts and how long it
+     is, and the time signature (rhythmLocked; a block counts as the beat, as it sounds);
      with the whole melody fixed, each note's pitches and key changes too
      (pitch alone is not checked: a rhythm change may rightly turn a note
      into a rest, or repeat it); the chords on the music, when the chords,
@@ -1134,7 +1134,6 @@
     const syls = s => [].concat(...lines(s).map(l => l.syllables || []));
     const cols = s => [].concat(...syls(s).map(sy => sy.cols || []));
     const isRest = c => (c.notes || []).length > 0 && c.notes.every(n => n.rest);
-    const beat = s => SW.meters.byId(s.meter || SW.meters.DEFAULT).beatValue;
     const same = f => ui.stableStringify(f(was)) === ui.stableStringify(f(now));
     const words = s => syls(s).map(sy => String(sy.text || '').trim()).filter(x => x && x !== '-');
     if (t.wordsLocked) {
@@ -1143,7 +1142,11 @@
       b.forEach(w => { while (i < a.length && a[i] !== w) i++; i++; });       // b in a's order, none new
       if (t.rhythmLocked ? a.join('\n') !== b.join('\n') : i > a.length) out.push('the words');
     }
-    if (t.rhythmLocked && !same(s => [s.meter || '', cols(s).map(c => [c.v || beat(s), !!c.tie, isRest(c)])])) out.push('the rhythm');
+    // the beats themselves, line by line — where each sound starts and how long it is (flow.js onsets). A pitch that waits
+    // for a beat is none, and it is no matter how a length is written: moving the pitches along rewrote one (2026-12-26:
+    // a pitch deleted and one put back, and the student's own file was refused)
+    const beats = s => lines(s).map(l => (l.syllables ? SW.flow.onsets(l).filter(o => !o.rest && !o.silent).map(o => [o.start, o.ticks]) : []));
+    if (t.rhythmLocked && !same(s => [s.meter || '', beats(s)])) out.push('the rhythm');
     if (t.pitchLocked && t.rhythmLocked && !same(s => cols(s).map(c => [c.key || '', isRest(c) ? [] : (c.notes || []).map(n => [n.n, n.acc && n.acc !== 'natural' ? n.acc : ''])]))) out.push('the notes');
     if (t.chordsLocked && t.rhythmLocked && policy.key.locked && !same(s => [s.track || [], syls(s).map(sy => sy.chord || '').filter(Boolean)])) out.push('the chords');
     if (policy.key.locked && was.key !== now.key) out.push('the key');

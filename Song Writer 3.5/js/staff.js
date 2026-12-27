@@ -1587,7 +1587,7 @@
        rests that finish the line's last bar */
     const pieceEv = (ev, pc) => ({
       x: ev.x + pc.dx, value: pc.value, rest: pc.rest, filler: pc.filler, notated: true, beam: null, stack: null,
-      pitches: ev.pitches, info: pc, tiePitches: ev.pitches
+      pitches: ev.pitches, info: pc, tiePitches: ev.pitches, open: ev.open
     });
     const noNames = Object.assign({}, o, { showNames: false });
     const fillerOpacity = S.editing ? 0.38 : 1;
@@ -1788,7 +1788,7 @@
 
     // names (Look → Display Note Names, 2026-10-31): opposite the stem — the letter in its
     // pitch's colour, or the solfège in its place (the glasses drew both, the solfège beyond the letter)
-    if (o.showNames) {
+    if (o.showNames && !ev.open) {
       const above = dir === 'down' || v.base === 'w';
       const pt = above ? ev.pitches[ev.pitches.length - 1] : ev.pitches[0];
       const nm = o.names === 'sol' ? pt.sol.toLowerCase() : pt.name.replace('#', '♯').replace('b', '♭');
@@ -1838,7 +1838,9 @@
     I.heads.forEach(h => {
       const x = ev.x - I.hw / 2 - hx0 + h.dx, y = yOf(h.pt.step);
       // class "head": the Notation page's Colors switch off inks every head from CSS (body.staff-mono)
-      p.push(at(head, x, y, k, 'class="head" fill="' + h.pt.color + '" stroke="' + INK + '" stroke-width="' + ring + '" stroke-linejoin="round"'));
+      // a beat with no pitch chosen yet (flow.js R2: open) is grey, whatever the Colors (style.css path.head.open)
+      p.push(at(head, x, y, k, ev.open ? 'class="head open" fill="#CFC7D8" stroke="#8B7F99" stroke-width="' + ring + '" stroke-linejoin="round"'
+        : 'class="head" fill="' + h.pt.color + '" stroke="' + INK + '" stroke-width="' + ring + '" stroke-linejoin="round"'));
     });
     return p.join('');
   }

@@ -46,6 +46,8 @@
                   syllables: [ { text: 'Twin', chord: 'I',
                                  hy: true,                     // the word goes on in the next syllable (WORDS IN SYLLABLES)
                                  cols: [ { v: 'h',             // omitted = a block
+                                           // wait: true — a pitch with no beat yet; open: true — a beat
+                                           // with no pitch chosen (flow.js TWO SEQUENCES)
                                            notes: [ { n: 'do', acc: 'sharp', rest: true } ] } ] } ] } ] }
 
    TEXT FORMAT (1.0's, extended; a 1.0 song parses unchanged)
@@ -113,8 +115,16 @@
      whether auto-save lets it through). 1.0 called saveCurrentSongToLibrary
      at exactly these points; this is that call. */
   function changed(reason) {
+    // on the Pitch page the rhythm stays as it was while the pitches change (THE PITCH PAGE)
+    if (stringing) {
+      const s = stringing;
+      stringing = null;
+      SW.flow.restring(s.line, s.was);
+    }
+    if (SW.flow) notationContainer.querySelectorAll('.notation-line').forEach(l => SW.flow.settle(l));
     // on the Pitch page a word's syllables sit together (WORDS IN SYLLABLES) — once the typing is done
     if (!currentlyEditingText && !isAdvancingToNext) joinWords();
+    fitColumns();
     writeBlocksHere();                                  // on Notation a new note is a quarter — part of this edit (NOTATION WRITES ITS BLOCKS)
     SW.bus.emit('score:changed', { reason: reason || 'edit' });
     if (SW.library) SW.library.save();
@@ -130,7 +140,8 @@
      THE DEFAULT (the user, 2026-11-03): with no value a note is a quarter
      and with no pitch it is do — so Notation has notes from the beginning,
      whatever the lock or the lesson says (writing the default changes
-     nothing the song means). The Pitch page keeps its blocks. */
+     nothing the song means). The Pitch page keeps its blocks. A pitch
+     waiting for a beat is not a block: it is written when it has one. */
   function onNotation() {
     const b = document.body.classList;
     return b.contains('show-staff') && !b.contains('page-rhythm');
@@ -140,7 +151,7 @@
     const id = SW.meters.byId(S.meter).beatValue;
     let n = 0;
     notationContainer.querySelectorAll('.harmony-stack').forEach(st => {
-      if (isNotated(st)) return;
+      if (isNotated(st) || st.dataset.wait) return;
       applyStackValue(st, id);
       n++;
     });
@@ -159,8 +170,9 @@
 
   /* ================= UTILITY ================= */
   function getAllSyllables() { return notationContainer.querySelectorAll('.syllable'); }
+  /* the columns the page shows: on Pitch one a pitch, elsewhere every one with a beat (fitColumns) */
   function getAllHarmonyStacks() {
-    const stacks = Array.from(notationContainer.querySelectorAll('.harmony-stack'));
+    const stacks = Array.from(notationContainer.querySelectorAll('.harmony-stack:not(.off)'));
     if (stacks.length > 0) return stacks;
     return Array.from(notationContainer.querySelectorAll('.note'));
   }
@@ -381,6 +393,29 @@
     const n = getActiveNote();
     return n ? inKeyOf(n, () => solfegeKeyIn(key)) : solfegeKeyIn(key);
   }
+  /* ONE SOUND, ONE PITCH (2026-12-26, the user: "even if as a rhythm or
+     notation it's a tied note — in Pitch, it will just be one"). A tie's
+     columns hold one pitch, so whatever is done to the pitch of one is done
+     to them all, on every page: ↑ on a tied note used to move its first
+     column alone, which broke the tie and left a note nobody wrote. `held`
+     is asked before the change (the tie is found by its pitches), `carry`
+     after it. A beat with no pitch chosen (flow.js: open) has one now. */
+  function held(note) {
+    const st = note && note.closest('.harmony-stack');
+    return st && SW.flow ? SW.flow.soundStacks(st).filter(x => x !== st) : [];
+  }
+  function carry(note, others) {
+    const st = note.closest('.harmony-stack');
+    if (!st) return;
+    delete st.dataset.open;
+    others.forEach(o => {
+      delete o.dataset.open;
+      o.querySelectorAll('.note').forEach(n => n.remove());
+      st.querySelectorAll('.note').forEach(n => o.appendChild(createNoteElement(M.noteClassOf(n) || 'do', getAccidentalFromNote(n), n.classList.contains('rest-note'), memoryOf(n))));
+      updateHarmonyStackVisuals(o);
+    });
+  }
+
   function solfegeKeyIn(key) {
     if (!S.editing || currentNoteIndex < 0) return false;
     const noteClass = M.solfegeKeyMap[String(key).toLowerCase()];
@@ -402,6 +437,7 @@
       const sc = M.scaleOf();
       SW.ui.toast(noteToSolfege[noteClass] + ' is not in ' + (sc ? sc.name : 'this scale') + ' — written as an outside note');
     }
+    const others = held(activeNote);
     setNotePitch(activeNote, noteClass, acc);
     rewrite(activeNote);
     syncAccidentalToggle(activeNote);
@@ -409,6 +445,7 @@
     if (restTakesPitch(activeNote)) return true;           // its line was drawn anew
     const harmonyStack = activeNote.closest('.harmony-stack');
     if (harmonyStack) updateHarmonyStackVisuals(harmonyStack);
+    carry(activeNote, others);
     const idx = Array.from(getAllNotes()).indexOf(activeNote);
     if (idx >= 0) currentNoteIndex = idx;
     updateLineHeight(activeNote.closest('.notation-line'));
@@ -455,6 +492,7 @@
     const next = up
       ? (steps.find(n => n.midi > cur) || steps[0])
       : (steps.slice().reverse().find(n => n.midi < cur) || steps[steps.length - 1]);
+    const others = held(noteElement);
     setNotePitch(noteElement, next.nc, next.acc);
     rewrite(noteElement);
     syncAccidentalToggle(noteElement);
@@ -464,6 +502,7 @@
     }
     const harmonyStack = noteElement.closest('.harmony-stack');
     if (harmonyStack) updateHarmonyStackVisuals(harmonyStack);
+    carry(noteElement, others);
     const idx = Array.from(getAllNotes()).indexOf(noteElement);
     if (idx >= 0) currentNoteIndex = idx;
     if (playSound !== false) playPitch(noteElement, next.nc, next.acc);
@@ -508,12 +547,14 @@
       if (found) break;
     }
     if (!found) return false;
+    const others = held(note);
     setNotePitch(note, found.nc, found.acc);
     rewrite(note);
     syncAccidentalToggle(note);
     if (restTakesPitch(note)) return true;                 // its line was drawn anew
     const stack = note.closest('.harmony-stack');
     if (stack) updateHarmonyStackVisuals(stack);
+    carry(note, others);
     emitSelection(false);
     changed('pitch');
     return true;
@@ -541,8 +582,10 @@
     if (!S.editing || currentNoteIndex < 0) return;
     const activeNote = getActiveNote();
     if (!activeNote) return;
+    const others = held(activeNote);
     addAccidentalToNote(activeNote, S.accidentalMode);
     remember(activeNote);                      // this scale's version only
+    carry(activeNote, others);
     const noteClass = M.noteClassOf(activeNote);
     if (noteClass && !activeNote.classList.contains('rest-note')) {
       const frequency = A.getModifiedFrequency(noteClass, S.accidentalMode, keyOf(activeNote));
@@ -992,7 +1035,7 @@
     const id = SW.values.isValid(v) ? v : SW.values.DEFAULT;
     let n = 0;
     line.querySelectorAll('.harmony-stack').forEach(st => {
-      if (isNotated(st)) return;
+      if (isNotated(st) || st.dataset.wait) return;
       applyStackValue(st, id);
       n++;
     });
@@ -1075,8 +1118,6 @@
       harmonyStack.style.removeProperty('--stack-h');
       notes.forEach(n => { n.style.zIndex = ''; });
     }
-    const mark = harmonyStack.querySelector('.value-mark');
-    if (mark) harmonyStack.appendChild(mark);
   }
 
   /* A column's note value. A BLOCK has none (data-v absent) and reads as
@@ -1089,29 +1130,18 @@
     return !!(stack && stack.dataset.v && SW.values.isValid(stack.dataset.v));
   }
   /* Write a column (v = a value id, 'q' included) or unwrite it (v = null).
-     The .notated class is what the CSS and the staff read; the value mark
-     inside the block is only shown when the staff is switched off. */
+     The .notated class is what the CSS and the staff read. (The note drawn in
+     a block on the Pitch page is a picture: components/pitch-marks.js.) */
   function applyStackValue(stack, v) {
     if (!stack) return;
-    let mark = stack.querySelector('.value-mark');
     if (!v || !SW.values.isValid(v)) {
       delete stack.dataset.v;
       delete stack.dataset.tie;
       stack.classList.remove('notated');
-      if (mark) mark.remove();
       return;
     }
     stack.dataset.v = v;
     stack.classList.add('notated');
-    if (!mark) {
-      mark = document.createElement('span');
-      mark.className = 'value-mark';
-      mark.setAttribute('aria-hidden', 'true');
-      stack.appendChild(mark);
-    }
-    const allRest = Array.from(stack.querySelectorAll('.note')).every(n => n.classList.contains('rest-note'));
-    mark.innerHTML = SW.engrave.value(v, { height: 18, rest: allRest });
-    mark.title = SW.values.byId(v).name;
   }
 
   /* 1.0's createNewSyllable, with the columns also accepting the 2.0 column
@@ -1134,7 +1164,7 @@
     if (!Array.isArray(columns) || columns.length === 0) return [{ notes: [spec('do')] }];
     return columns.map(col => {
       if (col && !Array.isArray(col) && Array.isArray(col.notes)) {
-        return { v: col.v, tie: col.tie === true, key: col.key, notes: col.notes.length ? col.notes.map(spec) : [spec('do')] };
+        return { v: col.v, tie: col.tie === true, key: col.key, wait: col.wait === true, open: col.open === true, notes: col.notes.length ? col.notes.map(spec) : [spec('do')] };
       }
       if (Array.isArray(col)) return { notes: col.map(spec) };
       return { notes: [spec(col)] };
@@ -1147,7 +1177,7 @@
     const id = SW.values.isValid(v) ? v : SW.values.DEFAULT;
     let n = 0;
     notationContainer.querySelectorAll('.harmony-stack').forEach(st => {
-      if (isNotated(st)) return;
+      if (isNotated(st) || st.dataset.wait) return;
       applyStackValue(st, id);
       n++;
     });
@@ -1163,7 +1193,7 @@
     const id = SW.values.isValid(v) ? v : SW.values.DEFAULT;
     let n = 0;
     notationContainer.querySelectorAll('.harmony-stack').forEach(st => {
-      if (isNotated(st)) return;
+      if (isNotated(st) || st.dataset.wait) return;
       applyStackValue(st, id);
       n++;
     });
@@ -1218,12 +1248,13 @@
     if (!quiet) changed('swing');
   }
 
-  function createNewSyllable(syllableText, columns, chord, hy) {
+  function createNewSyllable(syllableText, columns, chord, hy, mel) {
     const cols = normalizeColumns(columns === undefined ? [[{ n: 'do' }]] : columns);
     const syllableDiv = document.createElement('div');
     syllableDiv.className = 'syllable';
     if (chord) syllableDiv.dataset.chord = chord;
     if (hy) syllableDiv.dataset.hy = '1';               // its word goes on in the next syllable
+    if (mel) syllableDiv.dataset.mel = '1';             // its notes are the word before's (A WORD OVER THE BAR LINE)
 
     // CHORD LANE — component slot, filled by js/components/chord-lane.js
     const slot = document.createElement('div');
@@ -1241,6 +1272,8 @@
       updateHarmonyStackVisuals(stack);
       applyStackValue(stack, col.v);
       if (col.tie && col.v) stack.dataset.tie = '1';
+      if (col.wait) stack.dataset.wait = '1';             // a pitch with no beat yet, a beat with no pitch chosen (flow.js)
+      else if (col.open) stack.dataset.open = '1';
       if (col.key && M.KEYS.indexOf(col.key) !== -1) stack.dataset.key = col.key;   // a key change starts here (js/keys.js)
       notesContainer.appendChild(stack);
     });
@@ -1253,16 +1286,106 @@
     return syllableDiv;
   }
 
+  /* ================= THE PITCH PAGE (2026-12-26) =================
+     The user: "it only records separate pitches … some can stretch multiple
+     pitches over one word, sometimes there will be no words but still pitch
+     … rests will not be represented … I don't want it to connect with the
+     rhythm at all." The song's columns are all still there (the DOM is the
+     working copy of the whole song), but the page shows one block a pitch:
+       • a tie is one block (its first column); a rest is none; a beat with
+         no pitch chosen (flow.js: open) is none
+       • a pitch waiting for a beat is a block like the others
+       • a word with a rest of its own, and a line with no pitch in it at
+         all, show an empty place (.no-pitch): something to tap and give a
+         pitch to
+     The columns not shown are .off (fitColumns); ← →, a tap, the selection
+     and the player's light go to the block that stands for a column
+     (shownFor). On the other pages only the waiting pitches are off.
+
+     THE RHYTHM STAYS (onString). A block added or taken away here changes
+     the string of pitches alone: the line's rhythm is read before the edit
+     and the pitches are poured back into it in changed() (flow.js
+     restring), as one edit. */
+  let stringing = null;                       // { line, was } while a Pitch-page edit is under way
+  function onString(line, fn) {
+    if (!pitchJoined() || !SW.flow || !line || stringing) return fn();
+    const mine = stringing = { line, was: SW.flow.rhythmOf(line) };
+    try { return fn(); } finally { if (stringing === mine) stringing = null; }
+  }
+  const lineOf = el => (el ? el.closest('.notation-line') : null);
+  const activeLine = () => lineOf(currentNoteIndex >= 0 ? getActiveNote() : null);
+  const isOff = st => st.classList.contains('off');
+  /* an element that may be drawn anew by changed(): its syllable (or itself) again, found by its place in the string */
+  function anchor(syl) {
+    const st = syl && ownStacks(syl)[0];
+    const at = st && pitchJoined() && SW.flow ? SW.flow.placeInString(st) : null;
+    return () => {
+      if (!syl || document.contains(syl)) return syl;
+      const now = at && SW.flow.stackInString(at);
+      return now ? now.closest('.syllable') : null;
+    };
+  }
+  function fitColumns(lines) {
+    const pitch = pitchJoined();
+    Array.from(lines || notationContainer.querySelectorAll('.notation-line')).forEach(line => {
+      const stacks = Array.from(line.querySelectorAll('.harmony-stack'));
+      if (!stacks.length) return;
+      let on = null, silent = null;
+      // (most lines are plain notes: nothing to work out)
+      if (pitch && SW.flow && line.querySelector('.harmony-stack[data-tie], .harmony-stack[data-open], .rest-note')) {
+        const p = SW.flow.pitchHeads(line);
+        on = p.heads;
+        silent = p.silent;
+        if (!on.size && !silent.size) silent.add(stacks[0]);           // an empty line keeps a place to start in
+      }
+      const shows = st => (on ? on.has(st) || silent.has(st) : pitch || !st.dataset.wait);
+      stacks.forEach(st => {
+        st.classList.toggle('off', !shows(st));
+        st.classList.toggle('no-pitch', !!silent && silent.has(st));
+        st.classList.remove('first-on', 'last-on');
+      });
+      line.querySelectorAll('.syllable').forEach(syl => {
+        const own = ownStacks(syl).filter(st => !isOff(st));
+        syl.classList.toggle('off', own.length === 0);
+        if (own.length) { own[0].classList.add('first-on'); own[own.length - 1].classList.add('last-on'); }
+      });
+    });
+  }
+  /* The column the page shows for this one: itself, a tie's first, or — for
+     silence and a beat with no pitch — null (`near`: the block before it
+     then, or the first after it). */
+  function shownFor(stack, near) {
+    if (!stack || !isOff(stack)) return stack || null;
+    const head = SW.flow ? SW.flow.soundStacks(stack)[0] : null;
+    if (head && !isOff(head)) return head;
+    if (!near) return null;
+    const all = Array.from(notationContainer.querySelectorAll('.harmony-stack'));
+    const i = all.indexOf(stack);
+    return all.slice(0, i).reverse().find(st => !isOff(st) && lineOf(st) === lineOf(stack)) || all.slice(i).find(st => !isOff(st)) || all.slice(0, i).reverse().find(st => !isOff(st)) || null;
+  }
+  /* a key change on a column that goes stays with the music after it (keys.js REPAIR cannot
+     find it once the line is drawn anew) */
+  function handKeyOn(gone) {
+    const from = gone.find(st => st.dataset.key);
+    if (!from) return;
+    const all = Array.from(lineOf(from).querySelectorAll('.harmony-stack'));
+    const next = all.slice(all.indexOf(from)).find(st => gone.indexOf(st) === -1);
+    if (next && !next.dataset.key) next.dataset.key = from.dataset.key;
+  }
+
   /* ================= CONNECTED NOTES (several on one syllable) ================= */
-  function duplicateCurrentNote() {
+  function duplicateCurrentNote() { return onString(activeLine(), addConnected); }
+  function addConnected() {
     if (!S.editing || !can('connected')) return;
     const activeNote = getActiveNote();
     if (!activeNote) return;
     const parentSyllable = activeNote.closest('.syllable');
     if (!parentSyllable) return;
     // a whole word on the Pitch page counts its syllable's notes, not the word's
-    const held = isJoined(parentSyllable) ? pieceOfStack(activeNote.closest('.harmony-stack')).stacks.length : parentSyllable.querySelectorAll('.note').length;
-    if (held >= 8) {
+    // (and what the page does not show — a held part, a rest — is no note here)
+    const stacksHere = (isJoined(parentSyllable) ? pieceOfStack(activeNote.closest('.harmony-stack')).stacks : ownStacks(parentSyllable)).filter(st => !isOff(st));
+    const count = isJoined(parentSyllable) ? stacksHere.length : stacksHere.reduce((n, st) => n + st.querySelectorAll('.note').length, 0);
+    if (count >= 8) {
       // a full syllable is no reason to stop: the note goes on with a "-" of its own
       if (!can('structure')) {
         SW.ui.toast('Eight connected notes is the most one syllable can hold');
@@ -1317,7 +1440,7 @@
         const own = createNewSyllable('-', [{
           v: currentStack ? currentStack.dataset.v : undefined,
           notes: [{ n: M.noteClassOf(activeNote) || 'do', acc: getAccidentalFromNote(activeNote) }]
-        }]);
+        }], null, false, true);
         if (hostSyllable.dataset.hy) own.dataset.hy = '1';          // the word goes on after it, as before
         hostSyllable.insertAdjacentElement('afterend', own);
         updateLineHeight(line);
@@ -1340,7 +1463,8 @@
     changed('connected');
   }
 
-  function removeCurrentConnectedNote() {
+  function removeCurrentConnectedNote() { return onString(activeLine(), removeConnected); }
+  function removeConnected() {
     if (!S.editing || !can('connected')) return;
     const activeNote = getActiveNote();
     if (!activeNote) return;
@@ -1369,28 +1493,59 @@
      syllable with other notes, the column alone (its word stays, on the
      syllable's notes that are left); a syllable's only note goes with
      its word (deleteSyllable). A tie into it from the column before is
-     let go. The note after it is selected, so × again goes on. */
+     let go. The note after it is selected, so × again goes on.
+     A TIED NOTE IS ONE NOTE (2026-12-26): × on it takes the whole of it —
+     its first column alone left the held part standing as another note. On
+     a held part (Notation) only that part goes, and the note is so much
+     shorter. */
+  const isRestStack = st => Array.from(st.querySelectorAll('.note')).every(n => n.classList.contains('rest-note'));
+  /* what × takes: the columns, and whether the syllable has no other note */
+  function doomedBy(stack) {
+    const chain = SW.flow ? SW.flow.soundStacks(stack) : [stack];
+    const cols = chain[0] === stack ? chain : [stack];
+    const syl = stack.closest('.syllable');
+    const own = ownStacks(syl);
+    // the syllable's other notes: on Pitch the other blocks shown; elsewhere its sounds (or, for a rest, anything else on it)
+    const left = own.filter(st => cols.indexOf(st) === -1 && (pitchJoined() ? !isOff(st) : isRestStack(stack) || !isRestStack(st)));
+    return { cols, whole: chain[0] === stack && !left.length };
+  }
   function deleteNoteState() {
     const note = (S.editing && currentNoteIndex >= 0) ? getActiveNote() : null;
     const syl = note && note.closest('.syllable');
     if (!syl) return { can: false, whole: false };
-    const whole = syl.querySelectorAll('.harmony-stack').length <= 1;
+    const { whole } = doomedBy(note.closest('.harmony-stack'));
     return { can: whole ? can('structure') : can('connected'), whole };
   }
-  function deleteCurrentNote() {
+  function deleteCurrentNote() { return onString(activeLine(), deleteNote); }
+  function deleteNote() {
     const st = deleteNoteState();
     if (!st.can) return;
     const stack = getActiveNote().closest('.harmony-stack');
     const line = stack && stack.closest('.notation-line');
     if (!line) return;
+    const { cols: gone } = doomedBy(stack);
     const cols = Array.from(line.querySelectorAll('.harmony-stack'));
     const before = cols[cols.indexOf(stack) - 1];
-    if (before) delete before.dataset.tie;
-    if (st.whole) { deleteSyllable(); return; }
+    // a held part in the middle of a tie: the tie goes on over it
+    const goesOn = before && before.dataset.tie && stack.dataset.tie && gone.length === 1 && SW.flow.soundStacks(stack).indexOf(before) !== -1;
+    if (before && !goesOn) delete before.dataset.tie;
+    if (st.whole) {
+      // (a tie held over the bar line: its last columns stand on a "-" after the word)
+      const syl = stack.closest('.syllable');
+      handKeyOn(gone);
+      gone.filter(x => !syl.contains(x)).forEach(x => { const s2 = x.closest('.syllable'); x.remove(); if (!ownStacks(s2).length) s2.remove(); });
+      deleteSyllable();
+      return;
+    }
     const syl = stack.closest('.syllable');
-    const stacks = Array.from(syl.querySelectorAll('.harmony-stack'));
-    const i = stacks.indexOf(stack);
-    const next = stacks[i + 1] || stacks[i - 1];
+    // on the Pitch page the columns not shown go with the block they belong to: the rhythm is put back whole (restring)
+    const stacks = ownStacks(syl);
+    const at = stacks.indexOf(stack);
+    if (pitchJoined()) for (let j = at + 1; j < stacks.length && isOff(stacks[j]); j++) if (gone.indexOf(stacks[j]) === -1) gone.push(stacks[j]);
+    const left = stacks.filter(x => gone.indexOf(x) === -1);
+    const next = left.find(x => stacks.indexOf(x) > at) || left[left.length - 1];
+    handKeyOn(gone);
+    gone.slice(1).forEach(x => { const s2 = x.closest('.syllable'); x.remove(); if (s2 !== syl && !ownStacks(s2).length) s2.remove(); });
     foldWord(stack);
     stack.remove();
     refreshJoined(syl);
@@ -1473,8 +1628,10 @@
     else if (steps[at].midi > cur) at -= 1;          // outside the scale: count from just below
     const target = steps[at + 2] || steps[0];
     const newNote = createNoteElement(target.nc, target.acc, false);   // a scale note: nothing to remember
+    const others = held(activeNote);
     harmonyStack.appendChild(newNote);
     updateHarmonyStackVisuals(harmonyStack);
+    carry(newNote, others);
     updateLineHeight(harmonyStack.closest('.notation-line'));
     setNoteAsActive(newNote, false);
     soundColumn(harmonyStack.querySelector(".note"));
@@ -1491,8 +1648,10 @@
     if (notes.length <= 1) return;
     const i = notes.indexOf(activeNote);
     const nextActive = i > 0 ? notes[i - 1] : notes[i + 1];
+    const others = held(activeNote);
     activeNote.remove();
     updateHarmonyStackVisuals(harmonyStack);
+    if (nextActive) carry(nextActive, others);
     updateLineHeight(harmonyStack.closest('.notation-line'));
     if (nextActive) {
       setNoteAsActive(nextActive, false);
@@ -1508,8 +1667,9 @@
     const active = (S.editing && currentNoteIndex >= 0) ? getActiveNote() : null;
     const syl = active && active.closest('.syllable');
     if (!syl) return { canAdd: false, canRemove: false, count: 0 };
-    const stacks = syl.querySelectorAll('.harmony-stack').length;
-    const total = syl.querySelectorAll('.note').length;
+    const shownHere = ownStacks(syl).filter(st => !isOff(st));
+    const stacks = shownHere.length;
+    const total = shownHere.reduce((n, st) => n + st.querySelectorAll('.note').length, 0);
     return { canAdd: can('connected') && total < 8 && stacks < 8, canRemove: can('connected') && stacks > 1, count: stacks };
   }
   function harmonyState() {
@@ -1523,7 +1683,23 @@
     if (!S.editing || currentNoteIndex < 0 || !can('rest')) return;
     const activeNote = getActiveNote();
     if (!activeNote) return;
+    // one part of a tied note goes quiet: the note is what is left of it, still one note (flow.js restPart)
+    if (!activeNote.classList.contains('rest-note') && SW.flow && SW.flow.soundStacks(activeNote.closest('.harmony-stack')).length > 1) {
+      SW.flow.restPart(activeNote.closest('.harmony-stack'));
+      return;
+    }
+    // only the rhythm may change here: a beat taken or given, the pitches as they are (flow.js THE RHYTHM ALONE)
+    if (SW.flow && SW.flow.rhythmAlone()) {
+      const did = SW.flow.turnRest(activeNote.closest('.harmony-stack'));
+      if (did !== null) {
+        const now = getActiveNote();
+        if (did && now && !now.classList.contains('rest-note')) soundNote(now);
+        if (!did) SW.ui.toast(SW.flow.emptied() ? 'This is the line\'s only note — delete the line in Edit instead' : 'Every note of this line is placed — this lesson keeps to the notes it has');
+        return;
+      }
+    }
     const isRest = activeNote.classList.toggle('rest-note');
+    delete activeNote.closest('.harmony-stack').dataset.open;
     const noteClass = M.noteClassOf(activeNote) || 'do';
     if (isRest) {
       activeNote.style.backgroundColor = '';
@@ -1559,7 +1735,8 @@
     if (!S.editing || !SW.flow) return false;
     const note = getActiveNote();
     if (!note || !note.classList.contains('rest-note')) return false;
-    if (!SW.flow.noteOnRest(note.closest('.harmony-stack'))) return false;
+    const stack = note.closest('.harmony-stack');
+    if (!(SW.flow.rhythmAlone() ? SW.flow.restAtEnd(stack) && SW.flow.turnRest(stack) : SW.flow.noteOnRest(stack))) return false;
     const now = getActiveNote();
     if (now) soundNote(now);
     return true;
@@ -1600,6 +1777,11 @@
      (the selected syllable's `hy`) it is a syllable of that word too;
      opts.fresh (typing on past the song's end): a word of its own. */
   function addSyllableAfterCurrent(opts) {
+    if (S.editing) syncSelection();
+    const at = getAllSyllables()[currentSyllableIndex];
+    return onString(lineOf(at) || notationContainer.querySelector('.notation-line:last-child'), () => addSyllable(opts));
+  }
+  function addSyllable(opts) {
     if (!S.editing || !can('structure')) return;
     syncSelection();
     const syllables = getAllSyllables();
@@ -1628,11 +1810,16 @@
     else targetLine.appendChild(newSyllable);
     updateLineHeight(targetLine);
     setSyllableAsActive(newSyllable);
+    const again = anchor(newSyllable);
     changed('syllable');
-    return newSyllable;
+    return again();                                        // (the Pitch page may have drawn the line anew)
   }
 
   function deleteSyllable() {
+    syncSelection();
+    return onString(lineOf(getAllSyllables()[currentSyllableIndex]), dropSyllable);
+  }
+  function dropSyllable() {
     syncSelection();
     if (!S.editing || currentSyllableIndex < 0 || !can('structure')) return;
     const syllables = getAllSyllables();
@@ -1644,6 +1831,7 @@
     // a word's last syllable gone: the one before it ends the word now
     const before = syllables[currentSyllableIndex - 1];
     if (before && before.dataset.hy && !doomed.dataset.hy) delete before.dataset.hy;
+    handKeyOn(ownStacks(doomed));
     doomed.remove();
     if (parentLine && parentLine.querySelectorAll('.syllable').length === 0) {
       /* the line's last note gone: the line goes, in every part (bug report
@@ -1664,6 +1852,7 @@
     } else if (parentLine) {
       updateLineHeight(parentLine);
     }
+    if (pitchJoined()) fitColumns();
     const remaining = getAllNotes();
     if (remaining.length === 0) {
       currentNoteIndex = -1;
@@ -1835,10 +2024,12 @@
     host.dataset.hy = '1';                     // the hyphen between the two halves
     const first = created.querySelector('.note');
     if (first) setNoteAsActive(first, false);
+    const again = anchor(created);
     changed('words');
     setTimeout(() => {
       isAdvancingToNext = false;
-      const t = created.querySelector('.text');
+      created = again();
+      const t = created && created.querySelector('.text');
       if (!t || !document.contains(t)) return;
       startTextEdit(t);
       const inp = created.querySelector('.text-input');
@@ -1933,8 +2124,8 @@
     return document.contains(last) ? last : syllable;
   }
 
-  function finishTextEdit() {
-    if (!currentlyEditingText) return;
+  function finishTextEdit() { return currentlyEditingText ? onString(lineOf(currentlyEditingText), endTextEdit) : undefined; }
+  function endTextEdit() {
     const syllable = currentlyEditingText.closest('.syllable');
     closeInput(syllable);
     syllable.classList.remove('editing');
@@ -1944,21 +2135,24 @@
     changed('words');
   }
 
-  function finishTextEditAndAdvance() {
-    if (!currentlyEditingText) return;
-    const syllables = getAllSyllables();
+  function finishTextEditAndAdvance() { return currentlyEditingText ? onString(lineOf(currentlyEditingText), advanceTextEdit) : undefined; }
+  function advanceTextEdit() {
+    const syllables = Array.from(getAllSyllables()).filter(s => !s.classList.contains('off'));
     isAdvancingToNext = true;
     const syllable = currentlyEditingText.closest('.syllable');
     // the word may now span several syllables (wa-ter-mel-on typed): go on after the last of them
     const last = closeInput(syllable);
     syllable.classList.remove('editing');
-    const now = Array.from(getAllSyllables());
-    const at = document.contains(last) ? now.indexOf(last) : currentEditingIndex;
-    const currentSyllable = now[at] || syllables[currentEditingIndex];
-    const nextIndex = at + 1;
+    // (the syllables the page shows: on Pitch the word after a rest is the next one)
+    let now = Array.from(getAllSyllables()).filter(s => !s.classList.contains('off'));
+    let currentSyllable = document.contains(last) ? last : now[currentEditingIndex] || syllables[currentEditingIndex];
+    const again = anchor(currentSyllable);
     currentlyEditingText = null;
     currentEditingIndex = -1;
     changed('words');
+    currentSyllable = again() || currentSyllable;
+    now = Array.from(getAllSyllables()).filter(s => !s.classList.contains('off'));
+    const nextIndex = now.indexOf(currentSyllable) + 1;
 
     if (nextIndex < now.length) {
       const next = now[nextIndex];
@@ -1980,12 +2174,12 @@
     }
   }
 
-  function finishTextEditAndGoBack() {
-    if (!currentlyEditingText) return;
-    const syllables = getAllSyllables();
-    const previousIndex = currentEditingIndex - 1;
-    isAdvancingToNext = true;
+  function finishTextEditAndGoBack() { return currentlyEditingText ? onString(lineOf(currentlyEditingText), backTextEdit) : undefined; }
+  function backTextEdit() {
     const syllable = currentlyEditingText.closest('.syllable');
+    const syllables = Array.from(getAllSyllables()).filter(s => s === syllable || !s.classList.contains('off'));
+    const previousIndex = syllables.indexOf(syllable) - 1;
+    isAdvancingToNext = true;
     const input = syllable.querySelector('.text-input');
 
     // 1.0: backspace on a bare "-" removes the syllable itself (but a
@@ -2020,11 +2214,12 @@
     syllable.classList.remove('editing');
     currentlyEditingText = null;
     currentEditingIndex = -1;
+    const again = anchor(syllables[previousIndex]);
     changed('words');
 
     if (previousIndex >= 0 && previousIndex < syllables.length) {
-      const prev = syllables[previousIndex];
-      const prevText = prev.querySelector('.text');
+      const prev = again();
+      const prevText = prev && prev.querySelector('.text');
       if (prevText) {
         scrollToSyllable(prev);
         setTimeout(() => {
@@ -2070,6 +2265,13 @@
          joined word as the syllables it holds, so nothing else ever sees
          the difference. Only within a line: a word that runs on into the
          next line keeps its hyphen at the line's end.
+       • A WORD OVER THE BAR LINE (2026-12-26). A word's notes that start
+         in a later bar stand on a "-" syllable of their own, so the staff
+         can begin a row there (splitAtBarLines). That is the bar lines'
+         doing, and the Pitch page has none: those "-" are marked `mel`
+         (data-mel — "these notes are the word before's"), and Pitch shows
+         them on their word, as one. A "-" that is given a word is a
+         syllable like any other.
      Ways in: the Write window's Split into syllables (syllable-review.js
      → wordsToScore); a hyphen typed in a word (wa-ter puts each syllable
      on a note, adding notes like + Note Only when the word has too few;
@@ -2081,12 +2283,12 @@
   const shown = t => (t && t !== '-' ? t : '');
   let joinedPage = null;                    // the page the words were last laid out for
 
-  /* a joined word's syllables: [{ text, chord, stacks }] */
+  /* a joined word's syllables: [{ text, chord, mel, stacks }] */
   function piecesOf(syl) {
     const out = [];
     ownStacks(syl).forEach((st, i) => {
       if (i === 0 || st.dataset.w !== undefined) {
-        out.push({ text: st.dataset.w !== undefined ? st.dataset.w : '-', chord: (i === 0 ? syl.dataset.chord : st.dataset.pchord) || null, stacks: [] });
+        out.push({ text: st.dataset.w !== undefined ? st.dataset.w : '-', chord: (i === 0 ? syl.dataset.chord : st.dataset.pchord) || null, mel: i > 0 && !!st.dataset.mel && st.dataset.w === '-', stacks: [] });
       }
       out[out.length - 1].stacks.push(st);
     });
@@ -2102,17 +2304,21 @@
     return all[all.indexOf(syl) - 1] || null;
   }
 
-  /* Pitch: every run of syllables joined by hyphens in a line becomes one word */
+  /* the word goes on after piece k (a syllable of it follows, not only its own notes over the bar line) */
+  const goesOnAfter = (pieces, k, syl) => pieces.slice(k + 1).some(p => !p.mel) || !!syl.dataset.hy;
+
+  /* Pitch: every run of syllables joined by hyphens (or a word and its notes over the bar line) in a line becomes one word */
   function joinWords(lines) {
     if (!pitchJoined()) return false;
     let any = false;
     Array.from(lines || notationContainer.querySelectorAll('.notation-line')).forEach(line => {
       const syls = Array.from(line.querySelectorAll(':scope > .syllable'));
       for (let i = 0; i < syls.length - 1; i++) {
-        if (!syls[i].dataset.hy || syls[i].classList.contains('editing')) continue;
+        const goes = k => !!syls[k + 1] && (!!syls[k].dataset.hy || isMel(syls[k + 1]));
+        if (!goes(i) || syls[i].classList.contains('editing')) continue;
         const rest = [];
         let j = i;
-        while (j + 1 < syls.length && syls[j].dataset.hy && !syls[j + 1].classList.contains('editing')) rest.push(syls[++j]);
+        while (goes(j) && !syls[j + 1].classList.contains('editing')) rest.push(syls[++j]);
         if (!rest.length) continue;
         mergeWord(syls[i], rest);
         any = true;
@@ -2122,12 +2328,17 @@
     if (any) resyncSelection();
     return any;
   }
+  function isMel(syl) {
+    const t = syl.querySelector('.text');
+    return !!syl.dataset.mel && !!t && t.textContent.trim() === '-';
+  }
   function mergeWord(head, rest) {
     const mark = (syl, isHead) => {
       const st = ownStacks(syl)[0];
       if (!st) return;
       if (!isJoined(syl)) { const t = syl.querySelector('.text'); st.dataset.w = t ? t.textContent : '-'; }
       if (!isHead && syl.dataset.chord) st.dataset.pchord = syl.dataset.chord;
+      if (!isHead && isMel(syl)) st.dataset.mel = '1';
     };
     mark(head, true);
     const box = head.querySelector('.notes-container');
@@ -2142,21 +2353,20 @@
   function splitJoined(syl) {
     if (!isJoined(syl)) return syl;
     const pieces = piecesOf(syl);
-    const goesOn = !!syl.dataset.hy;
+    const hy = pieces.map((p, k) => goesOnAfter(pieces, k, syl));
     syl.classList.remove('joined');
-    ownStacks(syl).forEach(st => { delete st.dataset.w; delete st.dataset.pchord; });
+    ownStacks(syl).forEach(st => { delete st.dataset.w; delete st.dataset.pchord; delete st.dataset.mel; });
     syl.querySelector('.text').textContent = pieces[0].text;
     let at = syl;
-    pieces.slice(1).forEach(p => {
-      const s = createNewSyllable(p.text, undefined, p.chord);
+    if (hy[0]) syl.dataset.hy = '1'; else delete syl.dataset.hy;
+    pieces.slice(1).forEach((p, k) => {
+      const s = createNewSyllable(p.text, undefined, p.chord, hy[k + 1], p.mel);
       const box = s.querySelector('.notes-container');
       box.innerHTML = '';
       p.stacks.forEach(st => box.appendChild(st));
-      at.dataset.hy = '1';
       at.after(s);
       at = s;
     });
-    if (at !== syl) { if (goesOn) at.dataset.hy = '1'; else delete at.dataset.hy; }
     const line = syl.closest('.notation-line');
     if (line) line.querySelectorAll(':scope > .row-break').forEach(b => b.remove());
     return at;
@@ -2175,6 +2385,13 @@
     joinedPage = pg;
     if (currentlyEditingText) finishTextEdit();
     if (pg === 'pitch') joinWords(); else splitWords();
+    fitColumns();
+    // the selection on a column this page shows (a rest, or a held note, was selected on Notation)
+    const st = currentNoteIndex >= 0 && getActiveNote() ? getActiveNote().closest('.harmony-stack') : null;
+    if (st && isOff(st)) {
+      const to = shownFor(st, true);
+      if (to) setNoteAsActive(to.querySelector('.note'), false); else enterDeselectedState(null);
+    }
   }
   /* syllables were gathered or parted: the selected note is the same, its syllable may not be */
   function resyncSelection() {
@@ -2200,7 +2417,7 @@
     unjoin(syl, pieces[0].text);
   }
   function unjoin(syl, text) {
-    ownStacks(syl).forEach(st => { delete st.dataset.w; delete st.dataset.pchord; });
+    ownStacks(syl).forEach(st => { delete st.dataset.w; delete st.dataset.pchord; delete st.dataset.mel; });
     syl.classList.remove('joined');
     if (text !== undefined) syl.querySelector('.text').textContent = text || '-';
   }
@@ -2269,19 +2486,33 @@
      keeps the notes they were on), the last with every note left. */
   function setPieces(syl, pieces) {
     const old = isJoined(syl) ? piecesOf(syl) : null;
-    let stacks = ownStacks(syl);
+    // (one a sound: a tie's held part, and a rest, take no syllable of their own)
+    const soundsOf = () => {
+      const seen = new Set();
+      return ownStacks(syl).filter(st => {
+        if (seen.has(st)) return false;
+        (SW.flow ? SW.flow.soundStacks(st) : [st]).forEach(x => seen.add(x));
+        return !isRestStack(st);
+      });
+    };
+    let stacks = soundsOf();
+    if (!stacks.length) stacks = ownStacks(syl).slice(0, 1);
     while (stacks.length < pieces.length && can('connected')) {
-      stacks[stacks.length - 1].after(copyStack(stacks[stacks.length - 1]));
-      stacks = ownStacks(syl);
+      const last = stacks[stacks.length - 1];
+      const end = (SW.flow ? SW.flow.soundStacks(last) : [last]).filter(x => syl.contains(x)).pop() || last;
+      end.after(copyStack(last));
+      stacks = soundsOf();
     }
     // no notes to be had (a lesson holds the melody): the last note keeps the rest of the word
     if (stacks.length < pieces.length) pieces = pieces.slice(0, stacks.length - 1).concat([pieces.slice(stacks.length - 1).join('-')]);
     if (pieces.length === 1) { unjoin(syl, pieces[0]); return syl; }
-    const starts = old && old.length === pieces.length ? old.map(p => stacks.indexOf(p.stacks[0])) : pieces.map((p, i) => i);
-    stacks.forEach(st => { delete st.dataset.w; });
+    const all = ownStacks(syl);
+    const starts = old && old.length === pieces.length ? old.map(p => p.stacks[0]) : pieces.map((p, i) => stacks[i]);
+    all.forEach(st => { delete st.dataset.w; });
     pieces.forEach((p, i) => {
-      stacks[starts[i]].dataset.w = p;
-      if (i > 0 && stacks[starts[i] - 1]) delete stacks[starts[i] - 1].dataset.tie;    // a new syllable is a new attack
+      starts[i].dataset.w = p;
+      const before = all[all.indexOf(starts[i]) - 1];
+      if (i > 0 && before) delete before.dataset.tie;    // a new syllable is a new attack
     });
     syl.classList.add('joined');
     syl.querySelector('.text').textContent = joinedText(syl);
@@ -2546,6 +2777,13 @@
 
   function setNoteAsActive(noteElement, playSound) {
     if (!noteElement) return;
+    // a column the page does not show (THE PITCH PAGE): the block that stands for it
+    const at = noteElement.closest('.harmony-stack');
+    if (at && isOff(at)) {
+      const to = shownFor(at, true);
+      if (!to) return;
+      noteElement = to.querySelector('.note');
+    }
     const notes = Array.from(getAllNotes());
     const newIndex = notes.indexOf(noteElement);
     if (newIndex < 0) return;
@@ -2565,7 +2803,7 @@
       parentSyllable.classList.add('highlighted');
       // 2.5: is the selected column the one the word belongs to (its first)?
       const stack = noteElement.closest('.harmony-stack');
-      parentSyllable.classList.toggle('sel-own', !!stack && parentSyllable.querySelector('.notes-container > .harmony-stack') === stack);
+      parentSyllable.classList.toggle('sel-own', !!stack && parentSyllable.querySelector('.notes-container > .harmony-stack:not(.off)') === stack);
       scrollToSyllable(parentSyllable);
     }
     if (playSound !== false) soundColumn(noteElement);
@@ -2576,7 +2814,7 @@
 
   function setSyllableAsActive(syllable) {
     if (!syllable) return;
-    const notes = syllable.querySelectorAll('.note');
+    const notes = syllable.querySelectorAll('.harmony-stack:not(.off) .note');
     if (notes.length > 0) setNoteAsActive(notes[0], true);
   }
 
@@ -2674,7 +2912,7 @@
   function handleSyllableClick(syllable) {
     const activeNote = getActiveNote();
     if (activeNote && activeNote.closest('.syllable') === syllable) return;
-    const notes = syllable.querySelectorAll('.note');
+    const notes = syllable.querySelectorAll('.harmony-stack:not(.off) .note');
     if (notes.length > 0) setNoteAsActive(notes[0], true);
   }
 
@@ -2864,7 +3102,8 @@
         pieces.forEach((p, k) => {
           const sy = { text: p.text };
           if (p.chord) sy.chord = p.chord;
-          if (k < pieces.length - 1 || syl.dataset.hy) sy.hy = true;
+          if (goesOnAfter(pieces, k, syl)) sy.hy = true;
+          if (p.mel) sy.mel = true;
           sy.cols = p.stacks.map(readColumn);
           syllables.push(sy);
         });
@@ -2874,6 +3113,7 @@
       const sy = { text: text ? text.textContent : '-' };
       if (syl.dataset.chord) sy.chord = syl.dataset.chord;
       if (syl.dataset.hy) sy.hy = true;                      // the word goes on in the next syllable
+      if (isMel(syl)) sy.mel = true;                         // its notes are the word before's (A WORD OVER THE BAR LINE)
       sy.cols = Array.from(syl.querySelectorAll('.harmony-stack')).map(readColumn);
       syllables.push(sy);
     });
@@ -2904,6 +3144,8 @@
     if (isNotated(stack)) col.v = stack.dataset.v;
     if (stack.dataset.tie) col.tie = true;
     if (stack.dataset.key) col.key = stack.dataset.key;        // a key change starts here (js/keys.js)
+    if (stack.dataset.wait) col.wait = true;                   // a pitch with no beat yet (flow.js TWO SEQUENCES)
+    if (stack.dataset.open) col.open = true;                   // a beat with no pitch chosen
     return col;
   }
 
@@ -2916,11 +3158,12 @@
     finishTextEdit();
     const norm = normalizeScore({ v: 2, key: S.key, scale: S.scale, meter: S.meter, lines: [lineModel] }).lines[0];
     line.querySelectorAll(':scope > .syllable, :scope > .row-break').forEach(el => el.remove());
-    norm.syllables.forEach(sy => line.appendChild(createNewSyllable(sy.text, sy.cols, sy.chord, sy.hy)));
+    norm.syllables.forEach(sy => line.appendChild(createNewSyllable(sy.text, sy.cols, sy.chord, sy.hy, sy.mel)));
     if (norm.pickup) line.dataset.pickup = norm.pickup; else delete line.dataset.pickup;
     currentNoteIndex = -1;
     currentSyllableIndex = -1;
     joinWords([line]);
+    fitColumns([line]);
     updateLineHeight(line);
   }
 
@@ -2955,11 +3198,12 @@
       if (l.pickup) line.dataset.pickup = l.pickup;
       if (l.bars) markInstrumental(line, l.bars);
       // an instrumental line comes from js/parts.js as { label, bars } with no syllables
-      (l.syllables || []).forEach(s => line.appendChild(createNewSyllable(s.text, s.cols, s.chord, s.hy)));
+      (l.syllables || []).forEach(s => line.appendChild(createNewSyllable(s.text, s.cols, s.chord, s.hy, s.mel)));
       notationContainer.appendChild(line);
     });
     joinedPage = SW.settings && SW.settings.page ? SW.settings.page() : null;
     joinWords();
+    fitColumns();
     updateLineBackgrounds();
     updateAllLineHeights();
     updateSectionActionButtonsState();
@@ -3005,14 +3249,16 @@
         l.syllables.forEach((sy, si) => {
           const cols = Array.isArray(sy.cols) ? sy.cols : [];
           const evs = le.events.filter(e => e.sylIndex === si);
-          if (cols.length < 2 || evs.length !== cols.length || !(blocksToo || cols.every(c => c.v))) { syls.push(sy); return; }
+          const timed = cols.filter(c => !c.wait);             // (a pitch with no beat is in no bar: it stays with the notes before it)
+          if (cols.length < 2 || !timed.length || evs.length !== timed.length || !(blocksToo || timed.every(c => c.v))) { syls.push(sy); return; }
           let piece = null, bar = null;
           cols.forEach((c, j) => {
-            if (!piece || evs[j].bar > bar) {
+            const b = c.wait ? bar : evs[timed.indexOf(c)].bar;
+            if (!piece || b > bar) {
               if (piece) { changedLine = true; n++; }
-              piece = j === 0 ? Object.assign({}, sy, { cols: [] }) : (sy.hy ? { text: '-', cols: [], hy: true } : { text: '-', cols: [] });
+              piece = j === 0 ? Object.assign({}, sy, { cols: [] }) : (sy.hy ? { text: '-', cols: [], hy: true, mel: true } : { text: '-', cols: [], mel: true });
               syls.push(piece);
-              bar = evs[j].bar;
+              bar = b;
             }
             piece.cols.push(c);
           });
@@ -3103,6 +3349,7 @@
         const syl = { text: typeof s.text === 'string' && s.text.length ? s.text : '-', cols: [] };
         if (typeof s.chord === 'string' && s.chord) syl.chord = s.chord;
         if (s.hy === true) syl.hy = true;
+        if (s.mel === true && syl.text === '-' && line.syllables.length) syl.mel = true;
         (Array.isArray(s.cols) ? s.cols : []).forEach((c, ci) => {
           const notes = (c && Array.isArray(c.notes) ? c.notes : []).filter(n => n && M.isRung(n.n)).map(n => {
             const spec = { n: n.n };
@@ -3129,6 +3376,9 @@
           const col = { notes };
           if (c && SW.values.isValid(c.v)) col.v = c.v;
           if (c && c.tie === true && col.v) col.tie = true;
+          // the two sequences (flow.js): a pitch waiting for a beat has no value; an open beat is a sound
+          if (c && c.wait === true) { col.wait = true; delete col.v; delete col.tie; }
+          else if (c && c.open === true && !notes.every(n => n.rest)) col.open = true;
           if (o && o.keys && c && typeof c.key === 'string' && M.KEYS.indexOf(c.key) !== -1) col.key = c.key;   // KEY CHANGES (keys.js)
           syl.cols.push(col);
         });
@@ -3183,8 +3433,10 @@
       if (line.pickup) body += `[Pickup ${line.pickup}]\n`;
       body += line.syllables.map(s => {
         // a key change (Create Key Change, js/keys.js) starts at its column: D1:q@G (bug report H10 — the text dropped it)
-        const cols = s.cols.map(c => c.notes.map(noteToken).join('+') + (c.v ? ':' + c.v : '') + (c.key ? '@' + c.key : '') + (c.tie ? '_' : '')).join(',');
-        return (s.chord ? `{${s.chord}}` : '') + `${s.text}${s.hy ? '-' : ''}[${cols}]`;
+        // the two sequences (flow.js): D1? a pitch with no beat yet, D1:q! a beat with no pitch chosen;
+        // a word's notes over the bar line are a _ in place of the - (A WORD OVER THE BAR LINE)
+        const cols = s.cols.map(c => c.notes.map(noteToken).join('+') + (c.v ? ':' + c.v : '') + (c.key ? '@' + c.key : '') + (c.tie ? '_' : '') + (c.wait ? '?' : c.open ? '!' : '')).join(',');
+        return (s.chord ? `{${s.chord}}` : '') + `${s.mel ? '_' : s.text}${s.hy ? '-' : ''}[${cols}]`;
       }).join(' ') + '\n';
     });
     let head = `[Key of ${score.key}]\n`;
@@ -3280,6 +3532,8 @@
             cols = [];
             colStrings.forEach(cs => {
               const col = { notes: [] };
+              if (cs.endsWith('?')) { col.wait = true; cs = cs.slice(0, -1); }   // a pitch with no beat yet, a beat with no pitch (scoreToText)
+              else if (cs.endsWith('!')) { col.open = true; cs = cs.slice(0, -1); }
               if (cs.endsWith('_')) { col.tie = true; cs = cs.slice(0, -1); }   // tied to the next column
               const km = cs.match(/@([A-G][#b]?)$/);                            // a key change starts here (scoreToText)
               if (km) { if (M.KEYS.indexOf(km[1]) !== -1) col.key = km[1]; cs = cs.slice(0, -km[0].length); }
@@ -3309,7 +3563,9 @@
           const prev = prevLine && prevLine.syllables[prevLine.syllables.length - 1];
           if (prev) prev.hy = true;
         }
-        const syl = { text: lyric, cols };
+        const mel = lyric === '_';
+        const syl = { text: mel ? '-' : lyric, cols };
+        if (mel) syl.mel = true;
         if (chord) syl.chord = chord;
         if (hy) syl.hy = true;
         current.syllables.push(syl);
@@ -3344,9 +3600,32 @@
      break between words, and the next Set to the notes gave "cream" a new
      note of its own (bug report 1d, 2026-11-22). */
   const NB_SPACE = ' ';
+  /* Lyrics is about words: a word's notes over the bar line are the word's
+     (no - of their own), and a beat with no pitch chosen is no note to put
+     a word on. → { syllables, opens } (opens: put back at the line's end) */
+  function forWords(syllables) {
+    const out = [];
+    // the line's last syllables, as far back as they hold open beats (and rests among them)
+    let cut = syllables.length;
+    for (let i = syllables.length - 1; i >= 0; i--) {
+      const sy = syllables[i];
+      if (sy.text !== '-' || sy.chord || !sy.cols.every(c => c.open || isRestSpec(c))) break;
+      if (sy.cols.some(c => c.open)) cut = i;
+    }
+    syllables.slice(0, cut).forEach(sy => {
+      const last = out[out.length - 1];
+      if (sy.mel && last) {
+        const joined = Object.assign({}, last, { cols: last.cols.concat(sy.cols) });
+        if (sy.hy) joined.hy = true; else delete joined.hy;
+        out[out.length - 1] = joined;
+      } else out.push(sy);
+    });
+    return { syllables: out, opens: syllables.slice(cut) };
+  }
+  const isRestSpec = c => c.notes.every(n => n.rest);
   function scoreToWords(model, part) {
     return SW.parts.linesOf(normalizeScore(model || readScore()), partOnPage(part)).filter(l => !l.bars).map(l => {
-      return wordsOfLine(l.syllables).map(w => {
+      return wordsOfLine(forWords(l.syllables).syllables).map(w => {
         const texts = w.map(sy => {
           const t = legacyBare(sy.text);
           return t === '-' ? '' : t.replace(/-/g, NB_HYPHEN).replace(/\s+/g, NB_SPACE);
@@ -3509,7 +3788,9 @@
     // (lined up by their words for the song's own lines, Part 1; another part's paragraphs go by place, as before)
     const pair = which === 0 ? matchParagraphs(rows, sung) : rows.map((r, i) => (i < sung.length ? i : -1));
     const lines = rows.map((row, i) => {
-      const old = pair[i] >= 0 ? sung[pair[i]] : { label: '', syllables: [] };
+      const line = pair[i] >= 0 ? sung[pair[i]] : { label: '', syllables: [] };
+      const apart = forWords(line.syllables);
+      const old = Object.assign({}, line, { syllables: apart.syllables });
       const parsed = parseWordsLine(row);
       const neu = parsed.words;
       const oldWords = wordsOfLine(old.syllables).map(w => w.slice());
@@ -3553,7 +3834,9 @@
           if (j < pieces.length - 1 || (k === neu.length - 1 && parsed.open)) sy.hy = true;
         });
       });
-      return { label: old.label, pickup: old.pickup, syllables };
+      const made = { label: old.label, pickup: old.pickup, syllables: syllables.concat(apart.opens) };
+      // beats were waiting for a pitch: the new words take them
+      return apart.opens.length && SW.flow ? SW.flow.intoRhythm(made, line) : made;
     });
     // instrumental lines keep their places among them (the ones after the last paragraph stay at the end)
     const out = [];
@@ -3722,6 +4005,8 @@
     setEditing, toggleEditMode, setNames, setColours, recolour, repitch, toggleColorScheme, changeKey, setScale,
     isTyping: () => !!currentlyEditingText,
     finishTextEdit,
+    // what the page shows (THE PITCH PAGE)
+    shownFor, fitColumns,
     setWordAt,          // a word typed on the Rhythm page
     submitWords: handleTextEditorSubmit,   // the Write window's Set to the notes (syllable-review.js)
     isJoined,

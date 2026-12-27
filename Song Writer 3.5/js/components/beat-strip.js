@@ -340,7 +340,7 @@
         const stack = F.stackAt(ctx.line, ctx.model, cell.item.cols[0]);
         if (stack && SW.score.unrestColumn(stack)) { render(); return; }
       }
-      const next = F.tapSlot(cells, c, span, Math.max(0, c0), c1);
+      const next = F.tapSlot(cells, c, span, Math.max(0, c0), c1, ctx.cs.st.items.filter(it => it.wait).length);
       // a lesson that locks the notes: silence past the melody's last note, with nothing to lengthen (flow.js R2)
       if (SILENCE[cell.t] && next.every((x, i) => x.t === cells[i].t)) { SW.ui.toast('Every note of this line is placed — this lesson keeps to the notes it has'); return; }
       pourCells(ctx, next, c);

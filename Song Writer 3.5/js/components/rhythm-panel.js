@@ -13,8 +13,8 @@
         [♪] [𝅘𝅥𝅯]                 a short last row sits centred
       [• Dotted] [‿ Tie] [𝄽 Rest]
 
-   Not on the Pitch page (2026-10-30, the user: no rhythms there — its
-   Rest is the Note section's, edit-box.js BY PAGE).
+   Not on the Pitch page (2026-10-30, the user: no rhythms there; since
+   2026-12-26 no rests either — edit-box.js BY PAGE).
 
      • tap a value on a BLOCK    the block is written on the staff with
                                  that value (js/staff.js), plays, and the
@@ -24,8 +24,8 @@
      • tap the lit value again   the note becomes a rest of that length,
                                  and back (RP's EASY rule — there is no
                                  rest button of its own, DECISIONS D10)
-     • Rest on a BLOCK           the block goes quiet (grey), and back —
-                                 as on the Pitch page (2026-10-30: the
+     • Rest on a BLOCK           the block goes quiet (grey), and back
+                                 (2026-10-30: the
                                  block circle that did this, and turned a
                                  note back into a block, is gone)
      • the dot                   dotted, half as long again. On a note it
@@ -69,7 +69,7 @@
   el.innerHTML =
     '<div class="eb-kicker-row">' +
       '<div class="eb-kicker">Rhythm</div>' +
-      '<button class="eb-btn eb-view" id="beats-btn" title="Beats" aria-label="Beats" aria-pressed="false"></button>' +
+      '<button class="eb-btn eb-view" id="beats-btn" title="Colors" aria-label="Colors" aria-pressed="false"></button>' +
     '</div>' +
     '<span class="vd-caption" aria-live="polite"></span>' +
     '<div class="vd-row" role="group" aria-label="Note values"></div>' +
@@ -97,8 +97,10 @@
      takes the circles away too (so the circles only go once the notes are
      black), the third brings colours and circles back; unlocking always
      brings the circles back (the colours stay as chosen). PITCH page: BEATS,
-     the rhythm marks inside the blocks (remembered — the rhythm still
-     plays). NOTATION page: COLORS, the notes in their pitch colours, or
+     the rhythm drawn inside the blocks — a picture only, nothing on that
+     page changes a rhythm (components/pitch-marks.js; the button sits on
+     the Note section's row there, edit-box.js seatBeats). NOTATION page:
+     COLORS, the notes in their pitch colours, or
      black (its own switch, apart from the Rhythm page's). The beat strip
      the button used to open is retired. */
   const BEATS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="8" width="8" height="8" rx="4"/><rect x="13.5" y="8" width="8" height="8" rx="4"/><circle cx="6.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>';
@@ -116,7 +118,7 @@
       next: v => [{ rhythmColours: false }, { rhythmCircles: false }, { rhythmColours: true, rhythmCircles: true }][rhythmStep(v)] },
     pitch: { label: 'Beats', icon: BEATS_ICON,
       on: v => !!v.pitchMarks,
-      title: v => v.pitchMarks ? 'Beats — the rhythm shows inside the notes; tap to hide it (it still plays)' : 'Beats — show the rhythm inside the notes',
+      title: v => v.pitchMarks ? 'Beats — each block shows its rhythm (a picture only); tap to hide it' : 'Beats — show each block’s rhythm (a picture only)',
       next: v => ({ pitchMarks: !v.pitchMarks }) },
     notation: { label: 'Colors', icon: COLORS_ICON,
       on: v => !!v.staffColours,
@@ -241,7 +243,8 @@
         .map(n => SW.music.spellNote(SW.music.noteClassOf(n), SW.score.getAccidentalFromNote(n)));
       const pitch = spelled.map(SW.engrave.pitchName).join(' ');
       if (!notated) text = (allRest ? 'Rest block' : 'Block · ' + pitch) + (dotPending ? ' — tap a value (dotted)' : ' — tap a value');
-      else text = (allRest || !spelled.length) ? cv.name.replace(' note', ' rest') : cv.name + ' · ' + pitch;
+      else text = (allRest || !spelled.length) ? cv.name.replace(' note', ' rest')
+        : cv.name + (stack.dataset.open ? ' · no pitch yet' : ' · ' + pitch);      // a beat the rhythm made (flow.js R2)
     }
     if (stack && restPending) text = 'A rest after this — tap a value' + (dotPending ? ' (dotted)' : '');
     caption.textContent = text;
@@ -286,7 +289,9 @@
     if (!stack || !S.editing || !SW.settings.can('values') || !SW.flow) return;
     if (SW.settings.allowedValues().indexOf(v) === -1) return;
     const wasBlock = !SW.score.isNotated(stack);
-    const changedIt = (!keepRest && SW.flow.noteOnRest(stack, v)) || SW.flow.writeValue(stack, v);
+    // (where only the rhythm may change, a beat there and no new pitch: flow.js THE RHYTHM ALONE)
+    const noteThere = () => (SW.flow.rhythmAlone() ? SW.flow.restAtEnd(stack) && SW.flow.turnRest(stack, v) : SW.flow.noteOnRest(stack, v));
+    const changedIt = (!keepRest && noteThere()) || SW.flow.writeValue(stack, v);
     const now = SW.score.getActiveNote();                                  // the line was drawn anew: the note again
     if (now && !now.classList.contains('rest-note')) SW.score.soundNote(now);   // silent on a tie's held note
     const st = now && now.closest('.harmony-stack');

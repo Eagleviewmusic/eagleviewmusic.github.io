@@ -82,7 +82,7 @@
      from — staff.js geometry) as the page's own are. Read from a page
      syllable on each draw; the stand-ins before there is one. */
   function lyricLook(bs) {
-    const syl = score.querySelector('.notation-line.has-staff > .syllable');
+    const syl = score.querySelector('.notation-line.has-staff > .syllable:not(.off)');
     const t = syl && syl.querySelector('.text');
     const st = syl && syl.querySelector('.harmony-stack');
     if (!t || !st) return { font: '600 ' + Math.round(22 * bs) + 'px sans-serif', colour: '#333', dy: -25 * bs };
@@ -109,7 +109,7 @@
          stays the chords' row of bars, as with one part. (Until 2026-11-03 a
          band drew each other part's empty bars here, labelled "Part n".) */
       if (SW.timing.barsOf(line)) return;
-      const syls = Array.from(line.querySelectorAll(':scope > .syllable'));
+      const syls = Array.from(line.querySelectorAll(':scope > .syllable:not(.off)'));
       if (!syls.length) return;
       // the page's rows: the syllables that start them
       let starts;

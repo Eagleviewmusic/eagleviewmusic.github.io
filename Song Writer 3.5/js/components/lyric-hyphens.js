@@ -56,7 +56,7 @@
     const marks = new Map(lines.map(l => [l, []]));
     const extenders = new Map(lines.map(l => [l, []]));
     if (!document.body.classList.contains('page-rhythm')) {
-      const syls = Array.from(score.querySelectorAll('.syllable'));
+      const syls = Array.from(score.querySelectorAll('.syllable:not(.off)'));        // (a word waiting for a beat is not on the staff)
       const boxes = new Map();
       const boxOf = l => { if (!boxes.has(l)) boxes.set(l, l.getBoundingClientRect()); return boxes.get(l); };
       /* THE EXTENDER LINE (bug report 1b): a word sung over several notes —
@@ -77,7 +77,7 @@
           run.push(...nx.querySelectorAll('.harmony-stack'));
         }
         const held = [];
-        for (const st of run) { if (isRestStack(st)) break; held.push(st); }
+        for (const st of run) { if (isRestStack(st) || st.dataset.open) break; held.push(st); }      // (nor over a beat with no pitch chosen yet)
         if (!held.length) return;
         const lr = boxOf(line);
         const ar = a.getBoundingClientRect();

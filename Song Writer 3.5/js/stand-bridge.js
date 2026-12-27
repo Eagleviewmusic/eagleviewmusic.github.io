@@ -295,16 +295,14 @@
   }
 
   /* Who is heard — the player's own rules (player.js makePlan, chordsHeard):
-     the part on the page always; the others too, except on the Pitch page
-     (blocks are pitch, not rhythm) or, with Sound → Hear hidden parts off,
-     when they are turned off. */
+     the part on the page always; the others too, unless Sound → Hear hidden
+     parts is off and they are turned off. */
   function heardParts() {
-    const pitch = SW.settings.page() === 'pitch';
     const focus = SW.parts.focused();
     const all = SW.settings.view.hearHidden !== false;
     const out = [];
     for (let i = 0; i < SW.parts.count(); i++) {
-      if (i === focus || (!pitch && (all || SW.parts.isShown(i)))) out.push(i);
+      if (i === focus || all || SW.parts.isShown(i)) out.push(i);
     }
     return out;
   }
@@ -419,9 +417,10 @@
     if (ev.end) { markSounding(null); return; }
     const e = ev.ev;
     if (!e || !e.stack || !document.contains(e.stack)) return;
-    const first = e.stack.querySelector('.note');
+    const at = SW.score.shownFor(e.stack);                  // (the Pitch page: the block that stands for it, as player.js)
+    const first = at && at.querySelector('.note');
     if (first) SW.score.setNoteAsActive(first, false);      // the selection follows, which scrolls the page along
-    markSounding(e.syllable, e.stack);
+    markSounding(at && at.closest('.syllable'), at);
   }
 
   function highlight(beat) {

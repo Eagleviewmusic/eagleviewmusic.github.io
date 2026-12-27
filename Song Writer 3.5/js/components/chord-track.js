@@ -217,6 +217,24 @@
     return out;
   }
 
+  /* Where a column stands on the page: { stack, syl, at: 0…1 across it }. The Pitch page
+     shows one block a pitch (score.js THE PITCH PAGE): time held on inside a tie is part of
+     the way across its block, and silence — or a beat with no pitch — is at the end of the
+     block before it (at the start of the first, before them all). */
+  function seatOf(ev, evs) {
+    if (!ev.stack.classList.contains('off')) return { stack: ev.stack, syl: ev.syllable, at: 0.5 };
+    const head = SW.score.shownFor(ev.stack);
+    const i = evs.indexOf(ev);
+    if (head) {
+      const h = evs.find(e => e.stack === head);
+      const after = evs.slice(evs.indexOf(h)).filter(e => SW.score.shownFor(e.stack) === head);
+      const end = after[after.length - 1].end;
+      return { stack: head, syl: head.closest('.syllable'), at: 0.5 + 0.5 * (ev.start - h.start) / Math.max(1, end - h.start) };
+    }
+    for (let j = i - 1; j >= 0; j--) { const st = SW.score.shownFor(evs[j].stack); if (st) return { stack: st, syl: st.closest('.syllable'), at: 1 }; }
+    const next = evs.slice(i).find(e => !e.stack.classList.contains('off'));
+    return next ? { stack: next.stack, syl: next.syllable, at: 0 } : null;
+  }
   /* one line: its rows, where each beat of each row is, the chords over them */
   function drawLine(le, ctx) {
     const line = le.line;
@@ -232,15 +250,17 @@
     const written = line.classList.contains('has-staff') && plan;
     const rows = [];
     le.events.forEach(ev => {
-      const o = offsetIn(ev.stack, line);
-      const w = ev.stack.offsetWidth;
-      const base = Math.round(o.y + ev.stack.offsetHeight);
+      const seat = seatOf(ev, le.events);
+      if (!seat) return;
+      const o = offsetIn(seat.stack, line);
+      const w = seat.stack.offsetWidth;
+      const base = Math.round(o.y + seat.stack.offsetHeight);
       let row = rows.find(r => Math.abs(r.base - base) <= 2);
-      if (!row) { row = { base, anchors: [], cols: [], syl: ev.syllable }; rows.push(row); }
-      const cx = o.x + w / 2;
+      if (!row) { row = { base, anchors: [], cols: [], syl: seat.syl }; rows.push(row); }
+      const cx = o.x + w * seat.at;
       const info = written ? plan.info.get(ev.stack) : null;
-      const so = offsetIn(ev.syllable, line);
-      row.sylRight = Math.max(row.sylRight || 0, so.x + ev.syllable.offsetWidth);   // syllables tile a written row up to its bar line
+      const so = offsetIn(seat.syl, line);
+      row.sylRight = Math.max(row.sylRight || 0, so.x + seat.syl.offsetWidth);   // syllables tile a written row up to its bar line
       row.cols.push({ ev, cx, w, right: o.x + w, info });
       row.anchors.push([L0 + ev.start, cx]);
       if (info && info.pieces) info.pieces.forEach(pc => row.anchors.push([L0 + pc.start, cx + pc.dx]));

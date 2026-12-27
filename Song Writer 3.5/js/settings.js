@@ -95,7 +95,7 @@
     showBeats: false,       // 2.5 the beat strip (js/components/beat-strip.js) — RETIRED 2026-10-26: nothing switches it on
     rhythmCircles: true,    // 2026-10-26 the Rhythm page's circles over the notes (the Edit box's Colors cycle; on again at every unlock)
     rhythmColours: true,    // 2026-10-26 the Rhythm page's notes in their pitch colours (the same cycle's first step takes them away)
-    pitchMarks: true,       // 2026-10-26 Beats on the Pitch page: the rhythm marks inside the blocks (remembered)
+    pitchMarks: true,       // 2026-10-26 Beats on the Pitch page: the rhythm drawn inside the blocks — a picture only (components/pitch-marks.js)
     staffColours: true,     // 2026-10-26 Colors on the Notation page: the notes in their pitch colours (off: black)
     foldedNotes: {},        // 2.5 the explaining notes folded into their ⓘ: { noteId: true } (core.js ui.note)
     chartFolded: false,     // 2.5 the chords after the melody folded to their title (chord-track.js)
@@ -361,7 +361,6 @@
     // the Edit box's Beats / Colors (rhythm-panel.js), one meaning a page (2026-10-26)
     b.classList.toggle('rp-no-circles', !view.rhythmCircles);
     b.classList.toggle('rp-mono', !view.rhythmColours);
-    b.classList.toggle('hide-marks', !view.pitchMarks);
     b.classList.toggle('staff-mono', !view.staffColours);
     b.classList.toggle('hide-section-titles', !layout.show.sectionTitles);
     b.classList.toggle('hide-keycaps', !layout.show.keycaps);
@@ -728,10 +727,9 @@
     }
     list.appendChild(picRow('Steady beat', 'A soft tick on every beat', snd.beat, () => setSound('beat', !snd.beat), 'beat'));
     // PARTS (2026-11-03, the user): a part turned off on Notation or Rhythm (parts.js SHOWN) — heard or not; remembered.
-    // Only while the song has parts; the music goes on with the change (player.js). The Pitch page always plays its
-    // part alone. The chords are the part strip's Chords switch's alone since 2026-12-16 (on · hear only · off, parts-ui.js)
+    // Only while the song has parts; the music goes on with the change (player.js). The chords are the part strip's Chords switch's alone since 2026-12-16 (on · hear only · off, parts-ui.js)
     if (SW.parts && SW.parts.count() > 1) {
-      list.appendChild(picRow('Hear hidden parts', 'Parts you hide still play — turn off to hear only the parts you can see. Pitch plays its one part', !!view.hearHidden,
+      list.appendChild(picRow('Hear hidden parts', 'Parts you hide still play — turn off to hear only the parts you can see', !!view.hearHidden,
         () => { setView({ hearHidden: !view.hearHidden }, { quiet: true }); syncSoundControls(); SW.bus.emit('sound:changed', { sound: snd, hearHidden: view.hearHidden }); }, 'hearHidden'));
     }
     const setup = $('setup-switches');
@@ -1096,11 +1094,12 @@
   function allowedKeys() { return layout.keys || M.KEYS; }
 
   /* The melody is two halves since 2026-11-15 (lessons.js STUDENT
-     VERSIONS): PITCH (which note — ♯ ♭, harmony, connected notes, the
+     VERSIONS): PITCH (which note — ♯ ♭, harmony, the
      clef, Create Key Change) and RHYTHM (how long — the values, rests,
      the time signature). A lesson made before reads its melodyLocked as
-     both, so each case below answers as it did. Adding, moving and
-     deleting notes and lines ('structure') needs both and the words. */
+     both, so each case below answers as it did. Adding and deleting
+     a word's notes ('connected') needs both; adding, moving and deleting
+     words and lines ('structure') needs both and the words. */
   function can(what) {
     const L = SW.lessons;
     const p = L && L.policy();
@@ -1116,7 +1115,10 @@
       case 'accidentals': return pitch && layout.accidentals;
       case 'rest': return rhythm && layout.rests;
       case 'harmony': return pitch && layout.harmony;
-      case 'connected': return pitch && layout.connected;
+      // a note more or a note fewer is a beat more or fewer, so it needs the rhythm too (the user, 2026-12-26:
+      // "Students with Rhythm fixed can change pitches but not add or remove any") — no + and ×, and a
+      // hyphen typed into a word makes no note
+      case 'connected': return melody && layout.connected;
       case 'values': return rhythm;
       case 'meter': return rhythm;
       // a student version's Chords switch stands on its own; a lesson's chords need the melody (and its Chords)
