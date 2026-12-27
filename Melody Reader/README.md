@@ -66,6 +66,33 @@ built by `EVM Library/teacher-library/.github/scripts/build-teacher-index.js`
 
 ## What's built (all six phases)
 
+- **Six more of the bug scan's** (2026-12-26, `../_Design Docs/Melody Reader Bug Scan/BUGS.md`, numbers 3, 4, 5, 7, 9 and 10; the user: "#3
+  through #10, but not #8 with the long links, just leave that one alone" — so long links are left as they are).
+  - **Endless and players** (3): `G.switchPlayer` closes the Endless run (`endlessDone`) while the old name is still the player; the new
+    round used to close it, under the next child's name. Someone just removed keeps nothing.
+  - **Practice's checks and stars go with the player** (4): `RR.TeachMarks.move('', name)` for the first name added, `drop(name)` for one
+    removed (players.js), as the scores always did. Marks hidden or left behind before this are not looked for.
+  - **An unsaved slide** (5): `beforeunload` in maker.js, on the same `unsaved()` that Cancel asks by.
+  - **‹ Home tapped twice** (7): ‹ Eagle View stands where ‹ Home was, so it sleeps for a second after the home page comes up (home.js `homeAt`).
+    And `go('home')` clears `View.pushed` before `history.back()`, so a second press on a slow computer can't go Back twice, out of the app.
+  - **Names cut through an emoji** (9): `RR.clip(text, n)` (core.js) for every name that is cut and kept, or goes in a link.
+  - **An assignment whose music is gone** (10): Copy link says so and leaves the clipboard alone; its page's music box says "Not here any more".
+  - Tests 219 (5 new); the same steps by real clicks: `node repros.mjs` in the bug scan's `tests/`. `?v=saves2` on the 12 changed scripts.
+- **A save says when it fails, two tabs add up, leaving an assignment leaves it** (2026-12-26, the bug scan's first three —
+  `../_Design Docs/Melody Reader Bug Scan/BUGS.md`, numbers 1, 2 and 6; the user: "Fix those three").
+  - **A full browser** (the storage is shared by every app on the site): Save used to say "Saved in My melodies" over an
+    empty set. `RR.save` (core.js) now remembers why a save failed (`RR.saveTrouble()`: 'full' · 'blocked') and whoever asked
+    must say so with `RR.cantSave(what)`. Make a melody keeps the slide on the stand, still to be saved. Sets, copies,
+    restored backups, sessions, battles and My assignments answer null / false, never "saved". A play-through that can't be kept says it
+    isn't in the table. What saves by itself (scores, a level's changes) is said once in ten minutes. `RR.warn`: a toast
+    that stays 9 s and isn't covered by an ordinary one — until the same thing does save.
+  - **Two tabs**: the second one's save wiped the first one's scores, because scores, the device and Practice's marks and exercises
+    are kept in memory and were written back whole. `RR.shared` (core.js) looks first and puts only what this tab changed
+    into what is there (`RR.merge3`, pure; the scores' own rules are `RR.History.scoreRule`). The other tab takes it in at once
+    (app.js, the `storage` event), names of players too; who is playing and what stays each tab's own.
+  - **Leave the lesson** closes the assignment too (`RR.Assign.close`, from lesson.js `leave`): its locks, its tempo and the missing
+    buttons stayed until a reload, and another song played went into its table.
+  - Tests 214 (7 new). Tried by hand on 8816, and the scan's robot player run again. `?v=saves1` on the 14 changed scripts.
 - **One score: the Classroom's, everywhere** (2026-12-17, the user's: "I want the scoring mechanism used in the
   Classroom version of Melody Reader to be applied to the other score-related systems in melody reader so it's more
   consistent"; asked and decided: totals **add up**, gold star **85**, old stats **kept aside, score charts start
@@ -1283,6 +1310,13 @@ way). Every read is checked and
 falls back to defaults; a change of shape gets a new `_v2` key.
 
 ## Traps (found while building)
+
+- **Cutting a name (2026-12-26).** Use `RR.clip(text, n)`, never `.slice(0, n)`: half an emoji makes `encodeURIComponent` throw, and the
+  link is never made.
+- **Saving (2026-12-26).** Anything read once and kept in memory must be saved through `RR.shared`, never `RR.save` with the whole
+  copy: another tab may have written since. Read-change-write each time (sets, sessions, levels, assignments) is fine as it is.
+  And never toast "saved" without looking at what the save answered. For tests: the app saves its scores as the page closes, so
+  clearing the storage and reloading can bring them back — clear it from another page on the same port.
 
 - **Links (2026-10-13).** "Is a lesson open?" is `G.inLesson()`, not
   `G.mode.kind === 'lesson'`: Practice and Songs from a link play as

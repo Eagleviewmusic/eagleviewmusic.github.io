@@ -432,6 +432,7 @@
         : { format: 'practice', teach: { id: m.id } };
     }
     const rec = RR.Sessions.add(name, p, null, extra);
+    if (!rec) { RR.cantSave('“' + name + '”'); return; }
     if (RR.Melodies.isOpen()) RR.Melodies.close();
     G.selectSession(rec.id);
     RR.Settings.open('session');
@@ -506,7 +507,7 @@
     else if (a === 'new-set') {
       const box = $('#lb-set-name'), name = (box && box.value || '').trim();
       if (!name) { RR.toast('Give the set a name first'); if (box) box.focus(); return true; }
-      const rec = RR.Sets.create(name.slice(0, 60));
+      const rec = RR.Sets.create(name.slice(0, 60)); if (!rec) return true;      // (not kept: sets.js said so)
       RR.Melodies.open(rec.id);
     }
     else if (a === 'into') {
@@ -519,7 +520,8 @@
       let songId = intoSong;
       if (!songId) {
         const box = $('#lb-newmel-song');
-        songId = RR.Sets.create(((box && box.value || '').trim() || freeSongName()).slice(0, 60), [], { song: true }).id;
+        const made = RR.Sets.create(((box && box.value || '').trim() || freeSongName()).slice(0, 60), [], { song: true }); if (!made) return true;
+        songId = made.id;
       }
       if (!RR.Sets.get(songId)) return true;
       RR.device.newMelWhat = 'song'; RR.saveDevice();
@@ -532,7 +534,8 @@
       let setId = into;
       if (!setId) {
         const box = $('#lb-newmel-set');
-        setId = RR.Sets.create(((box && box.value || '').trim() || freeSetName()).slice(0, 60)).id;
+        const made = RR.Sets.create(((box && box.value || '').trim() || freeSetName()).slice(0, 60)); if (!made) return true;
+        setId = made.id;
       }
       if (!RR.Sets.get(setId)) return true;
       RR.device.lastSet = setId; RR.saveDevice();

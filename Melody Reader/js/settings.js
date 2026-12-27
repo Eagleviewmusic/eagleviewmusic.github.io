@@ -268,7 +268,7 @@
         RR.note('pt', 'With points off there are no numbers anywhere. The lights, sparkles and stars stay.') +
         swRow('Gold stars', '@stars', RR.device.stars) +
         swRow('Celebration sounds', '@celebrate', RR.device.celebrate) + '</div>' +
-        '<div class="sec"><h3>Players</h3>' + RR.note('pl', 'For a shared computer or smartboard: add first names. Each player has their own scores, stars and tricky notes; tap a name to play as them. The scores kept so far go to the first name added.') +
+        '<div class="sec"><h3>Players</h3>' + RR.note('pl', 'For a shared computer or smartboard: add first names. Each player has their own scores, checks, stars and tricky notes; tap a name to play as them. The scores, checks and stars kept so far go to the first name added.') +
         RR.Players.chipsHtml(true) +
         '<div class="save-mine"><input type="text" id="player-name" maxlength="20" placeholder="A first name"><button type="button" class="pill-btn" data-act="add-player">Add</button></div></div>' +
         '<div class="sec"><button type="button" class="pill-btn" data-act="reset">Reset scores' + (RR.Players.current() ? ' for ' + RR.esc(RR.Players.current()) : '') + '…</button></div>';
@@ -630,7 +630,7 @@
     const up = t.closest('[data-unplayer]');
     if (up) {
       const name = up.dataset.unplayer;
-      RR.ask('Remove ' + name + ' and ' + name + '’s scores?', 'Remove').then(yes => { if (yes) { RR.Players.remove(name); redraw(); } });
+      RR.ask('Remove ' + name + ' and ' + name + '’s scores, checks and stars?', 'Remove').then(yes => { if (yes) { RR.Players.remove(name); redraw(); } });
       return true;
     }
     const act = t.closest('[data-act]');
@@ -646,7 +646,7 @@
   body.addEventListener('input', e => {
     if (battleInput(e)) return;
     if (e.target.id === 'session-name' && G.sessionId()) {     // renamed as you type
-      const nm = e.target.value.trim().slice(0, 40), m = G.mode;
+      const nm = RR.clip(e.target.value.trim(), 40), m = G.mode;
       if (RR.Sessions.rename(G.sessionId(), e.target.value)) { if (m.kind === 'session') m.name = nm; else m.session.name = nm; G.remember(); G.drawChips(); $('#custom-tag').textContent = G.modeLabel(); }
       return;
     }

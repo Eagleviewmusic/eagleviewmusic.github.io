@@ -212,8 +212,9 @@
     const mels = Array.from(copy.chosen).map(k => { const j = k.lastIndexOf('|'), src = byId.get(k.slice(0, j)); return src && src.melodies[+k.slice(j + 1)]; }).filter(Boolean);
     if (!mels.length) return true;
     const rec = RR.Sets.update(set.id, s => { mels.forEach(m => s.melodies.push(RR.clone(m))); });
+    if (!rec) return true;                              // not kept (sets.js said so): the ones picked stay picked
     copy = null; render();
-    if (rec) RR.toast('Copied ' + mels.length + (mels.length === 1 ? ' melody' : ' melodies') + ' into ' + rec.title);
+    RR.toast('Copied ' + mels.length + (mels.length === 1 ? ' melody' : ' melodies') + ' into ' + rec.title);
     return true;
   }
 
@@ -317,7 +318,7 @@
     if (e.target.id !== 'mel-rename' || !view) return;
     const name = e.target.value.trim();
     if (!name) { render(); return; }
-    RR.Sets.update(view, s => { s.title = name.slice(0, 60); });
+    if (!RR.Sets.update(view, s => { s.title = name.slice(0, 60); })) render();      // not kept: its old name again
     G.drawChips();
   });
   $('#mel-file').addEventListener('change', e => {
@@ -326,7 +327,7 @@
     r.onload = () => {
       let said;
       try { said = RR.Sets.restore(JSON.parse(r.result)); } catch (_) { said = 'That file isn’t a backup Melody Reader can read'; }
-      RR.toast(said.charAt(0).toUpperCase() + said.slice(1));
+      if (said) RR.toast(said.charAt(0).toUpperCase() + said.slice(1));
       e.target.value = '';
       render();
     };

@@ -393,7 +393,7 @@
     // numbers in their colours instead of the goal table (2026-12-09: no green and red there)
     const inClass = RR.Assign.inClass(), best = inClass && row ? RR.Assign.bestWords(row) : null;
     if (inClass) { statsPop(L, row); return; }        // the song's stats, and nothing else (below)
-    const as = row ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
+    const as = row && !row.lost ? '<div class="as-end">' + RR.Assign.newestHtml() + '</div>' : '';
     const asSay = !asOn ? '' : row ? RR.Assign.rowWords(row) : 'That one isn’t a row in your table: a play-through goes from the first slide to the last, without skipping, with Practice off.';
     // THE SCORE (2026-12-17, the user's: Songs' end card shows the Classroom's score): the play-through's parts adding
     // up to its score out of 100 — the same tiles as the Classroom's song-end pop. With Points off, no numbers
@@ -704,7 +704,7 @@
     } else if (a === 'new') {
       const box = win.querySelector('#tw-name'), name = (box.value || '').trim();
       if (!name) { RR.toast('Give the unit a name first'); box.focus(); return; }
-      const rec = RR.Sets.create(name);
+      const rec = RR.Sets.create(name); if (!rec) return;      // (not kept: sets.js said so)
       RR.TeachUnits.add(rec.id);
       T.closeWindow();
       RR.Melodies.open(rec.id);

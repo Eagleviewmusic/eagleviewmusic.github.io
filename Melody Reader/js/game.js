@@ -70,6 +70,8 @@
   const RR = window.RR, $ = RR.$, BAR = RR.BAR;
 
   /* ---------------- scores ---------------- */
+  // two tabs (2026-12-26): what another tab has saved since is kept, and this tab's added to it (core.js RR.shared)
+  const scoresKept = RR.shared(RR.KEY.scores, { get: () => Scores.data, set: d => { Scores.data = d; }, rule: RR.History.scoreRule });
   const Scores = RR.Scores = {
     data: null,
     load() {
@@ -102,7 +104,8 @@
         });
         this.data.v = 3;
       }
-      if (this.data.v !== was) RR.save(RR.KEY.scores, this.data);
+      scoresKept.seen();
+      if (this.data.v !== was) this.save();
     },
     me() {
       const k = RR.device.player || '';
@@ -113,7 +116,9 @@
       if (!p.totals || typeof p.totals !== 'object') p.totals = { melodies: 0, notes: 0, first: 0 };
       return p;
     },
-    save() { RR.save(RR.KEY.scores, this.data); },
+    save() { return scoresKept.save(); },
+    /* another tab saved: its melodies, stars and players are in here too (app.js, 2026-12-26) */
+    pull() { return scoresKept.pull(); },
     key() {
       const m = G.mode;
       if (m.kind === 'lesson') return 'lesson:' + m.name;
@@ -170,6 +175,10 @@
   G.sessions = {};
   G.switchPlayer = function (name) {
     const old = RR.device.player || '';
+    // an Endless run is kept under the name of who played it, before the next one takes over (2026-12-26: the new
+    // round closed it, under the new name). Someone just removed keeps nothing: their scores went with them
+    if (!old || RR.Players.list().includes(old)) endlessDone();
+    G.round = [];
     G.sessions[old] = { points: G.points, streak: G.streak, bestStreak: G.bestStreak };
     RR.device.player = name; RR.saveDevice();
     const s = G.sessions[name] || { points: 0, streak: 0, bestStreak: 0 };

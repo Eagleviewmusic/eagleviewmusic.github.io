@@ -58,7 +58,7 @@
     const from = teach && m.song ? m.from | 0 : 0, to = teach && m.song ? Math.min(n - 1, m.to == null ? n - 1 : m.to | 0) : n - 1;
     const look = RR.teachLook();
     const out = {
-      id: A.newId(), edit: false, name: L ? levelName(L).slice(0, 50) : 'Assignment', note: '',
+      id: A.newId(), edit: false, name: L ? RR.clip(levelName(L), 50) : 'Assignment', note: '',
       music: { id: L ? L.id : '', part: !(from === 0 && to === n - 1), from, to },
       look: { colour: look.colour, staff: look.staff, labels: look.labels, beat: look.beat, auto: true },
       lock: [], off: [],
@@ -81,12 +81,13 @@
   function readMine() {
     try { const a = JSON.parse(localStorage.getItem(MINE) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.d && x.d.id) : []; } catch (e) { return []; }
   }
-  function writeMine(list) { try { localStorage.setItem(MINE, JSON.stringify(list.slice(0, 200))); return true; } catch (e) { return false; } }
+  const writeMine = list => RR.save(MINE, list.slice(0, 200));
   function saveMine() {
     const list = readMine().filter(x => x.d.id !== d.id);
+    list.unshift({ d: Object.assign(clone(d), { edit: true }), updated: Date.now() });
+    if (!writeMine(list)) { RR.cantSave('“' + d.name + '”'); return false; }
     d.edit = true;
-    list.unshift({ d: clone(d), updated: Date.now() });
-    writeMine(list);
+    return true;
   }
   S.list = () => readMine().map(x => {
     const L = RR.teachLevel(x.d.music.id);
@@ -114,6 +115,9 @@
     if (d.tempo.mode === 'range') tempo = Math.max(Math.min(d.tempo.min, d.tempo.max), Math.min(Math.max(d.tempo.min, d.tempo.max), tempo));
     return RR.Lesson.assignmentData({ id: L.id, from, to, look: d.look, auto: d.look.auto, tempo, a: assignment() });
   }
+  /* its music has gone (the song deleted, its slides all taken out): there is no link to make, and the clipboard is
+     left alone (2026-12-26: it said "copied", over an emptied clipboard) */
+  const noMusic = todo => RR.toast('No link was copied: the music for “' + d.name + '” isn’t here any more. ' + todo, 7000);
   function makeLink() {
     const data = linkData();
     if (!data) return Promise.resolve('');
@@ -151,7 +155,8 @@
 
   function musicHtml() {
     const L = RR.teachLevel(d.music.id), n = L ? L.ex.length : 1;
-    const groups = choices().map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map(x =>
+    const all = choices(), here = all.some(([, list]) => list.some(x => x.id === d.music.id));
+    const groups = (here ? '' : '<option value="" disabled selected>Not here any more — pick the music</option>') + all.map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map(x =>
       '<option value="' + esc(x.id) + '"' + (x.id === d.music.id ? ' selected' : '') + '>' + esc(levelName(x)) + ' (' + plural(x.ex.length, 'slide') + ')</option>').join('') + '</optgroup>').join('');
     const nums = Array.from({ length: n }, (_, i) => [i, String(i + 1)]);
     return '<section class="as-part"><h3><span class="as-n">1</span>The music</h3>' +
@@ -297,16 +302,17 @@
     else if (a === 'recipe') { useRecipe(d, v); redraw(keep); }
     else if (a === 'rm') { delete d.cols[v]; d.recipe = ''; redraw('.as-build'); }
     else if (a === 'add') { d.cols[v] = null; d.recipe = ''; redraw('[data-goal="' + v + '"]'); }
-    else if (a === 'copyof') { d.id = A.newId(); d.edit = false; d.name = (d.name + ' (copy)').slice(0, 60); linkShown = false; redraw('#as-name'); RR.toast('A copy: its own new table, saved when you make its link'); }
-    else if (a === 'save') { saveMine(); RR.toast('“' + d.name + '” is in My assignments'); redraw(); }
+    else if (a === 'copyof') { d.id = A.newId(); d.edit = false; d.name = RR.clip(d.name + ' (copy)', 60); linkShown = false; redraw('#as-name'); RR.toast('A copy: its own new table, saved when you make its link'); }
+    else if (a === 'save') { if (saveMine()) RR.toast('“' + d.name + '” is in My assignments'); redraw(); }
     else if (a === 'link') {
-      if (!RR.teachLevel(d.music.id)) { RR.toast('Pick the music first'); return true; }
+      if (!linkData()) { RR.toast('Pick the music first'); return true; }
       saveMine();
       linkShown = true;
       redraw('[data-as="copy"]');
       const box = document.querySelector('#mel-body .as-linkbox'); if (box) box.scrollIntoView({ block: 'nearest' });
     }
     else if (a === 'copy') {
+      if (!linkNow && !linkData()) { noMusic('Pick its music again.'); return true; }
       copyText(linkNow || makeLink()).then(ok => {
         if (ok) RR.toast('Assignment link copied — paste it into the Classroom');
         else { const f = $('#as-link'); if (f) f.select(); RR.toast('Select the link and copy it'); }
@@ -318,8 +324,8 @@
   S.input = function (e) {
     if (!d) return false;
     const id = e.target.id;
-    if (id === 'as-name') { d.name = e.target.value.slice(0, 60); if (linkShown) makeLink(); return true; }
-    if (id === 'as-note') { d.note = e.target.value.slice(0, 300); if (linkShown) makeLink(); return true; }
+    if (id === 'as-name') { d.name = RR.clip(e.target.value, 60); if (linkShown) makeLink(); return true; }
+    if (id === 'as-note') { d.note = RR.clip(e.target.value, 300); if (linkShown) makeLink(); return true; }
     return false;
   };
   S.change = function (e) {
@@ -330,7 +336,7 @@
       if (!L) return true;
       const wasName = d.name, oldL = RR.teachLevel(d.music.id);
       d.music = { id: L.id, part: false, from: 0, to: L.ex.length - 1 };
-      if (!wasName || (oldL && wasName === levelName(oldL).slice(0, 50))) d.name = levelName(L).slice(0, 50);
+      if (!wasName || (oldL && wasName === RR.clip(levelName(oldL), 50))) d.name = RR.clip(levelName(L), 50);
       redraw('#as-music');
     }
     else if (id === 'as-from') { d.music.from = +el.value; d.music.to = Math.max(d.music.to, d.music.from); redraw('#as-from'); }
@@ -347,6 +353,7 @@
   S.copySaved = function (id) {
     const was = d;
     S.start(id);
+    if (!linkData()) { noMusic('Open it (✎) and pick its music again.'); d = was; return; }
     const p = makeLink();
     d = was;
     copyText(p).then(ok => RR.toast(ok ? 'Assignment link copied — paste it into the Classroom' : 'Open it (✎) and copy the link there'));

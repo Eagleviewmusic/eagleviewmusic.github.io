@@ -21,6 +21,9 @@
   RR.now = () => performance.now();
   RR.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   RR.clone = o => JSON.parse(JSON.stringify(o));
+  /* a text cut to n places, never through the middle of an emoji (it takes two): half of one shows as a broken letter,
+     and a link can't be made with it (2026-12-26: "Making the link…" for ever). Halves already there are dropped */
+  RR.clip = (s, n) => String(s == null ? '' : s).slice(0, n).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, c => c.length === 2 ? c : '');
 
   /* ---- the bars ---- */
   const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -106,8 +109,93 @@
       return v == null ? fallback : v;
     } catch (_) { return fallback; }
   };
+  /* true when it is kept. When it isn't (2026-12-26: a full browser said "Saved" over nothing): why is remembered
+     ('full' · 'blocked'), whoever asked for the save must say so (RR.cantSave), and a full browser is said here too,
+     at most once in ten minutes, for what saves by itself (scores, a level's changes …) */
+  let trouble = null, toldAt = 0;
+  const failed = new Set();                          // what couldn't be saved, by key, until it is
   RR.save = function (key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (_) { return false; }
+    try { localStorage.setItem(key, JSON.stringify(value)); trouble = null;
+      if (failed.delete(key)) warnUntil = 0;         // it goes in now: the warning gives way to "Saved"
+      return true;
+    } catch (e) {
+      failed.add(key);
+      trouble = e && (/quota/i.test(e.name || '') || e.code === 22 || e.code === 1014) ? 'full' : 'blocked';
+      if (trouble === 'full' && Date.now() - toldAt > 600000) {
+        toldAt = Date.now();
+        RR.warn('This browser has no room left, so new scores and changes aren’t being saved. Delete something saved here, in Melody Reader or another Eagle View app, to make room.');
+      }
+      return false;
+    }
+  };
+  RR.saveTrouble = () => trouble;
+  /* the last save didn't go in: says so about `what` ("This slide"), and what to do. False when it did go in */
+  RR.cantSave = function (what, todo) {
+    if (!trouble) return false;
+    RR.warn(what + ' isn’t saved: ' + (trouble === 'full' ? 'this browser has no room left. ' + (todo || 'Delete something saved here, in Melody Reader or another Eagle View app, then try again.')
+      : 'this browser isn’t letting Melody Reader keep anything here (a private window, perhaps).'));
+    return true;
+  };
+
+  /* ---- two tabs, one browser (2026-12-26) ----
+     Scores, the device and Practice's marks are read once and kept in memory; each save used to write the whole
+     copy back, so a second tab wiped what the first had earned. Now a save looks first: when another tab has
+     written since, what THIS tab changed is put into what is there (merge3), and both are kept.
+     Melody sets, sessions, levels and assignments are read again for every change, so they never had it.
+
+     merge3(base, mine, theirs, rule): base = the copy both began from. What only one side changed is that side's.
+     Both: counts add up (theirs + what mine added), lists keep each side's additions and removals, objects go key
+     by key, something mine removed stays removed; anything else is mine. rule(path, mine, theirs, base) may answer
+     instead ({ v: value }) */
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const nums = a => Array.isArray(a) && a.length > 0 && a.every(x => typeof x === 'number');
+  /* a list with mine's additions put in and its removals taken out (two alike count as two) */
+  RR.mergeList = function (base, mine, theirs) {
+    const less = (a, b) => { const left = b.map(x => JSON.stringify(x)); return a.filter(x => { const i = left.indexOf(JSON.stringify(x)); if (i < 0) return true; left.splice(i, 1); return false; }); };
+    const b = Array.isArray(base) ? base : [], m = Array.isArray(mine) ? mine : [], t = Array.isArray(theirs) ? theirs : [];
+    return less(t, less(b, m)).concat(less(m, b));
+  };
+  RR.merge3 = function merge3(base, mine, theirs, rule, path) {
+    path = path || [];
+    if (same(mine, base)) return theirs;
+    if (same(theirs, base)) return mine;
+    if (mine === undefined) return undefined;                       // taken out here
+    const r = rule && rule(path, mine, theirs, base);
+    if (r) return r.v;
+    if (typeof mine === 'number' && (theirs === undefined || typeof theirs === 'number')) return Math.max(0, (theirs || 0) + mine - (typeof base === 'number' ? base : 0));
+    if (nums(mine) && (theirs === undefined || (nums(theirs) && theirs.length === mine.length))) {
+      const b = nums(base) ? base : [], t = theirs || [];
+      return mine.map((x, i) => Math.max(0, (t[i] || 0) + x - (b[i] || 0)));
+    }
+    if (Array.isArray(mine)) return RR.mergeList(base, mine, theirs);
+    if (isObj(mine)) {
+      const out = {}, b = isObj(base) ? base : {}, t = isObj(theirs) ? theirs : {};
+      new Set(Object.keys(t).concat(Object.keys(mine))).forEach(k => { const v = merge3(b[k], mine[k], t[k], rule, path.concat(k)); if (v !== undefined) out[k] = v; });
+      return out;
+    }
+    return mine;
+  };
+  /* a store kept in memory and shared by the tabs: { get, set } its copy here; `rule` as merge3's.
+     seen() after it is read · save() · pull() takes in what another tab wrote (true when there was something) */
+  RR.shared = function (key, o) {
+    let raw = null;                                                  // the saved text this tab's copy began from
+    const read = () => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+    const parse = t => { try { return JSON.parse(t); } catch (_) { return undefined; } };
+    function pull() {
+      const now = read();
+      if (now == null || now === raw) return false;
+      const theirs = parse(now);
+      if (!isObj(theirs)) return false;
+      o.set(RR.merge3(raw == null ? undefined : parse(raw), o.get(), theirs, o.rule));
+      raw = now;
+      return true;
+    }
+    return {
+      seen() { raw = read(); },
+      pull,
+      save() { pull(); const v = o.get(), ok = RR.save(key, v); if (ok) raw = JSON.stringify(v); return ok; }
+    };
   };
 
   /* ---- the device: what belongs to this browser, not to a practice ----
@@ -124,17 +212,50 @@
     player: '',
     players: []                 // first names on a shared computer (players.js)
   };
-  RR.device = Object.assign(RR.clone(DEVICE), (function () {
+  let deviceWas = (function () {                     // the device as this tab last read or saved it (saveDevice)
     const d = RR.load(RR.KEY.device, {});
     return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
-  })());
+  })();
+  RR.device = Object.assign(RR.clone(DEVICE), RR.clone(deviceWas));
   if (!RR.device.folded || typeof RR.device.folded !== 'object') RR.device.folded = {};
   delete RR.device.pace;       // the pace pill's (retired 2026-10-05: the metronome is Off each time the page opens)
   // the browser's game, set and tricky notes (retired 2026-10-08): a set being played is carried over
   // once, as "just this time" on what was playing (app.js restore); the rest is dropped
   RR.oldDeviceSet = typeof RR.device.set === 'string' && RR.device.set ? RR.device.set : null;
   ['game', 'clockSecs', 'song', 'songPicks', 'tricky', 'set'].forEach(k => { delete RR.device[k]; });
-  RR.saveDevice = () => RR.save(RR.KEY.device, RR.device);
+  /* only what this tab changed is written over what is there (2026-12-26: another tab's players went). The names on
+     the computer are everyone's, so they are taken in here too; what is playing, and who, stays each tab's own */
+  const deviceNow = () => { const d = RR.load(RR.KEY.device, null); return isObj(d) ? d : null; };
+  function takePlayers(d) {
+    if (!d || !Array.isArray(d.players)) return false;
+    const list = Array.from(new Set(RR.mergeList(deviceWas.players, RR.device.players, d.players)));
+    if (same(list, RR.device.players)) return false;
+    RR.device.players = list;
+    return true;
+  }
+  RR.saveDevice = function () {
+    const there = deviceNow();
+    let out = RR.device;
+    if (there) {
+      takePlayers(there);
+      out = there;
+      new Set(Object.keys(deviceWas).concat(Object.keys(RR.device))).forEach(k => {
+        if (same(RR.device[k], deviceWas[k])) return;
+        if (RR.device[k] === undefined) delete out[k]; else out[k] = RR.device[k];
+      });
+      out.players = RR.device.players;
+    }
+    const ok = RR.save(RR.KEY.device, out);
+    if (ok) deviceWas = RR.clone(RR.device);
+    return ok;
+  };
+  /* names another tab added or took out: true when there were any */
+  RR.pullPlayers = function () {
+    const d = deviceNow();
+    if (!takePlayers(d)) return false;
+    deviceWas.players = RR.clone(d.players);
+    return true;
+  };
 
   /* ---- links: JSON as base64url, UTF-8 safe (lesson and melody-set links) ---- */
   RR.b64enc = function (obj) {
@@ -168,9 +289,12 @@
     return h;
   };
 
-  let toastTimer = null;
+  let toastTimer = null, warnUntil = 0;
+  /* something is wrong and must be read: it stays 9 s, and an ordinary toast doesn't take its place */
+  RR.warn = function (text) { warnUntil = 0; RR.toast(text, 9000); warnUntil = Date.now() + 9000; };
   /* `ms`: how long it stays (2.4 s unless said) */
   RR.toast = function (text, ms) {
+    if (Date.now() < warnUntil) return;
     let el = document.getElementById('toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
     el.textContent = text;

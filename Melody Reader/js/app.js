@@ -133,6 +133,25 @@
     document.addEventListener('pointerup', grabKeys, true);
   }
 
+  /* another tab of Melody Reader saved (2026-12-26): its scores, names, checks and exercises are taken in here, so
+     both tabs show — and go on from — the same. (A save looks again anyway: core.js RR.shared) */
+  window.addEventListener('storage', e => {
+    if (!e.key || e.newValue == null || e.key.indexOf('rainbow_reader_') !== 0) return;
+    let news = RR.Scores.pull();
+    news = RR.TeachMarks.pull() || news;
+    news = RR.TeachUnits.pull() || news;
+    if (e.key === RR.KEY.device && RR.pullPlayers()) {
+      news = true;
+      const names = RR.Players.list(), me = RR.device.player || '';
+      if (!me && names.length === 1) { RR.device.player = names[0]; RR.saveDevice(); }      // the first name takes over what was nobody's (players.js add)
+      else if (me && !names.includes(me)) G.switchPlayer(names[0] || '');                   // playing as someone who was removed there
+    }
+    if (!news) return;
+    G.drawChips();
+    if (RR.View.current === 'home' && !anyWindow()) RR.View.render();
+    else if (RR.View.current === 'stats') RR.Stats.render();
+  });
+
   /* what this browser was last on, as it is saved now, with what was played just this time on top */
   function restore() {
     const d = RR.device.practice && typeof RR.device.practice === 'object' ? RR.device.practice : null;

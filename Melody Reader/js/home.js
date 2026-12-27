@@ -45,6 +45,10 @@
     if (RR.Teach && RR.Teach.windowOpen()) RR.Teach.closeWindow();
     if (RR.Teach && RR.Teach.songsOpen()) RR.Teach.closeSongs();
   }
+  /* ‹ Eagle View stands just where ‹ Home was, so the second tap of a double one (children, a smartboard) landed on
+     it and left the app (2026-12-26): it sleeps for a second after the home page comes up, and after a tap in its sleep */
+  let homeAt = -Infinity;
+  $('.home-link').addEventListener('click', e => { if (RR.now() - homeAt < 1000) { e.preventDefault(); homeAt = RR.now(); } });
   /* a round that is over (Round done, Time's up, a battle won) or a clock left part-way: a new one */
   const roundOver = () => G.needNew || (isFinite(G.roundN) && G.round.length >= G.roundN);
   // an assignment inside the Classroom stays on the music (assign.js CLASSROOM MODE): no home page, no My stats
@@ -56,6 +60,7 @@
     if (was === 'play' && v !== 'play') G.leave();
     if (was !== v) View.prev = was || 'home';
     View.current = v;
+    if (v === 'home' && was && was !== v) homeAt = RR.now();
     const root = document.documentElement;
     VIEWS.forEach(x => root.classList.toggle('view-' + x, x === v));
     const back = v === 'stats' && View.prev === 'play', hb = $('#app-home');
@@ -78,8 +83,9 @@
     if (RR.Assign && RR.Assign.inClass()) { show(v); return; }
     const st = history.state, mine = st && st.mr;
     if (v === 'home') {
-      // back down to the home entry, if this page put one above it
-      if (mine && st.v !== 'home' && View.pushed) { history.back(); return; }
+      // back down to the home entry, if this page put one above it — once: the browser takes a moment, and a second
+      // tap before it has gone Back would go Back twice, out of the app (2026-12-26)
+      if (mine && st.v !== 'home' && View.pushed) { View.pushed = false; history.back(); return; }
       show('home'); return;
     }
     try {
@@ -491,6 +497,7 @@
   function newBattle() {
     const p = G.readingPractice(); p.practice = false;     // a battle is for points: straight to the Test
     const rec = RR.Sessions.add(freshName('Battle'), p, { teams: [], per: 1, rounds: 3 });
+    if (!rec) { RR.cantSave('The new battle'); return; }
     G.selectSession(rec.id);
     RR.Settings.open('session');
     const f = $('#session-name'); if (f) { f.focus(); f.select(); }

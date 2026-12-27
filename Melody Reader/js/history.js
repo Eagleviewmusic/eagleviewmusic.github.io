@@ -229,13 +229,29 @@
     return a;
   }
 
+  /* ---------------- two tabs' scores put together ---------------- */
+  /* two tabs (2026-12-26): what another tab has saved since is kept, and this tab's added to it (core.js merge3).
+     Counts add up by themselves; the rest is said here: the stars, the streak and the records are the better one's,
+     and the lists stay in their order and length (`v`, `scale`: the file's own marks, never added) */
+  const better = { round: (a, b) => (a.pts | 0) - (b.pts | 0), endless: (a, b) => (a.n | 0) - (b.n | 0) || (a.pts | 0) - (b.pts | 0), clock: (a, b) => (a.notes | 0) - (b.notes | 0) || (a.pts | 0) - (b.pts | 0) };
+  const scoreRule = function (path, mine, theirs, base) {
+    const k = path[path.length - 1], rec = path[2] === 'rec' ? path[3] : null;
+    if (k === 'v' || k === 'scale' || k === 'p20' && !Array.isArray(mine)) return { v: mine };
+    if (theirs === undefined) return null;
+    if (k === 'stars' || rec === 'streak') return { v: Math.max(+mine || 0, +theirs || 0) };
+    if ((rec === 'round' || rec === 'endless') && path.length === 4 || rec === 'clock' && path.length === 5) return { v: better[rec](mine, theirs) >= 0 ? mine : theirs };
+    if (k === 'log' || k === 'games') return { v: RR.mergeList(base, mine, theirs).sort((a, b) => a.at - b.at).slice(k === 'log' ? -LOG_MAX : -GAMES_MAX) };
+    if (k === 'bests') return { v: RR.mergeList(base, mine, theirs).sort((a, b) => b.pts - a.pts || b.stars - a.stars) };
+    return null;
+  };
+
   /* ---------------- the player playing ---------------- */
   const me = () => ready(RR.Scores.me());
   const save = () => RR.Scores.save();
   const H = RR.History = {
     ready, to100, dayOf, addMelody, removeMelody, addNote, addTime, addGame, addEndless, addStreak,
     dayStreak, series, total, between, EMPTY,
-    dayKey, today, addDays, parseDay, weekOf, isDay,
+    dayKey, today, addDays, parseDay, weekOf, isDay, scoreRule,
     me,
     melody(o) { const h = addMelody(me(), o); save(); return h; },
     unmelody(h) { removeMelody(me(), h); save(); },

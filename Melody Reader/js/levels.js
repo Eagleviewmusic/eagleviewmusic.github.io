@@ -346,7 +346,7 @@
     get: id => readSessions().find(x => x.id === id) || null,
     /* `battle`: a battle session; `extra`: { format, teach, song } — a session made from Practice or a song */
     add(name, practice, battle, extra) {
-      const list = readSessions(), rec = { id: newId(), name: String(name).trim().slice(0, 40), practice: own(practice), s100: 1 };
+      const list = readSessions(), rec = { id: newId(), name: RR.clip(String(name).trim(), 40), practice: own(practice), s100: 1 };
       if (battle) { rec.kind = 'battle'; rec.battle = RR.cleanBattle(battle); }
       rec.format = battle ? 'battle' : formatOf(Object.assign({}, rec, extra && FORMATS.includes(extra.format) ? { format: extra.format } : {}));
       rec.points = RR.formatPoints(rec.format);
@@ -383,7 +383,7 @@
     setTeach(id, teach) { return edit(id, x => { x.teach = cleanTeach(teach); }); },
     setSong(id, song) { return edit(id, x => { x.song = cleanSong(song, x.practice); }); },
     rename(id, name) {
-      const n = String(name).trim().slice(0, 40); if (!n) return false;
+      const n = RR.clip(String(name).trim(), 40); if (!n) return false;
       const list = readSessions(), x = list.find(y => y.id === id); if (!x) return false;
       x.name = n; write(list); return true;
     },

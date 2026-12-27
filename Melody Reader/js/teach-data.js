@@ -154,12 +154,18 @@
 
   /* ---- each player's marks: { L1: [0|1|2 × 5], … } — the best kept ---- */
   const KEY = 'rainbow_reader_teach_v1';
+  // two tabs (2026-12-26): each keeps the other's checks and stars — the better mark of the two (core.js RR.shared)
+  const better = (path, mine, theirs) => typeof mine === 'number' ? { v: Math.max(mine, +theirs || 0) }
+    : Array.isArray(mine) && Array.isArray(theirs) ? { v: mine.map((x, i) => Math.max(+x || 0, +theirs[i] || 0)) } : null;
+  const marksKept = RR.shared(KEY, { get: () => M.data, set: d => { M.data = d; }, rule: better });
   const M = RR.TeachMarks = {
     data: null,
     load() {
       const d = RR.load(KEY, null);
       this.data = d && d.v === 1 && d.players && typeof d.players === 'object' && !Array.isArray(d.players) ? d : { v: 1, players: {} };
+      marksKept.seen();
     },
+    pull: () => marksKept.pull(),
     me() {
       const k = RR.device.player || '';
       const p = this.data.players[k];
@@ -182,15 +188,26 @@
         const o = {}; lv.keys.forEach((k, j) => { if (a[j]) o[k] = Math.max(a[j], o[k] || 0); });
         this.me()[id] = o;
       } else this.me()[id] = a;
-      RR.save(KEY, this.data);
+      marksKept.save();
       return true;
     },
-    reset(id) { delete this.me()[id]; RR.save(KEY, this.data); }
+    reset(id) { delete this.me()[id]; marksKept.save(); },
+    /* the marks follow the player, as the scores do (players.js, 2026-12-26): the first name added takes over the ones
+       kept so far (the better of the two where that name has some already); a player removed takes theirs along */
+    move(from, to) {
+      const P = this.data.players;
+      if (!P[from]) return;
+      P[to] = RR.merge3(undefined, P[from], P[to], better);
+      delete P[from]; marksKept.save();
+    },
+    drop(name) { if (this.data.players[name]) { delete this.data.players[name]; marksKept.save(); } }
   };
   M.load();
 
   /* ---- your units (2026-10-12): which My melodies sets are in Teach Me to Read ---- */
   const UKEY = 'rainbow_reader_teach_units_v1';
+  const unitsKept = RR.shared(UKEY, { get: () => U.data, set: d => {
+    const seen = new Set(); U.data = { v: 1, units: (Array.isArray(d.units) ? d.units : []).filter(x => x && x.set && !seen.has(x.set) && seen.add(x.set)) }; U.rev++; } });
   const U = RR.TeachUnits = {
     data: null, rev: 0,
     load() {
@@ -199,8 +216,10 @@
       const seen = new Set();
       this.data = { v: 1, units: list.filter(x => x && typeof x.set === 'string' && x.set && !seen.has(x.set) && seen.add(x.set)).map(x => ({ set: x.set, at: Number(x.at) || 0 })) };
       this.rev++;
+      unitsKept.seen();
     },
-    save() { RR.save(UKEY, this.data); this.rev++; },
+    save() { unitsKept.save(); this.rev++; },
+    pull: () => unitsKept.pull(),
     has(setId) { return this.data.units.some(x => x.set === setId); },
     add(setId) {
       if (!setId || /^lesson/.test(setId) || this.has(setId)) return false;
@@ -214,7 +233,7 @@
       if (this.data.units.length === n) return false;
       this.save();
       Object.keys(M.data.players).forEach(p => { const o = M.data.players[p]; if (o && typeof o === 'object') delete o['U:' + setId]; });
-      RR.save(KEY, M.data);
+      marksKept.save();
       return true;
     },
     /* the units whose sets are here, in order — one whose set has gone (a Teacher Library book put back)

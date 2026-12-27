@@ -66,7 +66,7 @@
   const STEADY = ['Not yet', 'Mostly steady', 'Steady', 'Rock steady'];
   A.COLS = COLS; A.COUNTS = COUNTS; A.LOCKS = LOCKS; A.OFFS = OFFS; A.HELPS = HELPS; A.STEADY = STEADY;
   const int = (v, lo, hi) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
-  const str = (v, max) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+  const str = (v, max) => RR.clip((typeof v === 'string' ? v : '').replace(/[\u0000-\u001f]/g, ' ').trim(), max);
 
   /* the goal a column may have: null = just shown; undefined = not a goal it can have */
   const GOALS = {
@@ -520,7 +520,7 @@
   function writeAll(d) {
     const now = Date.now();
     Object.keys(d.a).forEach(id => { if (!(d.a[id].last > now - KEEP_DAYS * DAY)) delete d.a[id]; });
-    try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch (e) { return false; }
+    return RR.save(KEY, d);
   }
   A.record = function (id) {
     const r = readAll().a[id];
@@ -532,7 +532,7 @@
     fn(r);
     if (r.rows.length > MAX_ROWS) r.rows.splice(0, r.rows.length - MAX_ROWS);
     r.last = Date.now();
-    writeAll(d);
+    return writeAll(d);
   }
 
   /* ================= the tracker: the assignment open on this page ================= */
@@ -571,6 +571,18 @@
     const brand = framedByClassroom && document.getElementById('brand');
     if (brand) { brand.tabIndex = -1; brand.removeAttribute('title'); brand.setAttribute('aria-disabled', 'true'); brand.setAttribute('aria-label', 'Melody Reader'); }
     return true;
+  };
+  /* Leave the lesson (lesson.js leave, 2026-12-26: the assignment stayed open behind it — its locks and its tempo held,
+     Listen stayed away, and another song played went into its table): closed, and everything it took away is back. One
+     under way counts as a start that stopped */
+  A.close = function () {
+    if (!open) return;
+    broke();
+    open = null; wrongHere = 0; wrongAt = -1; missHere = new Set(); listened = false;
+    A.lastRow = null; A.lastRun = null;
+    const root = document.documentElement;
+    ['as-on', 'as-class'].concat(OFFS.map(k => 'as-no-' + k)).forEach(c => root.classList.remove(c));
+    emit();
   };
   A.locked = k => !!(open && open.a.lock.includes(k));
   A.isOff = k => !!(open && open.a.off.includes(k));
@@ -676,7 +688,8 @@
     if (!open) { cur = null; listened = false; A.lastRun = row; return null; }    // no assignment: for the end card only
     lab(cur.slides, row);
     cur = null; listened = false;
-    change(open.a.id, r => { r.rows.push(row); });
+    // not kept (a full browser, 2026-12-26): the end card shows the score and says it isn't in the table
+    if (!change(open.a.id, r => { r.rows.push(row); })) { row.lost = true; RR.cantSave('This play-through'); }
     A.lastRow = row;
     emit();
     return row;
@@ -685,6 +698,7 @@
   /* a row in words (the end card, a section's toast): ★ — or which goals it missed */
   A.rowWords = function (row) {
     if (!open || !row) return '';
+    if (row.lost) return 'This one' + (row.sc != null ? ' scored ' + row.sc + ', but it' : '') + ' isn’t in your table: this browser couldn’t save it.';
     const n = A.record(open.a.id).rows.length, j = A.judgeRow(row, open.a), miss = Object.keys(j.ok).filter(k => !j.ok[k]);
     const head = 'Play-through #' + n + (row.sc != null ? ' scored ' + row.sc : '');
     // inside the Classroom: what happened, never "not yet" (2026-12-09, the user: no judgmental colors, "the red is all

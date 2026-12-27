@@ -9,9 +9,10 @@
    the name), and their own points for the session. Switch in the Score
    board or Settings → Points; switching starts a new round.
 
-   The first name added takes over the scores kept so far, so a family
-   with one child loses nothing by adding a name. Removing a name removes
-   that player's scores (asked first).
+   The first name added takes over the scores and Practice's checks and
+   stars (RR.TeachMarks) kept so far, so a family with one child loses
+   nothing by adding a name. Removing a name removes that player's (asked
+   first): the same name added again starts with nothing.
    ========================================================================== */
 (function () {
   'use strict';
@@ -24,7 +25,7 @@
   const current = () => (list().includes(RR.device.player) ? RR.device.player : '');
 
   function add(raw) {
-    const name = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    const name = RR.clip(String(raw || '').trim().replace(/\s+/g, ' '), 20);
     if (!name) return { ok: false, why: 'Type a first name first' };
     const names = list();
     const same = names.find(n => n.toLowerCase() === name.toLowerCase());
@@ -32,9 +33,10 @@
     names.push(name);
     RR.device.players = names;
     if (names.length === 1) {
-      // the first name takes over the scores kept so far
+      // the first name takes over the scores kept so far, and Practice's checks and stars
       const P = RR.Scores.data.players;
       if (P[''] && !P[name]) { P[name] = P['']; delete P['']; RR.Scores.save(); }
+      RR.TeachMarks.move('', name);
       RR.device.player = name; RR.saveDevice();
       G.drawChips();
     } else {
@@ -48,8 +50,10 @@
     RR.device.players = names;
     delete RR.Scores.data.players[name];
     RR.Scores.save();
+    RR.TeachMarks.drop(name);
     if (RR.device.player === name || !names.length) G.switchPlayer(names[0] || '');
     else RR.saveDevice();
+    delete G.sessions[name];                         // their points since the page opened (switchPlayer kept them)
     G.drawChips();
   }
   function use(name) { if (name !== current() && (name === '' || list().includes(name))) G.switchPlayer(name); }

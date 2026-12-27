@@ -151,7 +151,10 @@
     const rec = RR.Sets.update(M.setId, s => {
       if (at === null) { s.melodies.push(mel); at = s.melodies.length - 1; } else s.melodies[at] = mel;
     });
-    if (!rec) { RR.toast("That set can't be changed here"); return false; }
+    if (!rec) {                                          // not kept: the slide stays here, still to be saved (2026-12-26)
+      if (!RR.cantSave('This slide', 'Leave this page open. In another tab, delete something saved in Melody Reader or another Eagle View app. Then press Save again.')) RR.toast("That set can't be changed here");
+      return false;
+    }
     M.index = at; M.dirty = false; M.changed = true;
     return true;
   }
@@ -197,9 +200,13 @@
     if ((saved || M.changed) && G.setup.set === setId) { G.queue = []; G.newRound(); } else G.draw();
     if (RR.Melodies) RR.Melodies.open(setId);
   }
+  /* something on this slide that isn't saved: Cancel asks before leaving it, and the browser does when the page is
+     closed, reloaded or left (2026-12-26). Untouched, or saved: nothing is asked */
+  const unsaved = () => M.active && M.dirty && M.melody.notes.length > 0;
+  window.addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
   async function cancel() {
     const other = M.changed ? ' (the other slides are saved)' : '';
-    if (M.dirty && M.melody.notes.length && !(await RR.ask('Leave without saving this slide?' + other, 'Leave', 'Keep writing'))) return;
+    if (unsaved() && !(await RR.ask('Leave without saving this slide?' + other, 'Leave', 'Keep writing'))) return;
     leave(false);
   }
   /* Save: this slide, then back to the set (a blank new slide after others: nothing to save, just back) */

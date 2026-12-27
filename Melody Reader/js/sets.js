@@ -79,13 +79,13 @@
       pos += n.t;
     }
     if (!notes.length || pos % barTicks || pos / barTicks > 2 || !notes.some(n => n.p)) return null;
-    return { title: typeof m.title === 'string' ? m.title.trim().slice(0, 60) : '', time: [beats, 4], notes };
+    return { title: typeof m.title === 'string' ? RR.clip(m.title.trim(), 60) : '', time: [beats, 4], notes };
   }
   function normalize(raw, id) {
     const r = raw && typeof raw === 'object' ? raw : {};
     const rec = {
       id: id || r.id,
-      title: typeof r.title === 'string' && r.title.trim() ? r.title.trim().slice(0, 60) : 'Untitled set',
+      title: typeof r.title === 'string' && r.title.trim() ? RR.clip(r.title.trim(), 60) : 'Untitled set',
       isCustom: true,
       createdAt: Number(r.createdAt) || Date.now(),
       melodies: (Array.isArray(r.melodies) ? r.melodies : []).map(normalizeMelody).filter(Boolean).slice(0, MAX_MELODIES)
@@ -109,7 +109,9 @@
   }
   // every save moves `rev` on: Teach Me to Read's units are built from sets, and rebuilt only when one changed
   let rev = 0;
-  function save(lib) { RR.save(KEY, lib); rev++; }
+  // false when it isn't kept (a full browser, 2026-12-26): what was asked for hasn't happened, and the caller is told so (null)
+  function save(lib) { const ok = RR.save(KEY, lib); rev++; return ok; }
+  const lost = title => { RR.cantSave('“' + title + '”'); return null; };
   function get(id) {
     if (id === 'lesson') return RR.Lesson && RR.Lesson.set;
     if (isBuiltIn(id)) return builtIn(id);
@@ -149,10 +151,10 @@
     const nid = EVM.newId('set'), rec = normalize({ title, melodies: RR.clone(src.melodies) }, nid);
     rec.derivedFrom = id;
     fn(rec);
-    rec.title = (rec.title || '').trim().slice(0, 60) || title;
+    rec.title = RR.clip((rec.title || '').trim(), 60) || title;
     rec.melodies = rec.melodies.map(normalizeMelody).filter(Boolean).slice(0, MAX_MELODIES);
     EVM.stamp(rec, null, key);
-    lib[nid] = rec; save(lib);
+    lib[nid] = rec; if (!save(lib)) return lost(title);
     if (src.builtIn === 'lesson' && RR.TeachUnits) RR.TeachUnits.add(nid);      // played the Practice way, with the lessons
     listeners.forEach(f => { try { f(id, rec); } catch (e) { /* one listener's trouble isn't the copy's */ } });
     return rec;
@@ -167,14 +169,14 @@
     fn(next);
     next.melodies = next.melodies.map(normalizeMelody).filter(Boolean).slice(0, MAX_MELODIES);
     EVM.stamp(next, prev, key);
-    lib[id] = next; save(lib);
+    lib[id] = next; if (!save(lib)) return lost(next.title);
     return next;
   }
   function create(title, melodies, opts) {
     const lib = load(), id = EVM.newId('set');
     const rec = normalize({ title, melodies: melodies || [], song: !!(opts && opts.song) }, id);
     EVM.stamp(rec, null, key);
-    lib[id] = rec; save(lib);
+    lib[id] = rec; if (!save(lib)) return lost(rec.title);
     return rec;
   }
   function remove(id) { const lib = load(); delete lib[id]; save(lib); }
@@ -185,7 +187,7 @@
     const rec = normalize({ title: src.title + ' (my copy)', melodies: RR.clone(src.melodies), song: src.song === true }, nid);
     rec.derivedFrom = src.id;
     EVM.stamp(rec, null, key);
-    lib[nid] = rec; save(lib);
+    lib[nid] = rec; if (!save(lib)) return lost(rec.title);
     return rec;
   }
 
@@ -201,7 +203,7 @@
     if (!!rec.song === !!on) return rec;
     if (on) rec.song = true; else delete rec.song;
     rec.updatedAt = Math.max(Date.now(), (Number(rec.updatedAt) || 0) + 1);
-    save(lib);
+    if (!save(lib)) return lost(rec.title);
     return rec;
   }
 
@@ -238,7 +240,7 @@
     const lib = load();
     const result = EVM.file(lib, incoming(data, 'Shared melodies'), fileOpts(true));
     if (result.action === 'blank') { RR.toast('That link had no melodies in it'); return null; }
-    if (result.id) save(lib);
+    if (result.id && !save(lib)) return lost(data.title || 'That melody set');
     return result;
   }
 
@@ -264,7 +266,7 @@
       const r = EVM.file(lib, incoming(item, 'Melody set'), fileOpts(false));
       counts[r.action] = (counts[r.action] || 0) + 1;
     });
-    save(lib);
+    if (!save(lib)) { RR.cantSave('That backup'); return ''; }        // nothing of it came in: said already
     const parts = [];
     if (counts.added) parts.push('added ' + counts.added);
     if (counts.updated) parts.push('updated ' + counts.updated);

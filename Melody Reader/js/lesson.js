@@ -67,7 +67,7 @@
     const s = RR.Sets ? RR.Sets.normalize({ title: raw && raw.title, melodies: raw && raw.melodies }, id) : null;
     return s && s.melodies.length ? { id, title: s.title, melodies: s.melodies, isCustom: true } : null;
   };
-  const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
+  const clip = RR.clip;                              // (core.js: never half an emoji — encodeURIComponent refuses one)
 
   /* ---- short links: deflated JSON in base64url after '~' ---- */
   const canPack = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
@@ -292,10 +292,10 @@
     /* the name a link of what is playing starts with */
     defaultName() {
       const G = RR.Game, m = G.mode;
-      if (m.kind === 'session') return m.name;
+      if (m.kind === 'session') return clip(m.name, 40);
       if (m.kind === 'level') return 'Level ' + m.n;
       if (m.kind === 'teach') {
-        if (m.session) return m.session.name;
+        if (m.session) return clip(m.session.name, 40);
         const L = RR.teachLevel(m.id) || {};
         return clip(m.song || L.unit ? L.title : 'Practice ' + L.title, 40);
       }
@@ -322,7 +322,7 @@
       let q;
       try { q = new URL(href, location.href).searchParams; } catch (_) { return null; }
       if (!q.has('lesson')) return null;
-      const name = (q.get('lesson') || 'Lesson').slice(0, 40);
+      const name = clip(q.get('lesson') || 'Lesson', 40);
       let bad = false, set = null, battle = null, raw = {};
       const sets = [];
       // the parts: one short `z`, or each its own parameter
@@ -382,6 +382,7 @@
       try { history.replaceState(null, '', RR.pageBase()); } catch (_) { /* a page that can't change its address just restores */ }
       document.title = 'Melody Reader';
       RR.Lesson.set = null; RR.Lesson.sets = []; RR.Lesson.rev++;
+      if (RR.Assign) RR.Assign.close();           // an assignment: its table and its locks end with it (before restore plays with them)
       RR.lessonLook = null;                       // Practice's look is this browser's again
       RR.App.restore();
       RR.toast('Back to your own levels');
