@@ -334,7 +334,7 @@
   /* ------------------------------------------------------------ every app */
   function liveCell(a) {
     const d = a.diff;
-    if (!a.live || !a.live.length) return { html: '<span class="muted">not on the site</span>', sort: -1 };
+    if (a.site === 'none' || !a.live || !a.live.length) return { html: '<span class="muted">not on the site</span>', sort: -1 };
     if (!d) return { html: `<span class="muted" title="Pushed ${esc(fmt.date(a.lastPush))}">on the site</span>`, sort: 0 };
     if (d.notLive) return { html: '<span class="muted">not on the site</span>', sort: -1 };
     const parts = [];

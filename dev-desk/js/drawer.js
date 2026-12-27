@@ -60,7 +60,7 @@
   function liveCard(a) {
     const d = a.diff;
     let body;
-    if (!a.live || !a.live.length) body = '<p class="hint" style="margin:0">This app is not on eagleviewmusic.com.</p>';
+    if (a.site === 'none' || !a.live || !a.live.length) body = '<p class="hint" style="margin:0">This app is not on eagleviewmusic.com.</p>';
     else if (!d) body = `<p class="hint" style="margin:0">On the site at <code>${esc(a.live.join(', '))}</code>. Not compared file by file (no sandbox/site pair in the registry).</p>`;
     else if (d.notLive) body = '<p class="hint" style="margin:0">Its site folder is not live yet.</p>';
     else {
