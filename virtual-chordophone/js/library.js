@@ -57,6 +57,13 @@
   const keeps = () => cur.mode === 'sandbox' || cur.mode === 'lesson' || (cur.mode === 'own' && cur.autoSave);
   const onScreenKey = () => S.keyOf({ ws: VC.app.ws() });
   const dirty = () => onScreenKey() !== cur.baseKey;
+  /* Song mode (2026-12-26, bug 2): the pads were changed and the chord layout open does not keep them — it says Not
+     saving, or it is kept as it came. (The instrument a track lends the pads is no change of yours.) */
+  function padsUnsaved() {
+    if (['own', 'shared', 'starter'].indexOf(cur.mode) === -1 || keeps()) return false;
+    const snd = VC.app.layoutSound();
+    return S.keyOf({ ws: snd ? Object.assign({}, VC.app.ws(), { sound: snd }) : VC.app.ws() }) !== cur.baseKey;
+  }
 
   /* ---------------- opening ---------------- */
   function openRecord(rec, opts) {
@@ -67,7 +74,8 @@
       id: rec.id, mode, title: rec.title || 'Untitled',
       autoSave: mode === 'own' ? !!o.fresh : mode === 'sandbox' || mode === 'lesson',
       baseKey: S.keyOf(rec), baseAt: Number(rec.updatedAt) || 0, book: rec.book || null,
-      derived: rec.derivedFrom || null
+      derived: rec.derivedFrom || null,
+      booted: !!o.boot                                              // the app opened it at the start, not you (app.js unsavedPads)
     };
     if (mode !== 'visiting' && mode !== 'lesson') S.setActive(rec.id);   // a lesson's exercise never opens outside its lesson
     if (VC.lessons) VC.lessons.noteOpen(rec.id);
@@ -266,9 +274,15 @@
   function renderToggle() {
     const b = $('autosave-btn');
     if (!b) return;
-    if (VC.app && VC.app.songOn && VC.app.songOn()) {               // Song mode: a song saves itself (D9) — only one from someone else asks
-      const ro = VC.song.readOnly();
-      b.hidden = !ro;
+    if (VC.app && VC.app.songOn && VC.app.songOn()) {               // Song mode: a song saves itself (D9) — only one from someone else asks,
+      const ro = VC.song.readOnly();                                // and your chord layout, when it does not get the pads you change (bug 2)
+      const un = !ro && VC.app.padsShared() && padsUnsaved();
+      b.hidden = !ro && !un;
+      if (un) {
+        b.innerHTML = ICON_OFF + '<span>Pads not saved</span>';
+        b.title = 'The song keeps these pads, but your chord layout “' + cur.title + '” does not have your changes. Tap to save them.';
+        b.classList.add('off', 'unsaved'); b.classList.remove('copy');
+      }
       if (ro) {
         b.innerHTML = ICON_COPY + '<span>Save my copy</span>';
         b.title = 'This song came from someone else and is kept as it came. Save your own copy to change it.';
@@ -295,10 +309,31 @@
     b.classList.toggle('unsaved', cur.mode === 'own' && !cur.autoSave && dirty());
   }
   function toggleClicked() {
-    if (VC.app.songOn() && VC.songLibrary) { if (VC.song.readOnly()) VC.songLibrary.saveAs(); return; }
+    if (VC.app.songOn() && VC.songLibrary) { if (VC.song.readOnly()) VC.songLibrary.saveAs(); else keepPads(); return; }
     if (cur.mode === 'own') { setAutoSave(!cur.autoSave); return; }
     askName({ head: 'Save my copy', value: cur.title + (/\(my copy\)$/.test(cur.title) ? '' : ' (my copy)'), ok: 'Save my copy',
       done: t => { if (t) saveAs(t, cur.id); } });
+  }
+
+  /* Song mode's “Pads not saved” (2026-12-26, bug 2): the pads go into your chord layout, which keeps itself from then on;
+     one kept as it came gets a copy of yours instead, and that opens. Song mode and the pads on screen stay. */
+  function keepPads() {
+    if (!VC.app.padsShared() || !padsUnsaved()) { renderToggle(); return; }
+    if (cur.mode === 'own') {
+      const id = cur.id;
+      cur.autoSave = true;
+      if (save(true) && cur.id === id) toast('“' + cur.title + '” has these pads now, and Auto-save is on');
+      renderChip();
+      return;
+    }
+    askName({ head: 'Save these pads as a chord layout', ok: 'Save', value: cur.title + (/\(my copy\)$/.test(cur.title) ? '' : ' (my copy)'),
+      note: '“' + cur.title + '” is kept as it came, so your pads go into a copy of your own.',
+      done: t => {
+        const id = t ? saveBoardAs(t, VC.app.ws(), true) : null;
+        if (!id) return;
+        open(id, { fresh: true, keepScreen: () => {} });
+        toast('Saved as “' + cur.title + '”, and Auto-save is on');
+      } });
   }
 
   /* ---------------- the name window ---------------- */
@@ -540,14 +575,14 @@
       return;
     }
     if (got && got.kind === 'song' && got.data) {                    // a Song Project (#song=~, D13): the layout opens as ever, the song over it
-      open(S.active());
+      open(S.active(), { boot: true });
       initShelf();
       if (VC.songLibrary) VC.songLibrary.incoming(got.data);
       L.cleanAddress();
       return;
     }
     if (got && got.data && !got.broken) toast('That link opened, but it is not a Chordophone chord layout');
-    open(S.active());
+    open(S.active(), { boot: true });
     initShelf();
   }
   window.addEventListener('hashchange', () => {
@@ -555,7 +590,7 @@
   });
 
   VC.library = {
-    boot, open, openRecord, openVisiting, current, changed, save, dirty, saveAs, saveBoardAs, newWorkspace, clearSandbox,
+    boot, open, openRecord, openVisiting, current, changed, save, dirty, padsUnsaved, keepPads, saveAs, saveBoardAs, newWorkspace, clearSandbox,
     fileIncoming, createLink, linkPayload, renderChip, openSheet, renderSheet, askName, download, modeOf
   };
 })();

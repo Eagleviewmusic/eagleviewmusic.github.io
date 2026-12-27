@@ -1379,12 +1379,12 @@
     if (t.id === 'sp-paste') paste(null);
   });
   /* keys, caught before the pads (which take letters): ⌘Z ⇧⌘Z (Ctrl on Windows), Home, Esc, Delete, − + */
-  const typing = el => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
   window.addEventListener('keydown', e => {
-    if (!shown || typing(document.activeElement) || VC.app.sheetOpen()) return;
+    if (!shown || VC.app.sheetOpen()) return;
     // #2 (2026-12-07): the Notes view or the drum editor has the keys while it is open (its own Delete, ⌘Z, ⌘C ⌘V) —
     // these would act on the song under it. In Present (#9) nothing is picked: Esc is the app's (it leaves Present).
     if ((VC.songNotes && VC.songNotes.isOpen()) || presenting()) return;
+    if (VC.app.keysTaken(e)) return;                                // a field being typed in (app.js: who has the keys)
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
       stop();

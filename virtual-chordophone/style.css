@@ -1081,7 +1081,7 @@ body.song .lcd-bar { display: flex; }
 body.song .lcd-beat { display: none; }
 #lcd-bar-k[data-st="rec"] { color: #ff3b30; text-shadow: 0 0 6px rgba(255, 59, 48, .7); }
 :root[data-theme="black"] #lcd-bar-k[data-st="rec"] { color: #ff6a5e; }
-body.song:not(.song-ro) .autosave-btn { display: none !important; }   /* a song saves itself (D9); one from someone else shows Save my copy */
+/* (in Song mode library.js shows .autosave-btn only for a song from someone else, or for pads your chord layout is not keeping) */
 .lib-chip.song .lib-kicker { color: #ff7a59; text-shadow: 0 0 6px rgba(255, 122, 89, .6); }
 /* the chord bank folds to its chip in Song mode: the transport needs the room */
 body.song .bank, body.song .bank-silk { display: none; }

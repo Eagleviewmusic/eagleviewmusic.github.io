@@ -64,7 +64,8 @@
     V15: 'virtual_chordophone_v15',                        // 1.5 before workspaces — read once, never written
     V10: 'virtual_chordophone_v1',                         // 1.0 (the skeleton) — read once, never written
     THEME: 'virtual_chordophone2_finish_v1',                 // 2.0's finish (Chrome · Black); the rest is the Chordophone's own storage
-    DEVICE: 'virtual_chordophone_device_v1'                  // this browser's mark on the files it makes (2026-12-07, D5)
+    DEVICE: 'virtual_chordophone_device_v1',                 // this browser's mark on the files it makes (2026-12-07, D5)
+    SONG_PADS: 'virtual_chordophone_song_pads_v1'            // { song, layout, at }: that song has pads its chord layout was not given (2026-12-26, bug 2)
   };
   const SANDBOX = 'sandbox';
   const APP = 'virtual-chordophone';
@@ -211,6 +212,14 @@
   function saveLib(lib) { return write(K.LIB, lib); }
   const active = () => { try { return localStorage.getItem(K.ACTIVE) || SANDBOX; } catch (e) { return SANDBOX; } };
   const setActive = id => { try { localStorage.setItem(K.ACTIVE, id); } catch (e) {} };
+  /* what app.js notes about a song's pads (noteUnsaved): songPads() reads it, songPads(x) writes it, songPads(null) clears it */
+  function songPads(x) {
+    try {
+      if (x === undefined) { const v = JSON.parse(localStorage.getItem(K.SONG_PADS) || 'null'); return v && typeof v === 'object' ? v : null; }
+      if (x) localStorage.setItem(K.SONG_PADS, JSON.stringify(x)); else localStorage.removeItem(K.SONG_PADS);
+    } catch (e) {}
+    return x || null;
+  }
 
   /* 1.5 as it was → the Sandbox + the preferences. Once: only while there is no library at all. */
   function migrateOnce() {
@@ -333,7 +342,7 @@
   VC.store = {
     K, SANDBOX, APP, MAX_BOXES, MAX_MY_MODS, PAD_MODS, INV_POINTS, MOD_DEFAULT,
     blankWs, cleanWs, cleanPrefs, cleanRecord, keyOf, newId,
-    loadLib, saveLib, active, setActive, prefs, savePrefs,
+    loadLib, saveLib, active, setActive, songPads, prefs, savePrefs,
     STARTERS, starter, backupJson, readBackup, clone, read, write, deviceId, madeHere
   };
 })();

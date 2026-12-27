@@ -92,6 +92,7 @@
   let editing = false;                      // Edit the board
   let songOn = false;                       // Song mode: the pads stay the chord layout's, and the song plays with them (2026-12-16)
   let layoutW = null;                       // set only while a song shows ITS OWN pads (someone else's, or another time): the layout waits here
+  let layoutSound = null;                   // in Song mode: the chord layout's own instrument (the pads may play a track's)
   const SG = () => VC.song;
   function changed() {
     if (songOn) {
@@ -99,6 +100,7 @@
       if (layoutW) return;                                 // the song's own pads on screen: your chord layout waits, untouched
     }
     if (VC.library) VC.library.changed();
+    noteUnsaved();
   }
   function prefsChanged() { S.savePrefs(); }
 
@@ -606,7 +608,34 @@
 
   /* the computer's keys */
   const keysDown = new Map();
-  const typing = el => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  /* WHO HAS THE KEYS (2026-12-26, bug 10). A field you type in does. A menu, a slider or a switch does only for someone
+     who came to it with Tab: one worked with the mouse or a finger gives the keys back to the pads at the next key —
+     before, S after choosing an instrument chose Strings, and after a slider the pads were silent until the window
+     closed. (A slider keeps the arrow keys, to nudge it; a menu that is still open keeps them all.)
+     True: leave this key alone. The song panel and the Notes view ask here too. */
+  const NOT_TEXT = /^(range|checkbox|radio|button|submit|reset|color|file)$/;
+  const isText = el => el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !NOT_TEXT.test(el.type));
+  const isControl = el => el.tagName === 'SELECT' || (el.tagName === 'INPUT' && NOT_TEXT.test(el.type));
+  const menuOpen = el => { try { return el.tagName === 'SELECT' && el.matches(':open'); } catch (err) { return false; } };   // (older browsers do not know :open)
+  let tabbing = false, tabbed = null;                    // tabbed: the control Tab came to
+  document.addEventListener('keydown', e => { tabbing = e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey; }, true);
+  document.addEventListener('pointerdown', () => { tabbing = false; tabbed = null; }, true);
+  document.addEventListener('focusin', e => { tabbed = tabbing || e.target === tabbed ? e.target : null; });
+  function keysTaken(e) {
+    const el = document.activeElement;
+    if (!el || el === document.body) return false;
+    if (isText(el)) {
+      // a letter or Space is nothing to a number field (the tempo): the number is kept, and the key is the pads'
+      if (el.type !== 'number' || e.metaKey || e.ctrlKey || e.altKey || !/^(Key[A-Z]|Space)$/.test(e.code)) return true;
+      el.blur();
+      return false;
+    }
+    if (!isControl(el)) return false;
+    if (el === tabbed || menuOpen(el)) return true;
+    if (el.type === 'range' && /^(Arrow|Home$|End$|Page)/.test(e.key)) return true;
+    if (e.key.length === 1) el.blur();                   // a letter, a number or Space: the control lets go before it can take it
+    return false;
+  }
   const anySheet = () => !!topSheet();
   document.addEventListener('keydown', e => {
     if (capturing && !e.metaKey && !e.ctrlKey && !e.altKey) { captureKey(e); return; }   // a pad is waiting for its new key
@@ -617,8 +646,7 @@
       if (document.body.classList.contains('present')) { setPresent(false); e.preventDefault(); }
       return;
     }
-    if (typing(document.activeElement) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (anySheet()) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || anySheet() || keysTaken(e)) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
@@ -1180,7 +1208,7 @@
     el.innerHTML = h;
     $('sl-tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; PR.slTab = b.dataset.t; prefsChanged(); refreshPop(); });
     if (PR.slTab === 'sound') {
-      $('set-sound').addEventListener('change', e => { if (songRO()) { e.target.value = W.sound; return; } W.sound = e.target.value; changed(); wantSound(); previewSound(); });
+      $('set-sound').addEventListener('change', e => { if (songRO()) { e.target.value = W.sound; return; } W.sound = layoutSound = e.target.value; changed(); wantSound(); previewSound(); });
       wantSound();
       const lv = (id, k) => $(id).addEventListener('input', e => { PR[k] = e.target.value / 100; PL.applyLevels(); prefsChanged(); });
       lv('set-chord-level', 'chordLevel'); lv('set-beat-level', 'beatLevel'); lv('set-click-level', 'clickLevel'); lv('set-room', 'room');
@@ -2116,16 +2144,19 @@
        • a song with music in another time signature — a song's time cannot change once it has music. */
   function padsForSong(fresh) {
     const song = SG().song();
-    const own = !SG().readOnly() && !(SG().hasContent() && song.board.meter !== (layoutW || W).meter);
+    const last = fresh || SG().readOnly() ? null : unsavedPads(song);     // changed here last time, and never saved in the layout
+    const own = !!last || (!SG().readOnly() && !(SG().hasContent() && song.board.meter !== (layoutW || W).meter));
     if (!own) {
       if (!layoutW) layoutW = W;
       swapIn(S.cleanWs(S.clone(song.board)));
-      if (!SG().readOnly()) toast('“' + song.title + '” is in ' + song.board.meter + ', so its own pads are on the screen — yours come back when you leave Song mode');
+      if (!SG().readOnly()) { SG().ownPads(); toast('“' + song.title + '” is in ' + song.board.meter + ', so its own pads are on the screen — yours come back when you leave Song mode'); }
       return;
     }
     if (layoutW) { const back = layoutW; layoutW = null; swapIn(back); }   // back from a song's own pads: yours again
+    layoutSound = W.sound;
+    if (last) swapIn(last);
     else settleForSong();
-    const took = SG().takePads(W);
+    const took = SG().takePads(W, layoutId());
     if (!took) return;
     if (took.sound !== W.sound) {                            // a track with music keeps its sound: the pads play it
       W.sound = took.sound;
@@ -2133,7 +2164,26 @@
       if (VC.library) VC.library.changed();
       renderAll();
     }
-    if (took.changed && !fresh && SG().hasContent()) toastAction('“' + song.title + '” plays with these pads now', 'Undo', () => SG().undo());
+    noteUnsaved();
+    if (last) toastAction('The pads you changed in “' + song.title + '” are back. They are not saved in “' + VC.library.current().title + '” yet', 'Save them', () => VC.library.keepPads());
+    else if (took.changed && !fresh && SG().hasContent()) toastAction('“' + song.title + '” plays with these pads now', 'Undo', () => SG().undo());
+  }
+  /* PADS CHANGED IN SONG MODE, NOT SAVED IN THE LAYOUT (2026-12-26, bug 2). A layout that says Not saving (or one kept
+     as it came) does not get what you change in Song mode — but the song does: a song saves itself. After a reload the
+     layout is the saved one again, and SONG gave the song those old pads too. So it is noted (store.js SONG_PADS)
+     which song has pads its layout lacks; the first SONG after a reload brings them back on screen, as they were
+     before it — while the layout is as the app opened it (nothing changed, nothing opened) and was not saved since. */
+  const layoutId = () => (VC.library ? VC.library.current().id : null);
+  function noteUnsaved() {
+    if (!songOn || !VC.library || SG().readOnly()) return;
+    const l = VC.library.current();
+    S.songPads(!layoutW && VC.library.padsUnsaved() ? { song: SG().current().id, layout: l.id, at: l.baseAt } : null);
+  }
+  function unsavedPads(song) {
+    const n = S.songPads(), l = VC.library && VC.library.current();
+    if (!n || !l || layoutW || !l.booted || VC.library.dirty()) return null;
+    if (n.song !== SG().current().id || n.layout !== l.id || n.at !== l.baseAt) return null;
+    return S.keyOf({ ws: Object.assign({}, song.board, { sound: W.sound }) }) === S.keyOf({ ws: W }) ? null : S.cleanWs(S.clone(song.board));
   }
   /* Song mode on or off with the same pads: what was playing stops, and the beat is the song's beat track (in Song
      mode) or the pads' own loop (out of it) — what swapIn did when the pads changed too */
@@ -2174,12 +2224,13 @@
     syncSong();
   }
   /* A SONG COMES ONTO THE SCREEN (Phase 4: opened from the shelf, made new, a copy, or from a link): Song mode
-     opens with it, or — already in Song mode — it takes the pads on screen (padsForSong) */
-  function showSong() {
+     opens with it, or — already in Song mode — it takes the pads on screen (padsForSong). keep: a copy of the song
+     open (Save as…) — if that one shows its own pads, so does the copy */
+  function showSong(keep) {
     if (!SG().song()) return;
     if (!songOn) { setSong(true); return; }
     VC.songPanel.hide();
-    padsForSong(false);
+    if (!(keep && layoutW)) padsForSong(false);
     VC.songPanel.show();
     syncSong();
     requestAnimationFrame(layoutBoxes);
@@ -2192,6 +2243,8 @@
     const id = VC.library.saveBoardAs(title, W, true);
     if (!id) return false;                                 // the browser is full: as before, the copy takes your pads
     VC.library.open(id, { fresh: true, keepScreen: () => { layoutW = null; } });
+    layoutSound = W.sound;
+    SG().takePads(W, id);                                  // the song and that layout are the same pads from here on
     syncSong();
     return true;
   }
@@ -2213,12 +2266,15 @@
   }
   /* THE SONG'S OWN PADS COME BACK onto the screen (2026-12-07): Undo / Redo of a change to them (#8), a change refused
      in a song kept as it came (#11), or another tab's newer version (#6). The song keeps playing (only a new time
-     signature stops it, and that can only come back in an empty song). */
-  function songBoardBack(ws) {
-    if (!songOn || !ws) return;
-    // the pads are your chord layout's too (2026-12-16), unless the song shows its own (layoutW): the layout follows
-    if (!layoutW && VC.library) VC.library.changed();
-    const was = W;
+     signature stops it, and that can only come back in an empty song).
+     own (2026-12-26, bug 1): these pads are the song's own, not your layout's (song.js: shared) — your layout goes
+     behind them as you made it, its own instrument too, until Song mode ends. Not own: the layout follows them.
+     True: the layout has just gone behind. */
+  function songBoardBack(ws, own) {
+    if (!songOn || !ws) return false;
+    const was = W, parted = !!own && !layoutW;
+    if (parted) { layoutW = W; if (layoutSound) layoutW.sound = layoutSound; }
+    else if (!own) layoutW = null;
     W = S.cleanWs(S.clone(ws));
     C.setScale(W.scale);
     if (W.meter !== was.meter) PL.setMeter(meter());
@@ -2228,6 +2284,9 @@
     Object.keys(padMod).forEach(k => { if (shown().indexOf(k) === -1) delete padMod[k]; });
     PL.revoice();
     renderAll();
+    if (VC.library) VC.library.changed();                  // the layout (behind or not) keeps itself, and says if it is not saving
+    noteUnsaved();
+    return parted;
   }
   /* a song kept as it came (from a link): its pads, key, tempo and sound are refused, with the way to change them (#11) */
   function songRO() {
@@ -2344,10 +2403,10 @@
       const chord = { spec, voice: voice || undefined, name: C.describe(spec, voice, W.key).letter };
       return { midis: midisOf(id, plain), rhythm: rhythmOf(id), sound: W.sound, chord };
     },
-    songOn: () => songOn, setSong, songChip, soundName, releaseHolds, songEnded: () => VC.songPanel.ended(), songBoardBack, songRO,
+    songOn: () => songOn, padsShared: () => songOn && !layoutW && !SG().readOnly(), layoutSound: () => (songOn && !layoutW ? layoutSound : null), setSong, songChip, soundName, releaseHolds, songEnded: () => VC.songPanel.ended(), songBoardBack, songRO,
     lineInfo, lineChord, openLineRhythm, padRhythm: id => (shown().indexOf(id) !== -1 ? rhythmOf(id) : null),
     showSong, songRemoved, newSong, songCopyKept, songAllowed, syncSong, trackSound, soundGroups: sel => soundOptions(sel),
-    sheetOpen: () => !!topSheet(), miniStrip, toastAction, songBeatName,
+    sheetOpen: () => !!topSheet(), keysTaken, miniStrip, toastAction, songBeatName,
     light, toast, transportChanged, setBeat, openSheet, closeSheet, note, load, renderAll,
     keyAndScale, boardColors, meta, tonicColor: () => tonicColor()
   };

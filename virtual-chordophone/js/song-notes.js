@@ -476,9 +476,7 @@
   /* ================= KEYS (caught first while it is open) ================= */
   window.addEventListener('keydown', e => {
     if (!ed) return;
-    const el = document.activeElement;
-    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
-    if (VC.app.sheetOpen()) return;
+    if (VC.app.sheetOpen() || VC.app.keysTaken(e)) return;          // (app.js: who has the keys)
     const cmd = e.metaKey || e.ctrlKey, k = e.key;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (cmd && (k === 'z' || k === 'Z')) { stop(); if (e.shiftKey) back(ed.redo, ed.undo); else back(ed.undo, ed.redo); return; }

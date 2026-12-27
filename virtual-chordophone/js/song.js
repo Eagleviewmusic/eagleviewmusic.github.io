@@ -399,7 +399,7 @@
         cur.updatedAt = cur.baseAt = next.updatedAt; cur.baseTitle = t;
       }
       if (VC.app) {
-        if (VC.app.songBoardBack) VC.app.songBoardBack(cur.song.board);
+        if (VC.app.songBoardBack) VC.app.songBoardBack(cur.song.board, true);   // its pads are the song's: your chord layout is not written over
         VC.app.toast('“' + cur.title + '” was changed in another tab — that version is here now');
         VC.app.songChip();
       }
@@ -440,7 +440,7 @@
     if (!cur) return null;
     settle();
     if (!readOnly()) save();
-    const was = cur, wasUndo = { undos, redos };
+    const was = cur, wasUndo = { undos, redos, shared };
     const from = cur.visiting ? null : cur.id;
     const now = Date.now();
     const song = clone(cur.song);
@@ -450,7 +450,7 @@
     resetUndo();
     rendered = null;
     if (!save(true, true)) {                              // not kept: as it was
-      cur = was; undos = wasUndo.undos; redos = wasUndo.redos;
+      cur = was; undos = wasUndo.undos; redos = wasUndo.redos; shared = wasUndo.shared;
       rendered = null;
       return null;
     }
@@ -575,7 +575,7 @@
     // #11 (2026-12-07): a song from someone else keeps its pads as they came — the change is refused and put back
     if (readOnly()) {
       const back = cur.song.board;
-      setTimeout(() => { if (cur && readOnly() && VC.app && VC.app.songBoardBack) VC.app.songBoardBack(back); }, 0);
+      setTimeout(() => { if (cur && readOnly() && VC.app && VC.app.songBoardBack) VC.app.songBoardBack(back, true); }, 0);
       if (VC.app) VC.app.toast('This song came from someone else — Save my copy (top right) to change it');
       return;
     }
@@ -593,33 +593,35 @@
      shelf, a new one: the pads stay, and the song open takes them — key, scale, time, tempo, every pad. Its music is
      kept: chords on the line are key-relative, so they come out in the pads' key. The sound: a track with music in it
      keeps its own (nothing recorded changes instrument) and the pads play it; an empty one takes the pads'.
-     One Undo step, so Undo puts the song's own pads back. Not in a song from someone else (read-only).
-     Returns null (nothing taken) or { changed, sound } — sound is what the pads play now. */
-  function takePads(ws) {
+     One Undo step, so Undo puts the song's own pads back — in the song only: your chord layout waits as you made it
+     (2026-12-26, bug 1 — see UNDO: shared). layout: the id of the chord layout they are. Not in a song from someone
+     else (read-only). Returns null (nothing taken) or { changed, sound } — sound is what the pads play now. */
+  function takePads(ws, layout) {
     if (!cur || readOnly()) return null;
     const next = S.cleanWs(clone(ws));
     const tr = cur.song.tracks[armed()];
     if (tr && (tr.regions.length || tr.strikes.length)) next.sound = tr.sound;
     const same = EVM.stableStringify(next) === EVM.stableStringify(cur.song.board);
     if (!same) {
-      undos.push(snapshot());
-      if (undos.length > UNDO_MAX) undos.shift();
-      redos = [];
+      pushStep(snapshot());
       lastGroup = null;
       cur.song.board = next;
       if (tr) tr.sound = next.sound;
       changed();
     }
+    // from here on the song and the layout are the same pads (the same layout as before, nothing taken: as they were)
+    if (!same || shared === Infinity || sharedWith !== layout) shared = undos.length;
+    sharedWith = layout;
     return { changed: !same, sound: next.sound };
   }
+  /* the song shows its own pads, with your chord layout waiting (app.js padsForSong) */
+  function ownPads() { shared = Infinity; }
   let boardAt = 0;
   function boardUndo() {
     if (batching) return;
     const now = Date.now();
     if (lastGroup === 'board' && now - boardAt < 1500) { boardAt = now; return; }
-    undos.push(snapshot());
-    if (undos.length > UNDO_MAX) undos.shift();
-    redos = [];
+    pushStep(snapshot());
     lastGroup = 'board';
     boardAt = now;
   }
@@ -633,9 +635,7 @@
     let res;
     try { res = fn(); } finally { batching = false; }
     if (EVM.stableStringify(snapshot()) !== key) {
-      undos.push(before);
-      if (undos.length > UNDO_MAX) undos.shift();
-      redos = [];
+      pushStep(before);
       lastGroup = null;
       changed();
     }
@@ -1277,7 +1277,7 @@
     const before = snapshot();
     const res = fn(tr);
     if (res === false) return false;
-    if (!batching && !(group && group === lastGroup)) { undos.push(before); if (undos.length > UNDO_MAX) undos.shift(); }
+    if (!batching && !(group && group === lastGroup)) pushStep(before);
     redos = [];
     lastGroup = group || null;
     tidyPart(ti, tr);
@@ -1309,9 +1309,7 @@
     const d = drag;
     drag = null;
     if (keep && JSON.stringify(partOf(d.ti)) !== JSON.stringify(d.orig)) {
-      undos.push(d.before);
-      if (undos.length > UNDO_MAX) undos.shift();
-      redos = [];
+      pushStep(d.before);
       lastGroup = null;
       if (d.ti === 'beat') prunePats();
       changed();
@@ -1330,9 +1328,7 @@
     const before = snapshot();
     const res = fn(cur.song);
     if (res === false) return false;
-    undos.push(before);
-    if (undos.length > UNDO_MAX) undos.shift();
-    redos = [];
+    pushStep(before);
     lastGroup = null;
     cur.song.tracks.forEach(tidy);
     tidyBeat(cur.song.beat);
@@ -1650,7 +1646,19 @@
 
   /* ================= UNDO / REDO (whole-song snapshots, 50) ================= */
   let undos = [], redos = [];
-  function resetUndo() { undos = []; redos = []; lastGroup = null; }
+  /* WHOSE PADS (2026-12-26, bug 1). In Song mode the song and your chord layout are the same pads, so Undo of a change
+     to them is an Undo in both. But only back to where they BECAME the same: Undo of the step in which the song took
+     your pads (takePads), and every step before it, is about the song's own pads. Those come back in the song, and the
+     layout waits as you made it — before, they were saved over it. Redo joins the two again.
+     shared: from this many Undo steps up the pads are both's (Infinity: the song's own only). */
+  let shared = Infinity, sharedWith = null;
+  function resetUndo() { undos = []; redos = []; lastGroup = null; shared = Infinity; }
+  function pushStep(x) {
+    if (undos.length < shared) shared = Infinity;          // the song went on with its own pads: the step that took yours is gone
+    undos.push(x);
+    if (undos.length > UNDO_MAX) { undos.shift(); shared = Math.max(0, shared - 1); }
+    redos = [];
+  }
   /* a snapshot: the tracks, the beat track and its patterns, and THE SONG'S OWN PADS (#8, 2026-12-07) */
   const snapshot = () => clone({ tracks: cur.song.tracks, beat: cur.song.beat, pats: cur.song.pats, board: cur.song.board });
   function restore(x) {
@@ -1672,14 +1680,16 @@
     const padsBack = EVM.stableStringify(board) !== EVM.stableStringify(boardWas);
     song.board = board;
     changed();
-    if (VC.app && padsBack && VC.app.songBoardBack) VC.app.songBoardBack(board);     // the pads on screen are the song's again
+    if (!padsBack && undos.length < shared && shared !== Infinity) shared = undos.length;   // the same pads: still both's
+    if (VC.app && padsBack && VC.app.songBoardBack) {                                // the pads on screen are the song's again
+      const parted = VC.app.songBoardBack(board, undos.length < shared);
+      if (parted) setTimeout(() => VC.app.toast('“' + cur.title + '” has its own pads back. Your chord layout is kept as you made it: it comes back when you leave Song mode'), 0);
+    }
     else if (VC.app && VC.app.trackSound) VC.app.trackSound(song.tracks[ai].sound);
   }
   function pushUndo() {
     if (!cur || batching) return;
-    undos.push(snapshot());
-    if (undos.length > UNDO_MAX) undos.shift();
-    redos = [];
+    pushStep(snapshot());
     lastGroup = null;
   }
   function undo() { if (!cur || !undos.length || drag || recording() || readOnly()) return false; redos.push(snapshot()); lastGroup = null; restore(undos.pop()); return true; }
@@ -1687,7 +1697,7 @@
 
   VC.song = {
     K, MAX_TRACKS, MAX_BARS,
-    open, create, save, changed, boardChanged, takePads, addBeat, cleanSong, fromLayout, batch, settle, full: () => full,
+    open, create, save, changed, boardChanged, takePads, ownPads, addBeat, cleanSong, fromLayout, batch, settle, full: () => full,
     list, openId, saveAs, rename, remove, receive, linkData, fileOf, restoreFile, barsOf, readOnly, songKey, nextTitle,
     current: () => cur, song: () => (cur ? cur.song : null), armed,
     hasContent, start, end, contentEnd, render, notesOf,

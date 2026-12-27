@@ -137,7 +137,7 @@
         VC.app.closeSheet('lib-sheet');
         // Save my copy (2026-12-16): its pads stay on screen, filed as a chord layout of yours by the same name
         if (theirs && VC.app.songCopyKept(t)) { toast('Saved as “' + t + '” — it is yours to change, and its pads are your chord layout “' + t + '”'); return; }
-        VC.app.showSong(); toast('Saved as “' + t + '” — it is yours to change');
+        VC.app.showSong(!theirs); toast('Saved as “' + t + '” — it is yours to change');
       }
     });
   }
