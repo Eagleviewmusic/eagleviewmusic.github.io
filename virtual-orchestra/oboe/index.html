@@ -614,6 +614,9 @@
     </div>
   </div>
   <script src="orchestra-keys.js"></script>
+  <!-- (change the two dates whenever either file changes: the site keeps scripts longer than pages) -->
+  <script src="orchestra-excerpts.js?v=2026-12-27"></script>
+  <script src="oboe-excerpts.js?v=2026-12-27"></script>
   <script src="oboe-synth.js"></script>
   <!-- The oboe's shape (oboe-shape.js), read by both pictures: the flat drawing (oboe-2d.js) and the 3D model (oboe-3d.js, loaded only when wanted) -->
   <script src="oboe-shape.js"></script>
@@ -1521,6 +1524,7 @@
       tuneBtn.textContent = tuneLabel;
     }
     function playTune() {
+      excerpts.stop();
       stopTune();
       tuneBtn.textContent = '■ Stop';
       let at = 0;
@@ -1699,6 +1703,15 @@
       call(art, 'fitLighting');
       call(oboe3d, 'resize');
     }
+    // ----- the excerpts -----
+    // The note pad's second face (orchestra-excerpts.js, shared by the orchestra's instruments with notes): a switch over
+    // the pad, Notes | Excerpts, and well-known tunes for the oboe (oboe-excerpts.js). Every note of a tune goes through
+    // press() and release(), so the picture and the staff follow it like any note pressed by hand.
+    const excerpts = window.OrchestraExcerpts ? OrchestraExcerpts.start({
+      pad: notePad, list: window.ORCHESTRA_EXCERPTS, layout: 'column', fit: true,
+      note: midi => notesByPitch[OrchestraKeys.midiToPitch(midi)],
+      press, release, releaseAll, rescale: updateScale, quiet: stopTune,
+    }) : { stop() {}, refresh() {} };
     window.addEventListener('resize', updateScale);
     window.addEventListener('load', updateScale);
     updateScale();

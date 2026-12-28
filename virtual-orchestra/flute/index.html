@@ -631,6 +631,9 @@
     </div>
   </div>
   <script src="orchestra-keys.js"></script>
+  <!-- (change the two dates whenever either file changes: the site keeps scripts longer than pages) -->
+  <script src="orchestra-excerpts.js?v=2026-12-27"></script>
+  <script src="flute-excerpts.js?v=2026-12-27"></script>
   <script src="flute-synth.js"></script>
   <script>
     // Fingerings for the Boehm flute (closed G♯, B foot) from the Woodwind Fingering Guide's basic
@@ -2122,6 +2125,7 @@
       tuneBtn.textContent = tuneLabel;
     }
     function playTune() {
+      excerpts.stop();
       stopTune();
       tuneBtn.textContent = '■ Stop';
       let at = 0;
@@ -2182,6 +2186,15 @@
       wrapper.style.gap = ROW_GAP_MIN + Math.min(spare / (wrapper.children.length - 1), ROW_GAP_EXTRA) + 'px';
       outer.style.transform = `scale(${Math.max(0.1, scale)})`;
     }
+    // ----- the excerpts -----
+    // The note pad's second face (orchestra-excerpts.js, shared by the orchestra's instruments with notes): a switch over
+    // the pad, Notes | Excerpts, and well-known tunes for the flute (flute-excerpts.js). Every note of a tune goes through
+    // press() and release(), so the picture and the staff follow it like any note pressed by hand.
+    const excerpts = window.OrchestraExcerpts ? OrchestraExcerpts.start({
+      pad: notePad, list: window.ORCHESTRA_EXCERPTS, layout: 'row',
+      note: midi => notesByPitch[OrchestraKeys.midiToPitch(midi)],
+      press, release, releaseAll, rescale: updateScale, quiet: stopTune,
+    }) : { stop() {}, refresh() {} };
     window.addEventListener('resize', updateScale);
     window.addEventListener('load', updateScale);
     setPicture(picture, true);   // the 3D flute (or the drawing), then the first layout

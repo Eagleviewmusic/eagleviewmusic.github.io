@@ -676,6 +676,9 @@
     </div>
   </div>
   <script src="orchestra-keys.js"></script>
+  <!-- (change the two dates whenever either file changes: the site keeps scripts longer than pages) -->
+  <script src="orchestra-excerpts.js?v=2026-12-27"></script>
+  <script src="horn-excerpts.js?v=2026-12-27"></script>
   <script src="horn-synth.js"></script>
   <!-- The horn's shape (horn-shape.js), read by both pictures: the flat drawing (horn-2d.js) and the 3D model (horn-3d.js, loaded only when wanted) -->
   <script src="horn-shape.js?v=7"></script>
@@ -1659,6 +1662,7 @@
       tuneBtn.textContent = tuneLabel;
     }
     function playTune() {
+      excerpts.stop();
       stopTune();
       tuneBtn.textContent = '■ Stop';
       let at = 0;
@@ -1711,6 +1715,15 @@
       if (picture === '3d') call(horn3d, 'resize');
       else call(horn2d, 'resize');
     }
+    // ----- the excerpts -----
+    // The note pad's second face (orchestra-excerpts.js, shared by the orchestra's instruments with notes): a switch over
+    // the pad, Notes | Excerpts, and well-known tunes for the horn (horn-excerpts.js). Every note of a tune goes through
+    // press() and release(), so the picture and the staff follow it like any note pressed by hand.
+    const excerpts = window.OrchestraExcerpts ? OrchestraExcerpts.start({
+      pad: notePad, list: window.ORCHESTRA_EXCERPTS, layout: 'row',
+      note: midi => notesByPitch[OrchestraKeys.midiToPitch(midi)],
+      press, release, releaseAll, rescale: updateScale, quiet: stopTune,
+    }) : { stop() {}, refresh() {} };
     window.addEventListener('resize', updateScale);
     window.addEventListener('load', updateScale);
     setPicture(picture, true);   // the drawing (or the 3D horn), then the first layout

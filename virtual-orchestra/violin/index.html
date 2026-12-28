@@ -490,6 +490,9 @@
   <script src="lib/audio.js"></script>
   <script src="lib/samples.js" data-base="../../virtual-keyboard/samples/"></script>
   <script src="orchestra-keys.js"></script>
+  <!-- (change the two dates whenever either file changes: the site keeps scripts longer than pages) -->
+  <script src="orchestra-excerpts.js?v=2026-12-27"></script>
+  <script src="violin-excerpts.js?v=2026-12-27"></script>
   <script src="violin-art.js"></script>
   <script>
     // ----- the violin: four strings a fifth apart, and the first position on each -----
@@ -1218,6 +1221,7 @@
       tuneBtn.textContent = tuneLabel;
     }
     function playTune() {
+      excerpts.stop();
       stopTune();
       tuneBtn.textContent = '■ Stop';
       let at = 0;
@@ -1243,7 +1247,7 @@
       document.querySelector('.app-center-container').style.paddingTop = headerHeight + 'px';
       settingsPanel.style.top = headerHeight + 'px';
 
-      const fixed = notePad.offsetWidth + GAP + (closeupOn ? closeupCol.offsetWidth + GAP : 0);
+      const fixed = (document.getElementById('padSlot') || notePad).offsetWidth + GAP + (closeupOn ? closeupCol.offsetWidth + GAP : 0);
       const availableHeight = window.innerHeight - headerHeight - 20;
       const availableWidth = window.innerWidth - 20;
       const byHeight = availableHeight / DESIGN_H;
@@ -1332,6 +1336,15 @@
     refreshChoices();
     buildNotePad();
     showNote(null);
+    // ----- the excerpts -----
+    // The note pad's second face (orchestra-excerpts.js, shared by the orchestra's instruments with notes): a switch over
+    // the pad, Notes | Excerpts, and well-known tunes for the violin (violin-excerpts.js). Every note of a tune goes through
+    // press() and release(), so the picture and the staff follow it like any note pressed by hand.
+    const excerpts = window.OrchestraExcerpts ? OrchestraExcerpts.start({
+      pad: notePad, list: window.ORCHESTRA_EXCERPTS, layout: 'column', fit: true,
+      note: midi => notesByPitch[OrchestraKeys.midiToPitch(midi)],
+      press, release, releaseAll, rescale: layout, quiet: stopTune,
+    }) : { stop() {}, refresh() {} };
     window.addEventListener('resize', layout);
     window.addEventListener('load', layout);
     layout();

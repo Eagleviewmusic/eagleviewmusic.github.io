@@ -670,6 +670,9 @@
     </div>
   </div>
   <script src="orchestra-keys.js"></script>
+  <!-- (change the two dates whenever either file changes: the site keeps scripts longer than pages) -->
+  <script src="orchestra-excerpts.js?v=2026-12-27"></script>
+  <script src="tuba-excerpts.js?v=2026-12-27"></script>
   <script src="tuba-synth.js"></script>
   <!-- The tuba's shape (tuba-shape.js, written from the design document's measurements), read by both pictures: the flat
        drawing (tuba-2d.js) and the 3D model (tuba-3d.js, loaded only when wanted). Bump ?v= whenever the shape changes. -->
@@ -1648,6 +1651,7 @@
       tuneBtn.textContent = tuneLabel;
     }
     function playTune() {
+      excerpts.stop();
       stopTune();
       tuneBtn.textContent = '■ Stop';
       let at = 0;
@@ -1697,6 +1701,15 @@
       if (picture === '3d') call(tuba3d, 'resize');
       else call(tuba2d, 'resize');
     }
+    // ----- the excerpts -----
+    // The note pad's second face (orchestra-excerpts.js, shared by the orchestra's instruments with notes): a switch over
+    // the pad, Notes | Excerpts, and well-known tunes for the tuba (tuba-excerpts.js). Every note of a tune goes through
+    // press() and release(), so the picture and the staff follow it like any note pressed by hand.
+    const excerpts = window.OrchestraExcerpts ? OrchestraExcerpts.start({
+      pad: notePad, list: window.ORCHESTRA_EXCERPTS, layout: 'row',
+      note: midi => notesByPitch[OrchestraKeys.midiToPitch(midi)],
+      press, release, releaseAll, rescale: updateScale, quiet: stopTune,
+    }) : { stop() {}, refresh() {} };
     window.addEventListener('resize', updateScale);
     window.addEventListener('load', updateScale);
     setPicture(picture, true);   // the drawing (or the 3D tuba), then the first layout
