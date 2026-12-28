@@ -937,16 +937,9 @@ document.addEventListener('touchend', () => {
 // -------- SOUND --------
 const soundSelect = document.getElementById('sound-select');
 
-// Key Blocks' sounds, grouped for the menu. Anything Key Blocks adds later
-// lands in "More sounds" until it is given a group here.
-const soundGroups = [
-  // 2.0: real instruments, recorded (samples.js) — the synth sounds below are all still here
-  { label: 'Recorded instruments', ids: window.Samples ? Samples.ids : [] },
-  { label: 'Keyboards', ids: ['piano', 'epiano', 'organ'] },
-  { label: 'Mallets & plucks', ids: ['marimba', 'bell', 'pluck'] },
-  { label: 'Long tones', ids: ['pad', 'strings', 'voice'] },
-  { label: 'Simple waves', ids: ['sine', 'triangle', 'square', 'sawtooth'] },
-];
+// The sounds, grouped for the menu: the one list in audio.js, shared with Song Writer, the Recording Studio and the
+// Chordophone. A sound it does not name lands in "More sounds".
+const soundGroups = Audio.PRESET_GROUPS;
 
 function fillSoundSelect() {
   const grouped = new Set(soundGroups.flatMap(g => g.ids));

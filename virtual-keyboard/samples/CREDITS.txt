@@ -17,6 +17,13 @@ public domain, free for any use, no credit required. Credited here anyway.
   VSCO 2 CE — Versilian Studios Chamber Orchestra 2, Community Edition
   https://github.com/sgossner/VSCO-2-CE
     violins          Violin Section (sustain, vibrato)
+    violas           Viola Section (sustain, vibrato)
+    cellos           Cello Section (sustain, vibrato, loud layer)
+    double-bass      Solo Contrabass (sustain, vibrato, loud layer)
+    violins-pizz     Violin Section (pizzicato, louder layer)
+    violas-pizz      Viola Section (pizzicato, louder layer)
+    cellos-pizz      Cello Section (pizzicato, louder layer)
+    double-bass-pizz Solo Contrabass (pizzicato)
     flute            Flute (sustain, no vibrato)
     trumpet          Trumpet (sustain)
 

@@ -1170,13 +1170,7 @@
   }
 
   /* ---------------- Sound/Look ---------------- */
-  const SOUND_GROUPS = [
-    { label: 'Recorded instruments', ids: window.Samples ? Samples.ids : [] },
-    { label: 'Keyboards', ids: ['piano', 'epiano', 'organ'] },
-    { label: 'Mallets & plucks', ids: ['marimba', 'bell', 'pluck'] },
-    { label: 'Long tones', ids: ['pad', 'strings', 'voice'] },
-    { label: 'Simple waves', ids: ['sine', 'triangle', 'square', 'sawtooth'] }
-  ];
+  const SOUND_GROUPS = Audio.PRESET_GROUPS;   // the one list, in lib/audio.js (2026-12-27: recorded and made-up sounds together, by family)
   function soundOptions(sel) {
     const pick = sel || W.sound;
     const grouped = new Set(SOUND_GROUPS.flatMap(g => g.ids));

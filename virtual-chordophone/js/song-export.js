@@ -37,8 +37,8 @@
   const GM_DRUM = { bass: 36, snare: 38, hihat: 42, crash: 49, clap: 39, cowbell: 56, tambourine: 54, 'conga-high': 63, 'conga-low': 64, claves: 75, triangle: 81, guiro: 73, shaker: 82, tom: 45 };
   /* a sound → its nearest General MIDI instrument (0-based program) */
   const GM_PROGRAM = {
-    piano: 0, 'grand-piano': 0, epiano: 4, harpsichord: 6, pluck: 24, marimba: 12, 'concert-marimba': 12, xylophone: 13, vibraphone: 11,
-    bell: 14, organ: 16, 'pipe-organ': 19, 'concert-harp': 46, pad: 88, strings: 48, violins: 40, violas: 41, cellos: 42, 'double-bass': 43,
+    'grand-piano': 0, piano: 4, epiano: 5, harpsichord: 6, pluck: 24, marimba: 12, 'concert-marimba': 12, xylophone: 13, vibraphone: 11,
+    bell: 14, organ: 16, 'pipe-organ': 19, 'concert-harp': 46, pad: 88, strings: 50, 'violins-pizz': 45, 'violas-pizz': 45, 'cellos-pizz': 45, 'double-bass-pizz': 45, violins: 40, violas: 41, cellos: 42, 'double-bass': 43,
     voice: 52, flute: 73, trumpet: 56, sine: 79, triangle: 80, square: 80, sawtooth: 81
   };
 
@@ -214,13 +214,14 @@
         if (pv && tick(pv.b) === tick(n.b)) { pv.e = Math.max(pv.e, n.e); pv.lev = Math.max(pv.lev, n.lev); return; }
         ns.push({ b: n.b, e: n.e, lev: n.lev });
       });
+      const down = 12 * ((Audio.PRESETS[tr.sound] || {}).octave || 0);   // Cellos and Double Bass sound an octave below the note: so does the file
       Object.keys(byM).forEach(k => {
-        const ns = byM[k];
+        const ns = byM[k], key = Math.max(0, +k + down);
         ns.forEach((n, j) => {
           const nx = ns[j + 1];
           const t0 = tick(n.b), t1 = Math.max(t0 + 1, tick(nx && nx.b < n.e ? nx.b : n.e));
           const vel = Math.max(1, Math.min(127, Math.round(100 * n.lev * tr.volume)));
-          evs.push({ t: t0, k: 3, bytes: [0x90 | ch, +k, vel] }, { t: t1, k: 2, bytes: [0x80 | ch, +k, 0] });
+          evs.push({ t: t0, k: 3, bytes: [0x90 | ch, key, vel] }, { t: t1, k: 2, bytes: [0x80 | ch, key, 0] });
           made++;
         });
       });

@@ -348,14 +348,8 @@
   }
 
   /* The sounds, grouped for the menus as the Virtual Keyboard groups them;
-     anything Key Blocks adds later lands in "More sounds". */
-  const SOUND_GROUPS = [
-    { label: 'Recorded instruments', ids: R ? R.ids : [] },   // the Virtual Keyboard's real instruments (2026-11-18)
-    { label: 'Keyboards', ids: ['piano', 'epiano', 'organ'] },
-    { label: 'Mallets & plucks', ids: ['marimba', 'bell', 'pluck'] },
-    { label: 'Long tones', ids: ['pad', 'strings', 'voice'] },
-    { label: 'Simple waves', ids: ['sine', 'triangle', 'square', 'sawtooth'] }
-  ];
+     a sound the list does not name lands in "More sounds". */
+  const SOUND_GROUPS = E.PRESET_GROUPS;   // the one list, in lib/audio.js (2026-12-27: recorded and made-up sounds together, by family)
   function soundGroups() {
     const grouped = new Set(SOUND_GROUPS.reduce((a, g) => a.concat(g.ids), []));
     const extra = E.PRESET_ORDER.filter(id => !grouped.has(id));

@@ -2978,15 +2978,9 @@
   const soundOptions = tr => (engineOf(tr) === 'strikes'
     ? Xylo.SOUNDS.map(([id, label]) => [id, label])
     : Audio.PRESET_ORDER.map(id => [id, Audio.PRESETS[id].name]));
-  // A note track's menu is grouped as the Virtual Keyboard's is, the recorded
-  // instruments first; the xylophone's two sounds are a plain list.
-  const NOTE_SOUND_GROUPS = [
-    { label: 'Recorded instruments', ids: SAMPLES ? SAMPLES.ids : [] },
-    { label: 'Keyboards', ids: ['piano', 'epiano', 'organ'] },
-    { label: 'Mallets & plucks', ids: ['marimba', 'bell', 'pluck'] },
-    { label: 'Long tones', ids: ['pad', 'strings', 'voice'] },
-    { label: 'Simple waves', ids: ['sine', 'triangle', 'square', 'sawtooth'] }
-  ];
+  // A note track's menu is grouped as the Virtual Keyboard's is (the one list, in audio.js: recorded and
+  // made-up sounds together, by family); the xylophone's two sounds are a plain list.
+  const NOTE_SOUND_GROUPS = Audio.PRESET_GROUPS;
   function soundMenu(tr, chosen) {
     const opt = (id, label) => `<option value="${id}"${chosen === id ? ' selected' : ''}>${esc(label)}</option>`;
     if (engineOf(tr) === 'strikes') return soundOptions(tr).map(([id, label]) => opt(id, label)).join('');
