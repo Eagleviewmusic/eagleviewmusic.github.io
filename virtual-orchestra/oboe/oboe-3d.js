@@ -20,7 +20,7 @@
 
 import * as THREE from './lib/three.module.min.js';
 import { OrbitControls } from './lib/OrbitControls.js';
-import './oboe-shape.js';
+import './oboe-shape.js?v=2026-12-28';                                 // (the same stamp as in index.html: a new shape must never meet an old cached one)
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = THREE.MathUtils.clamp;
@@ -238,17 +238,77 @@ const STUDIO_GLSL = `
   // one side, a narrow one down the other, and a thin light edge from behind.
   float fsWood(vec3 d, float rough){
     d = normalize(d);
-    float a = degrees(atan(d.x, d.z));                                    // round the upright instrument: 0 = toward the camera
+    // (across the room from its middle plane, not by the compass: on a slope - the cap, the bell's flare and lip - compass
+    // bearings run together to a point, and the lights came out as V-shaped creases)
+    float a = degrees(asin(clamp(d.x, -1.0, 1.0))), front = smoothstep(-0.12, 0.3, d.z);
     float e = 6.0 + 46.0 * rough;
-    float key = fsBand(a, -70.0, -38.0, e);
-    float rim = fsBand(a, 46.0, 58.0, 0.9 * e);
-    float edge = smoothstep(118.0, 165.0, abs(a));
+    // (2026-12-28, after photo A: a tall soft light each side, the left one wider and stronger, each brightest along its
+    // middle, so two pale lines run the length of the oboe and out along the bell's flare)
+    float key = 0.5 * fsBand(a, -74.0, -40.0, e + 6.0) + 1.25 * fsBand(a, -62.0, -50.0, 0.7 * e);
+    float rim = 0.45 * fsBand(a, 44.0, 70.0, e + 6.0) + 1.2 * fsBand(a, 54.0, 62.0, 0.7 * e);
+    float edge = smoothstep(0.47, 0.96, -d.z);
     // (a slope - the cap's coves, the bell's flare - mirrors the streaks pinched to a point, which reads as a dent: there
     // the streaks fade out, and a slope that faces up shows a soft even light from above instead)
-    float tall = 1.0 - smoothstep(0.14, 0.62, abs(d.y));
-    return 0.05 + tall * (3.0 * key + 1.4 * rim + 0.4 * edge) + 0.3 * smoothstep(0.3, 0.9, d.y);
+    float tall = 1.0 - 0.72 * smoothstep(0.2, 0.85, abs(d.y));
+    return 0.05 + tall * (front * (3.0 * key + 1.4 * rim) + 0.4 * edge) + 0.3 * smoothstep(0.3, 0.9, d.y);
   }
+  // The oboe's own room for its plating (FS_ROOM, 2026-12-28), laid out from photo A. The oboe has no big plated tube, only
+  // slim rods, small balls, flat plates and spoons, and in the photograph all of them are nearly WHITE with ONE hard dark
+  // line. So: white walls, brightest above and to the left; one black card low on the right, bent round the camera like
+  // part of a ring, so an upright rod carries it as a dark line right of its middle and a level arm as one under its
+  // ridge, with a bright strip hard behind it; and a narrow dark bar beside the lens, with a short one across its top:
+  // the slate stripe (a T on the plain plate) that every flat face of the photograph shows, and the dot in every ball.
+  #ifdef FS_ROOM
+  uniform vec3 fsBar;                                                     // where the lens bar stands now (degrees across, up), and how near the black card may come (writeReflectors)
+  vec3 fsRoom(vec3 d, float rough){
+    d = normalize(d);
+    float rho = degrees(acos(clamp(d.z, -1.0, 1.0)));                     // the angle away from the camera
+    float a = degrees(atan(d.x, d.z)), el = degrees(asin(clamp(d.y, -1.0, 1.0)));
+    float e = max(0.6, 0.5 * clamp(fwidth(rho), 0.0, 10.0)) + 60.0 * max(0.0, rough - 0.05);
+    vec2 q = d.xy / max(1e-4, length(d.xy));
+    float fw = clamp(fwidth(rho), 0.0, 30.0);
+    float ul = smoothstep(-0.62, 0.78, dot(q, vec2(-0.27, 0.96)));          // 1 toward the upper left
+    float v = mix(0.9, mix(0.5, 1.6, ul), smoothstep(5.0, 34.0, rho + 6.0 * dot(q, vec2(-0.5, 0.8)) * smoothstep(0.0, 8.0, rho)));
+    // the walls are panels, not one sweep: a step of grey to each side, so a spoon shows the hard curved edge of a window
+    #ifdef FS_TUBE
+    e += 3.5;                                                             // (the joint rings: broad soft bands, one dark line; hard steps read as facets)
+    #else
+    v *= 1.0 - 0.22 * fsBand(a, -76.0, -44.0, 0.5 * e + 1.4) - 0.22 * fsBand(a, 38.0, 80.0, 0.5 * e + 1.4) - 0.1 * fsBand(a, -31.0, -19.0, 3.0 + e);
+    #endif
+    v *= mix(1.0, 0.6, smoothstep(88.0, 122.0, rho));
+    // (seen whole, a rod is two or three pixels wide and its dark line, its outline and its white all fall into one: it went
+    // mid grey, where a photograph of that size still shows silver. So the smaller a part is on the screen, the lighter the room)
+    float sm = smoothstep(3.0, 14.0, fw);
+    v = mix(v, max(v, 1.4), 0.55 * sm);
+    vec3 c = v * mix(vec3(1.0, 0.965, 0.925), vec3(1.0, 0.993, 0.975), smoothstep(-0.6, 0.15, d.y));
+    // the black card, low on the right, bent round into a thin line high on the left; the bright strip behind its thick side
+    float k = 0.5 + 0.5 * dot(q, vec2(0.8, -0.6)), kk = smoothstep(0.42, 0.97, k), curv = smoothstep(0.1, 3.0, fw);                                       // (a wide step: fwidth jumps from one block of four pixels to the next, and a narrow one showed as dots on the small cups)
+    float r0 = max(mix(66.0, 53.0, kk), fsBar.z * kk), r1 = r0 + mix(2.0, mix(12.0, 34.0, curv), kk);
+    c = mix(c, vec3(1.7, 1.68, 1.65), kk * fsBand(rho, r1, r1 + 20.0, e));
+    // (a flat face that happens to look straight at the card would go gunmetal all over: for those it is only a grey)
+    c = mix(c, vec3(0.055, 0.056, 0.064), mix(0.04, 0.97, kk) * mix(0.8, 1.0, curv) * (1.0 - 0.25 * sm) * fsBand(rho, r0, r1, e));
+    // beside the lens: the dark bar and its short crosspiece (only what is nearly flat shows them: in a ball they were a mark)
+    // (it is carried round with the camera: the finger plates all face the front, so seen from az they mirror what stands at
+    // -2 az, and wherever you look from the bar stands there)
+    float ab = a - fsBar.x, eb = el - fsBar.y;
+    float bar = fsBand(ab, 1.0, 8.0, 0.5 * e + 0.5) * fsBand(eb, -40.0, 5.0, 1.5 + e);
+    bar = max(bar, 0.7 * fsBand(ab, -9.0, 17.0, 2.5 + e) * fsBand(eb, 3.0, 8.0, 1.2 + e));
+    #ifdef FS_NOBAR
+    bar = 0.0;                                                            // (the open ring's wide frame: the bar lay across it like a pane of glass)
+    #endif
+    c = mix(c, vec3(0.1, 0.115, 0.16), 0.9 * bar * (1.0 - smoothstep(0.9, 2.6, fw)));
+    float back = 149.0 - 0.7 * min(fw, 12.0);
+    c = mix(c, vec3(0.06, 0.063, 0.075), 0.85 * (1.0 - 0.2 * sm) * smoothstep(back - e, back + 7.0 + e, rho));        // dark behind: every part keeps a dark outline on the pale page
+    return mix(c, vec3(0.8, 0.79, 0.77), smoothstep(0.12, 0.6, rough));
+  }
+  #endif
   vec3 fsStudio(vec3 d, float rough){
+    #ifdef FS_ROOM
+    return fsRoom(d, rough);
+    #endif
+    #ifdef FS_WOOD
+    return vec3(0.93, 0.965, 1.08);                                        // (the wood has its own lights, fsWood; a little cool, as blackwood is)
+    #endif
     d = normalize(d);
     float e = 1.2 + 70.0 * rough * rough + 25.0 * rough;
     float u = degrees(atan(d.y, d.z));                                   // 0 = toward the camera, 90 = up, ±180 = behind, -90 = down
@@ -346,7 +406,7 @@ const TRACE_GLSL = `
   vec3 fsRadiance( vec3 P, vec3 D, float rough ) {
     float tBest = 1e9, under = 0.0, wBest = 0.0, body = 0.0; vec3 nBest = vec3( 0.0, 0.0, 1.0 );
     for ( int i = 0; i < FS_N; i ++ ) {
-      #ifdef FS_TUBE
+      #if defined( FS_TUBE ) || defined( FS_WOOD )
       if ( i >= FS_NB ) break;                                           // (the bass's bell mirrors only the body: cups showed in it as stray ovals)
       #endif
       vec3 A = fsA[ i ].xyz; float r = fsA[ i ].w; vec3 U = fsB[ i ].xyz; float L = fsB[ i ].w;
@@ -373,7 +433,7 @@ const TRACE_GLSL = `
     if ( tBest > 1e8 ) return miss;
     vec3 col = vec3( 0.86 ) * fsStudio( reflect( D, nBest ), rough + 0.05 );
     col = mix( col, vec3( 0.2, 0.2, 0.21 ), 0.85 * under );
-    col = mix( col, mix( miss, vec3( 0.02 ) + 0.09 * fsStudio( reflect( D, nBest ), 0.3 ), 0.62 ), body );
+    col = mix( col, mix( miss, vec3( 0.02 ) + 0.09 * fsStudio( reflect( D, nBest ), 0.3 ), 0.4 ), body );          // (0.62 before: a wide flat piece lying over the wood mirrored it whole and read as glass)
     return mix( miss, col, wBest * exp( - tBest / 160.0 ) * ( 1.0 - smoothstep( 0.15, 0.45, rough ) ) );
   }
   #endif`;
@@ -507,11 +567,11 @@ function holePatch(s, th, r) {
 // a pad cup: y = 0 at the pad's face, a low dome above
 // (2026-11-19 c: a straight wall ~2 mm, a small rolled shoulder, then a shallow cone of ~9° to the point where the arm
 // ends, as on real cups; they were low domes)
-const cupWall = r => 1.6 + 0.05 * r;
-const cupH = r => cupWall(r) + 0.25 + 0.11 * (r - 0.45);
+const cupWall = r => 1.6 + 0.05 * r + (r > 7 ? 0.7 : 0);
+const cupH = r => cupWall(r) + 0.25 + (r > 7 ? 0.17 : 0.11) * (r - 0.45);
 function cupGeo(r) {
   const hw = cupWall(r), c0 = hw + 0.25;
-  const top = []; for (let k = 1; k <= 8; k++) { const f = 1 - k / 8; top.push([c0 + (cupH(r) - c0) * (1 - Math.pow(f, 1.5) * (1.5 - 0.5 * f)), (r - 0.45) * f]); }
+  const top = []; for (let k = 1; k <= 8; k++) { const f = 1 - k / 8; top.push([c0 + (cupH(r) - c0) * (r > 7 ? 1 - f * f : 1 - Math.pow(f, 1.5) * (1.5 - 0.5 * f)), (r - 0.45) * f]); }
   return lathe([[0.2, r - 0.55], [0, r - 0.2], [0.25, r], [hw - 0.15, r], [hw, r - 0.1], [hw + 0.15, r - 0.28], [c0, r - 0.45], ...top], { segs: 64, crease: 35 });
 }
 function cupGeoOld(r) {
@@ -688,7 +748,7 @@ function prism(outline, zA, zB, to3) {
 // A flat bar along a path: hw[i] = half its width at each point (across the path, lying in the surface), ht[i] = half its
 // thickness, Ns[i] = the way out from the surface there. Its section is a rounded slab, so its face mirrors a band of
 // the room rather than one flat tone.
-function ribbon(P, hw, ht, Ns, segs = 14) {
+function ribbon(P, hw, ht, Ns, segs = 14, crown = 0.18) {
   const n = P.length, pos = [], idx = [], T = V3(), N = V3(), B = V3();
   for (let i = 0; i < n; i++) {
     T.subVectors(P[Math.min(n - 1, i + 1)], P[Math.max(0, i - 1)]).normalize();
@@ -697,7 +757,7 @@ function ribbon(P, hw, ht, Ns, segs = 14) {
       const a = j / segs * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
       const cx = Math.sign(c) * Math.pow(Math.abs(c), 0.62), sy = Math.sign(sn) * Math.pow(Math.abs(sn), 0.5);
       // (the top a touch crowned: thicker along its middle line than at its edges)
-      const k = ht[i] * (cx > 0 ? 1 + 0.18 * (1 - sy * sy) : 1);
+      const k = ht[i] * (cx > 0 ? 1 + crown * (1 - sy * sy) : 1);
       pos.push(P[i].x + N.x * cx * k + B.x * sy * hw[i], P[i].y + N.y * cx * k + B.y * sy * hw[i], P[i].z + N.z * cx * k + B.z * sy * hw[i]);
     }
   }
@@ -709,6 +769,40 @@ function ribbon(P, hw, ht, Ns, segs = 14) {
   if (nn.dot(Ns[0]) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } g.computeVertexNormals(); }
   return withUV(g);
 }
+// A long touch (a spoon, a leaf, a button with a neck): cut across, station by station, along the line between its two
+// farthest points, each cut a rounded slab with a crowned top. One smooth skin from tip to tip: a fan from the middle
+// (plateGeo) folds where an outline narrows into a neck. map(u, v, h) as for plateGeo; corners (a third value of 1) keep
+// a square end.
+function leafGeo(pts, map, o = {}) {
+  const T = o.thick || 1.6, dome = o.dome || 0, ol = new THREE.CatmullRomCurve3(pts.map(([u, v]) => V3(u, v, 0)), true, 'centripetal').getSpacedPoints(260).slice(0, 260).map(q => [q.x, q.y]);
+  let A = ol[0], B = ol[1], best = 0; for (let i = 0; i < ol.length; i += 2) for (let j = i + 2; j < ol.length; j += 2) { const d = (ol[i][0] - ol[j][0]) ** 2 + (ol[i][1] - ol[j][1]) ** 2; if (d > best) { best = d; A = ol[i]; B = ol[j]; } }
+  const L = Math.sqrt(best), ax = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], nn = [-ax[1], ax[0]], cut = t => {
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < ol.length; i++) { const p = ol[i], q = ol[(i + 1) % ol.length], a = (p[0] - A[0]) * ax[0] + (p[1] - A[1]) * ax[1] - t, b = (q[0] - A[0]) * ax[0] + (q[1] - A[1]) * ax[1] - t; if (a * b > 0) continue; const f = Math.abs(a - b) < 1e-9 ? 0 : a / (a - b), x = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f], v = (x[0] - A[0]) * nn[0] + (x[1] - A[1]) * nn[1]; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    return lo > hi ? null : [lo, hi];
+  };
+  const N = 64, M = 30, St = [];
+  for (let i = 0; i <= N; i++) { const t = L * (0.5 - 0.5 * Math.cos(Math.PI * (0.004 + 0.992 * i / N))), c = cut(t); if (c) St.push([t, (c[0] + c[1]) / 2, Math.max(0.05, (c[1] - c[0]) / 2)]); }
+  // (evened along the length, so no station stands proud of its neighbours)
+  for (let pass = 0; pass < 2; pass++) { const c = St.map(q => q.slice()); for (let i = 2; i < St.length - 2; i++) for (const k of [1, 2]) St[i][k] = (c[i - 1][k] + 2 * c[i][k] + c[i + 1][k]) / 4; }
+  const W = Math.max(...St.map(q => q[2])), pos = [], idx = [];
+  for (const [t, m, hw] of St) {
+    const k = Math.min(1, hw / (W * 0.8)), end = Math.min(1, hw / 0.9), full = dome * k * (2 - k), th = T / 2 * (0.35 + 0.65 * end);
+    for (let j = 0; j < M; j++) {
+      const a = j / M * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a), v = Math.sign(c) * Math.pow(Math.abs(c), 0.72), e = Math.pow(Math.abs(sn), 0.42);
+      const h = (sn >= 0 ? th * e + full * Math.pow(1 - v * v, 1.15) : -th * e) + (o.twist ? hw * v * Math.tan(o.twist * RAD * (2 * t / L - 1)) : 0), y = m + hw * v, P = map(A[0] + ax[0] * t + nn[0] * y, A[1] + ax[1] * t + nn[1] * y, h);
+      pos.push(P.x, P.y, P.z);
+    }
+  }
+  const S2 = St.length;
+  for (let i = 0; i < S2 - 1; i++) for (let j = 0; j < M; j++) { const a = i * M + j, b = i * M + (j + 1) % M, c = a + M, d = b + M; idx.push(a, b, c, b, d, c); }
+  for (const [i, flip] of [[0, true], [S2 - 1, false]]) { const base = pos.length / 3, [t, m] = St[i], P = map(A[0] + ax[0] * t + nn[0] * m, A[1] + ax[1] * t + nn[1] * m, 0); pos.push(P.x, P.y, P.z); for (let j = 0; j < M; j++) { const a = i * M + j, b = i * M + (j + 1) % M; if (flip) idx.push(base, b, a); else idx.push(base, a, b); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const mid = (S2 >> 1) * M + (M >> 2), up = map(A[0] + ax[0] * L / 2, A[1] + ax[1] * L / 2, 1).sub(map(A[0] + ax[0] * L / 2, A[1] + ax[1] * L / 2, 0)), n0 = V3().fromBufferAttribute(g.attributes.normal, mid);
+  if (n0.dot(up) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } g.computeVertexNormals(); }
+  return withUV(g);
+}
+const LEAVES = new Set(['RC', 'REb', 'RCs', 'LGs', 'LB', 'LBb', 'LEb', 'RGs', 'OCT3', 'OCT2', 'FK', 'TRD', 'TRC', 'UBACK', 'UFIX']);
 // the outline of a rectangle with rounded corners, as points for plateGeo
 const roundRect = (u0, u1, s0, s1, r = 0.45) => { const a = Math.min(u0, u1), b = Math.max(u0, u1), out = [];
   for (const [x0, y0, x1, y1] of [[a + r, s0, b - r, s0], [b, s0 + r, b, s1 - r], [b - r, s1, a + r, s1], [a, s1 - r, a, s0 + r]]) for (let k = 0; k <= 3; k++) out.push([x0 + (x1 - x0) * k / 3, y0 + (y1 - y0) * k / 3]);
@@ -745,16 +839,16 @@ function buildOboe() {
   const root = new THREE.Group(); root.name = 'oboe'; root.rotation.z = -Math.PI / 2; root.position.y = ROOT_Y;
   const grain = grainTexture();
   const M = {
-    silver: new THREE.MeshPhysicalMaterial({ color: 0xe8e6df, metalness: 1, roughness: 0.07, vertexColors: true }),
+    silver: new THREE.MeshPhysicalMaterial({ color: 0xeeeeec, metalness: 1, roughness: 0.05, vertexColors: true }),
     satin: new THREE.MeshPhysicalMaterial({ color: 0xdfe0e2, metalness: 1, roughness: 0.22 }),
-    wood: new THREE.MeshPhysicalMaterial({ color: 0x20212b, vertexColors: true, metalness: 0, roughness: 0.6, map: grain, bumpMap: grain, bumpScale: 0.45, clearcoat: 0.28, clearcoatRoughness: 0.16, envMapIntensity: 1.25, specularColor: new THREE.Color(0xdfe6ff) }),
-    ring: new THREE.MeshPhysicalMaterial({ color: 0xe8e6df, metalness: 1, roughness: 0.07 }),
+    wood: new THREE.MeshPhysicalMaterial({ color: 0x241f25, vertexColors: true, metalness: 0, roughness: 0.6, map: grain, bumpMap: grain, bumpScale: 0.7, clearcoat: 0.42, clearcoatRoughness: 0.11, envMapIntensity: 1.25, specularColor: new THREE.Color(0xdfe6ff) }),
+    ring: new THREE.MeshPhysicalMaterial({ color: 0xeeeeec, metalness: 1, roughness: 0.05 }),
     bore: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }),          // (its own shade, painted on: darker the deeper in)
     dark: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.95, metalness: 0, envMapIntensity: 0.12, side: THREE.DoubleSide }),
     pad: new THREE.MeshStandardMaterial({ color: 0xc9995e, roughness: 0.85, metalness: 0, envMapIntensity: 0.8, vertexColors: true }),
-    cork: new THREE.MeshStandardMaterial({ color: 0xc4945a, roughness: 0.9, metalness: 0, envMapIntensity: 0.6, vertexColors: true }),
-    cane: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0, envMapIntensity: 1.5, vertexColors: true }),
-    thread: new THREE.MeshStandardMaterial({ color: 0xc02a22, roughness: 0.85, metalness: 0, envMapIntensity: 1.2, vertexColors: true }),
+    cork: new THREE.MeshStandardMaterial({ color: 0xcfa36c, roughness: 0.9, metalness: 0, envMapIntensity: 0.6, vertexColors: true }),
+    cane: new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.62, metalness: 0, envMapIntensity: 2.7, vertexColors: true }),
+    thread: new THREE.MeshStandardMaterial({ color: 0xc8291f, roughness: 0.8, metalness: 0, envMapIntensity: 1.6, vertexColors: true }),
   };
   M.silver.name = 'silver'; M.ring.name = 'ring';
   // Four pieces, so the oboe can be taken apart: reed, upper joint, lower joint, bell.
@@ -772,25 +866,58 @@ function buildOboe() {
 
   // ---- the reed: two blades of cane tied on a staple, the thread over it, the cork that goes into the cap ----
   {
-    const R = S.reed, sec = [];
-    for (let s = R.tip; s <= R.thread[0] + 1.2; s += 0.8) {
+    const R = S.reed, sec = [], bark = R.thread[0] - 6.4;
+    for (let s = R.tip; s <= R.thread[0] + 1.2; s += 0.3) {
       const x = Math.min(s, R.thread[0]);
-      // the corners of the tip are rounded off; the blades thicken from a slit at the tip to the staple's oval
-      const edge = 1 - 0.22 * Math.pow(Math.max(0, 1 - (x - R.tip) / 1.6), 2);
-      sec.push({ x: s, hw: interp(R.cane, x) * edge, ht: Math.max(0.16, interp(R.thick, x)) });
+      // the corners of the tip are rounded off; the blades thicken from a slit at the tip to the staple's oval, with a small
+      // step where the scrape begins under the bark
+      const edge = 1 - 0.42 * Math.pow(Math.max(0, 1 - (x - R.tip) / 1.5), 2.6);
+      sec.push({ x: s, hw: interp(R.cane, x) * edge, ht: Math.max(0.16, interp(R.thick, x)) + 0.1 * smooth(bark - 0.6, bark + 0.4, x) });
     }
-    const cane = loft(sec, 48, 1.35);
-    {                                                    // the bark near the thread a deeper straw, the scraped tip paler
-      const p = cane.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0xfbeaa6), b = new THREE.Color(0xe3b352), c = new THREE.Color();
-      for (let i = 0; i < p.count; i++) { const t = smooth(R.tip + 6, R.thread[0] - 3, p.getX(i)), e = Math.abs(p.getY(i)) / 3.6; c.copy(a).lerp(b, clamp(0.25 + 0.75 * t + 0.25 * e * e, 0, 1)); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    const cane = loft(sec, 72, 1.35);
+    {
+      // the bark near the thread a shiny deep straw, ending in the V the knife leaves; the scrape above it paler, with a
+      // spine, two darker channels beside it and a thin, almost white tip; fine fibres all the way
+      const p = cane.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), tipC = new THREE.Color(0xfff6d2), heart = new THREE.Color(0xf1d692), chan = new THREE.Color(0xd9b264), barkC = new THREE.Color(0xd9a13e);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i), w = Math.max(0.5, interp(R.cane, x)), f = Math.abs(y) / w;
+        c.copy(heart).lerp(chan, 0.55 * Math.exp(-Math.pow((f - 0.5) / 0.2, 2)) * smooth(R.tip + 5, R.tip + 10, x));
+        c.lerp(tipC, 1 - smooth(R.tip + 3.4 - 1.6 * (1 - f), R.tip + 5.4 - 1.6 * (1 - f), x));
+        c.lerp(barkC, smooth(-0.32, 0.32, x - (bark - 1.8 + 2.9 * Math.pow(f, 2.1) + 0.16 * Math.sin(y * 11 + 2) * Math.sin(y * 4.3))));
+        c.lerp(tipC, 0.4 * Math.exp(-Math.pow(f / 0.13, 2)) * smooth(R.tip + 6, R.tip + 11, x) * (1 - smooth(bark - 4, bark - 1.5, x)));
+        const k = (1 + 0.07 * Math.sin(y * 23) * Math.sin(y * 9.7 + 1) - 0.1 * Math.pow(f, 4)) * (1 - 0.42 * smooth(0.955, 1.0, f) * smooth(R.tip + 1, R.tip + 6, x));
+        col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
+      }
       cane.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }
     addTo('reed', 'cane', cane);
-    const th = [[R.thread[0] - 0.7, 0], [R.thread[0] - 0.7, 1.75], [R.thread[0] - 0.45, 2.1]];
-    for (let s = R.thread[0], k = 0; s <= R.thread[1]; s += 0.3, k++) th.push([s, interp(R.threadR, s) + (k % 2 ? 0.07 : -0.03)]);
+    addTo('reed', 'dark', loft([{ x: R.tip - 0.03, hw: 2.7, ht: 0.075 }, { x: R.tip + 0.3, hw: 2.6, ht: 0.06 }], 40, 1.2));      // the slit between the two blades
+    // the thread: about two dozen turns, each a round ridge with a dark line between it and the next
+    const th = [[R.thread[0] - 0.75, 0], [R.thread[0] - 0.75, 1.75], [R.thread[0] - 0.5, 2.15]], NT = 46, tw = (R.thread[1] - R.thread[0]) / NT;
+    for (let i = 0; i < NT; i++) for (let j = 0; j < 6; j++) { const t = (j + 0.5) / 6, x = R.thread[0] + (i + t) * tw; th.push([x, interp(R.threadR, x) - 0.05 + (0.09 + 0.03 * Math.sin(i * 2.4)) * Math.sin(Math.PI * t)]); }
     th.push([R.thread[1] + 0.2, R.corkR + 0.05], [R.thread[1] + 0.2, 0]);
-    addTo('reed', 'thread', X(lathe(th, { segs: 40, crease: 75 })));
-    addTo('reed', 'cork', X(lathe([[R.cork[0], 0], [R.cork[0], R.corkR - 0.2], [R.cork[0] + 0.3, R.corkR], [R.cork[1] - 0.4, R.corkR], [R.cork[1], R.corkR - 0.4], [R.cork[1], 0]], { segs: 40, crease: 40 })));
+    const thread = X(lathe(th, { segs: 48, crease: 80 }));
+    {
+      const p = thread.attributes.position, col = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), u = ((x - R.thread[0]) / tw) % 1, k = x < R.thread[0] || x > R.thread[1] ? 0.7 : 0.6 + (0.46 + 0.08 * Math.sin(Math.floor((x - R.thread[0]) / tw) * 3.1)) * Math.sin(Math.PI * clamp(u, 0, 1)); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+      thread.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    addTo('reed', 'thread', thread);
+    const ck = [[R.cork[0], 0], [R.cork[0], R.corkR - 0.2], [R.cork[0] + 0.3, R.corkR]];
+    for (let x = R.cork[0] + 0.55; x < 1; x += 0.15) ck.push([x, R.corkR + 0.12 * smooth(-6, 0.5, x)]);
+    ck.push([R.cork[1] - 0.4, R.corkR], [R.cork[1], R.corkR - 0.4], [R.cork[1], 0]);
+    const corkG = X(lathe(ck, { segs: 104, crease: 40 }));
+    {                                                    // cork is speckled: little dark pores, some paler grain
+      const p = corkG.attributes.position, col = new Float32Array(p.count * 3), sp = []; let seed = 41; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 420; i++) sp.push([R.cork[0] + ((i * 0.618034) % 1) * 12, ((i * 0.754878) % 1) * Math.PI * 2, 0.1 + rnd() * rnd() * 0.22, rnd() < 0.6 ? -0.24 : 0.12]);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), a = Math.atan2(p.getZ(i), p.getY(i)); let k = 1;
+        for (const [sx, sa, sr, v] of sp) { let da = Math.abs(a - (sa > Math.PI ? sa - 2 * Math.PI : sa)); if (da > Math.PI) da = 2 * Math.PI - da; const d = Math.hypot(x - sx, da * R.corkR * 0.62) / sr; if (d < 1) k += v * (1 - d * d); }
+        k = clamp(k, 0.45, 1.25); col[i * 3] = k; col[i * 3 + 1] = k * 0.98; col[i * 3 + 2] = k * 0.94;
+      }
+      corkG.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    addTo('reed', 'cork', corkG);
   }
 
   // ---- the body: three joints of blackwood, their tenons, corks and plated rings ----
@@ -799,6 +926,7 @@ function buildOboe() {
   const upper = X(lathe([[22, 0], [22, S.reed.socket], [0.4, S.reed.socket], [0, S.reed.socket + 0.4], ...dense(outer(0, J.upper[1]), 1.5),
     [t1a, t1r], [t1b - 0.3, t1r], [t1b, t1r - 0.3], [t1b, 5.6], [t1b - 8, 5.6]], { segs: 120, crease: 40 }));
   upper.userData.tube = true; addTo('upper', 'wood', upper);
+  addTo('upper', 'satin', plain(X(lathe([[3, S.reed.socket + 0.02], [0.1, S.reed.socket + 0.02], [-0.2, S.reed.socket + 0.2], [-0.28, S.reed.socket + 0.5], [-0.12, S.reed.socket + 0.85], [0.25, S.reed.socket + 0.95]], { segs: 72, crease: 60 }))));      // the metal lining of the reed's well, its rim just proud of the wood
   addTo('upper', 'cork', X(lathe([[t1a + 3.5, t1r], [t1a + 3.5, t1r + 0.25], [t1b - 4, t1r + 0.25], [t1b - 4, t1r]], { segs: 48, crease: 40 })));
   addTo('upper', 'dark', place(disc(5.6), V3(t1b - 8, 0, 0), AX), place(disc(S.reed.socket), V3(21.9, 0, 0), AX));
   const lower = X(lathe([[t1b + 0.6, 5.7], [t1b + 0.6, t1r + 0.12], [J.lower[0] + 0.1, t1r + 0.12], ...dense(outer(J.lower[0], J.lower[1]), 1.5),
@@ -806,23 +934,53 @@ function buildOboe() {
   lower.userData.tube = true; addTo('lower', 'wood', lower);
   addTo('lower', 'cork', X(lathe([[t2a + 3.2, t2r], [t2a + 3.2, t2r + 0.25], [t2b - 3.6, t2r + 0.25], [t2b - 3.6, t2r]], { segs: 48, crease: 40 })));
   addTo('lower', 'dark', place(disc(5.7), V3(t1b + 0.55, 0, 0), AX), place(disc(6.7), V3(t2b - 8, 0, 0), AX));
-  const inside = S.bellInside.slice(1).map(([s, r]) => [s, r]), lipN = inside.findIndex(q => q[0] <= 597) + 1;
-  const bell = X(lathe([[t2b + 0.6, 6.8], [t2b + 0.6, t2r + 0.12], [J.bell[0] + 0.1, t2r + 0.12], ...dense(outer(J.bell[0], 600), 1.5), ...inside.slice(0, lipN)], { segs: 120, crease: 40 }));
+  const inside = S.bellInside.slice(1).map(([s, r]) => [s, r]), lipN = inside.findIndex(q => q[0] <= 562) + 1;
+  const bell = X(lathe([[t2b + 0.6, 6.8], [t2b + 0.6, t2r + 0.12], [J.bell[0] + 0.1, t2r + 0.12], ...dense(outer(J.bell[0], 600), 1.5), ...smoothProf(inside.slice(0, lipN), 40)], { segs: 120, crease: 40 }));
   bell.userData.tube = true; addTo('bell', 'wood', bell);
   {                                                    // inside the lip it is the bore: a little light just inside, black further up
-    const g = X(lathe(smoothProf(inside.slice(lipN - 1), 40), { segs: 72 })), p = g.attributes.position, col = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) { const k = 0.0012 + 0.008 * Math.pow(smooth(578, 597, p.getX(i)), 2); /* (linear light: 0.009 is already a dark grey on screen) */ col[i * 3] = k; col[i * 3 + 1] = k; col[i * 3 + 2] = k * 1.08; }
+    const g = X(lathe(smoothProf(inside.slice(lipN - 1), 40), { segs: 120 })), p = g.attributes.position, col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { const k = 0.0011 + 0.0016 * smooth(540, 562, p.getX(i)); /* (linear light: 0.009 is already a dark grey on screen) */ col[i * 3] = k; col[i * 3 + 1] = k; col[i * 3 + 2] = k * 1.08; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); addTo('bell', 'bore', g);
   }
   addTo('bell', 'dark', place(disc(6.8), V3(t2b + 0.55, 0, 0), AX), place(disc(8.9), V3(493, 0, 0), AX));
   for (const [a, b, r, j] of S.rings) addTo(j, 'ring', plain(X(lathe([[a, r - 0.6], [a, r - 0.12], [a + 0.25, r], [a + (b - a) * 0.3, r], [a + (b - a) * 0.3 + 0.12, r - 0.1], [a + (b - a) * 0.3 + 0.24, r], [b - 0.25, r], [b, r - 0.12], [b, r - 0.6]], { segs: 96, crease: 8 }))));
+
+  // ---- the marks stamped in gold leaf on the front: ours, as the flat drawing has them, where the photographed oboe has its maker's ----
+  const marks = [];
+  if (typeof document !== 'undefined') {
+    const serif = '"Times New Roman", Georgia, serif';
+    const stamp = (joint, s0, w, h, draw) => {
+      const px = 40, cv = document.createElement('canvas'); cv.width = Math.round(w * px); cv.height = Math.round(h * px);
+      const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);      // (a mask, white on black: seen small, gold on a clear ground went dull at its edges)
+      g.translate(cv.width / 2, cv.height / 2); g.scale(px, px); g.fillStyle = g.strokeStyle = '#fff'; g.textAlign = 'center'; draw(g);
+      const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
+      const pos = [], nor = [], uv = [], idx = [], NA = 44, NS = 26;
+      for (let i = 0; i <= NS; i++) for (let j = 0; j <= NA; j++) {
+        const s = s0 - h / 2 + h * i / NS, Rk = RB(s) + 0.05, a = (j / NA - 0.5) * w / Rk;
+        pos.push(s, Rk * Math.sin(a), Rk * Math.cos(a)); nor.push(0, Math.sin(a), Math.cos(a)); uv.push(j / NA, 1 - i / NS);
+      }
+      for (let i = 0; i < NS; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + 1, c = a + NA + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ alphaMap: tex, transparent: true, roughness: 0.5, metalness: 0.1, color: new THREE.Color(0xd0a83a).multiplyScalar(1.85), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.name = 'stamp'; m.renderOrder = 1; joints[joint].add(m); marks.push(m);
+    };
+    const ell = (g, rx, ry, w) => { g.lineWidth = w; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.stroke(); };
+    const word = (g, t, x, y, size, width, bold) => { g.font = (bold ? '700 ' : '') + size + 'px ' + serif; const k = width / g.measureText(t).width; g.save(); g.translate(x, y); g.scale(k, 1); g.fillText(t, 0, 0); g.restore(); };
+    // letters along an arc: its middle at y0, sagging (+) or rising (-) toward the ends by `bend`
+    const arc = (g, t, y0, half, bend, size) => { g.font = '700 ' + size + 'px ' + serif; const W = [...t].map(ch => g.measureText(ch).width), tot = W.reduce((a, b) => a + b, 0); let x = -tot / 2; const k = 2 * half / tot; [...t].forEach((ch, i) => { const m = (x + W[i] / 2) * k, u = m / half; g.save(); g.translate(m, y0 + bend * u * u); g.rotate(Math.atan(2 * bend * u / half)); g.fillText(ch, 0, 0); g.restore(); x += W[i]; }); };
+    const oval = g => { ell(g, 6.1, 3.2, 0.42); ell(g, 5.2, 2.4, 0.14); word(g, 'EAGLE', 0, -0.1, 1.75, 7, true); word(g, 'VIEW', 0, 1.6, 1.75, 5.4, true); };
+    stamp('upper', 42.3, 13.4, 7.6, oval); stamp('lower', 244.9, 13.4, 7.6, oval);
+    stamp('bell', 545.6, 21, 18, g => { ell(g, 9.4, 4.5, 0.55); word(g, 'EV', 0, 2.05, 6.4, 8.6); arc(g, 'EAGLE VIEW', -5.9, 7.3, 1.3, 2.7); arc(g, 'MUSIC', 7.4, 4.3, -0.55, 2.5); });
+  }
+
+  for (const [a, b, j] of [[S.rings[0][1] - 0.75, S.rings[0][1] + 0.09, 'upper'], [S.rings[1][0] - 0.09, S.rings[1][0] + 0.75, 'lower']]) { const R0 = S.rings[0][2], N = 8, pr = [[a, R0 - 0.3]]; for (let i = 0; i <= N; i++) { const q = i / N; pr.push([a + (b - a) * q, R0 + 0.34 * Math.sqrt(Math.max(0, j === 'upper' ? 1 - (1 - q) * (1 - q) : 1 - q * q))]); } pr.push([b, R0 - 0.3]); addTo(j, 'ring', plain(X(lathe(pr, { segs: 96, crease: 50 })))); }
 
   // ---- the moving parts ----
   const parts = {}, fingers = [], reflCups = [];
   const mkPart = (id, o) => {
     const g = new THREE.Group(); g.name = id; g.position.copy(o.pivot);
     const joint = joints[o.joint]; joint.add(g);
-    const mat = M.silver.clone(); mat.name = 'key:' + id; mat.clearcoat = 0.001; mat.roughness = 0.07; mat.color.set(0xe8e6df); mat.vertexColors = true;
+    const mat = M.silver.clone(); mat.name = 'key:' + id; mat.clearcoat = 0.001; mat.roughness = 0.05; mat.color.set(0xeeeeec); mat.vertexColors = true;
     const p = { id, group: g, pivot: o.pivot.clone(), sign: 1, angle: (o.angle || 4) * RAD, mat, meshes: [], x: 0, v: 0, to: 0, paint: 0, paintTo: 0, colTo: new THREE.Color(0xf0f0f1),
       out: o.out || nrm(0), anchor: o.anchor || o.pivot.clone(), xMid: o.s, joint, axis: o.axis || null, rot: 0, size: o.size || 4, restUp: false, cups: [] };
     parts[id] = p;
@@ -858,6 +1016,7 @@ function buildOboe() {
       const hA = (o.h != null ? o.h : HA) + lift;
       const P3 = ([u, s]) => {
         if (o.plane) { const f = o.plane[0], d = (u - c0) / Math.cos(f * RAD); return V3(s, c0, o.plane[1]).addScaledVector(tan(f), d); }
+        if (o.zz) return V3(s, u, o.zz[0] + (o.zz[1] - o.zz[0]) * (u - pts[0][0]) / (pts[pts.length - 1][0] - pts[0][0]));
         if (o.z != null) return k.back ? V3(s, -u, -o.z) : V3(s, u, o.z);
         return to3(u, s, hA);
       };
@@ -875,7 +1034,7 @@ function buildOboe() {
         for (let i = 1; i < run.length; i++) { const d = Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]), kk = Math.max(1, Math.ceil(d / 0.9)); for (let j = 1; j <= kk; j++) { D.push([run[i - 1][0] + (run[i][0] - run[i - 1][0]) * j / kk, run[i - 1][1] + (run[i][1] - run[i - 1][1]) * j / kk]); Ls.push(done + d * j / kk); } done += d; }
         const hw = [], ht = [];
         for (const d of Ls) {
-          const f = d / (tot || 1); let w = w0 + (w1 - w0) * (o.flare ? Math.pow(f, 2.6) : f), th = 1;
+          const f = d / (tot || 1); let w = w0 + (w1 - w0) * (o.flare ? Math.pow(f, 3.1) : o.waist ? Math.pow(Math.min(1, f / o.waist), 0.7) : f), th = 1;
           if (tip.includes('a')) { const e = Math.min(1, d / (1.15 * w0 + 0.01)); w *= Math.max(0.1, e); th = Math.min(th, 0.45 + 0.55 * e); }
           if (tip.includes('b')) { const e = Math.min(1, (tot - d) / (1.15 * w1 + 0.01)); w *= Math.max(0.1, e); th = Math.min(th, 0.45 + 0.55 * e); }
           hw.push(w / 2); ht.push(T / 2 * th);
@@ -890,7 +1049,9 @@ function buildOboe() {
           D.unshift(...pre); hw.unshift(...preW); ht.unshift(...pre.map(() => h0));
           D.push(...post); hw.push(...postW); ht.push(...post.map(() => h1));
         }
-        out.key.push(ribbon(D.map(P3), hw, ht, D.map(N3)));
+        const N3s = D.map(N3), P3s = D.map(P3);
+        if (o.flare && !o.zz) P3s.forEach((q, i) => q.addScaledVector(N3s[i], -1.05 * smooth(0.6, 0.86, (Ls[i] == null ? tot : Ls[i]) / (tot || 1))));
+        out.key.push(ribbon(P3s, hw, ht, N3s, o.crown ? 22 : 14, o.crown || 0.18));
       }
       if (o.corner) for (let i = 1; i < pts.length - 1; i++) {            // a round knuckle at each square corner
         let d = 0; for (let j = 1; j <= i; j++) d += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
@@ -953,9 +1114,19 @@ function buildOboe() {
           nA.setXYZ(i, nn.x, nn.y, nn.z); nA.setXYZ(NA + i, -nn.x, -nn.y, -nn.z);
         }
         out.key.push(withUV(g));
+        for (const E of [hole, outer]) {
+          let run = E.slice(), open = false;
+          if (E === outer && pl) {                        // (from where the frame leaves the ring, round, to where it comes back)
+            const near = q => Math.hypot(q[0] - pl[1], q[1] - pl[2]) < pl[3] - 0.1, N = E.length; let i0 = 0;
+            for (let i = 0; i < N; i++) if (!near(E[i]) && near(E[(i - 1 + N) % N])) i0 = i;
+            run = []; for (let j = 0; j < N && !near(E[(i0 + j) % N]); j++) run.push(E[(i0 + j) % N]); open = run.length < N;
+          }
+          const line = run.map(q => map(q[0], q[1], T / 2 - 0.34)); if (!open) line.push(line[0].clone(), line[1].clone());
+          out.key.push(sweep(line, 0.42, { segs: 10 }));
+        }
         return out;
       }
-      const opt = { thick: o.plain ? 1.2 : o.flat ? 1.3 : 1.7, dome: o.dome != null ? o.dome : 0.4, edge: o.plain ? 0.14 : o.flat ? 0.17 : 0.24, NT: 80, NR: 7, NE: 6 };
+      const opt = { thick: o.plain ? 1.2 : o.flat ? 1.3 : 1.7, dome: o.dome != null ? o.dome : 0.4, edge: o.plain ? 0.14 : o.flat ? 0.17 : 0.24, NT: 80, NR: 7, NE: 6, twist: o.twist };
       if (o.ledgeOut) {
         // a shelf: its outline here is (across, out from the wood); it is as thick as the drawing's crescent, and sags like it
         let a = Infinity, b = -Infinity, top = Infinity, bot = -Infinity; for (const q of pts) { a = Math.min(a, q[0]); b = Math.max(b, q[0]); top = Math.min(top, q[1]); bot = Math.max(bot, q[1]); }
@@ -965,14 +1136,16 @@ function buildOboe() {
       }
       if (o.plane) {
         const f = o.plane[0], n = nrm(f), tg = tan(f), kk = 1 / Math.cos(f * RAD);
-        out.key.push(withUV(plateGeo(pts, c, (u, v, h) => V3(v, c[0], o.plane[1]).addScaledVector(tg, (u - c[0]) * kk).addScaledVector(n, h), opt)));
+        const mp = (u, v, h) => V3(v, c[0], o.plane[1]).addScaledVector(tg, (u - c[0]) * kk).addScaledVector(n, h);
+        out.key.push(LEAVES.has(k.id) && t === 'shape' ? leafGeo(pts, mp, opt) : withUV(plateGeo(pts, c, mp, opt)));
         if (o.hole) out.dark.push(place(disc(o.hole), V3(c[1], c[0], o.plane[1]).addScaledVector(n, opt.thick / 2 + opt.dome + 0.02), n));
       } else {
         const h0 = (o.h != null ? o.h : 2.6) + lift;
-        out.key.push(withUV(plateGeo(pts, c, (u, v, h) => to3(u, v, h0 + h), opt)));
+        const mp = (u, v, h) => to3(u, v, h0 + h);
+        out.key.push(LEAVES.has(k.id) && t === 'shape' ? leafGeo(pts, mp, opt) : withUV(plateGeo(pts, c, mp, opt)));
       }
     } else if (t === 'ball') out.key.push(ball(to3(p[1], p[2], 3), p[3], 22));
-    else if (t === 'screw') { const n = outFn(p[1], p[2], 2), g = screwGeo(to3(p[1], p[2], k.back ? 0.9 : 2.6), n, p[3]); out.key.push(g.head); out.dark.push(g.slot); }
+    else if (t === 'screw') { const n = outFn(p[1], p[2], 2), g = screwGeo(to3(p[1], p[2], p[4] && p[4].h != null ? p[4].h : k.back ? 0.9 : 2.6), n, p[3]); out.key.push(g.head); out.dark.push(g.slot); }
     else if (t === 'cork') {
       const o = p[5] || {};
       if (o.z != null) {
@@ -1068,13 +1241,13 @@ function buildOboe() {
           // a flat bar from the arm's end right across the cup's back, standing clear of the dome, its end round short of the
           // far rim (on the open pads of the lower joint and bell it keeps its width; elsewhere it narrows)
           const from = to3(best.e[0], best.e[1], HA), dir = top.clone().sub(from); dir.addScaledVector(n, -dir.dot(n)).normalize();
-          const rr = r - 0.45, c0 = cupWall(r) + 0.25, Hc = cupH(r), Hf = f => c0 + (Hc - c0) * (1 - Math.pow(f, 1.5) * (1.5 - 0.5 * f));
+          const rr = r - 0.45, c0 = cupWall(r) + 0.25, Hc = cupH(r), Hf = f => c0 + (Hc - c0) * (r > 7 ? 1 - f * f : 1 - Math.pow(f, 1.5) * (1.5 - 0.5 * f));
           // (an arm that ends under the cup's dome is hidden there: the bar then starts beside the cup's wall instead)
           const ctr = [top.clone().sub(from).dot(dir) > r + 0.6 ? from : seat.clone().addScaledVector(n, c0 * 0.55).addScaledVector(dir, -(r + 0.7))];
-          const x0 = -(r - 0.1), x1 = (o.over ? 0.6 : 0.66) * rr;
+          const x0 = -(r - 0.1), x1 = (o.over ? 0.88 : 0.7) * rr;
           for (let i = 0; i <= 12; i++) { const x = x0 + (x1 - x0) * i / 12; ctr.push(seat.clone().addScaledVector(n, Hf(Math.min(1, Math.abs(x) / rr)) + 0.5).addScaledVector(dir, x)); }
-          const P = spline(ctr, 34), w = Math.min(best.w, r * 0.62) / 2, w1 = o.over ? 0.8 : 0.5;
-          partAdd('key', ribbon(P, P.map((q, i) => { const t = i / (P.length - 1); return w * (1 + (w1 - 1) * t) * (t > 0.88 ? Math.sqrt(Math.max(0.03, 1 - Math.pow((t - 0.88) / 0.12, 2))) : 1); }), P.map(() => 0.5), P.map(() => n)));
+          const P = spline(ctr, 34), w = Math.min(best.w, r * 0.62) / 2 * (o.over ? 0.72 : 1), w1 = o.over ? 0.12 : 0.3;
+          partAdd('key', ribbon(P, P.map((q, i) => { const t = i / (P.length - 1); return w * (1 + (w1 - 1) * t) * (t > 0.88 ? Math.sqrt(Math.max(0.03, 1 - Math.pow((t - 0.88) / 0.12, 2))) : 1); }), P.map((q, i) => 0.5 * (1 - (o.over ? 0.55 : 0.3) * i / (P.length - 1))), P.map(() => n)));
         }
         if (k.kind === 'pad') {
           probe = seat.clone(); travel = S.restOpen[id] ? open : (r > 5 ? 2.6 : 1.7);
@@ -1132,7 +1305,8 @@ function buildOboe() {
           const L = grid.get(keyOf(ix + a, iy + b, iz + c)); if (!L) continue;
           for (const q of L) { const dx = P[q] - x, dy = P[q + 1] - y, dz = P[q + 2] - z, e = dx * dx + dy * dy + dz * dz; if (e < d2) d2 = e; }
         }
-        const d = Math.sqrt(d2), kk = 1 - 0.45 * Math.pow(1 - smooth(0.2, 4.5, d), 1.2) - 0.15 * (1 - smooth(1, 8, d));
+        const deep = x > 540 && Math.hypot(y, z) < RB(x) - 0.9 ? 0.16 + 0.62 * smooth(572, 598, x) : 1;                    // (inside the bell)
+        const d = Math.sqrt(d2), kk = deep * (1 - 0.36 * Math.pow(1 - smooth(0.2, 3.2, d), 1.2) - 0.05 * (1 - smooth(1, 8, d)));
         col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = kk;
       }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -1168,8 +1342,8 @@ function buildOboe() {
   const refl = [
     { obj: joints.upper, a: V3(5, 0, 0), u: AX.clone(), r: 12.2, L: 11 },
     { obj: joints.upper, a: V3(20, 0, 0), u: AX.clone(), r: 10.2, L: 152 },
-    { obj: joints.upper, a: V3(178, 0, 0), u: AX.clone(), r: 13.6, L: 60 },
-    { obj: joints.lower, a: V3(238.5, 0, 0), u: AX.clone(), r: 12.9, L: 236.6 },
+    { obj: joints.upper, a: V3(172, 0, 0), u: AX.clone(), r: 11.4, L: 64 },
+    { obj: joints.lower, a: V3(236.3, 0, 0), u: AX.clone(), r: 12.4, L: 238.8 },
     { obj: joints.bell, a: V3(475.1, 0, 0), u: AX.clone(), r: 14.6, L: 56 },
     { obj: joints.bell, a: V3(532, 0, 0), u: AX.clone(), r: 17.2, L: 44 },
     { obj: joints.bell, a: V3(580, 0, 0), u: AX.clone(), r: 22.6, L: 19 },
@@ -1282,10 +1456,14 @@ export function createOboe(container, options = {}) {
   const usable = chunk.includes(target);
   let level = 'plain';
   const NR = T.refl.length;
-  const TU = { fsA: { value: T.refl.map(() => new THREE.Vector4()) }, fsB: { value: T.refl.map(() => new THREE.Vector4()) } };
+  const TU = { fsA: { value: T.refl.map(() => new THREE.Vector4()) }, fsB: { value: T.refl.map(() => new THREE.Vector4()) }, fsBar: { value: V3(0, 0, 0) } };
+  const _f = V3();
   const _a = V3(), _u = V3();
   function writeReflectors() {                       // into the camera's frame, every frame (keys move, joints slide)
     const vm = camera.matrixWorldInverse;
+    camera.getWorldDirection(_f);                    // (the lens bar and the black card: see fsRoom)
+    let bar = -2 * Math.atan2(-_f.x, -_f.z) / RAD; bar = ((bar + 180) % 360 + 360) % 360 - 180;
+    TU.fsBar.value.set(bar, -2 * Math.asin(clamp(-_f.y, -1, 1)) / RAD, Math.min(80, Math.abs(bar) + 17));
     T.refl.forEach((k, i) => {
       _a.copy(k.a).applyMatrix4(k.obj.matrixWorld).applyMatrix4(vm);
       _u.copy(k.u).transformDirection(k.obj.matrixWorld).transformDirection(vm);
@@ -1301,12 +1479,14 @@ export function createOboe(container, options = {}) {
       const isWood = m === T.M.wood; if (isWood) m.defines.FS_WOOD = 1; else m.defines.FS_METAL = 1;
       const isKey = /^key:/.test(m.name), isRing = m === T.M.ring;
       if (isKey) m.defines.FS_KEYS = 1;
+      const noBar = m.name === 'key:R3' || m === T.M.silver;                  // (nor on the fixed blocks, where it was a dark square like a hole) if (noBar) m.defines.FS_NOBAR = 1;
+      if (!isWood) m.defines.FS_ROOM = 1;
       if (isRing) m.defines.FS_TUBE = 1;               // (the plated rings mirror only the body: cups showed in them as stray dark ovals)
       else if (!isWood) m.defines.FS_BASS = 1;         // (a white card round the lens: a flat touch seen square-on shows light, not gunmetal)
       if (q === 'plain') { m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'vo-plain'; }
       else {
         if (q === 'high' && !isRing) { m.defines.FS_TRACE = 1; m.defines.FS_N = NR; m.defines.FS_NB = T.nBody; }
-        m.customProgramCacheKey = () => 'vo-' + q + (isKey ? '-k' : '') + (isWood ? '-w' : '') + (isRing ? '-t' : '');
+        m.customProgramCacheKey = () => 'vo-' + q + (isKey ? '-k' : '') + (isWood ? '-w' : '') + (isRing ? '-t' : '') + (noBar ? '-n' : '');
         m.onBeforeCompile = sh => {
           Object.assign(sh.uniforms, TU);
           sh.fragmentShader = sh.fragmentShader.replace('#include <envmap_physical_pars_fragment>', STUDIO_GLSL + TRACE_GLSL + '\n' +
@@ -1468,7 +1648,7 @@ export function createOboe(container, options = {}) {
   }
 
   /* ---- the keys ---- */
-  const SILVER = new THREE.Color(0xe8e6df);
+  const SILVER = new THREE.Color(0xeeeeec);
   const turn = (p, a) => { p.rot = a; if (p.axis) p.group.quaternion.setFromAxisAngle(p.axis, a); else p.group.rotation.x = a; };
   let lastT = 0;
   function animate(now) {
@@ -1710,7 +1890,7 @@ export function createOboe(container, options = {}) {
     shadow.plane.material.uniforms.k.value = 0.3 * smooth(0.02, 0.22, elev);
     shadow.plane.visible = elev > 0.02;
     scene.environmentRotation.y = -Math.atan2(camera.position.x - tg.x, camera.position.z - tg.z);
-    if (level === 'high') { scene.updateMatrixWorld(); camera.updateMatrixWorld(); writeReflectors(); }
+    if (level !== 'plain') { scene.updateMatrixWorld(); camera.updateMatrixWorld(); writeReflectors(); }
     renderer.render(scene, camera);
     if (shaderFailed && level !== 'plain') { setLevel('plain'); again = true; }
     // too slow to turn smoothly (an old Chromebook driving a big screen): draw fewer pixels, once

@@ -110,7 +110,7 @@
     // FRONT, wing and long joint
     ['fW1', 'front', 27.6, 587, 663.5, 2.1],          // left hand: the high E key and the E♭ key
     ['fW2', 'front', 31.3, 532, 575.5, 1.9],          // the C ring
-    ['fWe', 'front', 41.4, 440, 836, 1.0],            // the long thin rod down the wing's outer edge
+    ['fWe', 'front', 41.4, 440, 868, 1.0],            // the long thin rod down the wing's outer edge, up past the ring into the whisper pad's fitting
     ['fWb', 'front', 47.3, 424, 566, 1.5],            // the whisper bridge's rod, down to the boot
     ['fL1', 'front', -37.5, 510.5, 585.5, 2.0],       // the left little finger's two keys
     ['fPW', 'front', 44.7, 845, 888, 2.3],            // the whisper pad's tube
@@ -128,16 +128,17 @@
     ['bB', 'back', -28.6, 889, 951, 1.5],             // up to the low B pad
     ['bBf', 'back', 1.7, 889, 968, 1.5],              // up to the bell's lever
     // BACK, wing
-    ['bFl', 'back', 37.6, 595, 836, 1.7],             // the high A and high C keys' hinge, up the wing's outer edge
+    ['bFl', 'back', 37.6, 595, 873, 1.7],             // the high A and high C keys' hinge, up the wing's outer edge and on beside the ring to the whisper pad's bracing
     ['bW', 'back', 30.4, 550, 593, 1.8],              // the whisper key's
     ['bWe', 'back', 42.5, 600, 850, 1.1],             // the whisper key's long rod, up to its pad
     ['bWb', 'back', 47.1, 426, 567, 1.8],             // the whisper bridge's rod, down to the boot
-    ['bV4', 'back', 38.4, 453, 520, 1.3],
+    ['bV4', 'back', 38.4, 453, 596, 1.3],             // from the wing's low side pad up to the rods above it
     ['bT', 'back', 31.3, 656, 676, 0.7],
     ['bPW', 'back', 44.2, 850, 892, 2.5],             // the whisper pad's tube
   ];
   S.axles = [
-    ['fH1', 'front', 242.5, -0.6, 19.4, 1.7], ['fH2', 'front', 242.5, -17.4, -1.8, 1.7], ['fH3', 'front', 160, -19.2, 17.5, 1.7],
+    ['fH1', 'front', 242.5, -0.6, 19.4, 1.7], ['fH2', 'front', 242.5, -17.4, -1.8, 1.7], ['fH3', 'front', 160, -24.6, 17.5, 1.7, { under: true }],   // (it runs on under the rod fB)
+   
     ['bH1', 'back', 221, -25.8, 9.2, 1.6], ['bH2', 'back', 131, -15.8, 13.3, 1.7], ['bH3', 'back', 104, -11.7, 24.2, 1.7],
     ['bL5', 'back', 555.2, -26.4, -4.8, 1.6], ['bL4', 'back', 488.6, -18.4, -5.2, 1.6], ['bL6', 'back', 593.8, -13.8, -4.6, 1.6],
     ['bG1', 'back', 765.3, -28.2, -1, 1.5], ['bG2', 'back', 748.5, -28.2, -1, 1.5], ['bBh', 'back', 1042, -22.6, -2.6, 1.6],
@@ -199,24 +200,37 @@
   S.keys = [
     /* ============================ FRONT (the finger side) ============================ */
     /* ----- wing joint: the left hand ----- */
+    // TWO keys lie above the first hole, one across the other (the user saw it on photo A, 2026-12-28; until then
+    // they were drawn as one piece). The lower is a spatula straight out from the rod, like the E♭ key's below it; the
+    // upper hangs down from its own hub higher on the rod and ends in a leaf that lies ON the spatula, so pressing it
+    // takes the spatula down too. A dealer's listing of a 685 names "an offset high E and F mechanism"; that the
+    // spatula is the high E key (it is the one fingerings use) and the leaf the high F key is the likely reading,
+    // not a proven one. Each has its own vent cup on the wing's outer side (the entry fEdge).
     { id: 'L_hiE', kind: 'touch', face: 'front', joint: 'wing', name: 'High E key', finger: 'L1', at: [3, 632.8],
-      pieces: [['arm', [[27.6, 653], [21.4, 653], [21.4, 640]], 3, 3, { corner: true }], ['arm', [[21.6, 641], [19.4, 633], [16.6, 628.2]], 3.4, 4.6, {}],
-        ['shape', tear(-0.6, 633.4, 17.4, 628.8, 7.2, 5.2, 0.34), {}]] },
+      pieces: [['shape', tear(-0.6, 632.6, 26, 631.4, 7, 3.6, 0.3), {}]] },
     { id: 'L1', kind: 'hole', face: 'front', joint: 'wing', name: 'First finger hole', finger: 'L1', at: [7.2, 614.6],
       pieces: [['hole', 7.2, 614.6, 3.4, 3.7, 1.9, 2.2]] },
     { id: 'L_Eb', kind: 'touch', face: 'front', joint: 'wing', name: 'E♭ key', finger: 'L2', at: [3, 596.4],
       pieces: [['shape', tear(-1, 596.8, 26, 593.6, 7.6, 3.6, 0.3), {}]] },
+    // (listed after the high E key and the first hole, so its leaf is drawn over the spatula)
+    { id: 'L_hiF', kind: 'touch', face: 'front', joint: 'wing', name: 'High F key', finger: 'L1', at: [17.6, 629.4],
+      pieces: [['arm', [[27.6, 653], [21.4, 653], [21.4, 639]], 3, 3, { corner: true }], ['shape', tear(15.2, 625.4, 21.5, 640.4, 5.6, 3.2, 0.36), {}]] },
     { id: 'L2', kind: 'hole', face: 'front', joint: 'wing', name: 'Second finger hole', finger: 'L2', at: [6.7, 577.5],
       pieces: [['hole', 6.7, 577.5, 4.6, 6.1, 3.1, 4.5]] },
     { id: 'L3', kind: 'ring', face: 'front', joint: 'wing', name: 'Third finger ring', finger: 'L3', at: [7.5, 540.4],
       pieces: [['arm', [[14.6, 540.2], [31.3, 539.8]], 6, 3, {}], ['ring', 7.5, 540.4, 8.3, 3.6],
         ['arm', [[31.3, 571.6], [41.6, 572]], 2.4, 2.4, {}]] },
-    // the thumb's flick keys, as their edges show from the front along the wing's outer side
-    { id: 'fEdge', kind: 'fixed', face: 'front', joint: 'wing', name: 'Thumb keys, seen from the front',
-      pieces: [['box', 38.6, 42.8, 598, 664, { flat: true }],
-        ['arm', [[29.6, 660.4], [34.8, 660.6]], 2.6, 2.6, {}], ['arm', [[34.2, 661], [37.6, 650], [39.8, 633.6]], 3.4, 2.6, { tip: 'b' }],
-        ['arm', [[28.6, 628], [35.6, 628.4]], 2.6, 2.6, {}], ['arm', [[35.2, 629], [38.2, 620], [40, 607.6]], 3.2, 2.6, { tip: 'b' }],
-        ['arm', [[28.6, 606], [33.2, 606.2], [38.6, 603.4]], 2.6, 2.6, {}],
+    // The three vent cups on the wing's outer side, as the front shows them at its edge: each stands at the TOP of a
+    // flat lever that hangs down to its hub on the left hand's rod (hubs at H 661, 628, 606; cups at H 687, 659, 632).
+    // The top one sits further round toward the front, so it shows wider. (Measured again on photo A under a 2 mm
+    // grid on 2026-12-28; until then this entry had the levers hanging DOWN from their hubs and no cups.)
+    { id: 'fEdge', kind: 'fixed', face: 'front', joint: 'wing', name: 'Vent cups on the wing\u2019s side',
+      pieces: [['arm', [[29.6, 660.4], [35.2, 660.4]], 2.6, 2.6, {}], ['arm', [[34.6, 660], [36.4, 669], [37.6, 678], [37.6, 684.6]], 3.4, 4.2, {}],
+        ['mush', 37.4, 686.4, 4.6, 6.3, { pad: -1 }],
+        ['arm', [[28.6, 628], [35.4, 628.2]], 2.6, 2.6, {}], ['arm', [[34.8, 628.2], [37.4, 638], [39.8, 649], [40.7, 656.4]], 3.2, 4, {}],
+        ['mush', 41.2, 658.6, 3, 6.6, { pad: -1 }],
+        ['arm', [[28.6, 606], [33.2, 605.4], [36.6, 606.4]], 2.6, 2.6, {}], ['arm', [[36, 606.2], [38.4, 613], [40.2, 622], [41, 629.4]], 3, 3.8, {}],
+        ['mush', 41.5, 631.6, 2.8, 6.4, { pad: -1 }],
         ['box', 44.2, 48.2, 551, 557, { black: true }]] },
     /* ----- long joint: the left little finger ----- */
     { id: 'LP_Eb', kind: 'touch', face: 'front', joint: 'long', name: 'Low E♭ key', finger: 'L4', at: [-27, 531.6],
@@ -320,7 +334,9 @@
         ['roller', [6.2, 593.1], [15.8, 593.1], 8.4]] },
     { id: 'WV4', kind: 'pad', face: 'back', joint: 'wing', name: 'Pad', pieces: [['mush', 34.6, 448, 5.4, 7, { pad: -1 }]] },
     { id: 'P_W', kind: 'pad', face: 'back', joint: 'wing', name: 'Whisper pad',
-      pieces: [['arm', [[36.2, 887.4], [44, 890.6]], 2.2, 2.2, {}], ['mush', 33.5, 886.6, 3.1, 4.8, { pad: -1 }]] },
+      // (the two stubs are its tube's bracing on the wing's ring, as the front shows them: the rod up the wing's edge ends in the upper one)
+      pieces: [['arm', [[36.2, 887.4], [44, 890.6]], 2.2, 2.2, {}], ['mush', 33.5, 886.6, 3.1, 4.8, { pad: -1 }],
+        ['stub', 36.4, 42.4, 873, 1.4], ['stub', 37.9, 42.4, 851, 1.3]] },
     { id: 'bWing', kind: 'fixed', face: 'back', joint: 'wing', name: 'Springs and stops',
       pieces: [['arm', [[41, 593], [44.6, 585], [46.6, 572]], 1.6, 1.6, {}], ['screw', 31.6, 631.2, 2.4], ['arm', [[23.4, 626.4], [36.4, 626.4]], 2.4, 2.4, {}]] },
     /* ----- boot: the right thumb ----- */
@@ -330,15 +346,20 @@
         ['arm', [[-5.2, 289], [-12, 293.5], [-18.3, 293.3], [-19.5, 287], [-19.2, 279.4]], 3.2, 3.2, {}],
         ['roller', [14.3, 347.6], [31.8, 347.6], 2.9]] },
     { id: 'RT_E', kind: 'touch', face: 'back', joint: 'boot', name: 'Low E key (pancake)', finger: 'RT', at: [20, 331], carries: 'P_E',
-      pieces: [['arm', [[12.4, 317.4], [10.2, 311]], 4.4, 4, {}], ['under', [[2.9, 331], [3.6, 338.6], [8, 343], [14, 340], [12, 322], [6, 320.6], [3.4, 324]]],
+      // (its two lugs run under the guard at the boot's edge: it is hinged there, not on the rod below it)
+      pieces: [['arm', [[33.4, 338], [37.4, 338]], 3.2, 3.2, {}], ['arm', [[33.4, 325], [37.4, 325]], 3.2, 3.2, {}], ['under', [[2.9, 331], [3.6, 338.6], [8, 343], [14, 340], [12, 322], [6, 320.6], [3.4, 324]]],
         ['shape', [[8, 344], [14, 344.6], [26, 344.6], [32, 344], [34.6, 341.5], [35.2, 336], [35.2, 327], [34.4, 321.6], [30, 319.8], [24, 317.7], [18.5, 316.3], [11, 316.4], [7, 318.5], [5.2, 323], [5, 330], [5.2, 338], [6, 342]], {}]] },
     { id: 'RT_Fs', kind: 'touch', face: 'back', joint: 'boot', name: 'F♯ thumb key', finger: 'RT', at: [27, 310.4],
-      pieces: [['shape', [[17.2, 313.6], [20, 313], [33.5, 317.4], [36.2, 316.3], [36.6, 310], [35.8, 305.8], [30, 304.6], [22.5, 304.2], [18.5, 306], [16.8, 310]], {}],
+      // (its neck goes down to the left, to the rod b10)
+      pieces: [['arm', [[19.5, 309.5], [14.6, 308], [10.6, 306.6]], 4, 3.4, {}],
+        ['shape', [[17.2, 313.6], [20, 313], [33.5, 317.4], [36.2, 316.3], [36.6, 310], [35.8, 305.8], [30, 304.6], [22.5, 304.2], [18.5, 306], [16.8, 310]], {}],
         ['roller', [19.6, 315.6], [32.9, 320.2], 3.6]] },
     { id: 'RT_AbBbTr', kind: 'touch', face: 'back', joint: 'boot', name: 'A♭–B♭ trill key', finger: 'RT', at: [22.6, 296.4],
       pieces: [['arm', [[14.4, 290], [9.8, 284.6], [9.6, 264]], 3.6, 3, {}], ['shape', tear(28.9, 300, 13, 288.6, 9.4, 4, 0.34), {}]] },
     { id: 'RT_Ab', kind: 'touch', face: 'back', joint: 'boot', name: 'A♭ thumb key', finger: 'RT', at: [37.4, 300.8],
-      pieces: [['arm', [[25.4, 292.4], [22.2, 287], [22, 262]], 4, 3, {}], ['shape', tear(44, 304.2, 24, 291, 10.6, 4.4, 0.34), {}]] },
+      // (its stem runs on down to the rod b19)
+      pieces: [['arm', [[25.4, 292.4], [22.2, 287], [22, 262]], 4, 3, {}], ['arm', [[22, 263], [21.4, 250], [19.8, 239], [19.4, 229]], 3, 3, {}],
+        ['shape', tear(44, 304.2, 24, 291, 10.6, 4.4, 0.34), {}]] },
     { id: 'RT_WLock', kind: 'fixed', face: 'back', joint: 'boot', name: 'Whisper key lock', finger: 'RT', at: [43.4, 384],
       pieces: [['box', 42.5, 48.3, 396, 411, { black: true }], ['box', 44.6, 49.6, 411, 426, {}], ['arm', [[36.6, 421], [46, 423]], 2.4, 2.4, {}],
         ['shape', [[38.6, 394], [45, 395], [48, 391], [47.6, 381], [45.6, 373], [41, 371], [38.6, 376], [39.6, 385]], { flat: true }], ['ball', 44.4, 389, 2.2], ['ball', 43.4, 377, 2.2]] },

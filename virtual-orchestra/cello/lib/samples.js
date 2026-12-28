@@ -45,7 +45,13 @@ const Samples = (() => {
      sit), unless its loudest note would then peak over 0.85 at full volume —
      piano, harpsichord and xylophone are held back by that. Rebuilding the
      samples changes their levels: measure again. fallback = the synth sound
-     that stands in while the notes load; tune = correct the measured tuning. */
+     that stands in while the notes load; tune = correct the measured tuning;
+     octave = where the key sounds: -1 plays everything an octave below it
+     (2026-12-27, the user's ask for Cellos and Double Bass, bowed and plucked, so the keyboard's
+     middle keys land in their real range). Not in the Virtual Cello and the
+     Virtual Bass, which are the instruments themselves and sound the note
+     they name: their pages carry recordings.js (window.OrchestraRecordings). */
+  const TRUE_PITCH = !!window.OrchestraRecordings;
   const FEEL = {
     'grand-piano':     { gain: 1.96, release: 0.35, fallback: 'piano' },
     'harpsichord':     { gain: 1.69, release: 0.25, fallback: 'pluck' },
@@ -56,8 +62,13 @@ const Samples = (() => {
     'xylophone':       { gain: 2.74, release: 0.6,  fallback: 'marimba', tune: true },   // recorded ~15¢ sharp
     'violins':         { gain: 1.24, release: 0.4,  fallback: 'strings', attack: 0.02 },
     'violas':          { gain: 1.05, release: 0.4,  fallback: 'strings', attack: 0.02 },                // 2026-11-25: measured as loud as the Violins. No `tune`: the build's -16¢ for D4 is a misreading (it plays within 4¢)
-    'cellos':          { gain: 1.00, release: 0.4,  fallback: 'strings', attack: 0.02 },                // 2026-11-25: measured as loud as the Violas. No `tune`: the build's -35¢ for E4 is a misreading (it plays within 2¢)
-    'double-bass':     { gain: 0.90, release: 0.4,  fallback: 'strings', attack: 0.02 },                // 2026-11-25: a solo bass (the library has no bass section); left about 2 dB above the Violas, low notes sound quieter than they measure
+    'cellos':          { gain: 1.00, release: 0.4,  fallback: 'strings', attack: 0.02, octave: -1 },    // 2026-11-25: measured as loud as the Violas. No `tune`: the build's -35¢ for E4 is a misreading (it plays within 2¢)
+    'double-bass':     { gain: 0.90, release: 0.4,  fallback: 'strings', attack: 0.02, octave: -1 },    // 2026-11-25: a solo bass (the library has no bass section); left about 2 dB above the Violas, low notes sound quieter than they measure
+    // plucked (2026-12-27, from the Virtual Orchestra): gain measured there, as loud as the bowed ones. A quick tap still rings, as a real pluck does
+    'violins-pizz':     { gain: 1.55, release: 1.2, fallback: 'pluck' },
+    'violas-pizz':      { gain: 1.20, release: 1.2, fallback: 'pluck' },
+    'cellos-pizz':      { gain: 0.95, release: 1.4, fallback: 'pluck', octave: -1 },
+    'double-bass-pizz': { gain: 1.05, release: 1.4, fallback: 'pluck', octave: -1 },
     'flute':           { gain: 1.72, release: 0.22, fallback: 'voice', attack: 0.015 },
     'trumpet':         { gain: 1.03, release: 0.22, fallback: 'sawtooth', attack: 0.01 },
   };
@@ -68,7 +79,7 @@ const Samples = (() => {
     Audio.PRESETS[id] = {
       name: inst.name, kind: 'sample', sampled: true,
       attack: f.attack || 0.003, release: f.release || 0.3, gain: f.gain || 1,
-      fallback: f.fallback || 'piano', rev: 0.3
+      fallback: f.fallback || 'piano', rev: 0.3, octave: TRUE_PITCH ? 0 : (f.octave || 0)
     };
     if (!Audio.PRESET_ORDER.includes(id)) Audio.PRESET_ORDER.push(id);
   });

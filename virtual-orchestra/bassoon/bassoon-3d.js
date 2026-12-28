@@ -696,28 +696,39 @@ const upLathe = (prof, x, z, o = {}) => { const g = lathe(prof, Object.assign({ 
 function flameTexture() {
   const W = 512, H = 1024, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   let seed = 23; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = '#a61c30'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#a41a2e'; g.fillRect(0, 0, W, H);
   // broad lighter and darker clouds, so no two stretches of the tube are quite one red
   g.filter = 'blur(28px)';
   for (let i = 0; i < 40; i++) { const x = rnd() * W, y = rnd() * H, w = 60 + rnd() * 160, h = 50 + rnd() * 150, lite = rnd() < 0.5; g.fillStyle = lite ? 'rgba(204,52,72,.2)' : 'rgba(112,10,28,.2)'; for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) g.fillRect(x + dx - w / 2, y + dy - h / 2, w, h); }
   // the flames: 4 px to the millimetre up the tube; one about every 6 mm
-  const line = (y, a, b, thick, alpha) => {
-    g.strokeStyle = `rgba(66,3,13,${alpha})`; g.lineWidth = thick; g.lineCap = 'round';
+  // (as photo A has them, and as the flat drawing draws them since 2026-12-28: each line is thickest near its middle
+  //  and tapers to nothing; a line that goes all the way round keeps its thickness, so it meets itself; some come in
+  //  pairs; the wood is a shade darker under a strong one)
+  const line = (y, a, b, thick, alpha, color = '66,3,13') => {
+    g.fillStyle = `rgba(${color},${alpha})`;
+    const n = 40, ph = rnd() * 6.3, amp = 0.4 + rnd() * 1.5, f = 1 + Math.floor(rnd() * 2), round = b - a >= W, top = [], bot = [];
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = a + (b - a) * t, yy = y + amp * Math.sin(ph + t * (b - a) / W * 6.283 * f) + 0.5 * Math.sin(ph * 3 + t * (b - a) / W * 6.283 * 5);
+      const hw = thick / 2 * (round ? 0.72 + 0.28 * Math.sin(ph * 2 + t * 6.283) : Math.pow(Math.sin(Math.PI * t), 0.6));
+      top.push([x, yy - hw]); bot.push([x, yy + hw]);
+    }
     for (const dy of [-H, 0, H]) for (const dx of [-W, 0, W]) {
-      g.beginPath(); const n = 8; let ph = rnd() * 6.3; const amp = 0.4 + rnd() * 1.5, f = 1 + Math.floor(rnd() * 2);
-      for (let k = 0; k <= n * 4; k++) { const t = k / (n * 4), x = a + (b - a) * t, yy = y + amp * Math.sin(ph + t * (b - a) / W * 6.283 * f) + 0.5 * Math.sin(ph * 3 + t * 31); if (k) g.lineTo(x + dx, yy + dy); else g.moveTo(x + dx, yy + dy); }
-      g.stroke();
+      g.beginPath(); top.forEach((p, k) => k ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)); for (let k = n; k >= 0; k--) g.lineTo(bot[k][0] + dx, bot[k][1] + dy);
+      g.closePath(); g.fill();
     }
   };
-  g.filter = 'blur(0.9px)';
   let y = 0; const marks = [];
-  while (y < H) { marks.push([y, rnd(), rnd(), rnd(), rnd()]); y += 15 + rnd() * 13; }
+  while (y < H) { marks.push([y, rnd(), rnd(), rnd(), rnd()]); y += 13 + rnd() * 20; }
+  g.filter = 'blur(4px)';
+  for (const [yy, q, r1, r2] of marks) if (q < 0.5) { const full = r1 < 0.62, a = full ? 0 : r1 * W; line(yy + 6, a, full ? W : a + W * (0.35 + 0.5 * r2), 12, 0.15, '40,2,8'); }
+  g.filter = 'blur(0.5px)';
   for (const [yy, q, r1, r2, r3] of marks) {
-    const s0 = seed; const full = q < 0.7, a = full ? 0 : r1 * W, b = full ? W : a + W * (0.35 + 0.5 * r2);
-    line(yy, a, b, 1.8 + r3 * 2.2, 0.6 + 0.3 * r2); void s0;
+    const full = r1 < 0.62, a = full ? 0 : r1 * W, b = full ? W : a + W * (0.35 + 0.5 * r2), strong = q < 0.5;
+    line(yy, a, b, strong ? 3.4 + r3 * 2.4 : 1.9 + r3 * 1.5, strong ? 0.86 : 0.62);
+    if (strong && r3 < 0.3) line(yy + 6 + r2 * 3, a + 20, b - 20, 1.7, 0.55);
   }
-  g.filter = 'blur(0.6px)';
-  for (let i = 0; i < 36; i++) { const yy = rnd() * H, a = rnd() * W; line(yy, a, a + W * (0.2 + rnd() * 0.6), 1.1, 0.4); }
+  g.filter = 'blur(0.5px)';
+  for (let i = 0; i < 30; i++) { const yy = rnd() * H, a = rnd() * W; line(yy, a, a + W * (0.2 + rnd() * 0.5), 1.5, 0.42); }
   g.filter = 'none';
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -869,7 +880,7 @@ function contactShade(g) {
 // Which rod (it runs up the instrument) or axle (it runs across) each key turns on. Read off the photographs where the
 // lever can be followed to its pivot; `auto` = about the far end of its own arm.
 const TURN = {
-  L_hiE: { rod: 'fW1' }, L_Eb: { rod: 'fW1' }, L3: { rod: 'fW2' }, LP_Eb: { rod: 'fL1' }, LP_Cs: { rod: 'fL1' },
+  L_hiE: { rod: 'fW1' }, L_hiF: { rod: 'fW1' }, L_Eb: { rod: 'fW1' }, L3: { rod: 'fW2' }, LP_Eb: { rod: 'fL1' }, LP_Cs: { rod: 'fL1' },
   R_CsTr: { rod: 'fCs' }, R2: { rod: 'fA' }, P_Bbv: { rod: 'fA' }, R_Bb: { rod: 'fA' }, R3: { rod: 'fA' },
   RP_F: { rod: 'f1' }, RP_Ab: { rod: 'f1' }, RP_Fs: { rod: 'f2' },
   // the left thumb's low keys are long levers: the B♭ and B keys rock on the two axles high on the long joint; the C
@@ -886,8 +897,7 @@ const TURN = {
 // under a rod, the neck from a plate to its rod (shape-file pieces, in the drawing's own millimetres)
 const EXTRA = {
   'back:LT_hiA': [['arm', [[38.3, 623], [38, 640], [37.6, 662], [37.4, 686]], 3.2, 2.6, {}]],
-  'back:RT_Fs': [['arm', [[19.5, 309.5], [14.6, 308], [10.6, 306.6]], 4, 3.4, {}]],
-  'back:RT_Ab': [['arm', [[22, 263], [21.4, 250], [19.8, 239], [19.4, 229]], 3, 3, {}]],
+  // (the F♯ thumb key's neck and the A♭ thumb key's stem were here until 2026-12-28: the shape file has them now)
   'front:RP_F': [['arm', [[31.5, 250], [27, 244.5], [24, 238], [23.7, 230.5]], 4, 3.2, {}]],
   'front:RP_Ab': [['arm', [[31.8, 229.5], [27.4, 227], [23.7, 225]], 4, 3.2, {}]],
 };
@@ -924,7 +934,7 @@ const TOUCH_H = 4.0;
 const PLATE_H = {
   LT_B: 8.2, LT_Bb: 8.2, LT_C: 4.6, LT_D: 4.6, LT_hiD: 4.2, LT_hiC: 4.2, LT_hiA: 4.2, LT_Cs: 4.2, LT_W: 4.2,
   RT_Bb: 5.0, RT_E: 5.8, RT_Fs: 4.6, RT_Ab: 4.4, RT_guard: 4.4, bGuard: 9.6, bStrip: 3.2, bStrap: 1.4, bFoot: 2.0, bBoot: 2.3,
-  L_hiE: 3.6, L_Eb: 3.4, R_CsTr: 3.8, R_Bb: 3.4, R3: 3.8, LP_Eb: 4.2, LP_Cs: 4.2, RP_F: 5.0, RP_Fs: 5.0, RP_Ab: 5.0, fLev: 2.6,
+  L_hiE: 3.6, L_hiF: 6.2, L_Eb: 3.4, R_CsTr: 3.8, R_Bb: 3.4, R3: 3.8, LP_Eb: 4.2, LP_Cs: 4.2, RP_F: 5.0, RP_Fs: 5.0, RP_Ab: 5.0, fLev: 2.6,
 };
 const ARM_H = { bFoot: 5.2 };
 // how far round the side a key's plate follows the wood before it goes on straight (degrees): the little-finger and
@@ -938,7 +948,7 @@ const ONCE = {
     ['back', 41.8, 874], ['back', 42.6, 851], ['back', 42.5, 600.6], ['front', 46.6, 887.5], ['front', 45, 862.5], ['front', 45.6, 846]],
 };
 // rods at the wing's outer edge: where they stand (z), and how far they really run
-const EDGE = { fWe: { z: 2.5, H1: 850 }, bWb: { z: 0, H0: 412 }, bFl: { H0: 690 } };
+const EDGE = { fWe: { z: 2.5, H1: 850 }, bWb: { z: 0, H0: 412 }, bFl: { H0: 690, H1: 836 } };
 // pads that stand on the SIDE of a tube: which rod each swings on
 const SIDE_ROD = { P_Eb: 'fL1', P_Cs: 'bCs', P_B: 'bB' };
 
@@ -948,7 +958,7 @@ function buildBassoon() {
   const M = {
     silver: new THREE.MeshPhysicalMaterial({ color: 0xe8e6df, metalness: 1, roughness: 0.07, vertexColors: true }),
     satin: new THREE.MeshPhysicalMaterial({ color: 0xe9e8e4, metalness: 1, roughness: 0.2 }),
-    wood: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: flame, vertexColors: true, metalness: 0, roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.3, envMapIntensity: 0.9 }),
+    wood: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: flame, vertexColors: true, metalness: 0, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 0.9 }),
     ring: new THREE.MeshPhysicalMaterial({ color: 0xe8e6df, metalness: 1, roughness: 0.07 }),
     bore: new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }),
     dark: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.95, metalness: 0, envMapIntensity: 0.12, side: THREE.DoubleSide }),
@@ -1034,7 +1044,7 @@ function buildBassoon() {
   const bocalR = (s, L) => S.bocal.od[0] / 2 + (S.bocal.od[1] - S.bocal.od[0]) / 2 * (s / L);
   let reedAt, reedDir;
   {
-    const tube = sweep(bocalPts, bocalR, { segs: 32, capB: true, up: AX }); addTo('bocal', 'ring', plain(tube));
+    const tube = sweep(bocalPts, bocalR, { segs: 32, capB: true, up: AX }); addTo('bocal', 'satin', plain(tube));
     reedAt = bocalPts[bocalPts.length - 1].clone(); reedDir = reedAt.clone().sub(bocalPts[bocalPts.length - 4]).normalize();
     addTo('bocal', 'dark', place(disc(1.5), reedAt.clone().addScaledVector(reedDir, 0.05), reedDir));
     addTo('bocal', 'cork', upLathe([[S.bocal.cork[0] - 6, 0], [S.bocal.cork[0] - 6, 4.9], [S.bocal.cork[1] - 0.5, 4.9], [S.bocal.cork[1], 4.55]], WX, 0, { segs: 40 }));
@@ -1456,10 +1466,11 @@ function buildBassoon() {
     }
     // The three small vents on the wing's outer side. The front photograph shows three pad cups up the wing's edge
     // (H 687, 659, 632), each at the top of a lever that hangs down, round the tube, to the rod the high E and E♭
-    // keys turn on (at H 661, 628, 606). The top one is on the high E key's own tube and the bottom one on the E♭
-    // key's, so each of those keys rocks on the rod and lifts its cup; the middle one stands between two posts of
-    // its own and is left still (what moves it is not traced). (The flat drawing has these as the thumb keys' edges.)
-    for (const [id, hubH, cupAt, turn] of [['L_hiE', 661, 687, 32], ['WV6', 628.5, 659, 8], ['L_Eb', 606, 632, 8]]) {
+    // keys turn on (at H 661, 628, 606). Three keys, three cups (2026-12-28, when the user saw that the top "key" is
+    // two keys, one lying on the other): the top cup is on the hub of the key that hangs down from H 653 (the high F
+    // key, likely), the middle one on the spatula's (the high E key), the bottom one on the E♭ key's. Each rocks on
+    // the rod and lifts its cup.
+    for (const [id, hubH, cupAt, turn] of [['L_hiF', 661, 687, 32], ['L_hiE', 628.5, 659, 8], ['L_Eb', 606, 632, 8]]) {
       const R = rodLine.fW1; if (!R) continue;
       const C = wingC(cupAt)[0], r = 6.3, a1 = -turn * RAD, n = V3(Math.cos(a1), 0, Math.sin(a1)), c0 = V3(C.x, cupAt, C.z).addScaledVector(n, C.r), sH = 1.65, seat = c0.clone().addScaledVector(n, sH);
       const part = parts[id] || mkPart(id, { pivot: seat.clone(), joint: 'wing', H: cupAt, anchor: seat.clone().addScaledVector(n, cupH(r) + 0.4), out: n.clone() }); if (id === 'WV6') part.size = r;
@@ -1577,7 +1588,7 @@ function finishBassoon(B) {
 // the six finger holes and keys, and the whisper key, are where the hands sit: in Fingers they always say whose they are
 const HOME = new Set(['L1', 'L2', 'L3', 'R1', 'R2', 'R3', 'LT_W']);
 const SHORT = {
-  L_hiE: 'High E key', L1: '1st hole', L_Eb: 'E♭ key', L2: '2nd hole', L3: '3rd finger ring', LP_Eb: 'Low E♭ key', LP_Cs: 'Low C♯ key',
+  L_hiE: 'High E key', L_hiF: 'High F key', L1: '1st hole', L_Eb: 'E♭ key', L2: '2nd hole', L3: '3rd finger ring', LP_Eb: 'Low E♭ key', LP_Cs: 'Low C♯ key',
   R_CsTr: 'C♯ trill key', R1: '1st hole', R2: '2nd finger ring', R_Bb: 'B♭ key', R3: 'G key', RP_F: 'Low F key', RP_Fs: 'F♯ key', RP_Ab: 'A♭ key',
   LT_Bb: 'Low B♭ key', LT_B: 'Low B key', LT_C: 'Low C key', LT_D: 'Low D key', LT_hiD: 'High D key', LT_hiC: 'High C key', LT_hiA: 'High A key',
   LT_Cs: 'C♯ key', LT_W: 'Whisper key', RT_Bb: 'B♭ thumb key', RT_E: 'Low E key', RT_Fs: 'F♯ thumb key', RT_Ab: 'A♭ thumb key', RT_AbBbTr: 'A♭–B♭ trill',
@@ -1711,7 +1722,7 @@ export function createBassoon(container, options = {}) {
   const woodLook = sh => {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <color_fragment>', '#if defined( USE_COLOR )\n\tdiffuseColor.rgb = mix( vec3( 0.34, 0.013, 0.028 ), diffuseColor.rgb, vColor.g ) * vColor.r;\n#endif')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n\t{ float fsD = max( dot( normal, normalize( vec3( - 0.3, 0.1, 0.95 ) ) ), 0.0 ); diffuseColor.rgb = diffuseColor.rgb * ( 0.72 + 0.6 * pow( fsD, 1.5 ) ) + vec3( 0.05 ) * pow( fsD, 7.0 ) * vColor.r; }');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n\t{ float fsD = max( dot( normal, normalize( vec3( - 0.3, 0.1, 0.95 ) ) ), 0.0 ); diffuseColor.rgb = diffuseColor.rgb * ( 0.60 + 0.58 * pow( fsD, 1.5 ) ) + ( vec3( 0.04, 0.02, 0.024 ) * pow( fsD, 5.0 ) + vec3( 0.14, 0.09, 0.095 ) * pow( fsD, 26.0 ) ) * vColor.r; }');
   };
   function setLevel(q) {
     q = usable ? (q === 'high' || q === 'low' ? q : 'plain') : 'plain';

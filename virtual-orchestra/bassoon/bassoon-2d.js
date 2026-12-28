@@ -46,15 +46,18 @@
   const lin = (id, x1, y1, x2, y2, list) => `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops(list)}</linearGradient>`;
   const rad = (id, cx, cy, r, list, fx, fy) => `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}"${fx !== undefined ? ` fx="${fx}" fy="${fy}"` : ''}>${stops(list)}</radialGradient>`;
   const ROD = [[0, '#4f4d47'], [.08, '#9d9b93'], [.22, '#e9e8e3'], [.4, '#fbfbf9'], [.58, '#d5d4ce'], [.68, '#8b8a84'], [.74, '#3a3936'], [.8, '#6f6e68'], [.9, '#c9c8c2'], [1, '#5f5e58']];
-  // Red-stained maple under gloss: deep red, a broad bright band left of the middle, dark at the edges
-  const WOOD = [[0, '#3d0811'], [.05, '#5a101b'], [.14, '#7f1c2c'], [.27, '#9b2737'], [.36, '#ac3141'], [.46, '#a52c3c'], [.6, '#932436'], [.74, '#7e1b2c'], [.88, '#621220'], [.96, '#4a0b16'], [1, '#380710']];
+  // Red-stained maple under gloss, in the colours sampled across photo A's long joint: a thin dark edge, a broad
+  // lighter band left of the middle, a deep clear crimson on the shaded side, and a little light coming back at
+  // the far edge (the white studio)
+  const WOOD = [[0, '#3d0811'], [.025, '#5e121c'], [.07, '#801d2c'], [.18, '#941a2b'], [.3, '#9f1f32'], [.4, '#a82539'], [.47, '#a52236'], [.56, '#9b1b30'],
+    [.66, '#941328'], [.77, '#8f0b22'], [.86, '#840f23'], [.93, '#6c1220'], [.975, '#500c16'], [1, '#380710']];
 
   // Polished plating: the shape's outline is turned into a rounded surface and lit from the upper left, then a curve
   // maps that light to what a mirror shows (worked out for the clarinet and the oboe). Slopes are measured in device
   // pixels, so surfaceScale follows the drawing's size: fitLighting.
   function chromeFilter(id, sigma, scale, domeScale) {
-    const R = '.15 .16 .19 .24 .30 .37 .45 .54 .62 .70 .76 .81 .85 .87 .88 .89 .90 .93 .97 1 1';
-    const B = '.18 .19 .22 .27 .33 .40 .48 .56 .64 .71 .77 .82 .85 .87 .88 .89 .90 .93 .97 1 1';
+    const R = '.29 .30 .32 .35 .39 .44 .50 .57 .64 .71 .77 .82 .85 .87 .88 .89 .90 .93 .97 1 1';
+    const B = '.32 .33 .35 .38 .42 .47 .53 .59 .66 .72 .78 .83 .85 .87 .88 .89 .90 .93 .97 1 1';
     return `<filter id="${id}" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
       <feGaussianBlur in="SourceAlpha" stdDeviation="${sigma}" result="edge"/>
       <feDiffuseLighting class="lit" data-s="${scale}" in="edge" surfaceScale="${scale}" diffuseConstant="1" lighting-color="#fff" result="e0"><feDistantLight azimuth="232" elevation="55"/></feDiffuseLighting>
@@ -82,18 +85,25 @@
       ${lin('bn-rodV', 0, 0, 1, 0, ROD)}
       ${lin('bn-rodH', 0, 0, 0, 1, ROD)}
       ${lin('bn-wood', 0, 0, 1, 0, WOOD)}
-      ${lin('bn-woodSheen', 0, 0, 1, 0, [[0, '#fff', 0], [.22, '#ffd8dc', .03], [.3, '#ffe2e5', .14], [.34, '#fff', .36], [.375, '#ffe2e5', .16], [.45, '#fff', .03], [.6, '#fff', 0], [.79, '#ffd0d6', .04], [.84, '#fff', .13], [.88, '#ffd0d6', .03], [1, '#fff', 0]])}
-      ${lin('bn-collar', 0, 0, 1, 0, [[0, '#6b6a64'], [.05, '#b9b8b2'], [.14, '#ecebe8'], [.3, '#fbfbf9'], [.42, '#e3e2de'], [.5, '#c9c8c3'], [.58, '#e9e8e4'], [.72, '#dcdbd6'], [.84, '#c2c1bb'], [.94, '#a3a29c'], [1, '#63625c']])}
+      ${lin('bn-woodSheen', 0, 0, 1, 0, [[0, '#ffd9dd', .1], [.02, '#ffd9dd', .04], [.06, '#fff', 0], [.2, '#ffc4cb', 0], [.3, '#ffc4cb', .06], [.385, '#ffd3d8', .19], [.42, '#ffe4e7', .27], [.455, '#ffd3d8', .19], [.54, '#ffc4cb', .06],
+        [.64, '#ffc4cb', 0], [.79, '#ffd0d6', 0], [.855, '#ffe0e3', .1], [.91, '#ffd0d6', .02], [.965, '#fff', 0], [.99, '#ffd9dd', .16], [1, '#ffd9dd', .08]])}
+      ${lin('bn-woodGloss', 0, 0, 1, 0, [[0, '#fff', 0], [.38, '#fff', 0], [.405, '#fff', .1], [.42, '#fff', .15], [.435, '#fff', .1], [.46, '#fff', 0], [1, '#fff', 0]])}
+      ${lin('bn-collar', 0, 0, 1, 0, [[0, '#6b6665'], [.035, '#b3adac'], [.1, '#e7e3e2'], [.2, '#d3cecd'], [.29, '#e3dfde'], [.4, '#f6f4f3'], [.47, '#fbfaf9'], [.56, '#ece9e8'], [.68, '#d6d1d0'], [.8, '#e7e3e2'], [.9, '#cfcac9'], [.96, '#a7a1a0'], [1, '#625d5c']])}
+      ${lin('bn-collarV', 0, 0, 0, 1, [[0, '#a8525c', .14], [.08, '#a8525c', .03], [.18, '#a8525c', 0], [.82, '#8a3c46', 0], [.93, '#8a3c46', .05], [1, '#7a2e38', .2]])}
+      ${lin('bn-collarT', 0, 0, 0, 1, [[0, '#a8525c', .14], [.06, '#a8525c', .03], [.14, '#a8525c', 0], [1, '#a8525c', 0]])}
+      ${lin('bn-creamV', 0, 0, 0, 1, [[0, '#fff', .55], [.3, '#fff', .1], [.55, '#fff', 0], [.7, '#6b5a3c', .08], [1, '#5a4a30', .42]])}
+      ${lin('bn-cupWall', 0, 0, 0, 1, [[0, '#d9d8d3'], [.3, '#f4f4f1'], [.55, '#a9a8a2'], [.8, '#6f6e68'], [1, '#98978f']])}
+      ${rad('bn-domeShade', .36, .34, .78, [[0, '#fff', 0], [.55, '#000', 0], [.82, '#000', .12], [1, '#000', .42]])}
       ${lin('bn-cream', 0, 0, 1, 0, [[0, '#b9ab93'], [.1, '#ded3bd'], [.3, '#f6efdf'], [.5, '#f2e9d6'], [.78, '#e2d6bf'], [.94, '#c4b69c'], [1, '#a59880']])}
-      ${lin('bn-rose', 0, 0, 1, 0, [[0, '#5a2a22'], [.3, '#8a4a3c'], [.55, '#7a3e35'], [.85, '#5e2c25'], [1, '#42201b']])}
-      ${rad('bn-wedge', 0, 0, 100, [[0, '#2c2e35'], [.55, '#4b4e56'], [1, '#6f7178']])}
+      ${lin('bn-rose', 0, 0, 1, 0, [[0, '#5e2b24'], [.28, '#93503f'], [.5, '#84453a'], [.8, '#663029'], [1, '#48221c']])}
+      ${rad('bn-wedge', 0, 0, 100, [[0, '#30323a'], [.55, '#51545c'], [1, '#777980']])}
       ${rad('bn-ballG', .4, .32, .82, [[0, '#ffffff'], [.3, '#ecebe7'], [.58, '#bfbeb8'], [.84, '#7b7a73'], [1, '#55544e']])}
       ${rad('bn-softSh', .5, .5, .5, [[0, '#000', .8], [.74, '#000', .66], [.9, '#000', .24], [1, '#000', 0]])}
       ${rad('bn-cupFace', .5, .5, .5, [[0, '#f2f2ef'], [.7, '#dddcd7'], [.92, '#c3c2bc'], [1, '#9d9c96']])}
       ${rad('bn-discFace', .42, .42, .7, [[0, '#f6f6f3'], [.45, '#dcdbd6'], [.8, '#b6b5af'], [1, '#85847e']])}
       ${lin('bn-plate', 0, 0, 1, 1, [[0, '#fbfbf9'], [.4, '#e9e8e4'], [.7, '#d2d1cc'], [1, '#aeada7']])}
       ${rad('bn-fingerShade', .5, .46, .56, [[0, '#fff', .2], [.55, '#fff', 0], [.82, '#000', .05], [1, '#000', .4]])}
-      ${lin('bn-arm', 0, 0, 1, 1, [[0, '#fdfdfb'], [.36, '#e9e8e4'], [.7, '#c6c5bf'], [1, '#97968f']])}
+      ${lin('bn-arm', 0, 0, 1, 1, [[0, '#efeeeb'], [.4, '#dfded9'], [.75, '#c9c8c2'], [1, '#a9a8a1']])}
       ${lin('bn-flat', 0, 0, 1, 0, [[0, '#a3a29c'], [.2, '#e6e5e1'], [.6, '#f4f4f1'], [1, '#9b9a94']])}
       ${lin('bn-edgeG', 0, 0, 1, 1, [[0, '#8d8c86'], [.45, '#77766f'], [1, '#3f3f3c']])}
       ${lin('bn-cork', 0, 0, 1, 1, [[0, '#d2b083'], [.5, '#b98f5c'], [1, '#8a6539']])}
@@ -109,7 +119,9 @@
       <filter id="bn-shCrisp" x="-8%" y="-3%" width="116%" height="106%"><feGaussianBlur stdDeviation=".35"/></filter>
       <filter id="bn-shBroad" x="-8%" y="-3%" width="116%" height="106%"><feGaussianBlur stdDeviation="1.2"/></filter>
       <filter id="bn-soft" x="-40%" y="-10%" width="180%" height="120%"><feGaussianBlur stdDeviation="1.4"/></filter>
-      <filter id="bn-flame" x="-2%" y="-1%" width="104%" height="102%"><feGaussianBlur stdDeviation=".32"/></filter>
+      <filter id="bn-flame" x="-2%" y="-1%" width="104%" height="102%"><feGaussianBlur stdDeviation=".9"/></filter>
+      <filter id="bn-carve" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.5"/></filter>
+      <filter id="bn-tube" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation=".42"/></filter>
       <g id="bn-ball">
         <circle r="20" fill="url(#bn-ballG)"/>
         <path d="M-16.2 8.4C-10.6 15.6 9.6 16.4 16.8 7.6C17.6 2 16.6 -5 13 -11C15.4 -3 13.6 4 9.6 7.4C3 11.4 -9.6 11.4 -16.2 8.4Z" fill="#23252b" opacity=".86"/>
@@ -120,7 +132,7 @@
       ${wedgeSym('bn-cw1', [[-62, -18], [70, 118]])}
       ${wedgeSym('bn-cw2', [[-44, 40]])}
       ${wedgeSym('bn-cw3', [[-30, 8]])}
-      ${wedgeSym('bn-cwA', [[13, 40], [-40, -13], [152, 169], [191, 208]])}
+      ${wedgeSym('bn-cwA', [[14, 44], [-44, -14]])}
     </defs>`;
   }
 
@@ -141,7 +153,13 @@
     const a = Math.min(x0, x1), b = Math.max(x0, x1);
     sil(rectPath(a, y0, b - a, y1 - y0));
     if (o.black) return `<rect x="${n(a)}" y="${n(y0)}" width="${n(b - a)}" height="${n(y1 - y0)}" rx=".6" fill="url(#bn-black)"/><rect x="${n(a + (b - a) * .22)}" y="${n(y0 + .5)}" width="${n((b - a) * .16)}" height="${n(y1 - y0 - 1)}" fill="#fff" opacity=".2"/>`;
-    return `<rect x="${n(a)}" y="${n(y0)}" width="${n(b - a)}" height="${n(y1 - y0)}" rx="${o.flat ? Math.min(1.6, (b - a) / 2) : .5}" fill="url(#bn-flat)" stroke="#6f6b60" stroke-width=".12"/>`;
+    if (o.flat) return `<rect x="${n(a)}" y="${n(y0)}" width="${n(b - a)}" height="${n(y1 - y0)}" rx="${Math.min(1.6, (b - a) / 2)}" fill="url(#bn-flat)" stroke="#6f6b60" stroke-width=".12"/>`;
+    // (a sleeve or collar round a rod: a short polished cylinder, a turned rim at each end; it stands off the wood)
+    const w = b - a, h = y1 - y0, up = h >= w, rx = Math.min(1.5, Math.min(w, h) * .24);
+    const rim = t => up ? `M${n(a + .35)} ${n(y0 + t)}H${n(b - .35)}M${n(a + .35)} ${n(y1 - t)}H${n(b - .35)}` : `M${n(a + t)} ${n(y0 + .35)}V${n(y1 - .35)}M${n(b - t)} ${n(y0 + .35)}V${n(y1 - .35)}`;
+    return `<rect x="${n(a + .5)}" y="${n(y0 + .7)}" width="${n(w)}" height="${n(h)}" rx="${n(rx)}" fill="#1b0306" opacity=".45"/>
+      <rect x="${n(a)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}" rx="${n(rx)}" fill="url(#${up ? 'bn-rodV' : 'bn-rodH'})" stroke="#4f4d47" stroke-width=".14"/>
+      <path d="${rim(1.5)}" fill="none" stroke="#4f4d47" stroke-width=".22" opacity=".55"/><path d="${rim(1.05)}" fill="none" stroke="#fff" stroke-width=".3" opacity=".8"/>`;
   }
   // a short round-ended stub standing out sideways
   const stub = (x0, x1, y, r) => {
@@ -192,16 +210,36 @@
       up.push([D[i][0] - dy * half * k, D[i][1] + dx * half * k]);
       dn.unshift([D[i][0] + dy * half * k, D[i][1] - dx * half * k]);
     }
-    return { d: poly(up.concat(dn)), mid: D, len: tot };
+    return { d: poly(up.concat(dn)), mid: D, up, len: tot };
   }
+  // The light is at the upper left (LIGHT points toward it on the screen). A polished bar shows it as a bright line
+  // along the side toward the light and a dark reflection along the side away; both slide across the bar as it turns.
+  const LIGHT = [-0.6, -0.8];
   function arm(pts, w0, w1, o = {}) {
     const A = armOutline(pts, w0, w1, o);
     sil(A.d);
-    const N = A.mid.length, cut = Math.max(1, Math.round(N * 0.14)), R = A.mid.slice(cut, N - cut);
-    const ridge = R.length > 1 ? `<path d="M${R.map(p => `${n(p[0] - .12)} ${n(p[1] - .14)}`).join('L')}" fill="none" stroke="#fff" stroke-width="${n(Math.min(w0, w1) * .2 + .05)}" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>` : '';
-    return `<g class="arm"><path d="${A.d}" transform="translate(.13 .17)" fill="#4f4e49"/><path d="${A.d}" fill="url(#bn-arm)" stroke="#6f6b60" stroke-width=".1" stroke-linejoin="round"/>${ridge}<path class="tint" d="${A.d}" fill="url(#bn-note)"/></g>`;
+    const N = A.mid.length, cut = Math.max(1, Math.round(N * 0.1)), hi = [], lo = [];
+    for (let i = cut; i < N - cut; i++) {
+      const c = A.mid[i], ex = A.up[i][0] - c[0], ey = A.up[i][1] - c[1], l = Math.hypot(ex, ey) || 1, dot = (ex * LIGHT[0] + ey * LIGHT[1]) / l, s = dot / Math.sqrt(dot * dot + 0.03);
+      hi.push([c[0] + ex * 0.36 * s, c[1] + ey * 0.36 * s]); lo.push([c[0] - ex * 0.56 * s, c[1] - ey * 0.56 * s]);
+    }
+    const w = Math.min(w0, w1), path = P => 'M' + P.map(p => `${n(p[0])} ${n(p[1])}`).join('L');
+    const lines = hi.length > 1 ? `<path d="${path(lo)}" fill="none" stroke="#6d6c65" stroke-width="${n(w * .24 + .05)}" stroke-linecap="round" stroke-linejoin="round" opacity=".78"/><path d="${path(hi)}" fill="none" stroke="#fff" stroke-width="${n(w * .3 + .05)}" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>` : '';
+    return `<g class="arm"><path d="${A.d}" transform="translate(.13 .17)" fill="#4f4e49"/><path d="${A.d}" fill="url(#bn-arm)" stroke="#5f5b52" stroke-width=".13" stroke-linejoin="round"/>${lines}<path class="tint" d="${A.d}" fill="url(#bn-note)"/></g>`;
   }
 
+  // A post's FOOT, where it is fastened to the wood. Photo A is taken from close by, at about the middle of the
+  // instrument, so it looks up at a post high on the bell (its foot shows BELOW its ball) and down on one low on the
+  // boot (its foot shows above); and a post off its tube's middle line leans outward, so its foot shows toward the
+  // middle. (x, y) the ball on the screen, (fx, fy) the foot.
+  function postFoot(x, y, fx, fy, r) {
+    const rf = r * .92, d = Math.hypot(x - fx, y - fy) || 1, ux = (x - fx) / d, uy = (y - fy) / d;
+    sil(ellipsePath(fx, fy, rf, rf * .8));
+    return `<ellipse cx="${n(fx)}" cy="${n(fy)}" rx="${n(rf)}" ry="${n(rf * .8)}" fill="url(#bn-discFace)" stroke="#4f4d47" stroke-width=".13"/>
+      <ellipse cx="${n(fx + ux * rf * .22)}" cy="${n(fy + uy * rf * .22)}" rx="${n(rf * .5)}" ry="${n(rf * .42)}" fill="#6f6e68" opacity=".7"/>
+      <path d="M${n(fx)} ${n(fy)}L${n(x)} ${n(y)}" stroke="#8d8c86" stroke-width="${n(r * .95)}" stroke-linecap="round"/>
+      <path d="M${n(fx - uy * r * .14)} ${n(fy + ux * r * .14)}L${n(x - uy * r * .14)} ${n(y + ux * r * .14)}" stroke="#f1f0ed" stroke-width="${n(r * .4)}" stroke-linecap="round"/>`;
+  }
   const shadowE = (cx, cy, rx, ry) => `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" fill="url(#bn-softSh)"/>`;
   // A round pad cup seen face on: a shallow cone with a turned double rim. padAt: where round its rim the leather of
   // its pad shows (screen degrees: 0 right, 90 down)
@@ -215,7 +253,7 @@
       ${leather}
       <g class="face">
         <circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="url(#bn-cupFace)"/>
-        <g class="cwg" opacity="${wedges === 'bn-cwA' ? .5 : .7}" transform="translate(${n(cx)} ${n(cy)}) rotate(${n(rot)}) scale(${n(r * .94 / 100)})"><use href="#${wedges}"/></g>
+        <g class="cwg" opacity="${wedges === 'bn-cwA' ? .4 : .66}" transform="translate(${n(cx)} ${n(cy)}) rotate(${n(rot)}) scale(${n(r * .94 / 100)})"><use href="#${wedges}"/></g>
         <circle class="tint" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="url(#bn-note)"/>
         <circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r - .5)}" fill="none" stroke="#8d897d" stroke-width=".12"/>
         <circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r - .25)}" fill="none" stroke="#fff" stroke-width=".26"/>
@@ -230,13 +268,17 @@
     sil(ellipsePath(cx, cy, rx + .8, ry));
     const toward = dir || 1;
     const stem = nip != null ? `<rect x="${n(Math.min(cx, nip))}" y="${n(cy - 1.1)}" width="${n(Math.abs(nip - cx))}" height="2.2" rx="1" fill="url(#bn-rodH)"/>` : '';
-    const leather = dir ? `<ellipse cx="${n(cx + dir * rx * .62)}" cy="${n(cy)}" rx="${n(rx * .86)}" ry="${n(ry * .95)}" fill="url(#bn-pad)" stroke="#6b4a26" stroke-width=".12"/>` : '';
+    const leather = dir ? `<ellipse cx="${n(cx + dir * rx * .7)}" cy="${n(cy)}" rx="${n(rx * .86)}" ry="${n(ry * .94)}" fill="url(#bn-pad)" stroke="#6b4a26" stroke-width=".12"/>` : '';
+    // (the cup's own wall, between its dome and its pad)
+    const wall = dir ? `<ellipse cx="${n(cx + dir * rx * .34)}" cy="${n(cy)}" rx="${n(rx * .95)}" ry="${n(ry * .985)}" fill="url(#bn-cupWall)" stroke="#55544e" stroke-width=".1"/>` : '';
     return `<g class="cup mush" data-cup="${id}" style="--mv:${toward * (restOpen ? 1 : -1)}">
-      <g class="face">${stem}${leather}
+      <g class="face">${stem}${leather}${wall}
         <ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" fill="url(#bn-discFace)"/>
-        <ellipse cx="${n(cx - toward * rx * .18)}" cy="${n(cy - ry * .2)}" rx="${n(rx * .42)}" ry="${n(ry * .56)}" fill="#fff" opacity=".6"/>
+        <ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" fill="url(#bn-domeShade)"/>
+        <path d="M${n(cx + rx * .56)} ${n(cy - ry * .42)}A${n(rx * .7)} ${n(ry * .72)} 0 0 1 ${n(cx - rx * .1)} ${n(cy + ry * .7)}" fill="none" stroke="#5d5c56" stroke-width="${n(Math.min(rx, ry) * .2)}" stroke-linecap="round" opacity=".42"/>
+        <ellipse cx="${n(cx - rx * .24)}" cy="${n(cy - ry * .3)}" rx="${n(rx * .34)}" ry="${n(ry * .4)}" fill="#fff" opacity=".9" transform="rotate(-14 ${n(cx - rx * .24)} ${n(cy - ry * .3)})"/>
         <ellipse class="tint" cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" fill="url(#bn-note)"/>
-        <ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx - .05)}" ry="${n(ry - .05)}" fill="none" stroke="#55544e" stroke-width=".14"/>
+        <ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx - .05)}" ry="${n(ry - .05)}" fill="none" stroke="#4c4b46" stroke-width=".16"/>
       </g>
       <ellipse class="vring" cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx + 1.5)}" ry="${n(ry + 1.2)}" fill="none"/>
     </g>`;
@@ -318,24 +360,50 @@
     }
     return { d: d + 'Z', inner };
   }
-  // the flames of the maple: soft dark bands ACROSS the tube, a millimetre or two thick, every five to eight
-  // millimetres, most of them the tube's whole width and none quite straight; a few hairlines between
-  function flames(x0, x1, yTop, yBot, seed) {
-    const r = rng(seed), B = [[], [], []], w = x1 - x0;
-    let y = yTop + r() * 5;
+  // The flames of the maple, as photo A has them: thin dark lines ACROSS the tube, about a millimetre at their
+  // thickest and tapering to nothing, one every four to nine millimetres, most of them the tube's whole width and
+  // none quite straight; some stop part way, some come in pairs. Under each strong one the wood is a shade darker
+  // and between some it is a shade lighter (the ripple of the figure), so the lines sit IN the wood.
+  // bare: [yTop, yBot] where the wood is carved across its figure and shows no flames (the wing's ridge).
+  function flames(x0, x1, yTop, yBot, seed, bare) {
+    const r = rng(seed), w = x1 - x0, strong = [], mid = [], faint = [], shade = [], glow = [];
+    // a tapered line from a to b: thickest near its middle, with a slow wave
+    const lens = (a, b, y, th) => {
+      const l = b - a, y0 = y + (r() - .5) * 1.5, y1 = y + (r() - .5) * 1.5, ya = y + (r() - .5) * 2, yb = y + (r() - .5) * 2, k = th * .68;
+      const xa = a + l * (.28 + r() * .1), xb = a + l * (.62 + r() * .1);
+      return `M${n(a)} ${n(y0)}C${n(xa)} ${n(ya - k)} ${n(xb)} ${n(yb - k)} ${n(b)} ${n(y1)}C${n(xb)} ${n(yb + k)} ${n(xa)} ${n(ya + k)} ${n(a)} ${n(y0)}Z`;
+    };
+    let y = yTop + r() * 4;
     while (y < yBot) {
-      const full = r() < 0.8, a = full ? x0 - 1 : x0 + r() * w * 0.42, b = full ? x1 + 1 : Math.min(x1 + 1, a + w * (0.42 + r() * 0.5));
-      const q = r(), k = q < 0.46 ? 0 : q < 0.84 ? 1 : 2, dy = () => (r() - 0.5) * 2.3;
-      B[k].push(`M${n(a)} ${n(y + dy())}C${n(a + (b - a) * (0.26 + r() * 0.1))} ${n(y + dy())} ${n(a + (b - a) * (0.62 + r() * 0.1))} ${n(y + dy())} ${n(b)} ${n(y + dy())}`);
-      y += (k === 2 ? 2.2 : 4.4) + r() * 4;
+      const q = r(), full = r() < 0.6, len = w * (0.3 + r() * 0.5), side = r();
+      const a = full ? x0 - 1 : side < 0.42 ? x0 - 1 : side < 0.84 ? x1 + 1 - len : x0 + r() * (w - len), b = full ? x1 + 1 : a + len;
+      const skip = bare && y > bare[0] && y < bare[1];
+      if (skip) { r(); r(); r(); r(); }
+      else if (q < 0.44) {
+        strong.push(lens(a, b, y, 0.75 + r() * 0.6)); shade.push(lens(a, b, y + 1.5, 2.4 + r() * 1.6));
+        if (r() < 0.3) mid.push(lens(a + r() * 8, b - r() * 8, y + 1.6 + r() * 0.8, 0.4));
+      } else if (q < 0.82) mid.push(lens(a, b, y, 0.45 + r() * 0.4));
+      else faint.push(lens(a, b, y, 0.32 + r() * 0.2));
+      if (!skip && r() < 0.4) glow.push(lens(x0 - 1, x1 + 1, y - 2.4 - r() * 1.6, 1.8 + r() * 1.8));
+      y += 2.9 + r() * 5.2;
     }
-    const line = (list, sw, op) => list.length ? `<path d="${list.join('')}" fill="none" stroke="#35060f" stroke-width="${sw}" stroke-linecap="round" opacity="${op}"/>` : '';
-    return `<g filter="url(#bn-flame)">${line(B[0], 1.45, .36)}${line(B[1], 2.2, .42)}</g>${line(B[2], .45, .5)}`;
+    const fill = (list, c, op) => list.length ? `<path d="${list.join('')}" fill="${c}" opacity="${op}"/>` : '';
+    return `<g filter="url(#bn-flame)">${fill(shade, '#2a0308', .2)}${fill(glow, '#ff9eaa', .07)}</g>${fill(strong, '#2b050c', .74)}${fill(mid, '#30060e', .56)}${fill(faint, '#350810', .4)}`;
   }
-  function woodPart(id, d, x0, x1, yTop, yBot, seed) {
+  // Where the wood is carved across its figure it shows its grain instead: fine light and dark streaks ALONG the joint
+  function grain(x0, x1, yTop, yBot, seed) {
+    const r = rng(seed), light = [], dark = [];
+    for (let i = 0; i < 46; i++) {
+      const x = x0 + r() * (x1 - x0), len = 26 + r() * 90, y = yTop + r() * Math.max(1, yBot - yTop - len * .6), th = 0.35 + r() * 0.75, dx = (r() - .5) * 1.6;
+      const ye = Math.min(yBot, y + len), ym = (y + ye) / 2;
+      (r() < 0.5 ? light : dark).push(`M${n(x)} ${n(y)}Q${n(x + dx - th)} ${n(ym)} ${n(x + dx * .4)} ${n(ye)}Q${n(x + dx + th)} ${n(ym)} ${n(x)} ${n(y)}Z`);
+    }
+    return `<path d="${light.join('')}" fill="#ffb7c0" opacity=".17"/><path d="${dark.join('')}" fill="#3a0911" opacity=".26"/>`;
+  }
+  function woodPart(id, d, x0, x1, yTop, yBot, seed, bare) {
     return `<clipPath id="bn-clip-${id}"><path d="${d}"/></clipPath>
       <path d="${d}" fill="url(#bn-wood)"/>
-      <g clip-path="url(#bn-clip-${id})">${flames(x0, x1, yTop, yBot, seed)}<path d="${d}" fill="url(#bn-woodSheen)"/></g>
+      <g clip-path="url(#bn-clip-${id})">${flames(x0, x1, yTop, yBot, seed, bare)}${bare ? grain(x0, x1, bare[0], bare[1], seed + 7) : ''}<path d="${d}" fill="url(#bn-woodSheen)"/><path d="${d}" fill="url(#bn-woodGloss)"/></g>
       <path d="${d}" fill="none" stroke="#2a0409" stroke-width=".3" opacity=".7"/>`;
   }
   // a plated band round a tube
@@ -343,27 +411,32 @@
     const a = Math.min(x0, x1), b = Math.max(x0, x1), sag = o.sag != null ? o.sag : 1.1;
     const d = `M${n(a)} ${n(y0)}Q${n((a + b) / 2)} ${n(y0 + sag)} ${n(b)} ${n(y0)}L${n(b)} ${n(y1)}Q${n((a + b) / 2)} ${n(y1 + sag)} ${n(a)} ${n(y1)}Z`;
     const arc = (y, inset) => `M${n(a + inset)} ${n(y)}Q${n((a + b) / 2)} ${n(y + sag)} ${n(b - inset)} ${n(y)}`;
-    return `<path d="${d}" fill="url(#bn-collar)"/>` +
-      `<path d="${arc(y0 + .35, .1)}" fill="none" stroke="#fff" stroke-width=".4" opacity=".9"/>` +
-      `<path d="${arc(y1 - .3, .1)}" fill="none" stroke="#57534a" stroke-width=".3" opacity=".7"/>` +
-      `<path d="${arc(y1 + .5, 0)}" fill="none" stroke="#000" stroke-width=".9" opacity=".4"/>` +
-      `<path d="${d}" fill="none" stroke="#6f6b60" stroke-width=".18"/>`;
+    return `<path d="${arc(y0 - .5, 0)}" fill="none" stroke="#000" stroke-width="1" opacity=".3"/>` +
+      `<path d="${d}" fill="url(#bn-collar)"/><path d="${d}" fill="url(#bn-collarV)"/>` +
+      `<path d="${arc(y0 + 1.25, 0)}" fill="none" stroke="#6f6968" stroke-width=".22" opacity=".5"/>` +
+      `<path d="${arc(y0 + .5, .1)}" fill="none" stroke="#fff" stroke-width=".55" opacity=".95"/>` +
+      `<path d="${arc(y1 - 1.3, 0)}" fill="none" stroke="#fff" stroke-width=".4" opacity=".75"/>` +
+      `<path d="${arc(y1 - .55, .1)}" fill="none" stroke="#4f4a4a" stroke-width=".4" opacity=".6"/>` +
+      `<path d="${arc(y1 + .5, 0)}" fill="none" stroke="#000" stroke-width=".9" opacity=".42"/>` +
+      `<path d="${d}" fill="none" stroke="#5f5958" stroke-width=".2"/>`;
   }
   // the bocal: a thin plated tube swept along its centre line, narrowing to the reed
   function bocalMarkup(sg) {
     const B = S.bocal, P = catmull(B.path.map(([X, H]) => [sg * X, -H]), 6);
     const L = [0]; for (let i = 1; i < P.length; i++) L[i] = L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
-    const tot = L[L.length - 1], up = [], dn = [], hi = [], lo = [];
+    const tot = L[L.length - 1], up = [], dn = [], Q = [];
     for (let i = 0; i < P.length; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
       const hw = (B.od[0] + (B.od[1] - B.od[0]) * L[i] / tot) / 2;
       up.push([P[i][0] + nx * hw, P[i][1] + ny * hw]); dn.unshift([P[i][0] - nx * hw, P[i][1] - ny * hw]);
-      // the light is at the upper left: the bright line lies toward it and the dark one away, each sliding across
-      // the tube as it turns (so neither jumps from one side to the other at the crown)
-      const s = nx * -0.6 + ny * -0.8;
-      hi.push([P[i][0] + s * nx * hw * .5, P[i][1] + s * ny * hw * .5]); lo.push([P[i][0] - s * nx * hw * .62, P[i][1] - s * ny * hw * .62]);
+      // the light is at the upper left: across the tube, +1 is the side toward it. It slides over as the tube turns
+      // (so nothing jumps from one side to the other at the crown)
+      const dot = nx * LIGHT[0] + ny * LIGHT[1], s = dot / Math.sqrt(dot * dot + 0.02);
+      Q.push([P[i][0], P[i][1], nx * hw * s, ny * hw * s]);
     }
-    const d = poly(up.concat(dn)), line = pts => 'M' + pts.map(p => `${n(p[0])} ${n(p[1])}`).join('L');
+    // a line along the tube at a fraction of the way across it, and a band between two of them
+    const along = f => Q.map(q => [q[0] + q[2] * f, q[1] + q[3] * f]);
+    const d = poly(up.concat(dn)), line = pts => 'M' + pts.map(p => `${n(p[0])} ${n(p[1])}`).join('L'), bandAt = (f0, f1) => poly(along(f0).concat(along(f1).reverse()));
     const nub = B.nub;
     // the reed, on the bocal's end, seen from its edge (its blades are level)
     const e = P[P.length - 1], e0 = P[P.length - 3], dl = Math.hypot(e[0] - e0[0], e[1] - e0[1]) || 1, ux = (e[0] - e0[0]) / dl, uy = (e[1] - e0[1]) / dl, vx = -uy, vy = ux;
@@ -383,11 +456,20 @@
       <path d="M${n(tipA[0])} ${n(tipA[1])}L${n(tipB[0])} ${n(tipB[1])}" stroke="#fff8d8" stroke-width=".3"/>
     </g>`;
     sil(d);
+    // A polished tube, as a mirror shows a studio: bright toward the light, a soft dark reflection on the far side
+    // with a darker line in it, and a thin light edge beyond that
+    const cid = 'bn-clip-bocal' + (sg > 0 ? 'b' : 'f');
     return `<g class="bocal">
-      <path d="${d}" transform="translate(.5 .7)" fill="#000" opacity=".14"/>
-      <path d="${d}" fill="#d3d1cc" stroke="#4f4d47" stroke-width=".32" stroke-linejoin="round"/>
-      <path d="${line(lo)}" fill="none" stroke="#5f5d57" stroke-width="1.05" opacity=".8" stroke-linecap="round"/>
-      <path d="${line(hi)}" fill="none" stroke="#fff" stroke-width="1.15" opacity=".95" stroke-linecap="round"/>
+      <clipPath id="${cid}"><path d="${d}"/></clipPath>
+      <path d="${d}" fill="#c3c1bc"/>
+      <g clip-path="url(#${cid})"><g filter="url(#bn-tube)">
+        <path d="${bandAt(-.96, -.2)}" fill="#85837d"/>
+        <path d="${line(along(-.56))}" fill="none" stroke="#4d4b46" stroke-width="1.05" opacity=".62" stroke-linecap="round"/>
+        <path d="${bandAt(-.14, .9)}" fill="#f1f0ed"/>
+        <path d="${line(along(.4))}" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="${line(along(-.97))}" fill="none" stroke="#e3e1dc" stroke-width=".5" opacity=".8"/>
+      </g></g>
+      <path d="${d}" fill="none" stroke="#4a4843" stroke-width=".26" stroke-linejoin="round"/>
       <circle cx="${n(sg * nub[0])}" cy="${n(-nub[1])}" r="1.5" fill="url(#bn-ballG)" stroke="#55544e" stroke-width=".12"/>
       ${reed}
     </g>`;
@@ -395,8 +477,9 @@
   function handRestMarkup(sg) {
     const R = S.handRest, pts = R.wood.map(([X, H]) => [sg * X, -H]), d = smooth(pts, true, .5), id = 'bn-clip-rest' + (sg > 0 ? 'b' : 'f');
     const xs = pts.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), r = rng(91);
-    let grain = '';
-    for (let i = 0; i < 16; i++) { const x = x0 + (x1 - x0) * (i + .5) / 16 + (r() - .5); grain += `M${n(x)} -372C${n(x + (r() - .5) * 5)} -350 ${n(x - 6 * sg + (r() - .5) * 4)} -320 ${n(x - 9 * sg)} -296`; }
+    // rosewood: many fine dark lines along it and a few lighter ones, none quite parallel
+    let grain = '', pale = '';
+    for (let i = 0; i < 34; i++) { const x = x0 - 3 + (x1 - x0 + 6) * (i + .5) / 34 + (r() - .5) * 1.2, line = `M${n(x)} -374C${n(x + (r() - .5) * 5)} -350 ${n(x - 6 * sg + (r() - .5) * 4)} -320 ${n(x - 9 * sg + (r() - .5) * 2)} -294`; if (i % 5 === 2) pale += line; else grain += line; }
     const st = R.stem, sc = R.screw, a = Math.min(sg * st[0], sg * st[1]), b = Math.max(sg * st[0], sg * st[1]);
     sil(d); sil(rectPath(a, -st[2] - st[3], b - a, 2 * st[3]));
     return `<g class="rest">
@@ -404,52 +487,80 @@
       <rect x="${n(sg * sc.X - 1.3)}" y="${n(-sc.H1)}" width="2.6" height="${n(sc.H1 - sc.H0)}" fill="url(#bn-rodV)"/>
       <rect x="${n(Math.min(sg * sc.disc[0], sg * sc.disc[1]))}" y="${n(-sc.disc[3])}" width="${n(Math.abs(sc.disc[1] - sc.disc[0]))}" height="${n(sc.disc[3] - sc.disc[2])}" rx=".5" fill="url(#bn-rodH)" stroke="#55544e" stroke-width=".12"/>
       <clipPath id="${id}"><path d="${d}"/></clipPath>
-      <path d="${d}" transform="translate(.7 .9)" fill="#000" opacity=".18"/>
       <path d="${d}" fill="url(#bn-rose)" stroke="#34150f" stroke-width=".3"/>
-      <g clip-path="url(#${id})"><path d="${grain}" fill="none" stroke="#3a1712" stroke-width=".4" opacity=".5"/>
-        <path d="${d}" fill="none" stroke="#e8b9a4" stroke-width="2.2" opacity=".28" transform="translate(-1.4 -1.6)"/></g>
+      <g clip-path="url(#${id})"><path d="${grain}" fill="none" stroke="#2e110c" stroke-width=".3" opacity=".5"/><path d="${pale}" fill="none" stroke="#c98a72" stroke-width=".35" opacity=".3"/>
+        <path d="${d}" fill="none" stroke="#1b0805" stroke-width="5.5" opacity=".5" filter="url(#bn-carve)"/>
+        <path d="${d}" fill="none" stroke="#f3cdb8" stroke-width="1.8" opacity=".3" transform="translate(-1.5 -1.7)" filter="url(#bn-tube)"/></g>
       <circle cx="${n(sg * 64.6)}" cy="-336.4" r=".7" fill="#e9e8e4"/>
     </g>`;
   }
   function bodyMarkup(face) {
     const sg = faceSign(face), f = face[0], ax = sg * S.axes.long;
     const longD = tubePath(ax, S.longProfile), W = wingPath(face);
-    const bootD = (() => { const L = S.bootProfile.map(([H, w]) => [-w / 2, -H]), R = S.bootProfile.map(([H, w]) => [w / 2, -H]).reverse(); return 'M' + L.concat(R).map(p => `${n(p[0])} ${n(p[1])}`).join('L') + 'Z'; })();
+    // (the boot's wood stops inside its cap: none of it may show round the cap's rounded corners)
+    const bootD = (() => { const prof = [[49, 60]].concat(S.bootProfile.filter(q => q[0] >= 53)), L = prof.map(([H, w]) => [-w / 2, -H]), R = prof.map(([H, w]) => [w / 2, -H]).reverse(); return 'M' + L.concat(R).map(p => `${n(p[0])} ${n(p[1])}`).join('L') + 'Z'; })();
     const ringD = (() => { const L = S.bellRing.map(([H, d]) => [ax - d / 2, -H]), R = S.bellRing.map(([H, d]) => [ax + d / 2, -H]).reverse(); return smooth(L.concat(R), true, .5); })();
     const wx = [sg * S.wing.outer, ...W.inner.map(p => p[0])], wx0 = Math.min(...wx) - 1, wx1 = Math.max(...wx) + 1;
     const seamLine = 'M' + W.inner.map(p => `${n(p[0])} ${n(p[1])}`).join('L');
     const bands = S.bands.map(([H0, H1, X0, X1, name]) => name === 'boot cap' ? '' : band(sg * X0, sg * X1, -H1, -H0, { sag: name === 'boot ring' ? 1.6 : 1 })).join('');
     // the carving that shows on the front: the two ramps where the wing's swell begins and ends (the wood slopes up
     // to the ridge there, so it catches the light), and the hollows cut under the right hand's B♭ and G touches
-    let carve = '', hollows = '';
+    let carve = '', hollows = '', ridgeShadow = '';
     if (face === 'front') {
+      // The ridge is carved across the maple's figure: between its two ramps the wood shows its grain, not flames
+      // (woodPart's `bare`). The ramps themselves, as photo A has them: at the TOP a scoop in shadow, ending in a
+      // crease that runs down to the seam; at the BOTTOM a dull facet that catches the light, cut off below by a
+      // crease that climbs to the seam. Points are [X, H] in the frame.
       const seam = S.seam.front, xAt = H => { for (let i = 1; i < seam.length; i++) if (H <= seam[i][0]) { const t = (H - seam[i - 1][0]) / (seam[i][0] - seam[i - 1][0]); return seam[i - 1][1] + (seam[i][1] - seam[i - 1][1]) * t; } return seam[seam.length - 1][1]; };
-      for (const [H0, H1] of S.ramps) {
-        const edge = [], inner = [];
-        for (let k = 0; k <= 12; k++) { const H = H0 + (H1 - H0) * k / 12, X = xAt(H), d = 8.5 * Math.sin(Math.PI * k / 12); edge.push([sg * X, -H]); inner.push([sg * (X + d), -H]); }
-        const d = 'M' + edge.concat(inner.reverse()).map(p => `${n(p[0])} ${n(p[1])}`).join('L') + 'Z';
-        carve += `<path d="${d}" fill="#ffd9de" opacity=".2"/><path d="M${inner.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}" fill="none" stroke="#2a0409" stroke-width=".5" opacity=".4"/>`;
-      }
-      carve = `<g clip-path="url(#bn-clip-wing${f})">${carve}</g>`;
+      const [[tH0, tH1], [bH0, bH1]] = S.ramps, out = S.wing.outer + 2, P = pts => pts.map(([X, H]) => [sg * X, -H]);
+      const line = pts => smooth(P(pts), false, .5), seamRun = (Ha, Hb, k = 8) => Array.from({ length: k + 1 }, (_, i) => { const H = Ha + (Hb - Ha) * i / k; return [xAt(H), H]; });
+      const area = pts => 'M' + P(pts).map(p => `${n(p[0])} ${n(p[1])}`).join('L') + 'Z';
+      // top: the crease, from inside the wing down to the seam
+      const tCrease = [[15.5, tH1 - 1], [12.6, tH1 - 9], [9.2, tH1 - 19], [4.4, tH1 - 28], [-1, tH1 - 35.5], [xAt(tH0 + 2), tH0 + 2]];
+      const tScoop = [[out, tH1 + 1], ...tCrease, [out, tH0 - 6]];
+      const tFlank = [...tCrease, ...seamRun(tH0 + 2, tH1 - 1).slice(1)];
+      // bottom: the facet's lower crease, from the outer edge up to the seam
+      const bTop = Math.min(bH1, bH0 + 24), bCrease = [[out, bH0 - 1], [30, bH0 - .4], [20, bH0 + 1.6], [10, bH0 + 6.4], [2, bH0 + 13.6], [xAt(bTop - 1), bTop - 1]];
+      const bFacet = [...bCrease, [xAt(bTop + 3), bTop + 3], [out, bTop + 3]];
+      carve = `<linearGradient id="bn-scoop" gradientUnits="userSpaceOnUse" x1="0" y1="${-tH1 - 1}" x2="0" y2="${-tH0 + 6}">${stops([[0, '#2a050b', 0], [.16, '#2a050b', .36], [.52, '#30060d', .26], [1, '#30060d', 0]])}</linearGradient>
+        <linearGradient id="bn-facet" gradientUnits="userSpaceOnUse" x1="0" y1="${-bTop - 3}" x2="0" y2="${-bH0 + 1}">${stops([[0, '#5b3038', 0], [.3, '#5b3038', .4], [1, '#52262e', .36]])}</linearGradient>
+        <g clip-path="url(#bn-clip-wing${f})">
+          <path d="${area([[out, tH0 - 6], ...seamRun(tH0 + 2, bTop + 3, 20), [out, bTop + 3]])}" fill="#dc8f98" opacity=".16" filter="url(#bn-carve)"/>
+          <path d="${area(tScoop)}" fill="url(#bn-scoop)" filter="url(#bn-carve)"/>
+          <path d="${area(tFlank)}" fill="#22040a" opacity=".5" filter="url(#bn-tube)"/>
+          <path d="${line(tCrease)}" fill="none" stroke="#1f0206" stroke-width="1.5" opacity=".34" filter="url(#bn-tube)" transform="translate(${n(-sg * .9)} .5)"/>
+          <path d="${line(tCrease)}" fill="none" stroke="#ffd3d9" stroke-width=".7" opacity=".3" stroke-linecap="round" filter="url(#bn-tube)"/>
+          <path d="${area(bFacet)}" fill="url(#bn-facet)" filter="url(#bn-tube)"/>
+          <path d="${line(bCrease.slice(-3))}" fill="none" stroke="#1f0206" stroke-width="5.5" opacity=".5" filter="url(#bn-carve)" transform="translate(${n(sg * 1)} 3.4)"/>
+          <path d="${line(bCrease)}" fill="none" stroke="#1f0206" stroke-width="2.6" opacity=".42" filter="url(#bn-flame)" transform="translate(0 1.5)"/>
+        </g>`;
+      // the ridge stands proud of the long joint: its shadow falls on the long joint beside it
+      ridgeShadow = `<g clip-path="url(#bn-clip-long${f})"><path d="${line(seamRun(bH0 + 12, tH1 - 6, 24))}" fill="none" stroke="#000" stroke-width="7.5" opacity=".3" filter="url(#bn-soft)" transform="translate(${n(-sg * 2.8)} 1)"/></g>`;
       hollows = `<g clip-path="url(#bn-clip-boot${f})" filter="url(#bn-soft)">` + S.hollows.map(([X, H, rx, ry]) => `<ellipse cx="${n(sg * X)}" cy="${n(-H)}" rx="${rx}" ry="${ry}" fill="#1f0206" opacity=".5"/>`).join('') + '</g>';
     }
     // the boot cap: plated, its bottom corners rounded, two small feet under it
-    const cap = `<path d="M-30 -53Q0 -51.4 30 -53L30 -3.4Q30 -.4 27 -.4L-27 -.4Q-30 -.4 -30 -3.4Z" fill="url(#bn-collar)" stroke="#6f6b60" stroke-width=".18"/>
-      <path d="M-29.8 -52.6Q0 -51 29.8 -52.6" fill="none" stroke="#fff" stroke-width=".4" opacity=".9"/>
-      <path d="M-29.6 -5.4Q0 -3.6 29.6 -5.4" fill="none" stroke="#57534a" stroke-width=".35" opacity=".55"/>
-      <rect x="-27.6" y="-2.6" width="4.6" height="2.6" rx="1" fill="#8f8e88"/><rect x="23" y="-2.6" width="4.6" height="2.6" rx="1" fill="#8f8e88"/>`;
+    const capD = 'M-30 -53Q0 -51.4 30 -53L30 -3.4Q30 -.4 27 -.4L-27 -.4Q-30 -.4 -30 -3.4Z';
+    const cap = `<path d="M-30 -53.5Q0 -51.9 30 -53.5" fill="none" stroke="#000" stroke-width="1" opacity=".3"/>
+      <path d="${capD}" fill="url(#bn-collar)"/><path d="${capD}" fill="url(#bn-collarT)"/>
+      <path d="M-29.8 -52.5Q0 -50.9 29.8 -52.5" fill="none" stroke="#fff" stroke-width=".55" opacity=".95"/>
+      <path d="M-29.9 -51.7Q0 -50.1 29.9 -51.7" fill="none" stroke="#6f6968" stroke-width=".22" opacity=".5"/>
+      <path d="M-29.9 -6.6Q0 -4.8 29.9 -6.6" fill="none" stroke="#fff" stroke-width=".4" opacity=".7"/>
+      <path d="M-29.9 -5.6Q0 -3.8 29.9 -5.6" fill="none" stroke="#4f4a4a" stroke-width=".4" opacity=".55"/>
+      <path d="M-30 -5.6Q0 -3.8 30 -5.6L30 -3.4Q30 -.4 27 -.4L-27 -.4Q-30 -.4 -30 -3.4Z" fill="#000" opacity=".1"/>
+      <path d="${capD}" fill="none" stroke="#5f5958" stroke-width=".2"/>`;
     // the wing ring's socket, dark where the bocal goes in
     const socket = `<path d="M${n(sg * 15.4)} ${-S.wing.top - 1.5}L${n(sg * 32)} ${-S.wing.top - 1.5}L${n(sg * 33.4)} ${-S.wing.top + .2}L${n(sg * 14)} ${-S.wing.top + .2}Z" fill="#1b1012"/>`;
     return {
       clip: `<clipPath id="bn-clip-all${f}"><path d="${longD}"/><path d="${W.d}"/><path d="${bootD}"/></clipPath>`,
       under: `
         ${woodPart('long' + f, longD, ax - 30, ax + 30, -1332, -400, face === 'front' ? 11 : 29)}
-        <path d="${ringD}" fill="url(#bn-cream)" stroke="#7d725e" stroke-width=".25"/>
+        <path d="${ringD}" fill="url(#bn-cream)"/><path d="${ringD}" fill="url(#bn-creamV)" stroke="#7d725e" stroke-width=".25"/>
         <path d="M${n(ax - 33)} -1341.4L${n(ax + 33)} -1341.4" fill="none" stroke="#fff" stroke-width="1" opacity=".6" stroke-linecap="round"/>
         <g clip-path="url(#bn-clip-long${f})"><path d="M${n(ax - 31)} -1334.4L${n(ax + 31)} -1334.4" fill="none" stroke="#1f0206" stroke-width="3.4" opacity=".4" filter="url(#bn-soft)"/></g>
         ${bocalMarkup(sg)}
         <g clip-path="url(#bn-clip-long${f})"><path d="${seamLine}" fill="none" stroke="#000" stroke-width="5" opacity=".34" filter="url(#bn-soft)" transform="translate(${-sg * 1.6} 0)"/></g>
-        ${woodPart('wing' + f, W.d, wx0, wx1, -840, -400, face === 'front' ? 47 : 63)}
+        ${ridgeShadow}
+        ${woodPart('wing' + f, W.d, wx0, wx1, -840, -400, face === 'front' ? 47 : 63, face === 'front' ? [-S.ramps[0][1] + 2, -S.ramps[1][0] - 2] : null)}
         <path d="${seamLine}" fill="none" stroke="#1f0206" stroke-width=".7" opacity=".7"/>
         ${socket}
         ${carve}
@@ -470,8 +581,21 @@
     const wrapKey = (k, cls, html) => `<g class="${cls}" data-k="${k.id}">${html}</g>`;
     let order = 0;
     for (const [, f, X, H0, H1, r] of S.rods) if (f === face) put(1, order++, rodV(sg * X, r, -H1, -H0));
-    for (const [, f, H, X0, X1, r] of S.axles) if (f === face) put(1, order++, rodH(-H, r, Math.min(sg * X0, sg * X1), Math.max(sg * X0, sg * X1)));
-    for (const [f, X, H, r] of S.posts) if (f === face) put(5, order++, ball(sg * X, -H, r));
+    // (an axle marked `under` runs on beneath the rod it meets)
+    for (const [, f, H, X0, X1, r, o] of S.axles) if (f === face) put(1, o && o.under ? -1 : order++, rodH(-H, r, Math.min(sg * X0, sg * X1), Math.max(sg * X0, sg * X1)));
+    // which tube a post stands on: its middle line and its half width there
+    const seamAt = H => { const m = S.seam[face]; if (H >= m[m.length - 1][0]) return m[m.length - 1][1]; for (let i = 1; i < m.length; i++) if (H <= m[i][0]) { const t = (H - m[i - 1][0]) / (m[i][0] - m[i - 1][0]); return m[i - 1][1] + (m[i][1] - m[i - 1][1]) * t; } return m[0][1]; };
+    const tubeAt = (X, H) => H < 408 ? { ax: 0, R: 34 } : H < S.wing.top && X > seamAt(H) ? { ax: (seamAt(H) + S.wing.outer) / 2, R: (S.wing.outer - seamAt(H)) / 2 } : { ax: S.axes.long, R: 23.6 };
+    for (const [f, X, H, r] of S.posts) {
+      if (f !== face) continue;
+      const T = tubeAt(X, H), off = (X - T.ax) / T.R;
+      // (a post at the tube's very edge stands out sideways: its foot is behind the tube's edge, or behind its own ball)
+      if (Math.abs(off) < 0.8) {
+        const fx = sg * (X - off * 5.2), fy = -H + 0.0085 * (H - 640);
+        if (Math.hypot(fx - sg * X, fy + H) > r * 0.7) put(1, -2, postFoot(sg * X, -H, fx, fy, r));
+      }
+      put(5, order++, ball(sg * X, -H, r));
+    }
     for (const k of S.keys) {
       if (k.face !== face) continue;
       const cls = k.kind === 'fixed' ? 'fix' : 'key';
@@ -528,7 +652,7 @@
 
   // ----- the words beside the keys -----
   const SHORT = {
-    L_hiE: 'High E key', L1: '1st hole', L_Eb: 'E♭ key', L2: '2nd hole', L3: '3rd finger ring', LP_Eb: 'Low E♭ key', LP_Cs: 'Low C♯ key',
+    L_hiE: 'High E key', L_hiF: 'High F key', L1: '1st hole', L_Eb: 'E♭ key', L2: '2nd hole', L3: '3rd finger ring', LP_Eb: 'Low E♭ key', LP_Cs: 'Low C♯ key',
     R_CsTr: 'C♯ trill key', R1: '1st hole', R2: '2nd finger ring', R_Bb: 'B♭ key', R3: 'G key', RP_F: 'Low F key', RP_Fs: 'F♯ key', RP_Ab: 'A♭ key',
     LT_Bb: 'Low B♭ key', LT_B: 'Low B key', LT_C: 'Low C key', LT_D: 'Low D key', LT_hiD: 'High D key', LT_hiC: 'High C key', LT_hiA: 'High A key',
     LT_Cs: 'C♯ key', LT_W: 'Whisper key', RT_Bb: 'B♭ thumb key', RT_E: 'Low E key', RT_Fs: 'F♯ thumb key', RT_Ab: 'A♭ thumb key',

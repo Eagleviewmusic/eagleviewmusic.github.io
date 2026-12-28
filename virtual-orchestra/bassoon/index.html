@@ -630,8 +630,8 @@
   <script src="bassoon-excerpts.js?v=2026-12-27"></script>
   <script src="bassoon-synth.js"></script>
   <!-- The bassoon's shape (bassoon-shape.js: millimetres measured on a real bassoon), read by both pictures: the flat drawing (bassoon-2d.js) and the 3D model (bassoon-3d.js, loaded only when wanted) -->
-  <script src="bassoon-shape.js"></script>
-  <script src="bassoon-2d.js"></script>
+  <script src="bassoon-shape.js?v=2026-12-28"></script>
+  <script src="bassoon-2d.js?v=2026-12-28"></script>
   <script>
     // Fingerings for the Heckel-system (German) bassoon, as written: the bassoon is in C, so it sounds what is written.
     // From the design document's chart (virtual-orchestra/_docs/bassoon/BASSOON_DESIGN.md §13), which was checked
@@ -1637,7 +1637,7 @@
     function loadBundle() {
       return new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = 'bassoon-3d.bundle.js';
+        s.src = 'bassoon-3d.bundle.js?v=2026-12-28';
         s.onload = () => (window.Bassoon3D && window.Bassoon3D.createBassoon)
           ? resolve(window.Bassoon3D) : reject(new Error('bassoon-3d.bundle.js loaded without createBassoon'));
         s.onerror = () => reject(new Error('bassoon-3d.bundle.js could not be loaded'));
@@ -1647,7 +1647,7 @@
     // The 3D bassoon is only loaded once it is wanted: someone who keeps the flat drawing never downloads three.js.
     function start3d() {
       if (bassoon3d || bassoon3dFailed || loading3d) return;
-      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./bassoon-3d.js').catch(loadBundle)).then(m => {
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./bassoon-3d.js?v=2026-12-28').catch(loadBundle)).then(m => {
         bassoon3d = m.createBassoon(document.getElementById('bassoon3d'), { labels: LABEL_MODES[labelView], view: zoomView === 'close' ? 'keys' : 'front', reflections: detail });
         loading3d = null;
         const note = document.getElementById('bassoonNote'); if (note) note.remove();

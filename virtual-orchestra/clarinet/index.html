@@ -1885,7 +1885,7 @@
     function loadBundle() {
       return new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = 'clarinet-3d.bundle.js';
+        s.src = 'clarinet-3d.bundle.js?v=2026-12-28';
         s.onload = () => (window.Clarinet3D && window.Clarinet3D.createClarinet)
           ? resolve(window.Clarinet3D) : reject(new Error('clarinet-3d.bundle.js loaded without createClarinet'));
         s.onerror = () => reject(new Error('clarinet-3d.bundle.js could not be loaded'));
@@ -1913,7 +1913,7 @@
     function start3d() {
       if (clarinet3dFailed || loading3d) return;
       if (lib3d) { make3d(); return; }
-      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./clarinet-3d.js').catch(loadBundle)).then(m => {
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./clarinet-3d.js?v=2026-12-28').catch(loadBundle)).then(m => {
         lib3d = m; loading3d = null;
         make3d();
         showPicture();

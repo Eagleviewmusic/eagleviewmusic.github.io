@@ -26,14 +26,14 @@ const Audio = (() => {
   const MAX_VOICES = 24;
 
   const PRESETS = {
-    piano:   { name: 'Piano',        kind: 'sub',  waves: ['triangle', 'sine'], mix: [0.7, 0.5], detune: 0,  attack: 0.005, decay: 0.9, sustain: 0.25, release: 0.35, cutoff: 5200, cutoffEnv: 2800, q: 0.6, gain: 0.55, rev: 0.25 },
-    epiano:  { name: 'Electric piano', kind: 'fm', ratio: 14, index: 0.6,  attack: 0.004, decay: 1.4, sustain: 0.15, release: 0.5,  cutoff: 6000, cutoffEnv: 0, q: 0.5, gain: 0.5, rev: 0.3 },
+    piano:   { name: 'Electric Piano 1', kind: 'sub',  waves: ['triangle', 'sine'], mix: [0.7, 0.5], detune: 0,  attack: 0.005, decay: 0.9, sustain: 0.25, release: 0.35, cutoff: 5200, cutoffEnv: 2800, q: 0.6, gain: 0.55, rev: 0.25 },
+    epiano:  { name: 'Electric Piano 2', kind: 'fm', ratio: 14, index: 0.6,  attack: 0.004, decay: 1.4, sustain: 0.15, release: 0.5,  cutoff: 6000, cutoffEnv: 0, q: 0.5, gain: 0.5, rev: 0.3 },
     bell:    { name: 'Bell',         kind: 'fm',   ratio: 3.5, index: 1.4,  attack: 0.003, decay: 2.2, sustain: 0.0,  release: 1.2,  cutoff: 9000, cutoffEnv: 0, q: 0.5, gain: 0.4, rev: 0.45 },
     pluck:   { name: 'Pluck',        kind: 'sub',  waves: ['sawtooth', 'square'], mix: [0.6, 0.25], detune: 4, attack: 0.002, decay: 0.45, sustain: 0.0, release: 0.25, cutoff: 900, cutoffEnv: 5200, q: 1.4, gain: 0.45, rev: 0.25 },
     marimba: { name: 'Marimba',      kind: 'sub',  waves: ['sine', 'triangle'], mix: [0.9, 0.2], detune: 0, attack: 0.002, decay: 0.55, sustain: 0.0, release: 0.3, cutoff: 3000, cutoffEnv: 3000, q: 0.7, gain: 0.6, rev: 0.3 },
     organ:   { name: 'Organ',        kind: 'organ', attack: 0.01, decay: 0.05, sustain: 1.0, release: 0.12, cutoff: 7000, cutoffEnv: 0, q: 0.4, gain: 0.32, rev: 0.28 },
     pad:     { name: 'Warm pad',     kind: 'sub',  waves: ['sawtooth', 'sawtooth'], mix: [0.5, 0.5], detune: 9, attack: 0.28, decay: 0.6, sustain: 0.8, release: 0.9, cutoff: 1400, cutoffEnv: 900, q: 0.8, gain: 0.34, rev: 0.5 },
-    strings: { name: 'Strings',      kind: 'sub',  waves: ['sawtooth', 'triangle'], mix: [0.6, 0.4], detune: 6, attack: 0.18, decay: 0.3, sustain: 0.9, release: 0.6, cutoff: 2600, cutoffEnv: 600, q: 0.6, gain: 0.36, rev: 0.45 },
+    strings: { name: 'Synth Strings', kind: 'sub',  waves: ['sawtooth', 'triangle'], mix: [0.6, 0.4], detune: 6, attack: 0.18, decay: 0.3, sustain: 0.9, release: 0.6, cutoff: 2600, cutoffEnv: 600, q: 0.6, gain: 0.36, rev: 0.45 },
     voice:   { name: 'Voice',        kind: 'voice', attack: 0.06, decay: 0.15, sustain: 0.75, release: 0.35, cutoff: 3200, cutoffEnv: 0, q: 0.9, gain: 0.5, rev: 0.35, vibrato: true },
     sine:    { name: 'Sine',         kind: 'sub',  waves: ['sine'], mix: [1], detune: 0, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.3, cutoff: 8000, cutoffEnv: 0, q: 0.5, gain: 0.5, rev: 0.2 },
     triangle:{ name: 'Triangle',     kind: 'sub',  waves: ['triangle'], mix: [1], detune: 0, attack: 0.02, decay: 0.1, sustain: 0.8, release: 0.3, cutoff: 8000, cutoffEnv: 0, q: 0.5, gain: 0.5, rev: 0.2 },
@@ -41,6 +41,18 @@ const Audio = (() => {
     sawtooth:{ name: 'Sawtooth',     kind: 'sub',  waves: ['sawtooth'], mix: [1], detune: 0, attack: 0.02, decay: 0.1, sustain: 0.7, release: 0.3, cutoff: 3200, cutoffEnv: 0, q: 0.5, gain: 0.3, rev: 0.2 }
   };
   const PRESET_ORDER = ['piano', 'epiano', 'pluck', 'marimba', 'bell', 'organ', 'pad', 'strings', 'voice', 'sine', 'triangle', 'square', 'sawtooth'];
+
+  /* The sounds as every menu groups them (2026-12-27, the user's grouping: recorded and made-up sounds side by side, by
+     family). The Virtual Keyboard, Song Writer, the Recording Studio and the Chordophone all read this one list; an id a
+     page does not have (samples.js not loaded) is left out there, and a sound in no group lands in the menu's "More sounds". */
+  const PRESET_GROUPS = [
+    { label: 'Keyboards', ids: ['grand-piano', 'piano', 'epiano', 'harpsichord', 'pipe-organ', 'organ'] },
+    { label: 'Strings', ids: ['violins', 'violas', 'cellos', 'double-bass', 'violins-pizz', 'violas-pizz', 'cellos-pizz', 'double-bass-pizz', 'concert-harp'] },
+    { label: 'Winds', ids: ['flute', 'trumpet'] },
+    { label: 'Mallets & plucks', ids: ['vibraphone', 'concert-marimba', 'xylophone', 'marimba', 'bell', 'pluck'] },
+    { label: 'Long tones', ids: ['pad', 'strings', 'voice'] },
+    { label: 'Simple waves', ids: ['sine', 'triangle', 'square', 'sawtooth'] }
+  ];
 
   function ensure() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return ctx; }
@@ -107,7 +119,9 @@ const Audio = (() => {
   function setReverb(v) { ensure(); reverbGain.gain.setTargetAtTime(v * 0.7, ctx.currentTime, 0.05); }
 
   /* ---- Recorded instruments (2.0) ----
-     A sampled preset is { kind: 'sample', attack, release, gain, fallback }.
+     A sampled preset is { kind: 'sample', attack, release, gain, fallback, octave }.
+     octave (2026-12-27) moves everything the preset sounds, the stand-in
+     too: -1 = an octave below the note asked for (Cellos, Double Bass).
      Its notes come from setSamples(id, zones), zones = [{ m (MIDI of the
      recording), buffer, start (s, where the sound begins), ls, le (loop, s),
      tune (cents to correct) }]. Until they are loaded the preset's
@@ -164,6 +178,7 @@ const Audio = (() => {
     const ctx = out.context; // the live context, or render()'s offline one
     const P = PRESETS[preset] || PRESETS.piano;
     if (P.kind === 'sample') {
+      if (P.octave) freq *= Math.pow(2, P.octave);
       if (SAMPLES.has(preset)) return buildSample(freq, P, preset, out, when, velocity);
       return buildNote(freq, P.fallback || 'piano', out, when, velocity);   // still loading: a stand-in
     }
@@ -309,5 +324,5 @@ const Audio = (() => {
   }
   function stopAll() { [...voices.keys(), ...timed.keys()].forEach(stop); }
 
-  return { ensure, play, schedule, render, stop, stopAll, setLevel, setReverb, setSamples, hasSamples, PRESETS, PRESET_ORDER };
+  return { ensure, play, schedule, render, stop, stopAll, setLevel, setReverb, setSamples, hasSamples, PRESETS, PRESET_ORDER, PRESET_GROUPS };
 })();

@@ -619,8 +619,8 @@
   <script src="oboe-excerpts.js?v=2026-12-27"></script>
   <script src="oboe-synth.js"></script>
   <!-- The oboe's shape (oboe-shape.js), read by both pictures: the flat drawing (oboe-2d.js) and the 3D model (oboe-3d.js, loaded only when wanted) -->
-  <script src="oboe-shape.js"></script>
-  <script src="oboe-2d.js"></script>
+  <script src="oboe-shape.js?v=2026-12-28"></script>
+  <script src="oboe-2d.js?v=2026-12-28"></script>
   <script>
     // Fingerings for the conservatoire oboe (semi-automatic octave keys, with a 3rd octave key), as written: the oboe
     // is in C, so it sounds what is written. B♭3 to F6 are the Woodwind Fingering Guide's basic chart, checked against
@@ -1561,7 +1561,7 @@
     function loadBundle() {
       return new Promise((resolve, reject) => {
         const s = document.createElement('script');
-        s.src = 'oboe-3d.bundle.js';
+        s.src = 'oboe-3d.bundle.js?v=2026-12-28';
         s.onload = () => (window.Oboe3D && window.Oboe3D.createOboe)
           ? resolve(window.Oboe3D) : reject(new Error('oboe-3d.bundle.js loaded without createOboe'));
         s.onerror = () => reject(new Error('oboe-3d.bundle.js could not be loaded'));
@@ -1571,7 +1571,7 @@
     // The 3D oboe is only loaded once it is wanted: someone who keeps the flat drawing never downloads three.js.
     function start3d() {
       if (oboe3d || oboe3dFailed || loading3d) return;
-      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./oboe-3d.js').catch(loadBundle)).then(m => {
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./oboe-3d.js?v=2026-12-28').catch(loadBundle)).then(m => {
         oboe3d = m.createOboe(document.getElementById('oboe3d'), { labels: LABEL_MODES[labelView], view: zoomView === 'close' ? 'keys' : 'front', reflections: detail });
         loading3d = null;
         const note = document.getElementById('oboeNote'); if (note) note.remove();

@@ -17,7 +17,7 @@
 
 import * as THREE from './lib/three.module.min.js';
 import { OrbitControls } from './lib/OrbitControls.js';
-import { BASS, buildBass } from './clarinet-bass-3d.js';
+import { BASS, buildBass } from './clarinet-bass-3d.js?v=2026-12-28';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = THREE.MathUtils.clamp;
@@ -262,14 +262,74 @@ const STUDIO_GLSL = `
   float fsWood(vec3 d, float rough){
     d = normalize(d);
     float a = degrees(atan(d.x, d.z));                                    // round the upright instrument: 0 = toward the camera
+    #ifdef FS_ROOMW
+    a = -a;                                                               // (the bass: its softbox stands on the right, see fsRoom)
+    #endif
     float e = 6.0 + 46.0 * rough;
+    #ifdef FS_ROOMW
+    float key = 0.8 * smoothstep(-128.0, -62.0, a) * (1.0 - smoothstep(-62.0, 26.0, a));   // (the bass's satin body: one broad sheen that dies away, no strips)
+    float rim = 0.3 * fsBand(a, 60.0, 96.0, 14.0);
+    #else
     float key = fsBand(a, -78.0, -24.0, e);
     float rim = fsBand(a, 51.0, 57.0, 0.5 * e);
+    #endif
     float edge = smoothstep(118.0, 165.0, abs(a));
     float tall = 1.0 - 0.6 * smoothstep(0.3, 1.0, abs(d.y));            // (fades slowly: a hard end drew a line across the bell's flare)
     return 0.06 + tall * (2.9 * key + 2.2 * rim) + 0.45 * edge;
   }
+  // The bass clarinet's own studio (FS_ROOM, 2026-12-28; the B♭ never compiles it). Its neck, bow and bell are the widest
+  // plated surfaces of any instrument here, and in the tent below they came out milky, like frosted glass. In every
+  // product photograph of a plated bass they are the opposite: light silver grey, broken by a few near-black bands with
+  // HARD edges, one thick and one thin, whichever way the tube runs. So: a light grey middle (what a flat face square to
+  // the camera shows), round it a black ring - thick toward the left, a thin line toward the right - and
+  // outside that a big softbox above and to the right, one tall strip light on the left, a warm grey table below, and
+  // dark behind, which draws a thin dark edge down every outline. A ring round the lens is crossed twice by the
+  // reflections of ANY tube, upright, level or slanting, so the bent neck keeps its bands all the way round its bends.
+  #ifdef FS_ROOM
+  vec3 fsRoom(vec3 d, float rough){
+    d = normalize(d);
+    float rho = degrees(acos(clamp(d.z, -1.0, 1.0)));                     // the angle away from the camera
+    float a = degrees(atan(d.x, d.z)), el = degrees(asin(clamp(d.y, -1.0, 1.0)));
+    float e = max(0.7, 0.5 * clamp(fwidth(rho), 0.0, 8.0)) + 110.0 * max(0.0, rough - 0.0525);
+    vec2 q = d.xy / max(1e-4, length(d.xy));
+    // (the thick side is on the LEFT and a little up: the page looks at the finger plates from a little above and to
+    // one side, so they mirror what lies below and to the right, and a black card there turned every plate black)
+    float k = 0.5 + 0.5 * dot(q, vec2(-0.95, 0.31));                      // 1 toward the upper left, 0 toward the lower right
+    float ri = mix(14.5, 35.0, k), ro = ri + mix(5.0, 24.0, k * k);
+    float inner = mix(0.95, 0.6, smoothstep(0.0, 38.0, rho + 9.0 * dot(q, vec2(-0.6, -0.8)) * smoothstep(0.0, 10.0, rho)));
+    float ur = smoothstep(-0.45, 0.5, dot(q, vec2(0.62, 0.78)));
+    float table = mix(0.36, 0.98, smoothstep(-0.6, 0.8, d.x)) * mix(0.8, 1.15, smoothstep(50.0, 130.0, rho));
+    float outer = mix(table, mix(1.42, 0.62, smoothstep(24.0, 135.0, rho)), ur);
+    vec3 warm = mix(vec3(1.0, 0.977, 0.94), vec3(0.985, 0.995, 1.0), smoothstep(-0.7, 0.1, d.y));
+    vec3 c = vec3(1.0, 0.994, 0.98) * inner;
+    c = mix(c, warm * outer, smoothstep(ri - e, ri + e, rho));
+    // the strip light on the left
+    c = mix(c, vec3(1.9), fsBand(a, -92.0, -75.0, e + 0.8) * fsBand(el, -58.0, 52.0, e + 8.0));
+    // the black ring, a faint light sliver inside its thick side (the gap between two cards)
+    float ring = smoothstep(ri - e, ri + e, rho) * (1.0 - smoothstep(ro - e, ro + e, rho));
+    // the softbox is two boxes with a black bar between them: the fine dark line along the top of a level tube
+    float bar = ur * fsBand(rho, 62.0, 64.0 + 9.0 * ur, e + 0.6);
+    // below it two tall black cards stand on the table, a wide one left and a narrow one right: what a bell leaning
+    // toward the camera, or a bow seen from above, mirrors instead of the ring
+    // (measured from the room's middle plane, sd, not by the compass, so they run on to straight under the camera)
+    float sd = degrees(asin(clamp(d.x, -1.0, 1.0))), tc = smoothstep(20.0, 70.0, -el);
+    float cards = max(fsBand(sd, mix(-54.0, -30.0, tc), mix(-32.0, -17.0, tc), e + 0.5), 0.9 * fsBand(sd, mix(19.0, 10.0, tc), mix(26.0, 14.0, tc), e + 0.5))
+      * smoothstep(12.0 - e - 5.0, 12.0 + e + 5.0, -el) * (1.0 - smoothstep(118.0, 140.0, rho));
+    float gap = smoothstep(0.55, 0.8, k) * fsBand(rho, mix(ri, ro, 0.70), mix(ri, ro, 0.77), e) * (1.0 - cards);
+    vec3 black = vec3(0.028, 0.029, 0.033);
+    #ifdef FS_BASS
+    black = vec3(0.055, 0.056, 0.06);
+    black += 0.17 * (1.0 - smoothstep(0.3, 0.75, k));                     // (the keys: a flat plate square to the thin side of the ring went solid black)
+    #endif
+    c = mix(c, black + 0.2 * gap, max(max(ring, cards), 0.93 * bar));
+    c = mix(c, vec3(0.06, 0.06, 0.066), smoothstep(150.0 - e, 158.0 + e, rho));
+    return mix(c, vec3(0.62, 0.615, 0.6), smoothstep(0.12, 0.6, rough));  // a rough surface sees the room's average
+  }
+  #endif
   vec3 fsStudio(vec3 d, float rough){
+    #ifdef FS_ROOM
+    return fsRoom(d, rough);
+    #else
     d = normalize(d);
     float e = 1.2 + 70.0 * rough * rough + 25.0 * rough;
     float u = degrees(atan(d.y, d.z));                                   // 0 = toward the camera, 90 = up, ±180 = behind, -90 = down
@@ -346,6 +406,7 @@ const STUDIO_GLSL = `
     #endif
     c = mix(c, vec3(0.05, 0.05, 0.055), 0.9 * flag);
     return c;
+    #endif
   }`;
 
 // The clarinet mirrored in itself (quality 'high'): the reflected ray is first tested against a short list of plain
@@ -361,8 +422,8 @@ const TRACE_GLSL = `
   vec3 fsRadiance( vec3 P, vec3 D, float rough ) {
     float tBest = 1e9, under = 0.0, wBest = 0.0, body = 0.0; vec3 nBest = vec3( 0.0, 0.0, 1.0 );
     for ( int i = 0; i < FS_N; i ++ ) {
-      #ifdef FS_TUBE
-      if ( i >= FS_NB ) break;                                           // (the bass's bell mirrors only the body: cups showed in it as stray ovals)
+      #if defined( FS_TUBE ) || defined( FS_ROOMW )
+      if ( i >= FS_NB ) break;                                           // (the bass's bell mirrors only the body: cups showed in it as stray ovals; its satin black body mirrors no keys: they showed as scratched arcs)
       #endif
       vec3 A = fsA[ i ].xyz; float r = fsA[ i ].w; vec3 U = fsB[ i ].xyz; float L = fsB[ i ].w;
       vec3 oc = P - A; float dU = dot( D, U ), oU = dot( oc, U );
@@ -372,7 +433,11 @@ const TRACE_GLSL = `
         float t = ( - b - sqrt( h ) ) / a, sU = oU + t * dU;
         if ( t > 0.3 && t < tBest && sU > 0.0 && sU < L ) {
           float dmin = sqrt( max( 0.0, c + r * r - b * b / a ) );                 // how close the ray passes to the axis: soft near the outline
-          tBest = t; nBest = ( o2 + t * d2 ) / r; under = 0.0; body = i < FS_NB ? 1.0 : 0.0; wBest = smoothstep( r, r * 0.82 - 0.4, dmin ) * smoothstep( 0.0, 0.8, sU ) * smoothstep( L, L - 0.8, sU ); }
+          tBest = t; nBest = ( o2 + t * d2 ) / r; under = 0.0; body = i < FS_NB ? 1.0 : 0.0; wBest = smoothstep( r, r * 0.82 - 0.4, dmin ) * smoothstep( 0.0, 0.8, sU ) * smoothstep( L, L - 0.8, sU );
+          #if defined( FS_ROOM ) && defined( FS_TUBE )
+          wBest *= smoothstep( L, L - 60.0, sU );                           // (the body in the bell: its end fades out, it stopped dead in a hard-edged rectangle)
+          #endif
+        }
       }
       if ( L < 20.0 && abs( dU ) > 1e-4 ) {
         float t0 = - oU / dU; vec3 q0 = o2 + t0 * d2;
@@ -698,7 +763,7 @@ function reedGeo() {
   const fib = j => 0.6 * hash(j) + 0.4 * hash(Math.floor(j / 3) + 50);
   for (const s of S) {
     const w0 = 6.5 - 0.5 * s / L, w = Math.max(1e-3, w0 * inv(s - 0.55));
-    const th = 0.12 + 2.9 * Math.pow(smooth(0.6, 34, s), 1.25), z0 = -MP.ZT + 0.09;   // (a hair into the table: its smoothed edge sits a little in)
+    const th = 0.12 + 2.9 * Math.pow(smooth(0.6, 34, s), 1.25), z0 = -MP.ZT + 0.09 + (MP.sink || 0) * smooth(11, 19, s);   // (a hair into the table: its smoothed edge sits a little in; MP.sink, the bass's: further in, its narrower table is rounder at the edges and daylight showed over the reed)
     for (let j = 0; j <= NA + 2; j++) {
       let y, z;
       if (j === 0 || j === NA + 2) { y = j === 0 ? w : -w; z = z0; }
@@ -780,10 +845,10 @@ function buildClarinet(model) {
 
   // ---- the mouthpiece, its reed and ligature ----
   // (the bass's is this one made larger; its beak is longer and comes to a finer tip: one straight slope, turning up late)
-  const mpWas = { TIP: MP.TIP, zfP: MP.zfP, zf: MP.zf, eW: MP.eW, crown: MP.crown, reedL: MP.reedL, noRamp: MP.noRamp };
+  const mpWas = { TIP: MP.TIP, zfP: MP.zfP, zf: MP.zf, eW: MP.eW, crown: MP.crown, reedL: MP.reedL, noRamp: MP.noRamp, face: MP.face, sink: MP.sink };
   if (isBass) { MP.TIP = 0.6; MP.zfP = s => -MP.ZT + 1 + MP.TIP + 0.5 * s + 0.012 * Math.pow(Math.max(0, s - 20), 2); MP.zf = MP.zfP;
     // (2026-11-20 b: its width drawn in steadily from the ligature to the tip, a wedge seen from above, and the beak's face rounded across)
-    MP.eW = s => Math.min(1, Math.pow(s / 46, 0.85)); MP.crown = 1.6; MP.reedL = 70.9; MP.noRamp = true; }   // (the reed runs to the end of the table: a black wedge showed past its heel)
+    MP.eW = s => Math.min(1, Math.pow(s / 46, 0.85)); MP.crown = 1.2; MP.reedL = 70.9; MP.noRamp = true; MP.sink = 0.6; MP.face = s => s < 13 ? 0.8 * Math.pow((13 - s) / 13, 2) : 0; }   // (the reed runs to the end of the table: a black wedge showed past its heel)
   addTo('mp', 'ebonite', mouthpieceGeo(), X(lathe([[71, 14.1], [71, 10.9], [73, 10.9], [73, 10.6], [86, 10.6], [86, 10.9], [88, 10.9], [88, 7.5], [80, 7.5]], { segs: 56, crease: 40 })));
   addTo('mp', 'cork', X(lathe([[73.2, 10.6], [73.2, 11.25], [85.8, 11.25], [85.8, 10.6]], { segs: 48, crease: 40 })));
   addTo('mp', 'dark', place(disc(7.5), V3(81, 0, 0), AX));
@@ -1010,7 +1075,7 @@ function buildClarinet(model) {
   // (only the few three.js classes the bass uses: handing over the whole THREE namespace would pull all of three.js into the bundle)
   if (isBass) buildBass({ THREE: { Matrix4: THREE.Matrix4, Mesh: THREE.Mesh, MeshStandardMaterial: THREE.MeshStandardMaterial, TorusGeometry: THREE.TorusGeometry, BufferAttribute: THREE.BufferAttribute, BoxGeometry: THREE.BoxGeometry }, V3, RAD, AX, AY, AZ, clamp, smooth, sweep, lathe, place, spline, densify, merge, rad, nrm, tan, wrap, wrapTh, cylX, ball, arcPts, strap, touchPad, plateGeo,
     withUV, X, disc, rodSeg, interp, smoothProf, faceAway, contactShade, ringGeo, holePatch, cupWall, cupH, cupGeo, padGeo, seatGeo, seatH, post, armArc, lever, leverP, plate, flat, tearXY, domePad, capPad, leverZ,
-    dense, initRods, M, root, joints, statics, add, addTo, plain, parts, fingers, reflCups, mkPart, partAdd, chooseSign, onRod, sleeve, cupAt, cupTh, cupOn, pointed, cupArm, openCup, ringKey, rocker, rodStatic });
+    dense, initRods, M, root, joints, statics, add, addTo, plain, parts, fingers, reflCups, mkPart, partAdd, chooseSign, onRod, sleeve, cupAt, cupTh, cupOn, pointed, cupArm, openCup, ringKey, rocker, rodStatic, MP, Geo: THREE.BufferGeometry, F32: THREE.Float32BufferAttribute, canvasTex: c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; } });
   else {
   // ======== upper joint ========
   rodStatic(RODS.U1, [225.3, 257.5, 280.5, 322.6]);
@@ -1251,7 +1316,7 @@ function buildClarinet(model) {
           const L = grid.get(keyOf(ix + a, iy + b, iz + c)); if (!L) continue;
           for (const q of L) { const dx = P[q] - x, dy = P[q + 1] - y, dz = P[q + 2] - z, e = dx * dx + dy * dy + dz * dz; if (e < d2) d2 = e; }
         }
-        const d = Math.sqrt(d2), k = 1 - 0.45 * Math.pow(1 - smooth(0.2, 4.5, d), 1.2) - 0.15 * (1 - smooth(1, 8, d));
+        const d = Math.sqrt(d2), k = isBass ? 1 - 0.38 * Math.pow(1 - smooth(0.2, 3.0, d), 1.3) - 0.07 * (1 - smooth(1, 6, d)) : 1 - 0.45 * Math.pow(1 - smooth(0.2, 4.5, d), 1.2) - 0.15 * (1 - smooth(1, 8, d));
         col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
       }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -1436,7 +1501,7 @@ export function createClarinet(container, options = {}) {
     level = q;
     for (const m of metalMats) {
       delete m.defines.FS_TRACE; delete m.defines.FS_N; delete m.defines.FS_NB;
-      const isWood = m === T.M.wood || m === T.M.ebonite, isNeck = m === T.M.neck, isTube = m === T.M.tube || isNeck; if (isWood) m.defines.FS_WOOD = 1; else m.defines.FS_METAL = 1; if (isTube) m.defines.FS_TUBE = 1; if (isNeck) m.defines.FS_NECK = 1; if (MD === BASS && !isWood && !isTube) m.defines.FS_BASS = 1;
+      const isWood = m === T.M.wood || m === T.M.ebonite, isNeck = m === T.M.neck, isTube = m === T.M.tube || isNeck; if (isWood) m.defines.FS_WOOD = 1; else m.defines.FS_METAL = 1; if (isTube) m.defines.FS_TUBE = 1; if (isNeck) m.defines.FS_NECK = 1; if (MD === BASS && !isWood && !isTube) m.defines.FS_BASS = 1; if (MD === BASS) m.defines[isWood ? 'FS_ROOMW' : 'FS_ROOM'] = 1;
       const isKey = /^key:/.test(m.name);
       if (isKey) m.defines.FS_KEYS = 1;
       if (q === 'plain') { m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'vc-plain'; }
