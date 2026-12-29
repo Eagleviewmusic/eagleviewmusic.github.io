@@ -1,0 +1,39 @@
+The recorded drums in the Virtual Drum Rack
+
+Every drum is a real recording. All of them are released under Creative
+Commons Zero (CC0 1.0): public domain, free for any use, no credit required.
+Credited here anyway.
+
+  Virtuosity Drums, by Versilian Studios and Karoryfer Samples
+  (recorded at Virtuosity Musical Instruments, Boston; drummer Austin McMahon)
+  https://github.com/sfzinstruments/virtuosity_drums
+    Bass, Snare, Hi-Hat, Crash, Conga (H), Conga (L), Claves, Guiro,
+    Cowbell, Shaker, Triangle, Wood Blocks, Sleigh Bells, Vibraslap,
+    Whistle, Ride
+
+  Big Rusty Drums, by Karoryfer Samples
+  https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+    Tom
+
+  VCSL, the Versilian Community Sample Library
+  https://github.com/sgossner/VCSL
+    Clap, Tambourine, Wind Chimes, Gong
+
+  FreePats World Percussion (played by Xavimart)
+  https://github.com/freepats/world-percussion
+    Castanets
+
+  Body Percussion, from SFZ Instruments
+  https://github.com/sfzinstruments/body_percussion
+    Finger Snap
+
+  The samples of Sonic Pi (its tabla came from freesound.org)
+  https://github.com/sonic-pi-net/sonic-pi/tree/dev/etc/samples
+    Tabla
+
+What was changed (by _build/build-recordings.mjs): a few takes of each drum were
+kept, trimmed so a hit sounds at once, faded at the end, evened out in loudness
+and saved as MP3 inside drum-recordings.js and drum-recordings-more.js.
+
+The pictures of the Wood Blocks, Castanets, Sleigh Bells, Wind Chimes, Vibraslap,
+Whistle, Gong, Tabla, Finger Snap and Ride were made with Nano Banana 3 on Mage, in the style of the others.

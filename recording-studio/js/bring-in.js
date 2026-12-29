@@ -139,7 +139,7 @@
         beats: tl.totalBeats,
         hits: tl.notes
           .filter(n => !muted[n.voice] && info.voices[n.voice])
-          .map(n => ({ i: info.voices[n.voice].instrument, b: n.tick / tl.beatTicks, g: volumes[n.voice] == null ? 1 : volumes[n.voice], r: n.gapTicks / tl.beatTicks }))
+          .map(n => ({ i: info.voices[n.voice].instrument, b: n.tick / tl.beatTicks, g: volumes[n.voice] == null ? 1 : volumes[n.voice], r: n.gapTicks / tl.beatTicks, ...(n.tone ? { t: n.tone } : {}) }))
       };
     };
     const sec = info.sections;
@@ -248,10 +248,10 @@
       if (key === 'ostinato') {
         const times = Math.max(1, Math.min(64, Math.round(Number(el('bi-times').value) || 1)));
         const hits = [];
-        for (let k = 0; k < times; k++) m.hits.forEach(h => hits.push({ i: h.i, b: offset + k * m.beats + h.b, g: h.g, r: h.r }));
+        for (let k = 0; k < times; k++) m.hits.forEach(h => hits.push({ i: h.i, b: offset + k * m.beats + h.b, g: h.g, r: h.r, t: h.t }));
         if (!hits.length) { note.textContent = 'This ostinato has no sounds to bring in.'; return; }
         // a loop block: one pass, going round for `times` passes — drag its end out for more
-        const items = m.hits.map(h => ({ i: h.i, b: h.b, g: h.g, r: h.r }));
+        const items = m.hits.map(h => ({ i: h.i, b: h.b, g: h.g, r: h.r, t: h.t }));
         tracks.push({ kind: 'ostinato', hits, from, clips: [{ b: offset, o: 0, d: times * m.beats, len: m.beats, loop: m.beats, items }] });
       } else {
         const bt = m.beatTicks;

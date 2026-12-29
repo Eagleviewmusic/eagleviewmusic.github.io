@@ -88,7 +88,7 @@
                     regions: [{ b, d, chord: { spec, voice? }, name, from, play, tie? }],
                     strikes: [{ b, d }] }],
          beat: { volume, muted, blocks: [{ b, o, d, pat }] },
-         pats: { <id>: { title, meter, bpm, beats, hits: [{ i, b, g, r }] } } } }
+         pats: { <id>: { title, meter, bpm, beats, hits: [{ i, b, g, r, t? }] } } } }
    (header fields too: received, book, derivedFrom — EVMLibrary's)
 
    API  open() · create(ws, title) · current() · song() · changed() · save(force) · boardChanged(ws) · takePads(ws)
@@ -874,7 +874,7 @@
     });
     beatHits(b0, b1, (b, h) => {
       const at = PL.timeOf(b);
-      if (at >= t - 0.02) PL.hit(at, h.i, h.r, (h.g == null ? 1 : h.g) * song.beat.volume);
+      if (at >= t - 0.02) PL.hit(at, h.i, h.r, (h.g == null ? 1 : h.g) * song.beat.volume, h.t);
     });
     pl.done = b1;
     pl.started = true;
@@ -1605,7 +1605,7 @@
       if (!k || !cur.song.pats[k.pat]) return false;
       const src = cur.song.pats[k.pat];
       const clean = hits.filter(h => h && typeof h.i === 'string' && isFinite(h.b) && h.b >= 0 && h.b < src.beats)
-        .map(h => ({ i: h.i, b: Math.round(h.b * 1e4) / 1e4, g: isFinite(h.g) ? Math.round(h.g * 1e3) / 1e3 : 1, r: 0 }));
+        .map(h => Object.assign({ i: h.i, b: Math.round(h.b * 1e4) / 1e4, g: isFinite(h.g) ? Math.round(h.g * 1e3) / 1e3 : 1, r: 0 }, h.t ? { t: h.t } : {}));
       if (!clean.length) return false;
       let id = k.pat;
       if (bt.blocks.some((x, j) => j !== i && x.pat === k.pat)) {          // shared: this block gets its own copy

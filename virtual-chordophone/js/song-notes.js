@@ -104,7 +104,7 @@
     used.forEach(id => { if (order.indexOf(id) === -1) order.push(id); });
     ed = {
       mode: 'drums', i, kb: k.b, beats: pat.beats, title: pat.title, rows: order,
-      hits: pat.hits.map(h => ({ i: h.i, b: h.b, g: h.g == null ? 1 : h.g })), undo: [], redo: [], changed: false,
+      hits: pat.hits.map(h => Object.assign({ i: h.i, b: h.b, g: h.g == null ? 1 : h.g }, h.t ? { t: h.t } : {})), undo: [], redo: [], changed: false,
       shared: song().beat.blocks.some((x, j) => j !== i && x.pat === k.pat)
     };
     titleEl.innerHTML = '<span class="nv-chip beat">▦</span> Drums';
@@ -222,7 +222,7 @@
       grid.style.setProperty('--cell', (bpx / m.per) + 'px');
       let h = '';
       ed.rows.forEach((id, r) => { h += '<i class="nv-drow" style="top:' + (r * rowH) + 'px;height:' + rowH + 'px"></i>'; });
-      h += ed.hits.map((x, j) => { const r = ed.rows.indexOf(x.i); return r < 0 ? '' : '<div class="nv-hit" data-h="' + j + '" style="left:' + (xOf(x.b) + bpx / m.per / 2) + 'px;top:' + (r * rowH + rowH / 2) + 'px;--g:' + clamp(x.g, 0.2, 1.5) + '" title="' + esc(instName(x.i) + ' · ' + where(x.b)) + '"></div>'; }).join('');
+      h += ed.hits.map((x, j) => { const r = ed.rows.indexOf(x.i); return r < 0 ? '' : '<div class="nv-hit' + (/q/.test(x.t || '') ? ' soft' : '') + (/c/.test(x.t || '') ? ' other' : '') + '" data-h="' + j + '" style="left:' + (xOf(x.b) + bpx / m.per / 2) + 'px;top:' + (r * rowH + rowH / 2) + 'px;--g:' + clamp(x.g, 0.2, 1.5) + '" title="' + esc(instName(x.i) + ' · ' + tonesOf(x.i)[toneIndex(x)].name + ' · ' + where(x.b)) + '"></div>'; }).join('');
       grid.innerHTML = h + '<i class="nv-line" id="nv-line" hidden></i>';
       grid.dataset.cells = cells;
       const add = $('nv-add-row');
@@ -232,11 +232,14 @@
     $('nv-redo').disabled = !ed.redo.length;
     $('nv-save').disabled = !ed.changed;
   }
+  /* an instrument's sounds in the order a tap brings them, as in Ostinato Builder (the kit's TONES): hard, soft; the tabla has four */
+  const tonesOf = id => (window.VirtualInstruments && VirtualInstruments.tonesOf ? VirtualInstruments.tonesOf(id) : [{ key: '', name: '' }]);
+  const toneIndex = x => Math.max(0, tonesOf(x.i).findIndex(t => t.key === (x.t || '')));
   const instName = id => { const x = window.VirtualInstruments && VirtualInstruments.INSTRUMENT_MAP && VirtualInstruments.INSTRUMENT_MAP[id]; return x ? x.label : id; };
   function hint() {
     hintEl.textContent = ed.mode === 'notes'
       ? 'Drag a note to move it (⌘: no snap; Alt: a copy) · its right end for its length · double-tap the grid for a new note · Delete · ⌘Z'
-      : 'Tap a step for a hit · tap a hit to take it away · drag a hit to move it';
+      : 'Tap a step for a hit · tap it again for its soft sound, then to take it away · drag a hit to move it';
   }
 
   /* ================= UNDO (the editor's own) ================= */
@@ -265,7 +268,7 @@
     Audio.schedule('chords', [freq(mm)], ed.sound, Audio.ensure().currentTime + 0.01, 0.3, 0.9 * volOf());
   }
   let kit = null, timed = null, kitBus = null;
-  function drum(i, at, g) {
+  function drum(i, at, g, tone) {
     PL.audio();
     const ctx = Audio.ensure();
     if (!kit && window.VirtualInstruments) {
@@ -281,7 +284,7 @@
     const p = VC.app.prefsRaw ? VC.app.prefsRaw() : {};
     kitBus.gain.value = p.beatLevel == null ? 0.9 : p.beatLevel;
     const vol = song() ? song().beat.volume : 1;
-    const go = () => { try { kit.play(i, { gain: (g == null ? 1 : g) * vol }); } catch (e) {} };
+    const go = () => { try { kit.play(i, { gain: (g == null ? 1 : g) * vol, tone: tone || '' }); } catch (e) {} };
     if (at && timed) timed.soundAt(at, go); else go();
   }
   /* Hear: the chord's window (or one pass of the drums), with a line moving along */
@@ -297,19 +300,20 @@
         const at = t0 + (n.b - ed.b0) * spb;
         heard.ids.push(Audio.schedule('chords', [freq(n.m)], ed.sound, at, Math.max(0.03, n.d * spb), 0.8 * volOf()));
       });
-    } else ed.hits.forEach(x => drum(x.i, t0 + x.b * spb, x.g));
+    } else ed.hits.forEach(x => drum(x.i, t0 + x.b * spb, x.g, x.t));
     $('nv-hear').classList.add('on');
     const line = () => {
       if (!heard || !ed) return;
       const b = heard.from + (Audio.ensure().currentTime - heard.t0) / heard.spb, el = $('nv-line');
-      if (b >= heard.to) { stopHear(); return; }
+      if (b >= heard.to) { stopHear(true); return; }              // played through: the last drums ring out
       if (el) { el.hidden = b < heard.from; el.style.left = xOf(b) + 'px'; }
       heard.raf = requestAnimationFrame(line);
     };
     heard.raf = requestAnimationFrame(line);
   }
-  function stopHear() {
+  function stopHear(ended) {
     if (!heard) return;
+    if (kit && kit.hush) kit.hush(ended === true);
     heard.ids.forEach(id => Audio.stop(id));
     cancelAnimationFrame(heard.raf);
     heard = null;
@@ -428,7 +432,7 @@
     if (ed.mode === 'notes') blip(+k.dataset.m); else drum(k.dataset.i);
   });
 
-  /* drums: a tap on an empty step, a hit; on a hit, gone; a drag, moved */
+  /* drums: a tap on an empty step, a hit; on a hit, its next sound, and after the last one gone; a drag, moved */
   function cellAt(p) {
     const m = meter(), per = m.per;
     const r = Math.floor(p.y / rowH), c = Math.floor(p.x / (bpx / per));
@@ -437,7 +441,7 @@
   function downDrums(e, p) {
     const hEl = e.target.closest('.nv-hit');
     drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: p, j: hEl ? +hEl.dataset.h : -1, before: JSON.stringify({ hits: ed.hits, rows: ed.rows }), moved: false, sl: scroller.scrollLeft, touch: e.pointerType === 'touch' };
-    if (hEl) { const x = ed.hits[drag.j]; drag.orig = { b: x.b, i: x.i }; drum(x.i, 0, x.g); }
+    if (hEl) { const x = ed.hits[drag.j]; drag.orig = { b: x.b, i: x.i }; }
   }
   function moveDrums(e, dx, dy) {
     if (drag.j < 0) { if (drag.touch) scroller.scrollLeft = drag.sl - dx; return; }
@@ -445,7 +449,7 @@
     const nb = clamp(Math.round((drag.orig.b + dx / bpx) * per) / per, 0, ed.beats - 1 / per);
     const r = clamp(ed.rows.indexOf(drag.orig.i) + Math.round(dy / rowH), 0, ed.rows.length - 1);
     const ni = ed.rows[r];
-    if (ni !== x.i) drum(ni, 0, x.g);
+    if (ni !== x.i) drum(ni, 0, x.g, x.t);
     x.b = nb; x.i = ni;
     draw();
   }
@@ -461,13 +465,19 @@
       draw();
       return;
     }
-    if (d.j >= 0) { keep(); ed.hits.splice(d.j, 1); draw(); return; }      // a tap on a hit: gone
+    const again = j => {                                             // a tap on a hit: its next sound, then gone
+      const x = ed.hits[j], next = tonesOf(x.i)[toneIndex(x) + 1];
+      keep();
+      if (next) { x.t = next.key; drum(x.i, 0, x.g, x.t); } else ed.hits.splice(j, 1);
+      draw();
+    };
+    if (d.j >= 0) { again(d.j); return; }
     const c = cellAt(d.p0);
     if (c.r < 0 || c.r >= ed.rows.length) return;
     const want = { i: ed.rows[c.r], b: c.b, g: 1 };
     const there = ed.hits.findIndex(y => sameStep(want, y));
+    if (there >= 0) { again(there); return; }                        // a tap beside a hit's dot is that hit (#24: never two)
     keep();
-    if (there >= 0) { ed.hits.splice(there, 1); draw(); return; }      // a tap beside a hit's dot is that hit: it goes (#24: never two)
     ed.hits.push(want);
     drum(ed.rows[c.r], 0, 1);
     draw();

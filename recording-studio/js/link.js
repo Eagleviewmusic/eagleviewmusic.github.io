@@ -103,12 +103,15 @@
         hit(freqs, sound, level) { if (Array.isArray(freqs) && freqs.length) Studio.noteHit(kind, freqs, sound, level); },
         // a percussion hit: `when` (the app's own performance.now(), for a hit
         // its repeaters played) is put on this page's clock; a hand-played hit
-        // leaves it out and is placed at the key or touch that made it
-        drum(inst, level, when) {
-          if (typeof inst !== 'string') return;
+        // leaves it out and is placed at the key or touch that made it. `tone`:
+        // which of the drum's sounds it was (the kit's TONES), 'q' the soft one.
+        // Gives back the hit it wrote (or null), whose `t` the rack may still
+        // change: a gong held grows, a whistle held turns into its long blow
+        drum(inst, level, when, tone) {
+          if (typeof inst !== 'string') return null;
           let shift = 0;
           try { shift = win.performance.timeOrigin - performance.timeOrigin; } catch (e) {}
-          Studio.drumHit(kind, inst, level, when != null ? when + shift : null);
+          return Studio.drumHit(kind, inst, level, when != null ? when + shift : null, tone);
         },
         offer(api) {
           src.api = api && typeof api === 'object' ? api : null;

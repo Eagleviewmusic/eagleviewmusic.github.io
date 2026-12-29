@@ -1405,6 +1405,9 @@ body.notes-open .bb-left, body.notes-open .bb-center { opacity: .45; pointer-eve
 .nv-line { position: absolute; top: 0; bottom: 0; z-index: 5; width: 2px; margin-left: -1px; background: #ff3b30; box-shadow: 0 0 6px rgba(255, 59, 48, .8); pointer-events: none; }
 .nv-drow { position: absolute; left: 0; right: 0; pointer-events: none; border-bottom: 1px solid rgba(255, 255, 255, .08); background-image: linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px); background-size: var(--cell) 100%; }
 .nv-hit { position: absolute; z-index: 2; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; cursor: grab; background: radial-gradient(circle at 40% 35%, #fff, #f4a21c 62%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .65), 0 0 6px rgba(244, 162, 28, .5); transform: scale(calc(.55 + .45 * var(--g))); }
+/* another of the instrument's sounds: a soft one is smaller, another as strong has a colour of its own (Ostinato Builder's) */
+.nv-hit.soft { transform: scale(calc((.55 + .45 * var(--g)) * .62)); }
+.nv-hit.other { background: radial-gradient(circle at 40% 35%, #fff, #d650ad 62%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .65), 0 0 6px rgba(214, 80, 173, .5); }
 .nv-hint { flex: none; padding: 5px 10px; font-size: 12px; font-weight: 600; color: #9aa1ab; border-top: 1px solid rgba(255, 255, 255, .08); }
 /* a written-out chord on the lane: ✎ and its notes, small */
 .sp-pen { font-size: .62em; margin-left: 3px; opacity: .95; vertical-align: super; }

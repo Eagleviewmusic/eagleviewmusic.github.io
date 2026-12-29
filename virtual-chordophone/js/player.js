@@ -378,7 +378,7 @@
       if (at >= horizon) break;
       if (at >= t - 0.03) {
         const gapMs = h.r * clock.spb * 1000;
-        const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(h.i, gapMs) : {}, { gain: h.g == null ? 1 : h.g });
+        const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(h.i, gapMs) : {}, { gain: h.g == null ? 1 : h.g, tone: h.t || '' });
         timedCk.soundAt(at, () => { try { kit.play(h.i, o); } catch (e) {} });
       }
       beatNext.idx++;
@@ -556,11 +556,11 @@
   function tell(ev) { if (evFns.length) evFns.forEach(fn => { try { fn(ev); } catch (e) { console.error(e); } }); }
   const beatAt = t => (clock.t0 === null ? null : (t - clock.t0) / clock.spb);
   const timeOfBeat = b => clock.t0 + b * clock.spb;
-  /* one hit of the beat on the shared kit, to the sample (as pumpBeat): r = beats to the next hit of it */
-  function hit(at, i, r, g) {
+  /* one hit of the beat on the shared kit, to the sample (as pumpBeat): r = beats to the next hit of it, tone = which of its sounds */
+  function hit(at, i, r, g, tone) {
     if (!kit) return;
     const gapMs = (r || 0) * clock.spb * 1000;
-    const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(i, gapMs) : {}, { gain: g == null ? 1 : g });
+    const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(i, gapMs) : {}, { gain: g == null ? 1 : g, tone: tone || '' });
     timedCk.soundAt(at, () => { try { kit.play(i, o); } catch (e) {} });
   }
   const latency = () => (ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0);

@@ -85,7 +85,7 @@
         beats: tl.totalBeats,
         hits: tl.notes
           .filter(n => !muted[n.voice] && info.voices[n.voice])
-          .map(n => ({ i: info.voices[n.voice].instrument, b: n.tick / tl.beatTicks, g: volumes[n.voice] == null ? 1 : volumes[n.voice], r: n.gapTicks / tl.beatTicks }))
+          .map(n => ({ i: info.voices[n.voice].instrument, b: n.tick / tl.beatTicks, g: volumes[n.voice] == null ? 1 : volumes[n.voice], r: n.gapTicks / tl.beatTicks, t: n.tone }))
       };
     };
     const sec = info.sections;
@@ -309,18 +309,21 @@
         title: m.title + (choose && part.key !== 'all' ? ' (' + part.label.replace(/:.*$/, '') + ')' : ''),
         meter: m.meter, bpm: m.bpm, beats: part.beats, instruments: m.instruments,
         from: { app: 'ostinato-builder', id: m.srcId, title: m.title, part: part.key },
-        hits: part.hits.map(h => ({ i: h.i, b: Math.round(h.b * 1e4) / 1e4, g: Math.round(h.g * 1e3) / 1e3, r: Math.round(h.r * 1e4) / 1e4 }))
+        hits: part.hits.map(h => Object.assign({ i: h.i, b: Math.round(h.b * 1e4) / 1e4, g: Math.round(h.g * 1e3) / 1e3, r: Math.round(h.r * 1e4) / 1e4 }, toneField(h.t)))
       }, { tempo: !!($('beat-tempo') && $('beat-tempo').checked) });
       close();
     });
   }
+
+  /* which of its instrument's sounds a hit is (the kit's TONES: 'q' soft, the tabla's 'c' Na …); the plain one has none */
+  const toneField = t => (t === 'q' || t === 'c' || t === 'cq' ? { t } : {});
 
   function cleanBeat(bt) {
     if (!bt || typeof bt !== 'object' || !Array.isArray(bt.hits)) return null;
     const beats = Number(bt.beats);
     if (!(beats > 0 && beats <= 4096)) return null;
     const hits = bt.hits.slice(0, 4096).filter(h => h && typeof h.i === 'string' && h.i.length <= 40 && Number.isFinite(h.b) && h.b >= 0 && h.b < beats)
-      .map(h => ({ i: h.i, b: +h.b, g: Number.isFinite(h.g) ? Math.max(0, Math.min(2, +h.g)) : 1, r: Number.isFinite(h.r) ? Math.max(0, Math.min(beats, +h.r)) : 0 }))
+      .map(h => Object.assign({ i: h.i, b: +h.b, g: Number.isFinite(h.g) ? Math.max(0, Math.min(2, +h.g)) : 1, r: Number.isFinite(h.r) ? Math.max(0, Math.min(beats, +h.r)) : 0 }, toneField(h.t)))
       .sort((a, b) => a.b - b.b);
     if (!hits.length) return null;
     const o = {

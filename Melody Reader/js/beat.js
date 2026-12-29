@@ -165,6 +165,7 @@
     if (B) clearInterval(B.timer);
     const was = !!B || G.phase === 'countin';
     B = null;
+    if (was && !finishing) RR.Sound.hushDrums();
     if (window.EVMCountIn) EVMCountIn.close();
     if (was && !finishing && (G.phase === 'countin' || G.phase === 'running')) G.phase = 'ready';
   }
@@ -199,7 +200,7 @@
   }
   /* what the practice metronome plays: a change of tempo or sound starts it again (game.js syncTick) */
   const keyNow = () => G.tempo + ' ' + soundNow();
-  function tickStop() { tToken++; tPending = null; if (T) { clearInterval(T.timer); T = null; } }
+  function tickStop() { tToken++; tPending = null; if (T) { clearInterval(T.timer); T = null; RR.Sound.hushDrums(); } }
   /* the audio time of the click's next bar line at least `lead` seconds from now (null when it isn't running) */
   function tickNextBar(lead) {
     if (!T) return null;

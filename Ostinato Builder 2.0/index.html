@@ -9,8 +9,10 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Noto+Serif:wght@700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-21-looktabs">
+  <!-- The lettering comes from Google. Asked for as a print style and switched on once it is here, so the page
+       never waits for it: a school network that swallows the address left the app blank for over two minutes. -->
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Noto+Serif:wght@700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="style.css?v=2026-12-29-tones">
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <link rel="stylesheet" href="lib/evm-option-pics.css?v=2026-12-20-pics">
@@ -96,6 +98,7 @@
 <div class="task-strip" id="task-strip" hidden>
   <span class="task-strip-title" id="task-strip-title"></span>
   <span class="task-strip-note" id="task-strip-note"></span>
+  <span class="task-strip-warn" id="task-strip-warn" role="status" hidden></span>
 </div>
 
 <main class="stage" id="stage">
@@ -519,6 +522,7 @@
         <button class="text-tool" id="layout-kit-all" type="button">All</button>
       </div>
       <p class="popover-note detail-tip" id="layout-kit-note"></p>
+      <div class="switch-list" id="layout-tones"></div>
       <div class="kit-grid" id="layout-kit"></div>
 
       <!-- the rhythms, a group at a time, in the notation itself -->
@@ -999,7 +1003,7 @@
       <p class="help-side-note">An ostinato is a short pattern that repeats. Each instrument gets its own line, and the lines play together, round and round.</p>
       <ul class="help-list">
         <li><b class="dot-demo"><i class="dot on"></i><i class="dot off"></i></b>
-          <div><b>Tap a dot</b> to turn that part of the beat into a sound or a rest. The notes redraw themselves.</div></li>
+          <div><b>Tap a dot</b> for a hard sound, again for a soft one, and once more for a rest. Hard notes stand on the line and soft ones above it.</div></li>
         <li><span class="help-key">+</span>
           <div><b>Split a beat</b> into smaller notes. Press <span class="help-key">−</span> to go back.</div></li>
         <li><span class="help-key">🔗</span>
@@ -1048,16 +1052,21 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<!-- What could not be saved: it stays until it is closed (script.js, NOT SAVED). -->
+<div class="notice" id="notice" role="alert" hidden>
+  <span id="notice-text"></span>
+  <button type="button" id="notice-close" title="Close this message" aria-label="Close this message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+</div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<!-- html2canvas, for Save picture, is fetched by script.js once the app is open (THE PICTURE TOOL): the app never waits for it. -->
 <script src="lib/notation/glyphs-leland.js"></script>
-<script src="lib/notation/notation-engine.js"></script>
-<script src="lib/instruments/js/virtual-instruments.js?v=2026-12-23-jingles"></script>
-<script src="lib/instruments/js/instrument-icons.js"></script>
+<script src="lib/notation/notation-engine.js?v=2026-12-29-tones"></script>
+<script src="lib/instruments/js/virtual-instruments.js?v=2026-12-29-tones" data-recordings="../virtual-drum-kit/drum-recordings.js?v=1228all, ../virtual-drum-kit/drum-recordings-more.js?v=1228gong"></script>
+<script src="lib/instruments/js/instrument-icons.js?v=2026-12-29-tones"></script>
 <script src="lib/evm-library.js"></script>
 <script src="lib/evm-shelf.js"></script>
 <script src="lib/evm-count-in.js"></script>
 <script src="lib/evm-option-pics.js?v=2026-12-21-looktabs"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20; Look → Detail's and the sections' 2026-12-21) -->
-<script src="script.js?v=2026-12-21-looktabs"></script>
+<script src="script.js?v=2026-12-29-tones"></script>
 </body>
 </html>

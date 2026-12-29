@@ -942,7 +942,7 @@
      The stand keeps its own copy of the shared instrument engine — the
      same one Ostinato Builder plays and Rhythm Poetry now sounds its
      rhythm on — so it can let a sound be heard without a frame having to
-     make it. Today that is the fourteen percussion voices; the apps that
+     make it. Today that is the 24 percussion instruments; the apps that
      join this stand later bring pitched instruments with them, and they
      go here, which is why what follows asks the library what it holds
      rather than naming anything.

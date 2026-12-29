@@ -179,7 +179,10 @@
   const durOf = n => (isHit(n) ? 0 : n.d);
   const setRow = (n, m) => { if (isHit(n)) n.i = drumId(m); else n.m = m; };
   // a note's own sound and level travel with it; a hit its gain (and that it is one)
-  const fieldsOf = n => (isHit(n) ? { v: n.g, hit: true } : { s: n.s, v: n.v });
+  const fieldsOf = n => (isHit(n) ? { v: n.g, t: n.t, hit: true } : { s: n.s, v: n.v });
+  // `t`: which of its instrument's sounds a hit is (the kit's TONES: 'q' soft, the tabla's 'c' Na …); the plain one has none
+  const toneField = t => (t === 'q' || t === 'c' || t === 'cq' ? { t } : {});
+  const isSoft = h => h.t === 'q' || h.t === 'cq';
   // A hit's `r`, the beats to its line's next hit, read off the track as it
   // plays (so a hit moved in the editor never carries a stale gap): the kit
   // shapes a fast repeat by it. A line's last hit has none.
@@ -203,7 +206,7 @@
     const VI = window.VirtualInstruments;
     return (Array.isArray(list) ? list : [])
       .filter(h => h && VI.INSTRUMENT_MAP[h.i] && Number.isFinite(h.b))
-      .map(h => ({ i: h.i, b: h.b, g: Number.isFinite(h.g) ? clamp(h.g, 0, 2) : 1, r: Number.isFinite(h.r) && h.r > 0 ? h.r : 0 }))
+      .map(h => ({ i: h.i, b: h.b, g: Number.isFinite(h.g) ? clamp(h.g, 0, 2) : 1, r: Number.isFinite(h.r) && h.r > 0 ? h.r : 0, ...toneField(h.t) }))
       .sort(byBeat);
   }
   const copyItems = list => list.map(n => ({ ...n }));
@@ -514,7 +517,7 @@
   function compact(p) {
     const r = x => Math.round(x * 10000) / 10000;
     const cn = n => { const c = { m: n.m, b: r(n.b), d: r(n.d) }; if (n.s) c.s = n.s; if (n.v !== 1) c.v = r(n.v); return c; };
-    const ch = h => { const c = { i: h.i, b: r(h.b) }; if (h.g !== 1) c.g = r(h.g); if (h.r) c.r = r(h.r); return c; };
+    const ch = h => { const c = { i: h.i, b: r(h.b) }; if (h.g !== 1) c.g = r(h.g); if (h.r) c.r = r(h.r); if (h.t) c.t = h.t; return c; };
     const part = (c, item) => {
       const out = { b: r(c.b), o: r(c.o), d: r(c.d), len: r(c.len), items: c.items.map(item) };
       if (c.q) { out.q = c.q; if (c.raw) out.raw = c.raw.map(item); }
@@ -736,6 +739,11 @@
   }
   // waits for them; say() first if any must still come in
   async function loadSounds(say) {
+    if (VI.ready && P.tracks.some(tr => audible(tr) && isHits(tr) && tr.hits.length)) {   // the recorded drums
+      const late = setTimeout(say, 150);
+      await VI.ready();
+      clearTimeout(late);
+    }
     const need = soundsToLoad();
     if (!need.length) return;
     if (need.some(id => SAMPLES.status(id).state !== 'ready')) say();
@@ -879,7 +887,7 @@
           if (dur > 0.01) run.voices.audio(tr, { at, clip: n.c, offset, dur });
         } else if (eng === 'hits') {
           if (t < ctx.currentTime - 0.02) continue;
-          run.voices.hit(tr, { at: t, inst: n.i, gain: n.g, gapMs: n.r * run.spb * 1000 });
+          run.voices.hit(tr, { at: t, inst: n.i, gain: n.g, gapMs: n.r * run.spb * 1000, tone: n.t || '' });
         } else if (eng === 'strikes') {
           if (t < ctx.currentTime - 0.02) continue;
           run.voices.strike(tr, { at: t, freq: midiFreq(n.m), sound: notePreset(tr, n), level: n.v });
@@ -989,13 +997,15 @@
   // comes with its own moment (`stamp`, this page's clock) and is placed just
   // there: it was the machine's, on the studio's grid, not a hand's behind
   // the speakers (those are moved earlier by the recording delay, as notes are).
-  function drumHit(kind, inst, level, stamp) {
-    if (!run || !run.recording || kind !== run.inst || !VI.INSTRUMENT_MAP[inst]) return;
+  function drumHit(kind, inst, level, stamp, tone) {
+    if (!run || !run.recording || kind !== run.inst || !VI.INSTRUMENT_MAP[inst]) return null;
     const t = stamp != null ? clockOf(stamp) : clockOf(inputStamp()) - run.delay;
     const b = run.from + (t - run.anchor) / run.spb;
-    if (b < run.from - run.count - 0.25) return;
+    if (b < run.from - run.count - 0.25) return null;
     const g = Math.round((level == null ? 1 : clamp(level, 0, 2)) * 1000) / 1000;
-    run.take.push({ i: inst, b, g, r: 0 });
+    const hit = { i: inst, b, g, r: 0, ...toneField(tone) };
+    run.take.push(hit);
+    return hit;
   }
 
   // Tape rules: the take is a new part, replacing what the track had from
@@ -1897,7 +1907,7 @@
   }
   // a note's own sound and level travel with it (w: a view with the note's fields); a hit is made from its row
   const noteOf = (w, b, d) => {
-    if (w.hit) return { i: drumId(w.m), b, g: w.v == null ? 1 : w.v, r: 0 };
+    if (w.hit) return { i: drumId(w.m), b, g: w.v == null ? 1 : w.v, r: 0, ...toneField(w.t) };
     const n = { m: w.m, b, d };
     if (w.s) n.s = w.s;
     if (w.v != null && w.v !== 1) n.v = w.v;
@@ -1933,7 +1943,7 @@
     } else if (op.kind === 'add') { // the new notes are the highlighted ones
       sel.clear();
       W.forEach(w => { w.on = false; });
-      op.notes.forEach(p => W.push({ m: p.m, b: p.b, d: p.d, s: p.s, v: p.v, hit: p.hit, home: null, on: true, moved: true }));
+      op.notes.forEach(p => W.push({ m: p.m, b: p.b, d: p.d, s: p.s, v: p.v, t: p.t, hit: p.hit, home: null, on: true, moved: true }));
     } else if (op.kind === 'quant') { // the highlighted notes start on the rhythm (op.snap)
       W.forEach(w => {
         if (!w.on) return;
@@ -2263,8 +2273,8 @@
     try {
       const ctx = wakeAudio(), tr = P.tracks[ed.i];
       if (isHits(tr)) {   // the drum ladder's row: that instrument, on the kit
-        if (!auditionKit || auditionKit.ctx !== ctx) {
-          auditionKit = { ctx, kit: VI.createKit({ audioContext: ctx, destination: ctx.destination }) };
+        if (!auditionKit || auditionKit.ctx !== ctx || auditionKit.kind !== tr.kind) {
+          auditionKit = { ctx, kind: tr.kind, kit: VI.createKit({ audioContext: ctx, destination: ctx.destination, levels: tr.kind === 'drums' ? 'rack' : undefined }) };
           auditionKit.kit.unlock();
         }
         auditionKit.kit.play(drumId(m), { gain: prefs.volume });
@@ -3257,7 +3267,7 @@
         if (x < -4 || x > l.w + 4) return;
         const r = order.indexOf(h.i);
         g.fillStyle = drumColor(h.i);
-        g.globalAlpha = alpha * (0.55 + 0.45 * Math.min(1, h.g));
+        g.globalAlpha = alpha * (0.55 + 0.45 * Math.min(1, h.g)) * (isSoft(h) ? 0.6 : 1);
         g.fillRect(x, 4 + r * rh + rh * 0.15, Math.max(2, Math.min(ppb * 0.22, 6)), Math.max(2, rh * 0.7));
       };
       hiddenOf(i).forEach(h => hit(h, 0.25 * base));
@@ -3581,7 +3591,7 @@
         return;
       }
       ed.hits.push({ v, x0, x1, y0, y1: y0 + rh });
-      g.globalAlpha = dim * (drums ? 0.55 + 0.45 * Math.min(1, v.n.g) : 1);   // a softer hit, fainter
+      g.globalAlpha = dim * (drums ? (0.55 + 0.45 * Math.min(1, v.n.g)) * (isSoft(v.n) ? 0.6 : 1) : 1);   // a softer hit, fainter
       g.fillStyle = color;
       if (drums) boxPath(g, x0 + 0.5, y0 + 2, x1 - x0 - 1, rh - 4, 4);
       else boxPath(g, x0 + 0.5, y0 + 1, x1 - x0 - 1, rh - 2, Math.min(3, rh / 3));
@@ -4158,7 +4168,7 @@
         const eng = engineOf(tr);
         let events;
         if (eng === 'audio') events = Voices.joined(tr.regions, spb).map(g => ({ at: at(g.b), clip: g.c, offset: g.o, dur: g.d }));
-        else if (eng === 'hits') events = tr.hits.map(h => ({ at: at(h.b), inst: h.i, gain: h.g, gapMs: h.r * spb * 1000 }));
+        else if (eng === 'hits') events = tr.hits.map(h => ({ at: at(h.b), inst: h.i, gain: h.g, gapMs: h.r * spb * 1000, tone: h.t || '' }));
         else if (eng === 'strikes') events = tr.notes.map(n => ({ at: at(n.b), freq: midiFreq(n.m), sound: notePreset(tr, n), level: n.v }));
         else events = tr.notes.map(n => ({ at: at(n.b), hold: n.d * spb, freq: midiFreq(n.m), preset: notePreset(tr, n), level: n.v }));
         return { kind: tr.kind, level: BASE * tr.volume, events };

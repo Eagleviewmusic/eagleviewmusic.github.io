@@ -1449,7 +1449,7 @@
            round dots = a steady beat, in its speed's colour; cream blocks = your own hits. A thin line, either way, is
            a hit in the drum's light tone (how it sounds in quick 32nd notes). --gap: to the next mark. Every mark starts the same small step (--in) after its own grid line, and so do the playhead and the
            beat numbers. The marks' layer must stay exactly as wide as the grid: any narrower and they drift */
-        .rack-frame, .choice-card { --count: 4; --cells: 16; --shade: linear-gradient(#17242E, #17242E); }      /* (showLength sets them) */
+        .rack-frame, .choice-card { --count: 4; --cells: 16; --shade: linear-gradient(#17242E, #17242E); --other: #4ECDC4; }      /* (showLength sets them) */
 
         .line {
             --in: 2px;
@@ -1468,6 +1468,7 @@
         .line .marks .played { border-radius: 3px; background: var(--cream-head); height: calc(var(--u) * 1.5); max-width: max(3px, calc(var(--cap, 100%) - 3px)); }
         .line .marks .quick { aspect-ratio: auto; width: max(1.5px, min(4px, calc(var(--u) * 0.3), calc(var(--gap) * 0.62))); height: calc(var(--u) * 1.9); border-radius: 2px; }
         .line .marks .steady.quick { height: var(--u); }
+        .line .marks .other { background: var(--other); }          /* the drum's other sound: a tabla's Na and Tun, a ride's bell */
         .line .marks .soft { opacity: 0.5; }
         .line.is-out .marks { opacity: 0.28; }
         .line .playhead { position: absolute; inset-block: 0; left: 0; width: 3px; margin-left: var(--in); background: var(--cymbal-yellow); opacity: 0; }
@@ -1602,6 +1603,7 @@
             line-height: 1.15;
         }
         .sound-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sound-label.is-long { font-size: 0.84em; letter-spacing: -0.01em; }      /* Wood Blocks, Sleigh Bells, Wind Chimes */
         .pad-number {
             flex-shrink: 0;
             font-size: 0.78rem;
@@ -1682,6 +1684,17 @@
         [data-view="loop"] .drum-pad { height: clamp(100px, calc((var(--vh, 100vh) - 566px) / 2), 230px); }
         [data-view="loop"] .drum-image { padding: 5px 8px; }
         [data-view="loop"] .sound-info { padding: 3px 10px 4px; }
+        /* its name is a button here: every choice for that drum, as its line is on the other screens */
+        .pad-tab { display: none; }
+        [data-view="loop"] .pad-hit > .sound-info { display: none; }
+        [data-view="loop"] .pad-tab {
+            display: flex; flex: none; width: 100%; min-height: 30px; justify-content: flex-start;
+            position: relative; overflow: hidden; border: 0; font-family: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .pad-tab i { font-style: normal; font-size: 0.8em; margin: 0 auto 0 -2px; color: var(--cymbal-yellow); }
+        .pad-tab:hover, .drum-pad.is-open .pad-tab { background: var(--rack-ear); }
+        .pad-tab:focus-visible { outline: 3px solid var(--cymbal-yellow); outline-offset: -3px; }
         [data-view="loop"] .drum-pad.is-chosen { outline: 4px solid var(--cymbal-yellow); outline-offset: -1px; }
 
         .loop-window {
@@ -1901,6 +1914,11 @@
         .card-head img { height: 34px; }
         .card-head b { flex: 1; font-size: 1.15rem; font-weight: 700; }
         .card-x { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2.5px solid var(--ink-dark); background: var(--silver-light); color: var(--ink-dark); cursor: pointer; }
+        .tone-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 7px; font-size: 0.86rem; font-weight: 600; }
+        .tone-key span { display: inline-flex; align-items: center; gap: 6px; }
+        .tone-key i { width: 11px; height: 16px; border: 2px solid var(--ink-dark); border-radius: 4px; background: #FFF; }
+        .tone-key .quick { width: 7px; border-radius: 3px; }
+        .tone-key .other { background: var(--other); }
         .card-label { margin: 12px 0 6px; font-size: 0.92rem; font-weight: 600; }
         .choice-card .chips + .chips { margin-top: 6px; align-items: center; }
         .choice-card .chips .hit-lock { margin-inline: 8px; }      /* as wide as the None above it */
@@ -2028,7 +2046,9 @@
             [data-view="loop"] .drum-pad { height: 88px; border-radius: 11px; }
             [data-view="loop"] .drum-image { padding: 3px; }
             [data-view="loop"] .sound-info { padding: 2px 3px 3px; font-size: 0.66rem; justify-content: center; text-transform: none; }
-            [data-view="loop"] .pad-number { display: none; }
+            [data-view="loop"] .pad-number, .pad-tab i { display: none; }
+            [data-view="loop"] .pad-tab { min-height: 26px; padding-inline: 0; justify-content: center; text-align: center; }
+            .pad-tab .sound-label, .pad-tab .sound-label.is-long { font-size: 0.62rem; line-height: 1.02; letter-spacing: -0.035em; white-space: normal; text-overflow: clip; }
             [data-view="loop"] .pad-light { width: 24px; height: 24px; top: 3px; left: 3px; border-width: 2px; }
             [data-view="loop"] .pad-light svg { width: 10px; height: 10px; }
             .loop-window { padding: 8px 8px 10px; }
@@ -2353,6 +2373,22 @@
             return (soundAt !== null && soundAt > now) ? soundAt : now;
         }
 
+        // The way out. Many drums on one beat add up to more than a speaker can take, and the cut-off tops crackle:
+        // up to 0.8 everything passes as it is, and what goes over is rounded off instead of cut
+        function roundedTops(out) {
+            const most = 4, knee = 0.8, n = 8193, curve = new Float32Array(n);
+            for (let i = 0; i < n; i++) {
+                const x = (i / (n - 1) * 2 - 1) * most, a = Math.abs(x);
+                curve[i] = a <= knee ? x : Math.sign(x) * (knee + (1 - knee) * Math.tanh((a - knee) / (1 - knee)));
+            }
+            const into = audioContext.createGain(), shaper = audioContext.createWaveShaper();
+            into.gain.value = 1 / most;
+            shaper.curve = curve;
+            into.connect(shaper);
+            shaper.connect(out);
+            return into;
+        }
+
         function initAudio() {
             if (!audioContext) {
                 audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -2361,7 +2397,7 @@
                 masterGainNode = audioContext.createGain();
                 masterGainNode.gain.setValueAtTime(1, audioContext.currentTime);
                 analyser.connect(masterGainNode);
-                masterGainNode.connect(audioContext.destination);
+                masterGainNode.connect(roundedTops(audioContext.destination));
                 
                 getNoiseBuffer();
                 getTriangleBuffer();
@@ -3783,6 +3819,169 @@
             }
         };
         
+        // ══ THE RECORDED DRUMS (2026-12-28) ══════════════════════════════════════════
+        // Real recordings, from drum-recordings.js (made by _build/build-recordings.mjs, credited in
+        // CREDITS.txt). The made-up sounds above only stand in until the recordings are in, or if that file does not load
+        // (the six newest drums have none: they are silent until then).
+        // Each drum has a few takes, never the same one twice in a row, of its full tone and of its light one. For some
+        // the light one is another sound: the lower wood block, the chimes swept back down, the whistle's long blow.
+        const recorded = {};            // drum → layer → takes { buffer, start, g }
+        const lastTake = {};
+        let recordedRings = [];         // the hits that are still sounding: { inst, at, until, ring, source, fade }
+
+        // One drum has one skin: a new hit takes over from the one before it, this quickly (seconds), so fast
+        // repeats never pile up. A crash keeps ringing under the next one for a while
+        const TAKES_OVER = { bass: 0.05, snare: 0.05, tom: 0.09, 'conga-high': 0.05, 'conga-low': 0.05, clap: 0.06, claves: 0.04,
+            guiro: 0.012, cowbell: 0.06, hihat: 0.02, crash: 0.35, shaker: 0.025, 'wood-blocks': 0.05, castanets: 0.03, 'sleigh-bells': 0.12,
+            'wind-chimes': 0.3, vibraslap: 0.06, whistle: 0.012, tambourine: 0.06, triangle: 0.16, gong: 0.5, 'tabla left': 0.06,
+            'tabla right': 0.03, 'finger-snap': 0.05, ride: 0.5 };
+        // which recording each tone is ('' = a box, c = a coloured box, q = a thin line, cq = a coloured thin line)
+        const TONE_LAYERS = { gong: { '': 'loud', c: 'medium', q: 'soft' }, tabla: { '': 'ghe', c: 'na', q: 'te', cq: 'tun' }, two: { '': 'full', c: 'second', q: 'full' } };
+
+        function playRecorded(id, opts) {
+            const layers = recorded[id], t = soundTime();
+            const light = Boolean(opts.is32nd || (opts.repeatInterval > 0 && opts.repeatInterval <= 70));
+            let layer = light && layers.light ? 'light' : 'full', volume = 1, from = 0, length = 0, voice = id;
+            const kind = INSTRUMENT_MAP[id].tones;
+            if (kind) {
+                const tone = opts.tone != null ? opts.tone : light ? 'q' : kind === 'gong' ? 'c' : '';
+                layer = TONE_LAYERS[kind][tone] || TONE_LAYERS[kind][''];
+                if (kind === 'two' && tone === 'q') volume = 0.5;
+                if (id === 'tabla') voice = layer === 'ghe' ? 'tabla left' : 'tabla right';      // two drums, a hand on each: one rings on under the other
+                if (opts.swell) from = 0.12;                    // a gong that grows while it is held: the louder one comes in after its stroke
+            }
+            if (id === 'tambourine') {                          // slow beats strike it, quicker ones shake it, and quicker still it rolls
+                const { ROLL_MS, FAST_MS } = createTambourineVoice.PACE, pace = opts.repeatInterval || 0;
+                if (opts.stroke === 'turn' || (pace && pace <= ROLL_MS)) return keepShaking(t, opts.length || (pace || 90) / 1000);
+                if (pace && pace <= FAST_MS) layer = 'light';
+                else if (light) volume = 0.65;
+            }
+            if (id === 'shaker') {                              // there and back
+                shakerStroke = (shakerStroke + 1) % 2;
+                if (!shakerStroke) layer = 'back';
+                if (light) volume = 0.4;
+            } else if (id === 'guiro') {                        // a flick is the quick end of a scrape
+                if (light) { from = 0.13; length = 0.06; volume = 0.7; }
+                else if (opts.strokeType === 'flick') { from = 0.1; length = 0.1; }
+                else if (opts.strokeType === 'long') layer = 'long';
+            } else if (id === 'castanets' || id === 'sleigh-bells') {
+                if (light) volume = 0.45;
+            } else if (id === 'whistle') {                      // quick repeats are short blows, never long ones on top of each other
+                if (opts.repeatInterval) layer = 'full';
+            } else if (id === 'crash') {                        // the closer the hits, the softer each one: together they swell
+                const gap = lastCrashTime > 0 ? Math.abs(t - lastCrashTime) : 10;
+                lastCrashTime = t;
+                if (gap < 0.48 && layer === 'full') volume = 0.45 + 0.55 * gap / 0.48;      // (a roll's light hits swell as they are)
+            }
+
+            const takes = layers[layer], key = id + layer;
+            let k = Math.floor(Math.random() * (takes.length - 1));
+            if (takes.length > 1 && k >= (lastTake[key] ?? takes.length)) k++;
+            lastTake[key] = k;
+            const take = takes[k];
+
+            const source = audioContext.createBufferSource(), ring = audioContext.createGain();
+            source.buffer = take.buffer;
+            if (takes.length === 1) source.playbackRate.value = 0.985 + Math.random() * 0.03;      // (a single take: never quite the same twice)
+            source.connect(ring);
+            ring.connect(analyser);
+            ring.gain.setValueAtTime(from ? 0 : take.g * volume, t);
+            if (from) ring.gain.linearRampToValueAtTime(take.g * volume, t + (opts.swell || 0.003));
+            source.start(t, take.start + from);
+            const mine = { inst: voice, at: t, until: t + take.buffer.duration - take.start - from, ring, source, fade: TAKES_OVER[voice] };
+            if (length) takeOver(mine, t + length, 0.012);
+
+            // hits are booked a little ahead, so a tap can also land before one already booked
+            const now = audioContext.currentTime;
+            recordedRings = recordedRings.filter(r => r.until > now);
+            recordedRings.forEach(r => {
+                if (r.inst !== voice || r.rolls) return;
+                if (r.at < t - 0.002) takeOver(r, t, id === 'triangle' && light ? 0.03 : r.fade); else if (r.at > t + 0.002) takeOver(mine, r.at);
+            });
+            recordedRings.push(mine);
+            return mine;
+        }
+        function takeOver(hit, when, fade = hit.fade) {
+            if (when >= hit.until) return;
+            hit.until = when + fade * 7;
+            hit.ring.gain.setTargetAtTime(0, when, fade);
+            hit.source.stop(hit.until);
+        }
+        // Which of a drum's sounds a hit was, for the Recording Studio to play back: its tone, or 'q' for the light one.
+        // Quick repeats go light by themselves there too; only the two sweeps of the chimes and the two wood blocks are named
+        // for them, since there they are other sounds and not lighter ones
+        const studioTone = (id, opts, thin) => opts.tone != null ? opts.tone
+            : thin || (opts.is32nd && (id === 'wood-blocks' || id === 'wind-chimes')) ? 'q' : '';
+        // The tambourine shaken: one real roll that goes on for as long as its turns keep coming (each books a moment more),
+        // not a row of separate sounds
+        function keepShaking(t, turn) {
+            const now = audioContext.currentTime, end = t + turn * 1.4 + 0.03, fade = 0.04;
+            let roll = recordedRings.find(r => r.rolls && r.inst === 'tambourine' && r.ends > now + 0.005 && r.at <= t + 0.002 && r.ends >= t - 0.01);
+            if (!roll) {
+                const take = recorded.tambourine.roll[0], source = audioContext.createBufferSource(), ring = audioContext.createGain();
+                source.buffer = take.buffer;
+                source.loop = true;
+                source.loopStart = take.start + take.ls;
+                source.loopEnd = take.start + take.le;
+                source.connect(ring);
+                ring.connect(analyser);
+                ring.gain.setValueAtTime(0, t);
+                ring.gain.linearRampToValueAtTime(take.g, t + 0.012);
+                source.start(t, take.start + Math.random() * (take.le - 0.5));
+                roll = { inst: 'tambourine', rolls: true, at: t, ends: 0, until: 0, ring, source, fade };
+                recordedRings.push(roll);
+            }
+            if (end > roll.ends) {
+                if (roll.ends) roll.ring.gain.cancelScheduledValues(roll.ends);
+                roll.ends = end;
+                roll.until = end + fade * 7;
+                roll.ring.gain.setTargetAtTime(0, end, fade);
+                roll.source.stop(roll.until);
+            }
+            return roll;
+        }
+        // Stop: nothing rings on
+        function hushRecorded() {
+            recordedRings.forEach(r => { try { r.ring.disconnect(); } catch (e) {} });
+            recordedRings = [];
+        }
+
+        // An MP3 begins with a little silence of its own, not the same in every browser. The build wrote down when each
+        // hit is in, so the difference is that silence. It is the same for every file: the middle one of them all is taken
+        async function readRecordings() {
+            const all = window.DRUM_RECORDINGS;
+            delete window.DRUM_RECORDINGS;                      // (the text of the MP3s is not needed any more)
+            const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            if (!all || !Offline) return;
+            const reader = new Offline(1, 1, 44100), leads = [], read = {};
+            await Promise.all(Object.entries(all).flatMap(([id, layers]) => Object.entries(layers).flatMap(([layer, takes]) => takes.map(async (z, k) => {
+                const bytes = Uint8Array.from(atob(z.d), c => c.charCodeAt(0)).buffer;
+                const buffer = await new Promise((ok, no) => { const p = reader.decodeAudioData(bytes, ok, no); if (p && p.then) p.then(ok, no); });
+                const a = buffer.getChannelData(0), b = buffer.getChannelData(buffer.numberOfChannels - 1);
+                let peak = 0, i = 0;
+                for (let j = 0; j < a.length; j++) peak = Math.max(peak, Math.abs(a[j] + b[j]));
+                while (i < a.length && Math.abs(a[i] + b[i]) < peak * 0.1) i++;
+                leads.push(i / buffer.sampleRate - z.t);
+                ((read[id] = read[id] || {})[layer] = read[id][layer] || [])[k] = Object.assign({}, z, { d: '', buffer, start: 0 });
+            }))));
+            leads.sort((x, y) => x - y);
+            const start = Math.max(0, Math.min(0.12, leads[Math.floor(leads.length / 2)] || 0));
+            Object.entries(read).forEach(([id, layers]) => {
+                Object.values(layers).forEach(takes => takes.forEach(z => { z.start = start; }));
+                recorded[id] = layers;
+                sounds[id] = (opts) => audioContext ? playRecorded(id, opts || {}) : null;
+            });
+        }
+        // First the drums every app shares, then the ones only this rack has
+        (function load(files) {
+            if (!files.length) return;
+            const file = document.createElement('script'), next = () => load(files.slice(1));
+            file.src = files[0];
+            file.onload = () => readRecordings().catch(e => console.warn('These recorded drums could not be read: ' + files[0], e)).then(next);
+            file.onerror = () => { console.warn(files[0] + ' did not load.'); next(); };
+            document.head.appendChild(file);
+        })(['drum-recordings.js?v=1228all', 'drum-recordings-more.js?v=1228gong']);
+
         const INSTRUMENT_LIST = [
             { id: 'bass', label: 'Bass', alt: 'Bass Drum', img: 'assets/virtualdrums-bass.png', repeat: false, defaultRepeat: 0 },
             { id: 'snare', label: 'Snare', alt: 'Snare Drum', img: 'assets/virtualdrums-snare.png', repeat: false, defaultRepeat: 0 },
@@ -3797,13 +3996,28 @@
             { id: 'crash', label: 'Crash', alt: 'Crash Cymbal', img: 'assets/virtualdrums-crash.png', repeat: true, defaultRepeat: 3 },
             { id: 'tambourine', label: 'Tambourine', alt: 'Tambourine', img: 'assets/virtualdrums-tambourine.png', repeat: true, defaultRepeat: 4 },
             { id: 'shaker', label: 'Shaker', alt: 'Shaker', img: 'assets/virtualdrums-shaker.png', repeat: true, defaultRepeat: 5 },
-            { id: 'triangle', label: 'Triangle', alt: 'Triangle', img: 'assets/virtualdrums-triangle.png', repeat: false, defaultRepeat: 0 }
+            { id: 'triangle', label: 'Triangle', alt: 'Triangle', img: 'assets/virtualdrums-triangle.png', repeat: false, defaultRepeat: 0 },
+            { id: 'wood-blocks', label: 'Wood Blocks', alt: 'Wood Blocks', img: 'assets/virtualdrums-wood-blocks.png', repeat: false, defaultRepeat: 0 },
+            { id: 'castanets', label: 'Castanets', alt: 'Castanets', img: 'assets/virtualdrums-castanets.png', repeat: false, defaultRepeat: 0 },
+            { id: 'sleigh-bells', label: 'Sleigh Bells', alt: 'Sleigh Bells', img: 'assets/virtualdrums-sleigh-bells.png', repeat: false, defaultRepeat: 0 },
+            { id: 'wind-chimes', label: 'Wind Chimes', alt: 'Wind Chimes', img: 'assets/virtualdrums-wind-chimes.png', repeat: false, defaultRepeat: 0 },
+            { id: 'vibraslap', label: 'Vibraslap', alt: 'Vibraslap', img: 'assets/virtualdrums-vibraslap.png', repeat: false, defaultRepeat: 0 },
+            { id: 'whistle', label: 'Whistle', alt: 'Samba Whistle', img: 'assets/virtualdrums-whistle.png', repeat: false, defaultRepeat: 0 },
+            // tones: more sounds than a full and a light one (see TONES); names: what each is called, in the order a finger brings them
+            { id: 'gong', label: 'Gong', alt: 'Gong', img: 'assets/virtualdrums-gong.png', repeat: false, defaultRepeat: 0, tones: 'gong', names: ['Loud', 'Medium', 'Soft'] },
+            { id: 'tabla', label: 'Tabla', alt: 'Tabla', img: 'assets/virtualdrums-tabla.png', repeat: false, defaultRepeat: 0, tones: 'tabla', names: ['Ghe', 'Na', 'Te', 'Tun'] },
+            { id: 'finger-snap', label: 'Finger Snap', alt: 'Finger Snap', img: 'assets/virtualdrums-finger-snap.png', repeat: false, defaultRepeat: 0, tones: 'two', names: ['Left', 'Right'] },
+            { id: 'ride', label: 'Ride', alt: 'Ride Cymbal', img: 'assets/virtualdrums-ride.png', repeat: false, defaultRepeat: 0, tones: 'two', names: ['Tip', 'Bell'] }
         ];
 
         const INSTRUMENT_MAP = {};
         INSTRUMENT_LIST.forEach((inst, idx) => {
             inst.index = idx;
             INSTRUMENT_MAP[inst.id] = inst;
+        });
+        // In the Recording Studio, only the drums its own kit can play back (a take of any other would come out silent)
+        const OFFERED = !STUDIO ? INSTRUMENT_LIST : INSTRUMENT_LIST.filter(x => {
+            try { return Boolean(window.parent.VirtualInstruments.INSTRUMENT_MAP[x.id]); } catch (e) { return true; }
         });
 
         // Where the pads stood in the rack before 2026-12-21 (read once, to start a beat from)
@@ -4049,7 +4263,7 @@
         let view = 'live';                  // 'live' | 'loop' | 'compose'
         let chosen = 0;                     // the drum in the Loop screen's window
         // steady: a repeat state 0–12 (0 none); hits: [{ t: tick, v: volume, s: guiro stroke, k: tambourine stroke, q: 1 = the
-        // light tone, how the drum sounds in quick 32nd notes }]. A hit put on a line with the lock off has a t between
+        // light tone, how the drum sounds in quick 32nd notes, c: 1 = its other colour (see TONES) }]. A hit put on a line with the lock off has a t between
         // two ticks (to a hundredth); all the others are whole.
         // on: in the loop (its light) — for this run only; skip: a tick the hand has just played itself
         let drums = [];
@@ -4073,7 +4287,56 @@
             d.hits.forEach(h => { if (h.t < length) line.set(h.t, h); });
             d.due = new Map();                  // the same, by the whole tick each one falls in: what bookTick asks for
             line.forEach((h, t) => { const k = Math.floor(t); if (d.due.has(k)) d.due.get(k).push([t, h]); else d.due.set(k, [[t, h]]); });
+            const kind = (INSTRUMENT_MAP[d.inst] || {}).tones, own = (h) => (h.c ? 'c' : '') + (h.q ? 'q' : '');
+            d.tone = null;                      // a tabla's and a gong's: tick → tone
+            if (kind === 'tabla') d.tone = new Map([...line].map(([t, h]) => [t, h.steady ? tablaTone(t, h.gap) : own(h)]));
+            if (kind === 'gong') {
+                const at = [...line.keys()].sort((a, b) => a - b), order = CYCLES.gong;
+                d.tone = new Map(at.map((t, k) => {
+                    const gap = (k + 1 < at.length ? at[k + 1] : length + at[0]) - t;
+                    if (line.get(t).s === 'long') return [t, ''];       // held long when it was played in: loud, whatever comes next
+                    return [t, order[Math.max(order.indexOf(gongTone(gap, line.get(t).steady)), order.indexOf(own(line.get(t))))]];
+                }));
+            }
             return (d.line = line);
+        }
+
+        // ── TONES ──
+        // A drum has a full tone (a box) and a light one (a thin line). These have more, and a colour tells them apart:
+        //   tabla  box Ghe · coloured box Na · thin Te · coloured thin Tun. A steady beat, and a hand, plays Ghe on the beat, Na on
+        //          the upbeat and Te in between, in 16ths and quicker; Tun is only ever put there by a finger
+        //   gong   box loud · coloured box medium · thin soft, by how long the note is: longer than a quarter and a half, longer
+        //          than an 8th, and an 8th or quicker. A finger can make a hit softer than that, never louder;
+        //          one held long while recording stays loud (s: 'long')
+        //   two    box the main sound · coloured box the other one (ride: tip, bell; finger snap: left, right)
+        // Pressing a hit on a line goes through them in that order, and once more takes it away
+        const CYCLES = { two: ['', 'c'], tabla: ['', 'c', 'q', 'cq'], gong: ['', 'c', 'q'] }, PLAIN = ['', 'q'];
+        const flagsOf = (tone) => Object.assign({}, tone.includes('c') && { c: 1 }, tone.includes('q') && { q: 1 });
+        const eighthTicks = (gap) => signature().feel === 'compound' && ![3, 6, 12].includes(gap) ? 8 : 12;      // (gap: a steady beat's own, for the duplets of 6/8)
+        const GONG_LONG = 36;
+        const gongTone = (gap, steady) => gap > GONG_LONG ? '' : gap > eighthTicks(steady && gap) ? 'c' : 'q';
+        function tablaTone(t, gap) {
+            const at = t % signature().measure, eighth = eighthTicks(gap);
+            let beat = 0;
+            for (const [b, x] of beatsOf(currentMeter, grouping)) if (x.level !== 'small' && b <= at && b > beat) beat = b;
+            const into = at - beat;
+            return !into ? '' : gap > eighth / 2 || !(into % eighth) ? 'c' : 'q';
+        }
+        // the tone of a hit on drum i's line, as it is drawn and as it sounds
+        function toneOf(i, t, h) {
+            const kind = instOf(i).tones;
+            if (kind === 'tabla' || kind === 'gong') { lineOf(drums[i]); return drums[i].tone.get(t) || ''; }
+            return isLight(i, h) ? 'q' : kind && h.c ? 'c' : '';
+        }
+        // A hand on the tabla: Ghe, Na or Te by where in the beat it falls. With nothing playing, the last Ghe is the beat
+        let tablaHand = { at: -10, ghe: -10 };
+        function tablaByHand() {
+            const now = audioContext.currentTime, beat = 24 * tickSeconds(), since = (now - tablaHand.at) / beat, eighth = eighthTicks();
+            const grid = since * 24 <= eighth * 0.7 ? eighth / 2 : eighth;      // quick ones are 16ths
+            const tone = playing ? tablaTone(Math.max(0, Math.round(tickAt(heardAudioTime()) / grid) * grid) % loopTicks(), grid)
+                : since >= 0.75 ? '' : tablaTone(Math.round((now - tablaHand.ghe) / tickSeconds() / grid) * grid % 24, grid);
+            tablaHand = { at: now, ghe: tone ? tablaHand.ghe : now };
+            return tone;
         }
         const hitsIn = (d, tick) => { lineOf(d); return d.due.get(tick) || []; };
         const tidyTick = (t) => Math.round(t * 100) / 100;
@@ -4232,14 +4495,15 @@
                         opts = { velocity: h.v || 1, machine: true };
                         if (h.q) opts.is32nd = true;
                         if (h.s) { opts.strokeType = h.s; opts.accentFirst = false; }
-                        if (h.k) opts.stroke = h.k;                       // (a tambourine shake's turns)
+                        if (h.k) { opts.stroke = h.k; opts.length = 3 * tickSeconds(); }      // (a tambourine shake's turns, a 32nd each)
                     }
+                    if (instOf(i).tones) opts.tone = toneOf(i, t, h);
                     const start = time + late * tickSeconds();
                     sound(i, opts, start, runBus);
                     const when = momentOf(tick + late, start);            // for the studio's take
                     atHeard(start, () => {
                         showHit(i);
-                        if (STUDIO) STUDIO.drum(d.inst, h.v || 1, when);
+                        if (STUDIO) STUDIO.drum(d.inst, h.v || 1, when, studioTone(d.inst, opts, h.q));
                     });
                 }
             }
@@ -4353,6 +4617,7 @@
             if (ringing !== true) { buses.forEach(cutBus); runBus = null; }
             if (was && ringing !== true) {
                 tambourine.hush();
+                hushRecorded();
                 crashPlateEnergy = 0;
                 if (masterGainNode && audioContext) {       // quiet what still rings
                     try {
@@ -4399,17 +4664,21 @@
             const d = drums[i], t = ((tick % loopTicks()) + loopTicks()) % loopTicks();
             if (!tookThisTake) { remember(); tookThisTake = true; }      // one Undo takes back the whole take
             if (!d.on) { d.on = true; d.steady = 0; d.hits = []; }       // a drum that was out starts afresh: you keep what you heard
-            const old = d.hits.find(h => h.t === t);
-            if (old) { old.v = Math.max(old.v || 1, hit.v || 1); if (!hit.q) delete old.q; }
-            else d.hits.push(Object.assign({ t }, hit));
+            let mine = d.hits.find(h => h.t === t);
+            if (mine && instOf(i).tones) { ['s', 'q', 'c'].forEach(x => delete mine[x]); Object.assign(mine, hit); }
+            else if (mine) { mine.v = Math.max(mine.v || 1, hit.v || 1); if (!hit.q) delete mine.q; }
+            else d.hits.push(mine = Object.assign({ t }, hit));
             if (tick >= nextTick) d.skip = tick;                         // a little early: don't play it twice this time round
             linesChanged();
+            return mine;
         }
 
         // ── hands ──
         const holds = {};             // drum index → { speed, next, origin, timer, booked, tremolo } while it is held down
         const TAMBOURINE_HOLD_MS = 180;
-        const guiroTimers = {};
+        const heldTimers = {};        // drum index → what a guiro or a whistle does next when it is held
+        const blows = {};             // drum index → a held whistle's long blow, until it is let go
+        let chimes = { at: -10, down: true };      // the last sweep by hand
 
         function strike(i) {
             initAudio();
@@ -4422,17 +4691,50 @@
                 opts.strokeType = ms && ms <= 130 ? 'flick' : 'short';
                 opts.accentFirst = false;
                 if (!ms || ms >= 500) {                                  // held: the scrape goes on
-                    clearTimeout(guiroTimers[i]);
-                    guiroTimers[i] = setTimeout(() => { if (held.has(i)) sound(i, { strokeType: 'part2', accentFirst: false }); }, 200);
+                    clearTimeout(heldTimers[i]);
+                    heldTimers[i] = setTimeout(() => { if (held.has(i)) sound(i, { strokeType: 'part2', accentFirst: false }); }, 200);
                 }
             }
+            if (d.inst === 'wind-chimes') {                              // up, and while they still ring, back down
+                const now = audioContext.currentTime;
+                chimes = { at: now, down: now - chimes.at < 3 && !chimes.down };
+                if (chimes.down) opts.is32nd = true;
+            }
+            const kind = instOf(i).tones;
+            if (kind) opts.tone = kind === 'tabla' ? tablaByHand() : kind === 'gong' ? 'q' : '';
             sound(i, opts);
-            if (STUDIO) STUDIO.drum(d.inst, 1, null);
+            // (the studio's own hit comes back: a gong that grows and a whistle held long change which sound it was)
+            const sent = STUDIO && STUDIO.drum(d.inst, 1, null, studioTone(d.inst, opts, opts.is32nd));
+            let written = null;
             if (recording && playing) {
                 const g = signature().record;
                 const hit = { v: 1 };
                 if (opts.strokeType) hit.s = opts.strokeType;
-                capture(i, Math.max(0, Math.round(tickAt(heardAudioTime()) / g) * g), hit);
+                if (opts.is32nd) hit.q = 1;
+                if (kind) Object.assign(hit, flagsOf(opts.tone));
+                written = capture(i, Math.max(0, Math.round(tickAt(heardAudioTime()) / g) * g), hit);
+            }
+            if (d.inst === 'whistle' && !repeats) {                      // held: one long blow, until it is let go
+                clearTimeout(heldTimers[i]);
+                heldTimers[i] = setTimeout(() => {
+                    if (!held.has(i)) return;
+                    blows[i] = sound(i, { is32nd: true });
+                    if (sent) sent.t = 'q';
+                    if (written && recording) { written.q = 1; linesChanged(); }
+                }, 180);
+            }
+            if (kind === 'gong' && !repeats) {                           // held, it grows: medium after an 8th, loud when it is long
+                const grow = (tone, ticks, swell, then) => {
+                    heldTimers[i] = setTimeout(() => {
+                        if (!held.has(i)) return;
+                        sound(i, { tone, swell });
+                        if (sent) sent.t = tone;
+                        if (written && recording) { delete written.q; delete written.c; Object.assign(written, tone ? flagsOf(tone) : { s: 'long' }); linesChanged(); }
+                        if (then) then();
+                    }, ticks * tickSeconds() * 1000);
+                };
+                clearTimeout(heldTimers[i]);
+                grow('c', eighthTicks(), 0.15, () => grow('', GONG_LONG - eighthTicks(), 0.4));
             }
             held.add(i);
             if (repeats) startHold(i, repeats);
@@ -4442,7 +4744,8 @@
         const held = new Set();
         function release(i) {
             held.delete(i);
-            clearTimeout(guiroTimers[i]);
+            clearTimeout(heldTimers[i]);
+            if (blows[i]) { takeOver(blows[i], audioContext.currentTime, 0.025); delete blows[i]; }
             endHold(i);
         }
 
@@ -4476,9 +4779,10 @@
                 const t0 = audioContext.currentTime;
                 h.booked = h.booked.filter(b => b.t > t0 - 0.05);
                 while (timeOf(h.next) < t0 + 0.05) {
-                    const k = h.next, t = Math.max(t0, timeOf(k)), ms = (nextAfter(h.speed, k) - k) * tickSeconds() * 1000;
+                    const k = h.next, t = Math.max(t0, timeOf(k)), gap = nextAfter(h.speed, k) - k, ms = gap * tickSeconds() * 1000, kind = instOf(i).tones;
                     const opts = repeatOpts(i, ms, 1);
                     if (h.tremolo) { opts.stroke = 'turn'; opts.length = ms / 1000; }
+                    if (kind) opts.tone = kind === 'tabla' ? tablaTone(k % loopTicks(), gap) : kind === 'gong' ? gongTone(gap, true) : opts.is32nd ? 'q' : '';
                     const node = audioContext.createGain();
                     node.connect(analyser);
                     sound(i, opts, t, node);
@@ -4487,8 +4791,8 @@
                     setTimeout(() => {
                         if (holds[i] !== h) return;
                         showHit(i);
-                        if (STUDIO) STUDIO.drum(drums[i].inst, 1, when);
-                        if (recording && playing) capture(i, k, h.tremolo ? { v: 1, k: 'turn' } : opts.is32nd ? { v: 1, q: 1 } : opts.strokeType ? { v: 1, s: opts.strokeType } : { v: 1 });
+                        if (STUDIO) STUDIO.drum(drums[i].inst, 1, when, studioTone(drums[i].inst, opts, false));
+                        if (recording && playing) capture(i, k, h.tremolo ? { v: 1, k: 'turn' } : kind ? Object.assign({ v: 1 }, flagsOf(opts.tone)) : opts.is32nd ? { v: 1, q: 1 } : opts.strokeType ? { v: 1, s: opts.strokeType } : { v: 1 });
                     }, Math.max(0, (t - t0) * 1000));
                     h.next = nextAfter(h.speed, k);
                 }
@@ -4613,7 +4917,7 @@
         }
 
         // A finger on a line. An empty place gets a hit; that hit, pressed again, turns to the drum's light tone (a thin
-        // line); and once more takes it away. A steady beat's hits go the same way: the light tone is laid over the steady
+        // line); and once more takes it away (the tabla, the gong and a few more have other tones to go through: CYCLES). A steady beat's hits go the same way: the light tone is laid over the steady
         // beat, and a steady beat with a gap in it is a line of your own.
         let lastPress = null;          // { i, t, x }: pressing on in the same spot stays with the same hit
         function writeAt(el, x) {
@@ -4632,21 +4936,23 @@
             if (!found && !hitLock && lastPress && lastPress.i === i && Math.abs(lastPress.x - x) <= slop + 2 && line.has(lastPress.t)) found = lastPress;
             const hear = (opts) => { if (!playing) { initAudio(); if (audioContext) { sound(i, opts); showHit(i); } } };
             let t = found ? found.t : place;
+            const kind = instOf(i).tones, cycle = CYCLES[kind] || PLAIN, h = found && line.get(t);
+            const next = h ? cycle[cycle.indexOf(toneOf(i, t, h)) + 1 || cycle.length] : '';
+            const hearIt = () => { d.line = null; hear(kind ? { tone: toneOf(i, t, lineOf(d).get(t)) } : next ? { is32nd: true } : {}); };
             remember();
             if (!found) {
                 // with the lock off the hit's left edge, which is its moment, goes right where the finger is
                 if (!hitLock) t = tidyTick(Math.max(0, Math.min(length - 5 / tick, (x - left - (parseFloat(getComputedStyle(el).getPropertyValue('--in')) || 0)) / tick)));
                 d.hits.push(d.inst === 'guiro' ? { t, v: 1, s: 'short' } : { t, v: 1 });
-                hear({});
-            } else if (!isLight(i, line.get(t))) {
-                const h = line.get(t);
-                if (h.steady) d.hits.push({ t, v: h.v, q: 1 });
-                else { h.q = 1; delete h.s; delete h.k; }
-                hear({ is32nd: true });
+                hearIt();
+            } else if (next !== undefined) {
+                if (h.steady) d.hits.push(Object.assign({ t, v: h.v }, flagsOf(next)));
+                else { ['s', 'k', 'q', 'c'].forEach(x => delete h[x]); Object.assign(h, flagsOf(next)); }
+                hearIt();
             } else {
                 const r = repeaterFor(d.steady);
                 if (r && r.hits.has(t)) {
-                    const own = (k, h) => Object.assign({ t: k, v: h.v }, isLight(i, h) ? { q: 1 } : d.inst === 'guiro' ? { s: repeatOpts(i, h.gap * tickSeconds() * 1000, 1).strokeType } : {});
+                    const own = (k, h) => Object.assign({ t: k, v: h.v }, kind === 'gong' ? {} : kind ? flagsOf(toneOf(i, k, h)) : isLight(i, h) ? { q: 1 } : d.inst === 'guiro' ? { s: repeatOpts(i, h.gap * tickSeconds() * 1000, 1).strokeType } : {});
                     d.hits = [...line.entries()].filter(([k]) => k !== t).map(([k, h]) => h.steady ? own(k, h) : h);
                     d.steady = 0;
                 } else d.hits = d.hits.filter(h => h.t !== t);
@@ -4740,6 +5046,7 @@
                 <button class="pad-light" type="button" data-act="light" data-i="${i}">${LIGHT}</button>
                 <div class="pad-hit" role="button" tabindex="0" data-hit="${i}"><div class="drum-image"></div>
                     <div class="sound-info"><span class="sound-label"></span><span class="pad-number"></span></div></div>
+                <button class="pad-tab sound-info" type="button" data-act="card" data-i="${i}"><span class="sound-label"></span><i>▾</i><span class="pad-number"></span></button>
                 <button class="pad-line" type="button" data-act="card" data-i="${i}">${lineHTML(i, '', 'span')}</button></div>`).join('');
             sheetEl.innerHTML = '<div class="sheet-ruler"><div class="ruler" data-ruler></div></div>' + each.map(i => `<div class="sheet-row" data-drum="${i}">
                 <button class="pad-light" type="button" data-act="light" data-i="${i}">${LIGHT}</button>
@@ -4754,9 +5061,12 @@
             drums.forEach((d, i) => {
                 const inst = instOf(i), pad = padsEl.children[i], row = sheetEl.children[i + 1];
                 pad.querySelector('.drum-image').innerHTML = picHTML(i);
-                pad.querySelector('.sound-label').textContent = inst.label;
+                pad.querySelectorAll('.sound-label').forEach(x => {
+                    x.textContent = inst.label;
+                    x.classList.toggle('is-long', inst.label.length > 10);
+                });
                 pad.querySelector('.pad-hit').setAttribute('aria-label', 'Play the ' + inst.alt);
-                pad.querySelector('.pad-line').setAttribute('aria-label', `${inst.label}: steady beat, instrument and more`);
+                pad.querySelectorAll('.pad-line, .pad-tab').forEach(x => x.setAttribute('aria-label', `${inst.label}: steady beat, instrument and more`));
                 pad.querySelector('.pad-line').title = 'Steady beat, instrument and more';
                 row.querySelector('.pad-hit').innerHTML = picHTML(i);
                 row.querySelector('.pad-hit').setAttribute('aria-label', 'Play the ' + inst.alt);
@@ -4765,7 +5075,7 @@
             if (card) buildCard();
         }
         function drawKeys() {
-            drums.forEach((d, i) => { padsEl.children[i].querySelector('.pad-number').textContent = keyName(i); });
+            drums.forEach((d, i) => padsEl.children[i].querySelectorAll('.pad-number').forEach(x => { x.textContent = keyName(i); }));
         }
         function drawRowNames() {
             drums.forEach((d, i) => {
@@ -4776,6 +5086,9 @@
                 b.setAttribute('aria-label', `${instOf(i).label}, ${says}: steady beat, instrument and more`);
             });
         }
+        const toneClass = (tone) => (tone.includes('q') ? ' quick' : '') + (tone.includes('c') ? ' other' : '');
+        // what the marks of a drum with several tones mean
+        const toneKey = (inst) => !inst.names ? '' : `<div class="tone-key">${inst.names.map((name, k) => `<span><i class="${toneClass(CYCLES[inst.tones][k])}"></i>${name}</span>`).join('')}</div>`;
         function drawLine(el) {
             const i = +el.dataset.line, d = drums[i], length = loopTicks(), color = SPEED_COLORS[repeatSlot(d.steady)] || '#FFF';
             const line = [...lineOf(d).entries()].sort((a, b) => a[0] - b[0]), pc = (t) => (t / length * 100).toFixed(3) + '%';
@@ -4785,7 +5098,7 @@
                 el.style.setProperty('--cap', pc(step));
             }
             el.querySelector('.marks').innerHTML = line.map(([t, h], k) =>
-                `<i class="${h.steady ? 'steady' : 'played'}${isLight(i, h) ? ' quick' : ''}${h.v < 1 ? ' soft' : ''}" data-t="${t}" style="left:${pc(t)};--gap:${pc((k + 1 < line.length ? line[k + 1][0] : length) - t)};--c:${color}"></i>`).join('');
+                `<i class="${h.steady ? 'steady' : 'played'}${toneClass(toneOf(i, t, h))}${h.v < 1 ? ' soft' : ''}" data-t="${t}" style="left:${pc(t)};--gap:${pc((k + 1 < line.length ? line[k + 1][0] : length) - t)};--c:${color}"></i>`).join('');
             el.classList.toggle('is-out', !d.on);
             el.classList.toggle('is-set', isSet(i));
         }
@@ -4975,7 +5288,7 @@
         }
 
         // ══ THE CARD: every choice for one drum, in one place ══════════════════════
-        let card = null;              // { el, i, only: 'instrument' in the Loop screen (its window has the rest), from }
+        let card = null;              // { el, i, only: 'instrument' from the Loop window's own drum button (the window has the rest), from }
         function openCard(i, from) {
             const again = card && card.i === i && card.from === from;
             closeCard();
@@ -4985,7 +5298,7 @@
             el.className = 'choice-card';
             el.setAttribute('role', 'dialog');
             document.body.appendChild(el);
-            card = { el, i, from, only: view === 'loop' ? 'instrument' : null };
+            card = { el, i, from, only: from === lwDrum ? 'instrument' : null };
             const holder = from.closest('[data-drum]');
             if (holder) holder.classList.add('is-open');
             buildCard();
@@ -4997,8 +5310,8 @@
             const { el, i, only } = card, inst = instOf(i), fixed = Boolean(rules && rules.instruments);
             el.setAttribute('aria-label', inst.label);
             el.innerHTML = `<div class="card-head">${picHTML(i)}<b>${only ? 'Pick an instrument' : inst.label}</b><button class="card-x" type="button" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>` +
-                (only ? '' : lineHTML(i, 'big can-write') + '<div class="card-label">Steady beat</div><div data-chips></div>' + (fixed ? '' : '<div class="card-label">Instrument</div>')) +
-                (fixed ? '' : `<div class="inst-grid">${INSTRUMENT_LIST.map(x => `<button class="inst-btn${x.id === inst.id ? ' is-on' : ''}" type="button" data-act="inst" data-i="${i}" data-id="${x.id}" aria-pressed="${x.id === inst.id}"><img src="${x.img}" alt=""><small>${x.label}</small></button>`).join('')}</div>`) +
+                (only ? '' : lineHTML(i, 'big can-write') + toneKey(inst) + '<div class="card-label">Steady beat</div><div data-chips></div>' + (fixed ? '' : '<div class="card-label">Instrument</div>')) +
+                (fixed ? '' : `<div class="inst-grid">${OFFERED.map(x => `<button class="inst-btn${x.id === inst.id ? ' is-on' : ''}" type="button" data-act="inst" data-i="${i}" data-id="${x.id}" aria-pressed="${x.id === inst.id}"><img src="${x.img}" alt=""><small>${x.label}</small></button>`).join('')}</div>`) +
                 `<div class="card-foot">${only || STUDIO || isSet(i) || !mayRecord() ? '' : '<button class="pill" type="button" data-act="playin"><span class="dot"></span>Play it in</button>'}` +
                 `${only || isSet(i) ? '' : `<button class="pill" type="button" data-act="clear" data-i="${i}" data-clear>Clear ${inst.label}</button>`}` +
                 `<button class="pill" type="button" data-act="key" data-i="${i}" title="Change the key that plays it"></button></div>`;
@@ -5203,9 +5516,10 @@
         const fingers = new Map();    // pointerId → { i, x, y } on a drum
         document.addEventListener('pointerdown', (e) => {
             if (e.button) return;
-            const pad = e.target.closest('[data-hit]');
+            // while recording, a name tab is part of its drum: a finger that lands there still plays, and no card opens
+            const pad = e.target.closest('[data-hit]') || (recording && e.target.closest('.pad-tab'));
             if (pad) {
-                const i = +pad.dataset.hit;
+                const i = +(pad.dataset.hit || pad.dataset.i);
                 fingers.set(e.pointerId, { i });
                 if (pad.hasPointerCapture && pad.hasPointerCapture(e.pointerId)) pad.releasePointerCapture(e.pointerId);
                 strike(i);
@@ -5224,7 +5538,7 @@
         window.addEventListener('pointerup', lift);
         window.addEventListener('pointercancel', lift);          // (a finger that turns out to be scrolling)
         document.addEventListener('pointerout', (e) => {          // slid off the drum
-            const f = fingers.get(e.pointerId), pad = f && e.target.closest('[data-hit]');
+            const f = fingers.get(e.pointerId), pad = f && e.target.closest('[data-hit], .pad-tab');
             if (pad && !(e.relatedTarget && pad.contains(e.relatedTarget))) lift(e);
         });
         function ripple(e, pad) {
@@ -5237,7 +5551,10 @@
 
         const ACTS = {
             light: (b) => toggleLight(+b.dataset.i),
-            card: (b) => openCard(+b.dataset.i, b),
+            card: (b) => {
+                if (b.classList.contains('pad-tab')) { if (recording) return; choose(+b.dataset.i); }
+                openCard(+b.dataset.i, b);
+            },
             choose: (b) => choose(+b.dataset.i),
             steady: (b) => setSteady(+b.dataset.i, +b.dataset.state),
             clear: (b) => clearDrum(+b.dataset.i),
@@ -5360,6 +5677,6 @@
     <!-- The Library: workspaces, links and lessons (not in the Recording Studio) -->
     <script src="lib/evm-library.js?v=1221a"></script>
     <script src="lib/evm-shelf.js?v=1221a"></script>
-    <script src="library.js?v=1223reopen"></script>
+    <script src="library.js?v=1228tones"></script>
 </body>
 </html>

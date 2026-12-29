@@ -61,6 +61,9 @@
                      read as three pairs
        tuplets       slot ranges that are tuplets, each carrying the
                      ratio between what is played and what is written
+       compound      true in 6/8, 9/8 and 12/8: long notes and rests are
+                     then written by the beat (compoundPieces). buildMap()
+                     sets it; hand it to engrave() with the rest
 
    Carrying the ticks PER SLOT rather than assuming one subdivision is
    what lets a single span mix divisions freely - a half note, then a
@@ -70,6 +73,13 @@
    Anything that cannot be written as one notehead is tied automatically,
    and a note running out of a tuplet into plain beats is split and tied
    at the boundary, so the engine never runs out of shapes.
+
+   A ONE-LINE STAFF (2026-12-29) is for an instrument with more than one
+   sound: engrave() with `staff: true` stands the notes on a percussion
+   line, each at its own height (`places`), and centres the rests on it.
+   The line itself is the page's to draw, at staffLineY(): it runs on
+   through the gaps between beats, where there is no notation. Without
+   `staff` everything is drawn as it always was.
    ===================================================================== */
 
 (function (root, factory) {
@@ -133,6 +143,12 @@
     rest8th: -0.90, rest16th: -1.00, rest32nd: -1.00
   };
 
+  /* On a one-line staff: how far the line stands above the box floor (half
+     a quarter rest hangs below it, and a note in the space underneath has
+     room), and how far a ledger line reaches past its notehead each side. */
+  var STAFF_YSS = 1.50;
+  var LEDGER_SS = 0.20;
+
   /* ---- what can be written with a single notehead, in WRITTEN ticks ----
      Inside a tuplet a note is written as the value it stands in for, so a
      triplet eighth - eight ticks long - is drawn as an eighth (twelve)
@@ -162,6 +178,28 @@
     { ticks:  3, glyph: 'rest32nd',    dots: 0, name: 'thirty-second rest' }
   ];
 
+  /* COMPOUND TIME SHOWS ITS BEATS (2026-12-27; the same spelling as Rhythm
+     Poetry's own engraver). In 6/8, 9/8 and 12/8 a note held over a beat
+     line is not written as whatever single value happens to add up - a half
+     note in 6/8 reads as 3/4 - but is cut at the beat and tied, so the
+     dotted-quarter pulse stays on the page. Whole beats taken from a beat
+     line are the exception, and gather into the notes that mean exactly
+     that: a dotted half for two, a dotted whole for four (three is a dotted
+     half tied to a dotted quarter). Rests are cut the same way. A slot map
+     asks for this with `compound: true`; simple time keeps its notes whole,
+     since a quarter leaning over the beat is how a syncopation is written
+     there. */
+  var COMPOUND_NOTES = [
+    { ticks: 144, head: 'whole', stem: false, beams: 0, dots: 1, name: 'dotted whole' },
+    { ticks: 72,  head: 'half',  stem: true,  beams: 0, dots: 1, name: 'dotted half' },
+    { ticks: 36,  head: 'black', stem: true,  beams: 0, dots: 1, name: 'dotted quarter' }
+  ];
+  var COMPOUND_RESTS = [
+    { ticks: 144, glyph: 'restWhole',   dots: 1, name: 'dotted whole rest' },
+    { ticks: 72,  glyph: 'restHalf',    dots: 1, name: 'dotted half rest' },
+    { ticks: 36,  glyph: 'restQuarter', dots: 1, name: 'dotted quarter rest' }
+  ];
+
   var TUPLET_GAP_SS = 0.22;        // clearance between the number and the beam
 
   function tupletNumHalf(SS) {
@@ -179,6 +217,18 @@
     var stemTopAt = sizeH - SS * STYLE.noteYSS - STYLE.stemSS * SS;
     return Math.max(0, Math.ceil(need - stemTopAt));
   }
+
+  /* The box a one-line staff needs, over the height the notes are sized
+     from: `below` the line for the rests, `above` for the highest place a
+     note may stand (half a staff space a step). In px; add both, and
+     notationHeadroom() where there is a tuplet, to the height drawn at. */
+  function staffRoom(sizeH, highest) {
+    var SS = staffSpace(sizeH);
+    return { below: Math.ceil(SS * (STAFF_YSS - STYLE.noteYSS)),
+             above: Math.ceil(SS * 0.5 * Math.max(0, highest || 0)) };
+  }
+  // where the line is, in px from the top of a box that high
+  function staffLineY(boxH, sizeH) { return boxH - staffSpace(sizeH || boxH) * STAFF_YSS; }
 
   function useGlyphs(table) { GLYPHS = table; }
   function setStyle(patch) { for (var k in patch) STYLE[k] = patch[k]; }
@@ -253,7 +303,8 @@
          top level however finely it is then divided, so it reads 3. */
       tuplets.push({ from: 0, to: tp.slots - 1, count: 3, inSpaceOf: 2, show: 3 });
       return { roles: roles, slotTicks: slotTicks, slotBeat: slotBeat,
-               slotSubGroup: slotSubGroup, tuplets: tuplets, beats: tp.beats };
+               slotSubGroup: slotSubGroup, tuplets: tuplets, beats: tp.beats,
+               compound: beatTicks === COMPOUND_BEAT };
     }
 
     var beats = spec.beats || [];
@@ -284,7 +335,8 @@
       roles = rolesFromFlags(flat);
     }
     return { roles: roles, slotTicks: slotTicks, slotBeat: slotBeat,
-             slotSubGroup: slotSubGroup, tuplets: tuplets, beats: beats.length };
+             slotSubGroup: slotSubGroup, tuplets: tuplets, beats: beats.length,
+             compound: beatTicks === COMPOUND_BEAT };
   }
 
   /* ---- duration maths ---- */
@@ -298,6 +350,28 @@
       if (!v) break;
       out.push(v);
       left -= v.ticks;
+    }
+    return out;
+  }
+
+  /* One note or rest of compound time, from tick `from` to `to` of a span
+     that starts on a beat, as the values it is written with (COMPOUND TIME
+     SHOWS ITS BEATS). */
+  function compoundPieces(from, to, isNote) {
+    var EPS = 0.0001, out = [], at = from, t, end, values, beats, v;
+    while (to - at > EPS) {
+      var onLine = Math.abs(at - Math.round(at / COMPOUND_BEAT) * COMPOUND_BEAT) < EPS;
+      if (onLine && to - at > COMPOUND_BEAT - EPS) {
+        beats = Math.floor((to - at) / COMPOUND_BEAT + EPS);
+        end = at + beats * COMPOUND_BEAT;
+        values = splitDuration(end - at, isNote ? COMPOUND_NOTES : COMPOUND_RESTS);
+      } else {
+        end = Math.min(to, (Math.floor(at / COMPOUND_BEAT + EPS) + 1) * COMPOUND_BEAT);
+        values = splitDuration(end - at, isNote ? NOTE_VALUES : REST_VALUES);
+      }
+      t = at;
+      for (v = 0; v < values.length; v++) { out.push({ value: values[v], tick: t }); t += values[v].ticks; }
+      at = end;
     }
     return out;
   }
@@ -390,6 +464,10 @@
         var from = Math.max(ev.from, rg.from);
         var to = Math.min(ev.to, rg.to);
         if (to - from < 0.0001) continue;
+        if (map.compound && !rg.tuplet) {
+          pieces = pieces.concat(compoundPieces(from, to, ev.type === 'note'));
+          continue;
+        }
         var at = from;
         var vals = splitDuration((to - from) * rg.ratio, table);
         for (var v = 0; v < vals.length; v++) {
@@ -491,13 +569,18 @@
 
   /**
    * Engrave one span - a beat, a run of beats, or a tuplet - as one SVG.
-   * Takes a slot map plus:
+   * Takes a slot map (all of it: `compound` too) plus:
    *
    *   slotCentres   x centre of each slot, in px, within this SVG.
    *                 Measure these off your real layout - do not compute
    *                 them from CSS you hope matches.
    *   width,height  the drawing box, in px
    *   className     extra class on the <svg>
+   *   staff         true: on a one-line staff (staffRoom, staffLineY)
+   *   places        with `staff`, one per slot: how many steps from the line
+   *                 the note sounding there stands. 0 on the line, 1 in the
+   *                 space above it, -1 in the space below, 2 on a ledger
+   *                 line above. Left out, every note is on the line
    */
   function engrave(opts) {
     if (!GLYPHS) throw new Error('RhythmNotation: call useGlyphs(...) first');
@@ -509,7 +592,8 @@
 
     var SS = staffSpace(sizeH);
     var k = SS / FONT_UNITS;
-    var noteY = boxH - SS * STYLE.noteYSS;
+    var staff = !!opts.staff;
+    var noteY = staff ? staffLineY(boxH, sizeH) : boxH - SS * STYLE.noteYSS;
     var stemW = Math.max(1.8, SS * STYLE.stemWSS);
 
     /* The notes keep their full length. It is the box that grows to hold a
@@ -532,6 +616,21 @@
       return glyphNode('augmentationDot', x, y - (g.h * k) / 2, k, 'dot');
     }
 
+    /* Each note's own height, and where its stem ends: always as far above
+       the notehead, but for a beam, which is level, so everything under one
+       reaches for the highest. Without a staff all of them are the same. */
+    var lead = null, tops = [];
+    items.forEach(function (n) {
+      if (n.kind !== 'note') return;
+      n.place = staff && opts.places ? opts.places[Math.min(Math.round(n.slot), opts.places.length - 1)] || 0 : 0;
+      n.y = noteY - n.place * 0.5 * SS;
+      n.top = Math.max(2, n.y - stemLen);
+      if (n.beamed && lead && lead.beat === n.beat) tops.push(n);
+      else { lead = n.beamed ? n : null; tops = [n]; }
+      var high = Math.min.apply(null, tops.map(function (o) { return o.top; }));
+      tops.forEach(function (o) { o.top = high; });
+    });
+
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       var x = cx[Math.min(Math.round(it.slot), cx.length - 1)];
@@ -539,11 +638,15 @@
 
       if (it.kind === 'rest') {
         var rg = GLYPHS[it.value.glyph];
-        var cyr = noteY + (REST_CENTRE[it.value.glyph] || -1) * SS;
+        /* centred on the line, but for the two blocks: a half rest sits on
+           it and a whole rest hangs from it, which is how they are told apart */
+        var cyr = !staff ? noteY + (REST_CENTRE[it.value.glyph] || -1) * SS
+          : it.value.glyph === 'restHalf' ? noteY - (rg.h * k) / 2
+          : it.value.glyph === 'restWhole' ? noteY + (rg.h * k) / 2 : noteY;
         parts.push(glyphNode(it.value.glyph, x - (rg.w * k) / 2,
                              cyr - (rg.h * k) / 2, k, 'rest'));
         for (d = 0; d < it.value.dots; d++)
-          parts.push(dotAt(x + (rg.w * k) / 2 + dotGap + d * dotGap * 1.8, cyr));
+          parts.push(dotAt(x + (rg.w * k) / 2 + dotGap + d * dotGap * 1.8, staff ? noteY - SS * 0.5 : cyr));
         continue;
       }
 
@@ -553,23 +656,32 @@
       var hg = GLYPHS[headName];
       var w = hg.w * k;
       var hx = x - w / 2;                      // notehead centred on its slot
-      parts.push(glyphNode(headName, hx, noteY - (hg.h * k) / 2, k, 'head'));
+      if (Math.abs(it.place) > 1) {            // a line of its own, for a note further off than the space
+        // short enough that two notes close together keep two lines
+        var past = Math.max(SS * 0.08, Math.min(SS * LEDGER_SS, (slotW - w) / 2 - SS * 0.07));
+        var lineH = Math.max(1.5, SS * 0.1);
+        for (d = 2; d <= Math.abs(it.place); d += 2)
+          parts.push('<rect class="ledger" x="' + nz(hx - past) + '" y="' + nz(noteY - (it.place > 0 ? d : -d) * 0.5 * SS - lineH / 2)
+                   + '" width="' + nz(w + past * 2) + '" height="' + nz(lineH) + '"/>');
+      }
+      parts.push(glyphNode(headName, hx, it.y - (hg.h * k) / 2, k, 'head'));
       it.x = x; it.headW = w;
 
       if (v.stem) {
         it.stemX = hx + w - stemW;             // up-stem on the right edge
-        parts.push('<rect class="stem" x="' + nz(it.stemX) + '" y="' + nz(stemTop)
-                 + '" width="' + nz(stemW) + '" height="' + nz(stemLen) + '"/>');
+        parts.push('<rect class="stem" x="' + nz(it.stemX) + '" y="' + nz(it.top)
+                 + '" width="' + nz(stemW) + '" height="' + nz(it.y - it.top) + '"/>');
       }
       if (v.beams > 0 && !it.beamed) {
         // a note standing on its own gets a flag; squash it if the stem is short
         var fname = v.beams >= 3 ? 'flag32ndUp' : v.beams === 2 ? 'flag16thUp' : 'flag8thUp';
-        var room = (noteY - SS * 0.35) - stemTop;
+        var room = (it.y - SS * 0.35) - it.top;
         var vs = Math.min(1, room / (GLYPHS[fname].h * k));
-        parts.push(glyphNode(fname, it.stemX, stemTop, k, 'flag', vs));
+        parts.push(glyphNode(fname, it.stemX, it.top, k, 'flag', vs));
       }
       for (d = 0; d < v.dots; d++)
-        parts.push(dotAt(x + w / 2 + dotGap + d * dotGap * 1.8, noteY - SS * 0.12));
+        // (on a staff a dot never sits on a line: it goes in the space above)
+        parts.push(dotAt(x + w / 2 + dotGap + d * dotGap * 1.8, !staff ? it.y - SS * 0.12 : it.place % 2 ? it.y : it.y - SS * 0.5));
 
       drawn.push(it);
     }
@@ -579,7 +691,8 @@
     function sub(it2) { return opts.slotSubGroup ? opts.slotSubGroup[it2.slot] : 0; }
     function flushBeams() {
       if (grp.length < 2) { grp = []; return; }
-      parts.push(beamNode(grp[0].stemX, grp[grp.length - 1].stemX + stemW, stemTop, beamT));
+      var beamY = grp[0].top;
+      parts.push(beamNode(grp[0].stemX, grp[grp.length - 1].stemX + stemW, beamY, beamT));
 
       /* Second beam only over the notes that need it, and only while they
          stay in the same sub-group - which is how six notes to a beat read
@@ -587,7 +700,7 @@
          note it belongs with. */
       var need = [], j;
       for (j = 0; j < grp.length; j++) need.push(grp[j].value.beams);
-      var y2 = stemTop + beamT + beamGap, a = 0, b;
+      var y2 = beamY + beamT + beamGap, a = 0, b;
       while (a < grp.length) {
         if (need[a] < 2) { a++; continue; }
         b = a;
@@ -613,7 +726,7 @@
     /* ---- ties ---- */
     for (var t = 0; t < drawn.length - 1; t++)
       if (drawn[t].tiedTo)
-        parts.push(tieNode(drawn[t], drawn[t + 1], noteY + SS * STYLE.tieSS, SS));
+        parts.push(tieNode(drawn[t], drawn[t + 1], drawn[t].y + SS * STYLE.tieSS, SS));
 
     /* ---- A number over every stretch that really is a tuplet, and a
        bracket only when the notes are not already gathered under a single
@@ -629,7 +742,8 @@
       });
       var bx0 = cx[Math.min(tp.from, cx.length - 1)];
       var bx1 = cx[Math.min(tp.to, cx.length - 1)];
-      parts.push(tupletNode(bx0, bx1, stemTop - (tupletNumHalf(SS) + SS * TUPLET_GAP_SS),
+      var over = inside.reduce(function (y, it3) { return it3.value.stem ? Math.min(y, it3.top) : y; }, stemTop);
+      parts.push(tupletNode(bx0, bx1, over - (tupletNumHalf(SS) + SS * TUPLET_GAP_SS),
                             SS, k, tp.show, !oneBeam));
     }
 
@@ -652,6 +766,8 @@
     plan: plan,
     minSlotWidth: minSlotWidth,
     notationHeadroom: notationHeadroom,
+    staffRoom: staffRoom,
+    staffLineY: staffLineY,
     rolesFromFlags: rolesFromFlags,
     beatSlotTuplet: beatSlotTuplet,
     staffSpace: staffSpace,

@@ -34,7 +34,9 @@
   const pause = () => new Promise(r => setTimeout(r, 0));
   const LEAD = 0.05, TAIL = 2.5, RATE = 44100;
   /* §10: Ostinato Builder's instruments → General MIDI drums (channel 10) */
-  const GM_DRUM = { bass: 36, snare: 38, hihat: 42, crash: 49, clap: 39, cowbell: 56, tambourine: 54, 'conga-high': 63, 'conga-low': 64, claves: 75, triangle: 81, guiro: 73, shaker: 82, tom: 45 };
+  /* ('instrument tone': another of its sounds, where General MIDI has a drum of its own for it) */
+  const GM_DRUM = { 'wood-blocks': 76, 'wood-blocks q': 77, castanets: 85, 'sleigh-bells': 83, 'wind-chimes': 84, vibraslap: 58, whistle: 71, 'whistle q': 72,
+    gong: 52, tabla: 64, 'tabla c': 63, 'tabla q': 62, 'tabla cq': 63, 'finger-snap': 26, ride: 51, 'ride c': 53, 'triangle q': 80, bass: 36, snare: 38, hihat: 42, crash: 49, clap: 39, cowbell: 56, tambourine: 54, 'conga-high': 63, 'conga-low': 64, claves: 75, triangle: 81, guiro: 73, shaker: 82, tom: 45 };
   /* a sound → its nearest General MIDI instrument (0-based program) */
   const GM_PROGRAM = {
     'grand-piano': 0, piano: 4, epiano: 5, harpsichord: 6, pluck: 24, marimba: 12, 'concert-marimba': 12, xylophone: 13, vibraphone: 11,
@@ -86,8 +88,9 @@
     const renders = [];
     if (parts.length) renders.push(Audio.render({ seconds, room: p.room == null ? 0.35 : p.room, rate: RATE, parts }));
     const hits = [];
-    if (!sg.beat.muted) SG.beatHits(s, e, (b, h) => hits.push({ at: at(b), i: h.i, r: h.r, g: (h.g == null ? 1 : h.g) * sg.beat.volume }));
+    if (!sg.beat.muted) SG.beatHits(s, e, (b, h) => hits.push({ at: at(b), i: h.i, r: h.r, t: h.t, g: (h.g == null ? 1 : h.g) * sg.beat.volume }));
     if (hits.length && window.VirtualInstruments) {
+      if (VirtualInstruments.ready) await VirtualInstruments.ready();   // the recorded drums, in before the offline mix is made
       const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       const off = new OAC(2, length, RATE);
       const timed = EVMCountIn.timed(off);
@@ -100,7 +103,7 @@
       kit.unlock();
       hits.forEach(x => {
         const gapMs = (x.r || 0) * spb * 1000;
-        const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(x.i, gapMs) : {}, { gain: x.g });
+        const o = Object.assign(gapMs > 0 ? kit.optionsForRepeat(x.i, gapMs) : {}, { gain: x.g, tone: x.t || '' });
         timed.soundAt(Math.max(0, x.at), () => { try { kit.play(x.i, o); } catch (err) {} });
       });
       renders.push(off.startRendering());
@@ -231,9 +234,10 @@
       // the beat, muted or not (#17: a muted beat was missing, though muted chord tracks are kept — a DAW mutes its own)
       const evs = [{ t: 0, k: 0, bytes: metaText(0x03, 'Beat · ' + (VC.app.songBeatName ? VC.app.songBeatName() : 'Ostinato Builder') + (sg.beat.muted ? ' (muted)' : '')) }];
       SG.beatHits(s, e, (b, h) => {
-        const note = GM_DRUM[h.i];
+        const own = GM_DRUM[h.i + ' ' + h.t], note = own == null ? GM_DRUM[h.i] : own;
         if (note == null) return;
-        const t0 = tick(b), vel = Math.max(1, Math.min(127, Math.round(100 * (h.g == null ? 1 : h.g) * sg.beat.volume)));
+        const soft = own == null && h.t === 'q' ? 0.6 : 1;               // a soft hit is a softer note
+        const t0 = tick(b), vel = Math.max(1, Math.min(127, Math.round(100 * soft * (h.g == null ? 1 : h.g) * sg.beat.volume)));
         evs.push({ t: t0, k: 3, bytes: [0x99, note, vel] }, { t: t0 + PPQ / 8, k: 2, bytes: [0x89, note, 0] });
         made++;
       }, true);

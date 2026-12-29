@@ -36,6 +36,8 @@ const Voices = (() => {
   const VI = window.VirtualInstruments;
 
   const sideOf = track => 'trk-' + track.id;
+  // a take from the Drum Rack is heard back as loud as the Rack played it; an ostinato as in Ostinato Builder
+  const levelsOf = track => (track.kind === 'drums' ? 'rack' : undefined);
 
   /* ---------------- live ---------------- */
   function start(ctx) {
@@ -95,12 +97,13 @@ const Voices = (() => {
         if (stopped) return;
         let kit = kits.get(track.id);
         if (!kit) {
-          kit = VI.createKit({ audioContext: timed.ctx, destination: trackGain(track, levelOf(track)) });
+          kit = VI.createKit({ audioContext: timed.ctx, destination: trackGain(track, levelOf(track)), levels: levelsOf(track) });
           kit.unlock();
           kits.set(track.id, kit);
         }
         const opts = ev.gapMs > 0 ? kit.optionsForRepeat(ev.inst, ev.gapMs) : {};
         if (ev.gain !== 1) opts.gain = ev.gain;
+        opts.tone = ev.tone;
         timed.soundAt(ev.at, () => kit.play(ev.inst, opts));
       },
       audio(track, ev) {
@@ -204,6 +207,7 @@ const Voices = (() => {
 
     const kitTracks = song.tracks.filter(t => t.events.length && (t.kind === 'ostinato' || t.kind === 'drums'));
     if (kitTracks.length) {
+      if (VI.ready) await VI.ready();   // the recorded drums: an offline mix made before they are in would have the stand-ins
       const off = new OAC(2, length, RATE);
       const timed = EVMCountIn.timed(off);
       // the kit wakes a suspended context before each hit; an offline one is
@@ -215,11 +219,12 @@ const Voices = (() => {
         const g = off.createGain();
         g.gain.value = t.level / BASE;
         g.connect(off.destination);
-        const kit = VI.createKit({ audioContext: quiet, destination: g });
+        const kit = VI.createKit({ audioContext: quiet, destination: g, levels: levelsOf(t) });
         kit.unlock();
         t.events.forEach(ev => {
           const opts = ev.gapMs > 0 ? kit.optionsForRepeat(ev.inst, ev.gapMs) : {};
           if (ev.gain !== 1) opts.gain = ev.gain;
+          opts.tone = ev.tone;
           timed.soundAt(Math.max(0, ev.at), () => kit.play(ev.inst, opts));
         });
       });

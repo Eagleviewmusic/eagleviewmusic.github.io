@@ -152,7 +152,12 @@
       const b = RR.BAR[id]; if (!b) return;
       played.add(make(b.freq * semi(a), Math.max(ctx.currentTime + 0.003, t), level || 1, kind));
     },
-    stopPlayed() { if (ctx) { played.forEach(silence); played.clear(); } },
+    stopPlayed() {
+      if (ctx) { played.forEach(silence); played.clear(); }
+      if (!(RR.Beat && RR.Beat.ticking())) RR.Sound.hushDrums();      // (Practice's drum beat goes on under a Listen that stops)
+    },
+    /* the drum beat stopped: its recorded drums don't ring on */
+    hushDrums() { if (kit && kit.hush) kit.hush(); },
     /* the beat: a short blip, higher on the first beat of the bar */
     click(t, accent, soft) {
       if (!init()) return;

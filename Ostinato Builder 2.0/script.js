@@ -52,7 +52,8 @@
   } catch (e) {}
   if (!embedded) return;
 
-  const real = window.localStorage;
+  let real = null;
+  try { real = window.localStorage; } catch (e) {}   // refused altogether: every read below answers null
   const writes = new Map();             // key -> value, or null once removed
   const layer = {
     getItem(k) {
@@ -171,8 +172,37 @@
   function makeBeat(slots, cells) {
     return {
       slots: slots,
-      cells: Array.from({ length: slots }, (_, i) => !!(cells && cells[i]))
+      cells: Array.from({ length: slots }, (_, i) => cellFrom(cells && cells[i]))
     };
+  }
+
+  /* HARD AND SOFT, AND THE TABLA'S FOUR (2026-12-29)
+     A cell is false (nothing starts here), true (the instrument's plain
+     sound, hard) or the number of another of its sounds: 2 soft, and on
+     the tabla 2 Na, 3 Te, 4 Tun beside the plain Ghe. A piece from before
+     has only true and false, and reads, saves and keys as it always did;
+     a copy of the app from before reads a number as true, the hard sound.
+
+     Which sounds an instrument has, what they are called and where each
+     stands on the staff is the kit's to say (TONES in
+     virtual-instruments.js), so the number is only the place in that
+     list. An instrument with fewer sounds plays its last for a number
+     past them, and the number stays: a tabla's line tried on the snare
+     and put back is the same line. */
+  const CELL_MAX = 4;
+  function cellFrom(c) { return Number.isInteger(c) && c > 1 && c <= CELL_MAX ? c : !!c; }
+
+  const PLAIN_TONE = [{ key: '', name: '', place: 0 }];     // (an older kit file, still in a browser's cache)
+  function tonesFor(instrument) { return VI.tonesOf ? VI.tonesOf(instrument) : PLAIN_TONE; }
+  function toneOf(instrument, cell) {
+    const tones = tonesFor(instrument);
+    return tones[Math.min(Number(cell) || 1, tones.length) - 1];
+  }
+
+  /* The sounds a new shape keeps from the one before it (resolveCell
+     answers in plain on and off): a note still there sounds as it did. */
+  function keepTones(cells, was) {
+    return cells.map((on, i) => on ? (on !== true ? on : was[i] || true) : false);
   }
 
   /* Spell a track's rhythm as a string, one character per slot, beats
@@ -327,7 +357,7 @@
       const b = track.beats[i];
       if (allowed.indexOf(b.slots) === -1) {
         b.slots = plain;
-        b.cells = Array.from({ length: plain }, (_, k) => !!b.cells[k]);
+        b.cells = Array.from({ length: plain }, (_, k) => cellFrom(b.cells[k]));
       }
     }
   }
@@ -385,7 +415,8 @@
     for (let i = 0; i < oldSlots; i++) {
       if (!cells[i]) continue;
       const j = Math.round((i / oldSlots) * newSlots);
-      if (j >= 0 && j < newSlots) out[j] = true;
+      // (two notes landing on one: a hard one is the one that stays)
+      if (j >= 0 && j < newSlots && out[j] !== true) out[j] = cells[i];
     }
     return out;
   }
@@ -486,7 +517,41 @@
       beats.push({ slots: slots, roles: rolesToNotation(colours.slice(at, at + slots)) });
       at += slots;
     }
-    return RN.buildMap({ compound: isCompound(), beats: beats });
+    const map = RN.buildMap({ compound: isCompound(), beats: beats });
+    map.places = groupPlaces(track, group, colours);
+    return map;
+  }
+
+  /* How high on the staff the note sounding in each slot stands, in steps
+     from the line: hard on it, soft in the space above (toneOf). A slot
+     the note is held through has the note's own height, for the notes a
+     long one is written in. */
+  function groupPlaces(track, group, colours) {
+    const out = [];
+    let place = 0;
+    for (let b = group.start; b <= group.end; b++) {
+      track.beats[b].cells.forEach(cell => {
+        if (colours[out.length] === 'active') place = toneOf(track.instrument, cell).place;
+        out.push(place);
+      });
+    }
+    return out;
+  }
+
+  /* The highest a note may stand in any line of the piece: the staff
+     leaves room for it whether or not one is there yet, so the page does
+     not jump when the first soft note is written. Where none can be written
+     (a pane of the Music Stand, a lesson with its rhythm fixed) there is
+     only the room the notes there need, and the score is that much bigger. */
+  function highestPlace() {
+    const mayCome = layout.tones !== false && rhythmEditable()
+      && (!EMBEDDED || document.body.classList.contains('editing'));
+    return song.tracks.reduce((high, track) => {
+      const tones = tonesFor(track.instrument);
+      return tones.reduce((h, tone, i) => (mayCome || i === 0
+        || track.beats.some(b => b.cells.some(c => c && toneOf(track.instrument, c) === tone)))
+        ? Math.max(h, tone.place) : h, high);
+    }, 0);
   }
 
 
@@ -788,7 +853,7 @@
     const keyBeats = (list, bars) => {
       const want = bars * perBar;
       const beats = list.map((b, i) => (i < want && allowed.indexOf(b.slots) === -1)
-        ? { slots: plain, cells: Array.from({ length: plain }, (_, k) => !!b.cells[k]) }
+        ? { slots: plain, cells: Array.from({ length: plain }, (_, k) => cellFrom(b.cells[k])) }
         : { slots: b.slots, cells: b.cells.slice() });
       while (beats.length) {
         const last = beats[beats.length - 1];
@@ -845,28 +910,247 @@
     return lib;
   }
 
+  /* ------------------------------------------------------------------
+     WHEN THE BROWSER CANNOT KEEP IT (2026-12-27, bug 15)
+
+     Whatever is opened goes through the library on its way to the screen,
+     so a browser with no room left could not open a lesson at all: its
+     music was dropped, and the student's own last ostinato appeared under
+     the lesson's name. Now what could not be stored is held here instead,
+     and getStoredLibrary() reads it as though it had been.
+
+     Only what a link brings (a lesson's exercises, a shared ostinato) and
+     the sandbox are held on a FULL browser. Work of the person's own that
+     could not be saved must not turn up in the Library as if it had been:
+     it is stored or it is not (keepInLibrary), and the app says which
+     (NOT SAVED). A browser that stores nothing at all (BLOCKED) has
+     everything held: there is nowhere else for it to be, and without that
+     a student there could not even open their own backup file. It is said
+     when the app opens, and again with everything they ask it to keep
+     (sayHeld).
+
+     The held work is written to this tab's sessionStorage too, which has
+     room of its own, so a reload keeps it. Closing the tab loses it, and
+     the app says so (notKeptWords) — and, once the person has changed any
+     of it (`mine`), the browser asks before the tab closes. The first save
+     that fits writes it all to the library, and lets it go.
+     ------------------------------------------------------------------ */
+  const HELD_KEY = 'ostinato_builder_held_v1';
+
+  const STORAGE_BLOCKED = (() => {
+    try {
+      localStorage.setItem('ostinato_builder_probe', '1');
+      localStorage.removeItem('ostinato_builder_probe');
+      return false;
+    } catch (e) {
+      // refused with nothing in it is a browser that stores nothing; with something in it, a full one
+      try { return localStorage.length === 0; } catch (e2) { return true; }
+    }
+  })();
+
+  let held = null;          // { lib: { id: record, or null once deleted }, sources: { id: record }, mine: { id: true, once the person changed it } }
+  let heldSafe = true;      // a reload of this tab would find it again
+  let saidNotKept = false;
+
+  function heldWork() {
+    if (held) return held;
+    held = { lib: {}, sources: {}, mine: {} };
+    if (EMBEDDED) return held;      // a guest writes to memory as it is, and shares the tab's sessionStorage
+    try {
+      const was = JSON.parse(sessionStorage.getItem(HELD_KEY) || 'null');
+      if (was && was.lib && was.sources) held = { lib: was.lib, sources: was.sources, mine: was.mine || {} };
+    } catch (e) {}
+    return held;
+  }
+
+  function keepHeldWork() {
+    const h = heldWork();
+    const none = !Object.keys(h.lib).length && !Object.keys(h.sources).length;
+    heldSafe = none;
+    if (EMBEDDED) return;
+    try {
+      if (none) sessionStorage.removeItem(HELD_KEY);
+      else sessionStorage.setItem(HELD_KEY, JSON.stringify(h));
+      heldSafe = true;
+    } catch (e) {}
+  }
+
+  // → the library as it can still be stored: the same, with what is held as it was (or not there)
+  function holdWork(lib) {
+    const h = heldWork();
+    let there = {};
+    try { there = JSON.parse(localStorage.getItem(LIBRARY_KEY) || '{}') || {}; } catch (e) {}
+    Object.keys(lib).forEach(id => {
+      const rec = lib[id];
+      if (!rec || !(STORAGE_BLOCKED || isReservedId(id) || rec.received)) return;
+      const text = JSON.stringify(rec);
+      if (text !== JSON.stringify(there[id])) h.lib[id] = JSON.parse(text);
+    });
+    Object.keys(h.lib).forEach(id => { if (!lib[id]) { delete h.lib[id]; delete h.mine[id]; } });
+    // with nothing stored the starters come back at every read, so a deleted one has to be remembered
+    if (STORAGE_BLOCKED) Object.keys(DEFAULT_SONGS).forEach(id => { if (!lib[id]) h.lib[id] = null; });
+    keepHeldWork();
+    return withoutHeld(lib, there);
+  }
+
+  // the same library, with what is held as it is stored (or not there)
+  function withoutHeld(lib, there) {
+    const rest = Object.assign({}, lib);
+    Object.keys(heldWork().lib).forEach(id => { if (there[id]) rest[id] = there[id]; else delete rest[id]; });
+    return rest;
+  }
+
+  // `lib` is stored, and what was held with it
+  function letGoOfHeld(lib) {
+    if (!Object.keys(heldWork().lib).length) return;
+    if (heldWork().lib[song.id]) noteBase(lib[song.id]);      // (this tab's doing, not ANOTHER TAB's)
+    heldWork().lib = {};
+    heldWork().mine = {};
+    keepHeldWork();
+    closeNotice(SANDBOX_ID);
+    saidSandboxNotKept = false;
+  }
+
+  // something the person has written is nowhere but in this tab
+  function workOnlyHere() {
+    const h = heldWork();
+    return Object.keys(h.mine).some(id => h.lib[id]);
+  }
+
+  function notKeptWords() {
+    return STORAGE_BLOCKED
+      ? 'This browser does not let the app save, so your work will be gone when you close this page.'
+      : 'This browser is full, so your work will be gone when you close this page.';
+  }
+
+  /* While a teacher previews a lesson, the library is the lesson's copies,
+     in memory: nothing reads or writes the real one (PREVIEW AS A STUDENT). */
+  let previewLib = null;
+
   function getStoredLibrary() {
+    if (previewLib) return JSON.parse(JSON.stringify(previewLib));
+    return readLibrary();
+  }
+
+  function readLibrary() {
     let lib = null;
     try {
       const raw = localStorage.getItem(LIBRARY_KEY);
       if (raw) lib = JSON.parse(raw);
     } catch (e) {
-      console.error('Could not read the library:', e);
+      if (!STORAGE_BLOCKED) console.error('Could not read the library:', e);
     }
     if (!lib || typeof lib !== 'object' || !Object.keys(lib).length) {
       lib = defaultLibrary();
-      saveStoredLibrary(lib);
+      writeLibrary(lib);       // (the starters: if they do not fit, they are made again next time)
     }
+    const kept = heldWork().lib;
+    Object.keys(kept).forEach(id => { if (kept[id]) lib[id] = JSON.parse(JSON.stringify(kept[id])); else delete lib[id]; });
     return lib;
   }
 
-  function saveStoredLibrary(lib) {
+  function writeLibrary(lib) {
     try {
       localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
+      return true;
     } catch (e) {
-      console.error('Could not save the library:', e);
-      toast('There was no room to save — the browser storage is full');
+      if (!STORAGE_BLOCKED) console.error('Could not save the library:', e);
+      return false;
     }
+  }
+
+  /* → true when what was being saved is stored; what could not be is held
+     for this tab (above). `quiet`: the caller says so itself. */
+  function saveStoredLibrary(lib, quiet) {
+    if (previewLib) { previewLib = JSON.parse(JSON.stringify(lib)); return true; }
+    return storeLibrary(lib, quiet);
+  }
+
+  function storeLibrary(lib, quiet) {
+    let kept = writeLibrary(lib);
+    if (kept) {
+      letGoOfHeld(lib);
+    } else {
+      const before = JSON.stringify(heldWork().lib);
+      const rest = holdWork(lib);
+      /* The person's own work must not go unsaved because a lesson held
+         beside it does not fit: it is stored without the lesson. */
+      const restKept = !STORAGE_BLOCKED && writeLibrary(rest);
+      kept = restKept && JSON.stringify(heldWork().lib) === before;
+      /* In a lesson the strip above the score says so for as long as it is
+         true (updateNotKept), so one message is enough. A browser that
+         stores nothing is told of once, too. */
+      if (!kept && !quiet && STORAGE_BLOCKED) sayHeld(false);
+      else if (!kept && !quiet && !(saidNotKept && lessonMeta)) {
+        saidNotKept = true;
+        toast('There was no room to save — the browser storage is full');
+      }
+    }
+    updateNotKept();
+    return kept;
+  }
+
+  /* A browser that stores nothing: said once, in a message that stays, and
+     again when somebody asks for something to be kept. In a lesson the
+     strip above the score goes on saying it (updateNotKept). */
+  function sayHeld(asked, lesson) {
+    if (saidNotKept && !asked) return;
+    saidNotKept = true;
+    if (lesson || lessonMeta) toast(notKeptWords(), 7000);
+    else notice(notKeptWords(), 'held');
+  }
+
+  // work of the person's own that is nowhere but in this tab: closing it asks
+  function heldIsMine(id) {
+    heldWork().mine[id] = true;
+    keepHeldWork();
+  }
+
+  /* The person's own work: stored, or left as it was — not held, which
+     would put it in the Library as if it had been saved. What is held beside
+     it (a lesson, the sandbox) may be all that does not fit, so it is tried
+     without that as well.
+     → true when it is stored, false when there was no room; 'held' in a
+     browser that stores nothing, which the caller has to say (sayHeld). */
+  function keepInLibrary(lib) {
+    if (previewLib) return false;           // (nothing of a preview's is the person's own)
+    let kept = writeLibrary(lib);
+    if (kept) letGoOfHeld(lib);
+    else if (STORAGE_BLOCKED) {
+      holdWork(lib);
+      kept = 'held';
+    } else if (Object.keys(heldWork().lib).length) {
+      let there = {};
+      try { there = JSON.parse(localStorage.getItem(LIBRARY_KEY) || '{}') || {}; } catch (e) {}
+      kept = writeLibrary(withoutHeld(lib, there));
+    }
+    updateNotKept();
+    return kept;
+  }
+
+  /* ---- NOT SAVED (2026-12-27, bug 6) ------------------------------
+     Nothing says "saved", "created" or "added" unless it was stored. What
+     there was no room for is said in a message that stays until it is closed
+     or no longer true (notice), and the person is still where they were,
+     with their work on the screen. */
+  const quoted = name => '\u201c' + name + '\u201d';
+  // `verb`: save, make. `then`: what that means for the person
+  function noRoomTo(verb, name, then) {
+    return 'There was no room to ' + verb + ' ' + name + ' \u2014 the browser storage is full. '
+      + then + ' To make room, delete something from your library.';
+  }
+  // where somebody is, when what they asked for could not be stored
+  function stillHereWords() {
+    return 'You are still in ' + (isSandbox(song.id) ? 'your sandbox' : quoted(song.title || 'Untitled ostinato'))
+      + ', with everything on your screen as it was.';
+  }
+
+  // a lesson's work held rather than stored: said in its strip, for as long as it is so
+  function updateNotKept() {
+    const el = document.getElementById('task-strip-warn');
+    if (!el) return;
+    el.hidden = !(lessonMeta && !previewing && lessonMeta.songIds.some(id => heldWork().lib[id]));
+    if (!el.hidden) el.textContent = notKeptWords();
   }
 
   /* The user's own work first, newest at the top; the starters keep the
@@ -937,6 +1221,7 @@
       delete t.sections;
     });
     queuedSection = -1;
+    rebarred = null;          // another piece: its bars are its own (changeMeter)
   }
 
   /* ------------------------------------------------------------------
@@ -974,26 +1259,344 @@
     return JSON.stringify(value === undefined ? null : value);
   }
 
+  /* What a save compares: the music, as rawSongKey reads it — so a piece
+     that was only drawn, played or looked through (which fills its beats
+     out, conformTrack) has not changed. */
   function stateFingerprint() {
     if (!song.id) return null;
-    const snap = snapshot();
-    delete snap.id;
-    delete snap.title;
     // the build rules are part of the piece (A PIECE'S OWN LAYOUT)
-    return stableStringify(snap) + '|' + stableStringify(layout);
+    return rawSongKey(snapshot()) + '|' + stableStringify(layout);
   }
-  function markSaved() { savedFingerprint = stateFingerprint(); }
+  /* Dots, EASY, numbers and syllables are kept with the piece as well, and
+     are worth a save, but are not a change to it (pieceLayoutKey). */
+  let savedShow = '';
+  function showOnScreen() {
+    return (lessonMeta || EMBEDDED) ? '' : stableStringify(layoutSnapshot().show);
+  }
+  function markSaved(print) {
+    savedFingerprint = print || stateFingerprint();
+    savedShow = showOnScreen();
+  }
 
   function autoSaveOffered() {
     return !EMBEDDED && !lessonMeta && !!song.id && !isSandbox(song.id);
   }
-  function autoSaveOn() { return !autoSaveOffered() || (autoSave && !openedReceived); }
+  function autoSaveWanted() { return !autoSaveOffered() || (autoSave && !openedReceived); }
+  /* The last save of it did not fit (NOT SAVED): the button says Not saving
+     and leaving asks, for as long as that is so. Every change tries again. */
+  let saveFailed = false;
+  function autoSaveOn() { return autoSaveWanted() && !(saveFailed && autoSaveOffered()); }
+
+  /* AUTO-SAVE THROUGH A RELOAD (2026-12-27, bug 3 — Song Writer's way). An
+     ostinato of the person's own opens with auto-save off, and a reload
+     opened the one on screen again like any other: what was changed after
+     it was not saved. So this tab alone (sessionStorage) remembers the one
+     it was saving, and a RELOAD of it — or the browser waking a tab it had
+     put to sleep — goes on saving. A copy of the tab, a second tab, another
+     ostinato and one opened from the Library do not. `leaving` is written
+     as the page goes: a tab copied while it is open copies the note without
+     it. */
+  const TAB_SAVES_KEY = 'ostinato_builder_tab_autosave_v1';
+  function noteTabSaves(leaving) {
+    if (EMBEDDED || previewing) return;       // (after a reload, a preview is over: BEFORE THE PREVIEW)
+    try {
+      if (autoSaveOffered() && autoSaveOn()) {
+        sessionStorage.setItem(TAB_SAVES_KEY, JSON.stringify({ id: song.id, leaving: !!leaving }));
+      } else sessionStorage.removeItem(TAB_SAVES_KEY);
+    } catch (e) { /* storage blocked: auto-save is off after a reload, as before */ }
+  }
+  const tabReloaded = (() => {
+    const nav = window.performance && performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    return !!document.wasDiscarded || !!(nav && nav.type === 'reload');
+  })();
+  // the ostinato this tab was saving when it was reloaded, or null (read before the note is written again)
+  const wasSaving = (() => {
+    let was = null;
+    try { was = EMBEDDED ? null : JSON.parse(sessionStorage.getItem(TAB_SAVES_KEY) || 'null'); } catch (e) {}
+    return was && tabReloaded && (was.leaving || document.wasDiscarded) ? was.id : null;
+  })();
 
   function hasUnsavedChanges() {
     if (autoSaveOn() || savedFingerprint === null) return false;
     return stateFingerprint() !== savedFingerprint;
   }
 
+  /* LEAVING WITH CHANGES THAT ARE NOT SAVED (2026-12-27, bug 1): before the
+     ostinato on screen makes way for something else, ask, as Reopen does —
+     Song Writer's question. Closing or reloading the page asks too, in the
+     browser's own words (beforeunload, below). `wholePage`: the page itself
+     is going, so in a preview it is the ostinato waiting behind it that
+     would be lost. */
+  function okToLeave(where, wholePage) {
+    const behind = wholePage && previewing;
+    if (behind ? !previewBack.unsaved : !hasUnsavedChanges()) return true;
+    const title = (behind ? previewBack.song.title : song.title) || 'this ostinato';
+    const shared = behind ? previewBack.screen.openedReceived : openedReceived;
+    const full = behind ? previewBack.screen.saveFailed : saveFailed;
+    return askOverMusic('Leave ' + quoted(title) + ' without saving your changes?\n\n'
+      + (full ? 'This browser has no room left' : 'Auto-save is off' + (shared ? ' (it is a shared ostinato)' : ''))
+      + ', so the changes you have made since opening it are not saved. '
+      + 'OK ' + where + ' and leaves them behind. Cancel stays here'
+      + (full ? '.' : ' \u2014 then Save as\u2026 (or turn auto-save on) to keep them.'));
+  }
+
+  /* ------------------------------------------------------------------
+     ANOTHER TAB (2026-12-27, bug 2 — Song Writer's way)
+
+     The same ostinato can be open in two tabs. Every save writes the one on
+     screen, and a tab also saves on its way out, so a tab left behind used
+     to write its older copy over the newer one when it was closed or
+     switched away from, without a word: the other tab's work gone, a
+     deleted ostinato back again.
+
+     Now a tab with nothing new on it never writes. And it remembers the
+     stored copy of the ostinato on screen as it last read or wrote it (the
+     BASE), and looks before it writes. If the stored copy has changed since
+     (another tab saved, renamed or deleted it):
+     • with nothing new on screen here, the tab catches up: it shows the
+       newer copy (or, if it was deleted there, the sandbox), and says so;
+     • with changes here too, both are kept: this tab's work is saved as a
+       copy, “Title (copy)”, and the ostinato keeps the other tab's version;
+     • deleted there but changed here: written again — there is nothing
+       newer to keep.
+     A tab hears of the other's saves at once (the `storage` event) and
+     catches up then, or when it is next looked at (a hidden tab waits). A
+     tab with changes of its own not yet saved (auto-save off, a word being
+     typed) is never caught up: its changes stay on the page, and it says
+     why once. The same goes for the sandbox and a lesson's exercises. Never
+     in the Music Stand or a Preview (nothing there is stored).
+     Only the music, its settings and its name count: its dates or header
+     moving alone is not a change.
+
+     A backup that is restored (bug 8) and a book from the Teacher Library
+     change what is stored in the same way, and take the same path.
+
+     AT THE SAME MOMENT. The browser needs a few thousandths of a second to
+     show one tab what another has stored. Two tabs that save within that
+     time do not see each other, and the second one's library, which is all
+     of it in one block, goes over the first one's. The first can tell. A
+     change is stored AUTOSAVE_MS after it is made, so a library from another
+     tab that comes sooner than that after this tab's own holds nothing this
+     tab has just stored:
+     • the other tab's version of this ostinato is there now: this tab's
+       work was written over by someone who had not seen it (`overwritten`),
+       so it counts as new, and both are kept;
+     • what was there before this tab saved is back: the other tab saved
+       another ostinato, from a library without this one's change. Nothing is
+       in doubt, so it is put back beside the other tab's, without a copy or
+       a word (`justSaved`, putBack).
+     ------------------------------------------------------------------ */
+  let baseRaw;              // the stored record as this tab last read or wrote it (JSON; null: none stored; undefined: not known yet)
+  let toldRaw;              // the stored copy this tab has said it is keeping its own changes over (said once)
+  let toldBy = 'tab';       // …and what had changed it
+  const CHANGED_BY = {
+    tab:    { changed: 'was changed in another tab', gone: 'was deleted in another tab', too: 'was changed in another tab too', theirs: 'the other tab\u2019s' },
+    backup: { changed: 'was newer in that file', gone: 'was deleted', too: 'was newer in that file', theirs: 'the newer version' },
+    shelf:  { changed: 'was updated by your teacher', gone: 'has left your library', too: 'was updated by your teacher', theirs: 'your teacher\u2019s' }
+  };
+  let savedHereAt = 0;      // when this tab last stored the ostinato on screen
+  let overwritten = false;  // …and another tab has stored its own over that without having seen it (the `storage` event)
+  function noteBase(rec) { baseRaw = rec ? JSON.stringify(rec) : null; toldRaw = undefined; overwritten = false; }
+  const storedKey = rec => rawSongKey(rec) + '|' + pieceLayoutKey(rec) + '|' + (rec.title || '');
+
+  /* What this tab stored in the last moment: { id, raw, at, over: what was
+     there before, as JSON, or null where there was nothing }. */
+  let justSaved = [];
+  function noteStored(rec, over) {
+    const now = Date.now(), raw = JSON.stringify(rec), before = over ? JSON.stringify(over) : null;
+    justSaved = justSaved.filter(s => now - s.at < AUTOSAVE_MS);
+    const was = justSaved.find(s => s.id === rec.id);
+    if (was) { was.over.push(was.raw, before); was.raw = raw; was.at = now; }
+    else justSaved.push({ id: rec.id, raw: raw, at: now, over: [before] });
+  }
+  function putBack() {
+    const now = Date.now(), lib = peekLibrary();
+    if (!lib || STORAGE_BLOCKED) return;
+    const lost = justSaved.filter(s => {
+      const there = lib[s.id] ? JSON.stringify(lib[s.id]) : null;
+      return now - s.at < AUTOSAVE_MS && !heldWork().lib[s.id] && there !== s.raw && s.over.indexOf(there) !== -1;
+    });
+    if (!lost.length) return;
+    const whole = getStoredLibrary();
+    lost.forEach(s => { whole[s.id] = JSON.parse(s.raw); });
+    if (previewLib || keepInLibrary(whole)) return;
+    // no room for it any more: it is a change like any other that is not stored
+    lost.filter(s => s.id === song.id).forEach(s => {
+      baseRaw = lib[s.id] ? JSON.stringify(lib[s.id]) : null;
+      savedFingerprint = '';
+      scheduleAutosave();
+    });
+  }
+
+  /* The library as it is stored, for a look: nothing written, and what this
+     tab holds left out. Null while there is none (another tab's reset,
+     between its writes). In a browser that stores nothing, what this tab
+     holds is the stored copy: a backup can still change it. */
+  function peekLibrary() {
+    if (STORAGE_BLOCKED) return readLibrary();
+    let lib = null;
+    try { lib = JSON.parse(localStorage.getItem(LIBRARY_KEY) || 'null'); } catch (e) { return null; }
+    return lib && typeof lib === 'object' && Object.keys(lib).length ? lib : null;
+  }
+  // the stored copy of one ostinato; `lib` is getStoredLibrary()'s, which has the held one instead
+  function storedCopy(lib, id) {
+    return (heldWork().lib[id] && !STORAGE_BLOCKED ? (peekLibrary() || {})[id] : lib[id]) || null;
+  }
+  function changedElsewhere(rec) {
+    if (baseRaw === undefined || EMBEDDED || previewing) return false;
+    const raw = rec ? JSON.stringify(rec) : null;
+    if (raw === baseRaw) return false;
+    if (raw === null || baseRaw === null) return true;
+    if (storedKey(rec) !== storedKey(JSON.parse(baseRaw))) return true;
+    baseRaw = raw;            // only its dates or its header moved: the same piece
+    return false;
+  }
+  const typingAWord = () => !!wordEdit && cleanWord(wordEdit.draft || '') !== wordEdit.shown;
+  // what is on screen is not what this tab last read or stored
+  const hasNewMusic = () => overwritten || stateFingerprint() !== savedFingerprint || waitingForRoom();
+  // held here until it can be stored: tried again at every save
+  const waitingForRoom = () => !STORAGE_BLOCKED && !!heldWork().mine[song.id];
+  const nameOnScreen = () => isSandbox(song.id) ? 'Your sandbox' : quoted(song.title || 'This ostinato');
+
+  function refreshOpenList() {
+    if (librarySheet && librarySheet.classList.contains('open')) renderLibraryList();
+  }
+
+  /* The ostinato on screen was changed somewhere else: show that version
+     (see above). `by`: 'tab', 'backup' or 'shelf'. → true when it said so. */
+  function catchUp(by) {
+    if (!song.id || EMBEDDED || previewing || baseRaw === undefined) return false;
+    if (document.hidden) return false;        // a hidden tab catches up when it is next looked at
+    const lib = peekLibrary();
+    if (!lib) return false;
+    const rec = lib[song.id] || null;
+    if (!changedElsewhere(rec)) return false;
+    const how = CHANGED_BY[by] || CHANGED_BY.tab;
+    const name = nameOnScreen();
+    if (hasNewMusic() || typingAWord()) {
+      const raw = rec ? JSON.stringify(rec) : null;
+      const told = toldRaw === raw;
+      toldRaw = raw;
+      if (!told) toldBy = CHANGED_BY[by] ? by : 'tab';
+      // saving itself: the save keeps both, and says so
+      if (hasNewMusic() && autoSaveOn()) return saveCurrentSong() === 'copied';
+      if (told) return false;
+      toast(name + ' ' + (rec ? how.changed : how.gone) + '. This tab has changes of its own, so they stay here \u2014 '
+        + (openedReceived ? 'Save my copy keeps them.'
+          : rec ? 'saving them makes a copy, so nothing is lost.' : 'saving them keeps the ostinato.'), 9000);
+      return true;
+    }
+    if (!rec) {
+      /* A lesson has nowhere else to go: the exercise stays on the page, and
+         is kept again once something is written in it. */
+      if (lessonMeta) return false;
+      const sandbox = isSandbox(song.id);
+      song.id = null;            // so the autosave cannot put it back
+      openSong(ensureSandbox());
+      refreshOpenList();
+      toast(sandbox ? 'Your sandbox was cleared in another tab.'
+        : name + ' ' + how.gone + ', so this tab has gone to your sandbox.', 7000);
+      return true;
+    }
+    if (rawSongKey(rec) === rawSongKey(snapshot())
+        && (lessonMeta || !rec.layout || pieceLayoutKey(rec) === stableStringify(layout))) {
+      // the same music: at most a new name
+      noteBase(rec);
+      const title = normalizeSong(rec).title;
+      const renamed = !isSandbox(song.id) && title !== song.title;
+      if (renamed) {
+        song.title = title;
+        updateSongChip();
+        toast('Renamed ' + quoted(title) + (by === 'tab' || !by ? ' in another tab' : ''));
+      }
+      refreshOpenList();
+      return renamed;
+    }
+    const section = song.section;
+    openSong(song.id, { autoSave: autoSave });
+    if (section < sectionCount()) showSection(section);
+    refreshOpenList();
+    toast(name + ' ' + how.changed + (by === 'backup' ? ', so you now see the newest version.' : ', so this tab now shows the newest version.'), 7000);
+    return true;
+  }
+
+  /* Changed here and somewhere else: this tab's work becomes a copy, and
+     the tab carries on in it (nothing is drawn again — a save can be in the
+     middle of an edit). In a lesson the copy is one more of its exercises.
+     → 'copied', or false when there was no room for it. */
+  function keepBoth(lib) {
+    const from = song.id;
+    const sandbox = isSandbox(from);
+    const was = song.title || 'Untitled ostinato';
+    const title = sandbox ? SANDBOX_TITLE + ' (copy)' : was.slice(0, 53) + ' (copy)';
+    const id = lessonMeta ? from + '_' + Date.now().toString(36) : newSongId();   // (lesson_…: out of a link's way, isReservedId)
+    const now = Date.now();
+    const record = Object.assign(snapshot(), { id: id, title: title, isCustom: true, createdAt: now, updatedAt: now });
+    if (!lessonMeta) record.layout = layoutSnapshot();
+    if (!lessonMeta && !sandbox) record.derivedFrom = from;
+    const theirs = storedCopy(lib, from);
+    if (theirs) lib[from] = theirs; else delete lib[from];
+    lib[id] = record;
+    if (lessonMeta) saveStoredLibrary(lib, true);
+    else if (!keepInLibrary(lib)) return false;
+    if (heldWork().lib[id]) heldIsMine(id);
+    // what was held of it is in the copy now
+    if (heldWork().lib[from] && !STORAGE_BLOCKED) { delete heldWork().lib[from]; delete heldWork().mine[from]; keepHeldWork(); }
+    if (!lessonMeta && !sandbox) boxesPlaceNew(id, from, true);
+    if (lessonMeta) lessonMeta.songIds.push(id);
+    song.id = id;
+    song.title = title;
+    openedReceived = false;
+    openedBook = '';
+    autoSave = true;
+    saveFailed = false;
+    const how = CHANGED_BY[toldRaw === undefined ? 'tab' : toldBy];
+    rememberActiveSong();
+    if (lessonMeta) rememberOpenLesson(id);
+    noteBase(storedCopy(getStoredLibrary(), id));
+    if (!heldWork().lib[id]) noteStored(record, null);
+    markSaved();
+    updateSongChip();
+    updateNotKept();
+    refreshOpenList();
+    toast(sandbox
+      ? 'Your sandbox ' + how.too + '. So nothing is lost, your changes here are saved in your library as ' + quoted(title) + '.'
+      : quoted(was) + ' ' + how.too + '. So nothing is lost, your changes here are saved as ' + quoted(title)
+        + ', and ' + quoted(was) + ' keeps ' + how.theirs + '.', 10000);
+    if (STORAGE_BLOCKED && !lessonMeta) sayHeld(true);
+    return 'copied';
+  }
+
+  /* The person's own work did not fit. The button says so, the changes stay
+     on the screen, leaving asks, and the next change tries again (bug 6).
+     Said once, and again when they ask for it by the button. */
+  function saveRefused(asked) {
+    const again = saveFailed && !asked;
+    saveFailed = true;
+    updateAutoSaveToggle();
+    if (again) return false;
+    refreshOpenList();
+    notice(noRoomTo('save', quoted(song.title || 'Untitled ostinato'),
+      'Your changes are still on the screen, but they will be gone when you close this page.'), song.id);
+    return false;
+  }
+
+  // …and there is nothing left of it: saved after all, or changed back
+  function saveNoLongerRefused() {
+    closeNotice(song.id);
+    saidSandboxNotKept = false;
+    if (!saveFailed) return;
+    saveFailed = false;
+    updateAutoSaveToggle();
+    refreshOpenList();
+  }
+
+  // the sandbox could not be stored: said once, until it can be again (a lesson's strip says it all the time)
+  let saidSandboxNotKept = false;
+
+  /* → true once what is on screen is stored, 'copied' when it went into a
+     copy (ANOTHER TAB), 'held' when only this tab has it, false when there
+     was no room for it; undefined when there was nothing to do. */
   function saveCurrentSong(force) {
     if (!song.id) return;
     /* Auto-save off: the edit stays on screen and nowhere else. Every
@@ -1002,13 +1605,35 @@
        `force === true`, not merely truthy: this function is handed
        straight to timers and listeners, whose argument would otherwise
        force a save the user has switched off. */
-    if (force !== true && !autoSaveOn()) return;
+    if (force !== true && !autoSaveWanted()) return;
     const lib = getStoredLibrary();
     const existing = lib[song.id];
     /* A shared ostinato stays exactly as it was sent — that is what lets
        a student always go back to it. Their changes become theirs only
        through Save my copy (Save as…). */
     if (existing && existing.received) return;
+    /* ANOTHER TAB: never an older copy over a newer one, and nothing at all
+       from a tab with nothing new on it. */
+    const theirs = storedCopy(lib, song.id);
+    const print = stateFingerprint();
+    const heldHere = waitingForRoom();
+    const changed = !existing || print !== savedFingerprint;
+    if (changedElsewhere(theirs)) {
+      if (print === savedFingerprint && !heldHere && !overwritten) { setTimeout(catchUp, 0); return; }
+      if (theirs) {
+        const both = keepBoth(lib);
+        if (both) return both;
+        if (!isSandbox(song.id)) return saveRefused(force === true);
+        // the sandbox: no room for the copy, so this tab holds it, and the other tab's stays stored
+        heldWork().lib[song.id] = Object.assign(snapshot(), { isCustom: true, createdAt: Date.now(), updatedAt: Date.now(), layout: layoutSnapshot() });
+        return onlyHeld();
+      }
+      toast(nameOnScreen() + ' was deleted in another tab, but this tab had changes to it, so it is kept.', 8000);
+    } else if (force !== true && !changed && !heldHere && showOnScreen() === savedShow) {
+      if (saveFailed) saveNoLongerRefused();
+      return;
+    }
+
     const record = snapshot();
     record.isCustom = existing ? existing.isCustom : !DEFAULT_SONGS[song.id];
     record.createdAt = existing ? existing.createdAt : Date.now();
@@ -1017,20 +1642,57 @@
        own to give — so there the piece keeps the settings it already had. */
     if (!lessonMeta && !EMBEDDED) record.layout = layoutSnapshot();
     else if (existing && existing.layout) record.layout = JSON.parse(JSON.stringify(existing.layout));
-    // updatedAt moves only if something actually changed — the build rules count
-    EVM.stamp(record, existing || null, r => rawSongKey(r) + '|' + pieceLayoutKey(r));
+    /* updatedAt moves only if something actually changed — the build rules
+       count. A piece saved before pieces kept their settings gets them now
+       without looking newer. */
+    EVM.stamp(record, existing || null,
+      existing && existing.layout ? r => rawSongKey(r) + '|' + pieceLayoutKey(r) : rawSongKey);
     lib[song.id] = record;
-    saveStoredLibrary(lib);
+    if (!isReservedId(song.id)) {
+      const kept = keepInLibrary(lib);
+      if (kept === 'held') return onlyHeld(changed, force === true);
+      // (the dots put away and no room for that: no work of theirs is at stake)
+      if (!kept) return changed || force === true ? saveRefused(force === true) : false;
+    } else {
+      saveStoredLibrary(lib, true);
+      if (heldWork().lib[song.id]) return onlyHeld(changed);
+    }
+    if (!previewing) { noteBase(record); noteStored(record, theirs); }
+    savedHereAt = Date.now();
+    markSaved(print);
+    saveNoLongerRefused();
+    return true;
+  }
+
+  /* The sandbox or an exercise (in a browser that stores nothing, anything
+     at all), held for this tab because it could not be stored. `changed`:
+     by the person — merely opened, it is no loss. */
+  function onlyHeld(changed, asked) {
+    if (changed !== false) heldWork().mine[song.id] = true;
+    keepHeldWork();
     markSaved();
+    updateNotKept();
+    if (STORAGE_BLOCKED) {
+      noteBase(heldWork().lib[song.id]);
+      updateAutoSaveToggle();
+      if (asked || (changed !== false && !lessonMeta)) sayHeld(asked);
+      return 'held';
+    }
+    if (changed !== false && !lessonMeta && !saidSandboxNotKept) {
+      saidSandboxNotKept = true;
+      notice(noRoomTo('save', 'your sandbox', 'What is in it will be gone when you close this page.'), SANDBOX_ID);
+    }
+    return 'held';
   }
 
   /* Saving on a timer rather than at a dozen call sites: every edit ends
      in render(), so one debounce there covers all of them and cannot be
      forgotten when a new kind of edit is added. */
+  const AUTOSAVE_MS = 400;
   let autosaveTimer = null;
   function scheduleAutosave() {
     clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(saveCurrentSong, 400);
+    autosaveTimer = setTimeout(saveCurrentSong, AUTOSAVE_MS);
   }
   function flushAutosave() {
     clearTimeout(autosaveTimer);
@@ -1044,12 +1706,16 @@
   // Save my copy, on a shared song: two sheets, one on the other
   const ICON_COPY = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>';
 
+  // what the button says: not while a browser that stores nothing only holds it for this tab
+  function savingNow() { return autoSaveOn() && !heldWork().lib[song.id]; }
+
   function updateAutoSaveToggle() {
+    noteTabSaves(false);
     if (!autoSaveToggle) return;
     const offered = autoSaveOffered();
     autoSaveToggle.hidden = !offered;
     if (!offered) return;
-    const on = autoSaveOn();
+    const on = savingNow();
     autoSaveToggle.classList.toggle('is-off', !on);
     autoSaveToggle.classList.toggle('is-shared', openedReceived);
     autoSaveToggle.setAttribute('aria-pressed', String(on));
@@ -1057,6 +1723,8 @@
       ? 'A shared ostinato stays exactly as it was sent, so you can always go back to it. Press to save your own copy and keep your changes.'
       : on
       ? 'Auto-save is on: every change is saved to this ostinato. Press to stop saving.'
+      : autoSaveWanted()
+      ? (STORAGE_BLOCKED ? notKeptWords() : 'This browser has no room, so your changes are not being saved. Press to try again.')
       : 'Auto-save is off: your changes are not being saved. Press to save them and start saving again.';
     if (autoSaveLabel) autoSaveLabel.textContent = openedReceived ? 'Save my copy' : (on ? 'Auto-save' : 'Not saving');
     const svg = autoSaveToggle.querySelector('.autosave-icon');
@@ -1068,17 +1736,18 @@
   function setAutoSave(on) {
     if (!autoSaveOffered()) return;
     if (on && openedReceived) { askForTitle('copy'); return; }
-    if (on && hasUnsavedChanges()) {
+    if (on && (hasUnsavedChanges() || heldWork().lib[song.id])) {
       const title = song.title || 'this ostinato';
-      const ok = confirm('Save the changes you have made to \u201c' + title + '\u201d?\n\n'
+      const ok = !hasUnsavedChanges() || askOverMusic('Save the changes you have made to \u201c' + title + '\u201d?\n\n'
         + 'OK saves them and turns auto-save on.\n'
         + 'Cancel leaves auto-save off, and \u201c' + title + '\u201d stays as it was saved.');
-      if (!ok) { updateAutoSaveToggle(); return; }
+      if (!ok) { autoSave = false; updateAutoSaveToggle(); return; }
       autoSave = true;
-      saveCurrentSong(true);
-      toast('Saved — auto-save on');
+      // (a copy, no room, or only held here: the save has said so)
+      if (saveCurrentSong(true) === true) toast('Saved — auto-save on');
     } else {
       autoSave = !!on;
+      saveFailed = false;
       if (autoSave) markSaved();
     }
     updateAutoSaveToggle();
@@ -1086,19 +1755,59 @@
   }
 
   if (autoSaveToggle) {
-    autoSaveToggle.addEventListener('click', () => setAutoSave(!autoSaveOn()));
+    autoSaveToggle.addEventListener('click', () => setAutoSave(!savingNow()));
   }
-  window.addEventListener('beforeunload', flushAutosave);
+  /* On the way out: a word still being typed is kept, as clicking away
+     would keep it; what is saving itself is saved; and the browser is asked
+     to check first when there are changes nobody is saving, or that only
+     this tab has. Not when the app has just asked by itself (hashchange). */
+  let leavingAnyway = false;
+  window.addEventListener('beforeunload', e => {
+    if (wordEdit && commitWordEdit()) {
+      wordInput = null;             // (taking the box away is not a blur)
+      render();
+    }
+    finishTempo();
+    flushAutosave();
+    if (EMBEDDED || leavingAnyway) return;
+    // (in this order: a preview is itself never unsaved)
+    if (workOnlyHere() || (previewing ? previewBack.unsaved : hasUnsavedChanges())) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  window.addEventListener('pagehide', () => noteTabSaves(true));
+  window.addEventListener('pageshow', e => { if (e.persisted) { noteTabSaves(false); catchUp(); } });
+  // looked away from: saved. Looked at again: caught up with another tab (ANOTHER TAB)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushAutosave();
+    else catchUp();
+  });
+  /* Another tab wrote the library (ANOTHER TAB). Not the removal half of its
+     reset: the new library is written straight after it. Caught up with a
+     moment later rather than at once, or something this tab wrote in answer
+     (the sandbox, made afresh) could land on top of the next thing the other
+     one writes. What it wrote over is seen to first (AT THE SAME MOMENT). */
+  let catchUpTimer = null;
+  if (!EMBEDDED) window.addEventListener('storage', e => {
+    if (e.key !== null && (e.key !== LIBRARY_KEY || e.newValue === null)) return;
+    putBack();
+    if (song.id && baseRaw && Date.now() - savedHereAt < AUTOSAVE_MS) {
+      const rec = (peekLibrary() || {})[song.id];
+      if (rec && changedElsewhere(rec) && rawSongKey(rec) !== rawSongKey(JSON.parse(baseRaw))) overwritten = true;
+    }
+    clearTimeout(catchUpTimer);
+    catchUpTimer = setTimeout(catchUp, 150);
   });
 
   function rememberActiveSong() {
+    if (previewing) return;         // (the copies in a preview are nowhere to come back to)
     try { localStorage.setItem(ACTIVE_ID_KEY, song.id || ''); } catch (e) {}
   }
 
   /* `options.autoSave` is for an ostinato this very moment made or
-     saved — New, Save as…. Opening anything else from the library starts
+     saved — New, Save as… — and for the one that was being saved, brought
+     back by a reload or by another tab's change. Opening anything else from the library starts
      with auto-save off, which is the point of the whole thing. A shared
      ostinato (one that arrived in a link) never auto-saves at all. */
   function openSong(id, options) {
@@ -1114,19 +1823,23 @@
     if (lessonMeta) rememberOpenLesson(id);   // a reload comes back to this ostinato
     // before drawing, so the render and the saved baseline both use them
     usePieceLayout(record);
+    noteBase(previewing ? null : storedCopy(lib, id));     // ANOTHER TAB: the stored copy, as this tab opened it
     afterSongChange();
     return true;
   }
 
   /* Everything the toolbar shows belongs to the song, so all of it is
-     refreshed together whenever the song underneath changes. */
-  function afterSongChange() {
+     refreshed together whenever the song underneath changes. `asItWas`: it
+     is back from a preview with whatever was unsaved in it, so what counts
+     as saved stays what it was. */
+  function afterSongChange(asItWas) {
     dismissWordEdit();
     seedHostMutes();
     conformAllTracks();
     updateMeterDisplay();
     updateMeasureDisplay();
     closeBpmEditor();
+    tempoUnsaid();
     const readout = document.getElementById('bpm-value');
     if (readout) readout.textContent = String(song.bpm);
     updateSongChip();
@@ -1136,7 +1849,11 @@
     applyPolicyToShell();
     /* After conforming and drawing, so the baseline is the song as it
        actually sits on screen rather than as it came out of storage. */
-    markSaved();
+    if (!asItWas) {
+      saveFailed = false;
+      markSaved();
+      noticesLeftBehind();
+    }
     updateAutoSaveToggle();
   }
 
@@ -1206,6 +1923,7 @@
   function clearSandbox() {
     const lib = getStoredLibrary();
     lib[SANDBOX_ID] = freshSandbox();
+    delete heldWork().mine[SANDBOX_ID];     // nobody's work is in it now
     saveStoredLibrary(lib);
     if (song.id === SANDBOX_ID) {
       clearTimeout(autosaveTimer);          // the old one must not be written back
@@ -1213,6 +1931,7 @@
       openedReceived = false;
       openedBook = '';
       usePieceLayout(lib[SANDBOX_ID]);
+      noteBase(storedCopy(getStoredLibrary(), SANDBOX_ID));
       afterSongChange();
     }
   }
@@ -1223,13 +1942,15 @@
   if (sandboxClearBtn) {
     sandboxClearBtn.addEventListener('click', () => {
       if (!isSandbox(song.id)) return;
-      if (!confirm('Clear the sandbox and start with a blank page? This cannot be undone.')) return;
+      if (!askOverMusic('Clear the sandbox and start with a blank page? This cannot be undone.')) return;
       if (isPlaying) stopPlayback();
       clearSandbox();
       toast('Sandbox cleared');
     });
   }
 
+  /* Stored first, and opened only then: with no room for it, nothing moves
+     and the message says so (NOT SAVED). */
   function createSong(title) {
     flushAutosave();
     const record = normalizeSong({
@@ -1244,19 +1965,32 @@
       updatedAt: Date.now(),
       tracks: blankTracks()
     });
+    /* A new piece starts from your own settings, not from a shared piece's
+       that happen to be on screen: those go first, and yours are written
+       into it by the save below (A PIECE'S OWN LAYOUT). */
+    const borrowed = pieceLayoutInMemory || !!pieceOwnShow;
+    if (!borrowed) record.layout = layoutSnapshot();
+    const lib = getStoredLibrary();
+    lib[record.id] = JSON.parse(JSON.stringify(record));
+    const kept = keepInLibrary(lib);
+    if (!kept) {
+      notice(noRoomTo('make', quoted(record.title), stillHereWords()), 'refused');
+      return;
+    }
     adoptSong(record);
     openedReceived = false;
     openedBook = '';
     autoSave = true;
     rememberActiveSong();
-    /* A new piece starts from your own settings, not from a shared
-       piece's that happened to be on screen; the save just below writes
-       them into it (A PIECE'S OWN LAYOUT). */
     usePieceLayout(record);
+    noteBase(lib[record.id]);
+    if (kept !== 'held') noteStored(lib[record.id], null);
     afterSongChange();
-    saveCurrentSong(true);
+    if (borrowed) saveCurrentSong(true);
+    if (kept === 'held') sayHeld(true);
   }
 
+  // (stored first, like New: with no room, nothing moves)
   function saveCopy(title) {
     flushAutosave();   // the original — or the sandbox — keeps what is on screen
     const from = song.id;
@@ -1272,7 +2006,12 @@
     if (!lessonMeta && !EMBEDDED) copy.layout = layoutSnapshot();
     const lib = getStoredLibrary();
     lib[copy.id] = copy;
-    saveStoredLibrary(lib);
+    const kept = keepInLibrary(lib);
+    if (!kept) {
+      notice(noRoomTo('save', quoted(title), stillHereWords()), 'refused');
+      return;
+    }
+    if (kept === 'held') heldIsMine(copy.id);
     /* A new version in the box it was made from — or, unticked, a box of
        its own (SONG BOXES). */
     const keepRow = document.getElementById('keep-in-box-row');
@@ -1284,14 +2023,20 @@
     autoSave = true;
     rememberActiveSong();
     usePieceLayout(copy);
+    noteBase(copy);
+    if (kept !== 'held') noteStored(copy, null);
     afterSongChange();
-    toast('Saved as “' + title + '”');
+    if (kept === 'held') sayHeld(true);
+    else toast('Saved as “' + title + '”');
   }
 
   /* The song to land on: what was open last time, else a shared link,
      else the starter. */
   function restoreLastSong() {
     const lib = getStoredLibrary();
+    if (backFromReloadedPreview(lib)) return true;
+    // the one this tab was saving when it was reloaded, and it goes on saving (AUTO-SAVE THROUGH A RELOAD)
+    if (wasSaving && lib[wasSaving]) return openSong(wasSaving, { autoSave: true });
     let id = null;
     try { id = localStorage.getItem(ACTIVE_ID_KEY); } catch (e) {}
     if (id && lib[id]) return openSong(id);
@@ -1324,6 +2069,7 @@
     const Ctor = window.AudioContext || window.webkitAudioContext;
     if ((!EMBEDDED || PREVIEW) && Ctor) {
       timed = EVMCountIn.timed(new Ctor({ latencyHint: 'interactive' }));
+      noteParts(timed.raw);
       kit = VI.createKit({ audioContext: timed.ctx });
     }
     kit.unlock();
@@ -1337,6 +2083,7 @@
      mush. The guiro also needs its stroke choosing from the same figure. */
   function playInstrument(id, intervalMs, gain, note) {
     const opts = intervalMs > 0 ? kit.optionsForRepeat(id, intervalMs) : {};
+    if (note && note.tone !== undefined) opts.tone = toneToPlay(id, note);
     // a note of the music (not a dot tapped to hear it): the tambourine is played the way it is written
     if (id === 'tambourine' && note && note.gapTicks > 0 && intervalMs > 0) {
       Object.assign(opts, tambourineStroke(note, intervalMs / note.gapTicks));
@@ -1344,6 +2091,15 @@
     // a line's volume (trackVolume); the kit takes it per hit
     if (typeof gain === 'number' && gain !== 1) opts.gain = gain;
     kit.play(id, opts);
+  }
+
+  /* Which of its sounds a note plays (HARD AND SOFT): the one it is written
+     with. A gong's hard stroke also goes by how long the note is, as on the
+     Virtual Drum Rack: full strength when it is longer than a dotted
+     quarter, and otherwise held back a little, never as far as a soft one. */
+  function toneToPlay(id, note) {
+    if (id === 'gong' && note.tone === '') return note.holdTicks > COMPOUND_BEAT ? '' : 'c';
+    return note.tone;
   }
 
   /* THE TAMBOURINE is played the way the rhythm reads, as a player would
@@ -1532,6 +2288,22 @@
     return data.long[beats] || null;
   }
 
+  /* THE SAME NOTES, FEWER DOTS (2026-12-27, bug 23). A beat of six dots can
+     hold a note that is printed just as it would be on three dots or on
+     two: a quarter note, or three eighths in 6/8. The words belong to the
+     printed note, so such a beat is read on the fewer dots, from the same
+     table. → { slots, states, step } or null when it needs all its dots.
+     (Four dots have words of their own for each of these already.) */
+  function onFewerDots(activeStates) {
+    if (activeStates.length !== 6) return null;
+    for (const step of [2, 3]) {
+      if (activeStates.every((on, i) => !on || i % step === 0)) {
+        return { slots: 6 / step, step: step, states: activeStates.filter((on, i) => i % step === 0) };
+      }
+    }
+    return null;
+  }
+
   /* What is spoken on each slot of one beat. */
   function getChantText(activeStates, system, slots) {
     const pattern = activeStates.map(a => a ? 'B' : 'G').join('/');
@@ -1539,10 +2311,17 @@
     if (!data) return activeStates.map(() => '-');
     if (data[slots] && data[slots][pattern]) return data[slots][pattern].slice();
 
-    /* The finer divisions are spoken rather than tabulated: six to a beat
-       reads as three pairs, taking the main syllable from the system's own
-       three-to-a-beat set and its filler on the second of each pair, which
-       is how Gordon and Takadimi name them. */
+    const fewer = slots === 6 && onFewerDots(activeStates);
+    if (fewer) {
+      const said = getChantText(fewer.states, system, fewer.slots);
+      return activeStates.map((on, i) => i % fewer.step === 0 ? said[i / fewer.step] : '-');
+    }
+
+    /* The finer divisions are spoken rather than tabulated: six to a beat,
+       with a sound that needs all six, reads as three pairs, taking the
+       main syllable from the system's own three-to-a-beat set and its
+       filler on the second of each pair, which is how Gordon and Takadimi
+       name them. */
     if (slots === 6 && data.six) {
       const main = data.six.main, filler = data.six.filler;
       return activeStates.map((on, i) =>
@@ -1641,6 +2420,7 @@
   }
 
   function saveViewPrefs() {
+    if (previewing) return;       // (a preview stores nothing, and leaves the page as it was)
     /* While a shared piece's own settings are on screen, its show switches
        are that piece's, not the student's: what is stored keeps their own
        (see A PIECE'S OWN LAYOUT). Zoom and paging are still theirs to change. */
@@ -1927,7 +2707,11 @@
       joins: { simple: JOIN_CAP_MAX, compound: JOIN_CAP_MAX },
       /* Which instruments the kit offers. null means every one of them —
          an explicit list is always a narrowing. */
-      instruments: null
+      instruments: null,
+      /* Whether a tap goes on through an instrument's other sounds, hard
+         then soft, before the note goes (tapDot). Off, a dot is on or off.
+         What is written already keeps its sound either way. */
+      tones: true
     };
   }
 
@@ -1982,6 +2766,8 @@
          one is not a narrowing either, so it is stored as absent. */
       L.instruments = (keep.length && keep.length < VI.INSTRUMENT_IDS.length) ? keep : null;
     }
+
+    L.tones = raw.tones !== false;
 
     if (raw.easy && typeof raw.easy === 'object') {
       ['simple', 'compound'].forEach(fam => {
@@ -2457,6 +3243,9 @@
     const n = policy && policy.structure.maxMeasures;
     return n ? Math.min(MAX_MEASURES, n) : MAX_MEASURES;
   }
+  /* Another line is another rhythm, so it needs both halves: in Orchestrate
+     it (the rhythms fixed) a new line could only ever be rests. */
+  function canAddTracks() { return instrumentsEditable() && rhythmEditable(); }
   function maxTracksAllowed() {
     const n = policy && policy.structure.maxTracks;
     return n ? Math.min(MAX_TRACKS, n) : MAX_TRACKS;
@@ -2573,13 +3362,28 @@
      is drawn from, so a triplet lands where it is printed without any
      special case.
 
-     Time is the audio clock. Every event has a moment on it, worked out
-     from one anchor; a timer hands each sound over a little ahead of its
-     moment (LOOKAHEAD) and the timed view places it there to the sample,
-     so a busy page — a page turning, a re-render — cannot push a note
-     late, and nothing drifts however long it runs. The lights are timers
-     too, set for when each beat is heard rather than when it is handed
-     over.
+     Time is the audio clock. Every sound has a moment on it, worked out
+     from where its pass began; it is handed over a little ahead of that
+     moment (LOOKAHEAD), and the timed view places it there to the sample,
+     so a busy page cannot push a note late, and nothing drifts however
+     long it runs. The lights have a timer too, set for when each beat is
+     heard rather than when it is handed over.
+
+     A CHANGE WHILE IT PLAYS NEVER TOUCHES ANOTHER NOTE (2026-12-27, bugs
+     21 and 22). Three things see to it:
+     • The books. What is still to come is a list in time order (`queue`),
+       and what has been handed over is remembered until it has sounded
+       (`onClock`). An edit writes the list again and compares the two, line
+       by line and moment by moment (resyncPlayback): what is on the clock
+       and still right stays, what the edit took out is taken back before it
+       sounds (takeBack), and only what is new is handed over. Until then an
+       edit skipped everything up to the last moment anything had been handed
+       over for, which close to a new section was notes nobody had heard yet.
+     • A redraw holds the page up, and nothing can be handed over meanwhile.
+       So the music for as long as it may take, and some more, is handed over
+       before it starts (aheadOfRedraw). That costs nothing: whatever is
+       changed or stopped in that time can be taken back.
+     • An edit to one line draws that line alone (renderLine).
 
      Play does not start the instant it is pressed. The sound is made
      ready first (EVMCountIn.prime), and only then is anything counted:
@@ -2589,35 +3393,33 @@
 
   const LOOKAHEAD = 0.08;   // seconds: how early a sound is handed to the clock
   const START_GAP = 0.1;    // seconds between the sound being ready and beat one
+  const DECIDE = 0.2;       // seconds before a pass ends that the next one is laid down
 
   let isPlaying = false;
-  let playTimers = [];
   let countTimers = [];     // the count-in's own; an edit mid-count leaves them be
   let playToken = 0;        // a start still getting ready is dropped if this moves
   let started = false;      // the loop is laid down (false while getting ready)
-  let handedUntil = 0;      // the latest moment a sound has been handed over for
 
   /* The music is played a pass at a time, one pass being one time through
-     one section: { section, start, ticks, step, rep } — `start` the audio
-     time of its first tick, `step` and `rep` where it stands in an
-     arrangement. The next pass is decided and laid down a moment before
+     one section: { section, start, end, ticks, step, rep } — `start` and
+     `end` moments on the audio clock, `step` and `rep` where it stands in
+     an arrangement. The next pass is decided and laid down a moment before
      this one ends (SECTIONS says how they follow one another). */
-  let pass = null;
-  let nextPass = null;
+  let pass = null;          // the one being heard
+  let laid = [];            // the ones on the books, in order: that one, and any after it
+  let queue = [];           // their sounds still to be handed over, in time order: { due, line, ev }
+  let lights = [];          // their beats still to be lit: { due, p, beat }, or { due, over } where the piece ends
+  let onClock = [];         // sounds handed over and maybe not begun: { due, line, what, parts }
+  let settled = 0;          // sounds up to this moment stay as they were handed over (a new tempo starts after them)
+  let soundTimer = null, lightTimer = null;
   /* A section chosen while the music plays: it takes over when the pass
      sounding now reaches its end, never in the middle of a bar. */
   let queuedSection = -1;
-  /* A pass that brings another section on screen redraws the page as it
-     begins, and a big score can hold the page up for longer than
-     LOOKAHEAD. The opening of such a pass is handed over this far ahead,
-     before the redraw, so its first notes cannot be made late by it. */
-  const SWITCH_LEAD = 0.75;
-
-  /* The seconds-per-tick the schedule now in flight was built with.
-     Kept apart from tickMs() because an edit changes that the instant it is
-     made, and reading where the music has got to needs the number the
-     running schedule was measured against, not the new one. */
-  let liveTickSec = 0;
+  /* How long a beat was when the music now on the books was laid down. Kept
+     apart from song.bpm because an edit changes that the instant it is
+     made, and reading where the music has got to needs the number it was
+     running at, not the new one. */
+  let liveBeatSec = 0;
 
   function tickMs() { return (60000 / song.bpm) / beatTicks(); }
 
@@ -2628,13 +3430,34 @@
   function soundAt(time, fn) { if (timed) timed.soundAt(time, fn); else fn(); }
   function heard(time) { return timed ? EVMCountIn.heardAt(timed.raw, time) : time * 1000; }
 
-  /* A timer for audio `time`, fired LOOKAHEAD before it so what it sounds
-     can be placed exactly; and one for when `time` is heard. */
+  // a timer for audio `time`, fired LOOKAHEAD before it so what it sounds can be placed exactly
   function handOver(list, time, fn) {
     list.push(setTimeout(fn, Math.max(0, (time - LOOKAHEAD - audioNow()) * 1000)));
   }
-  function whenHeard(list, time, fn) {
-    list.push(setTimeout(fn, Math.max(0, heard(time) - performance.now())));
+
+  /* A sound handed over can be taken back until it begins: what it is made
+     of is noted down as the kit makes it (noteParts, on our own context). */
+  let making = null;
+  function noteParts(ctx) {
+    ['createOscillator', 'createBufferSource'].forEach(name => {
+      const make = ctx[name];
+      ctx[name] = function () {
+        const part = make.apply(ctx, arguments);
+        if (making) making.push(part);
+        return part;
+      };
+    });
+  }
+  function putOnClock(due, line, what, play) {
+    const parts = making = [];
+    try { soundAt(due, play); } finally { making = null; }
+    onClock.push({ due: due, line: line, what: what, parts: parts });
+  }
+  function takeBack(sound) {
+    sound.parts.forEach(part => {
+      try { part.stop(); } catch (e) {}
+      try { part.disconnect(); } catch (e) {}
+    });
   }
 
   /* Every sound in one pass of the loop, with how long it is until that
@@ -2646,7 +3469,8 @@
      until the track's next hit and since its last (round the loop), how
      long the note is written (`holdTicks`: the dot and every held dot
      after it) and whether it sits on an odd dot of its beat: what an
-     instrument played more than one way goes by (tambourineStroke). */
+     instrument played more than one way goes by (tambourineStroke). And
+     which of the instrument's sounds it is (`tone`: HARD AND SOFT). */
   function trackOnsets(track) {
     const bt = beatTicks();
     const onsets = [];
@@ -2660,7 +3484,8 @@
         for (let i = 0; i < beat.slots; i++) {
           const colour = colours[at + i];
           if (colour === 'active') {
-            sounding = { tick: b * bt + i * slotTicks, holdTicks: slotTicks, odd: i % 2 === 1 };
+            sounding = { tick: b * bt + i * slotTicks, holdTicks: slotTicks, odd: i % 2 === 1,
+                         tone: toneOf(track.instrument, beat.cells[i]).key };
             onsets.push(sounding);
           } else if (sounding && String(colour).indexOf('sustain') === 0) {
             sounding.holdTicks += slotTicks;
@@ -2678,7 +3503,8 @@
       gapTicks: (i + 1 < n ? onsets[i + 1].tick : onsets[0].tick + loopTicks) - o.tick,
       backTicks: o.tick - (i > 0 ? onsets[i - 1].tick : onsets[n - 1].tick - loopTicks),
       holdTicks: o.holdTicks,
-      odd: o.odd
+      odd: o.odd,
+      tone: o.tone
     }));
   }
 
@@ -2701,19 +3527,28 @@
     return events;
   }
 
+  const CLICKS = {};         // the metronome's line, beside the instruments'
+  const lineSounds = line => line === CLICKS ? metronomeOn
+    : song.tracks.indexOf(line) !== -1 && !line.muted && trackSounds(line);
+
+  const lineOf = ev => ev.kind === 'beat' ? CLICKS : song.tracks[ev.track];
+
+  // How a note would sound: when this has changed, one handed over early is handed over again.
+  function soundOf(ev, line) {
+    if (line === CLICKS) return ev.beat % beatsPerMeasure() === 0 ? 'strong' : 'weak';
+    const roll = line.instrument === 'tambourine' ? tambourineStroke(ev, tickMs()) : null;
+    return line.instrument + ' ' + toneToPlay(line.instrument, ev) + ' ' + trackVolume(line) + (roll && roll.stroke === 'tremolo' ? ' ' + roll.length.toFixed(3) : '');
+  }
+
   /* Mute, the Sound switches and the metronome are all read here, at the
-     moment a sound is handed over, so flipping one mid-playback is heard
-     straight away without the loop being rebuilt. */
-  function fireEvent(ev, due) {
-    handedUntil = Math.max(handedUntil, due);
-    if (ev.kind === 'note') {
-      const track = song.tracks[ev.track];
-      if (track && !track.muted && trackSounds(track)) {
-        soundAt(due, () => playInstrument(track.instrument, ev.gapTicks * tickMs(), trackVolume(track), ev));
-      }
-    } else if (metronomeOn) {
-      soundAt(due, () => playClick(ev.beat % beatsPerMeasure() === 0));
-    }
+     moment a sound is handed over. (Flipping one while it plays calls
+     resyncPlayback, for what has been handed over already.) */
+  function sound(item) {
+    const ev = item.ev, line = item.line;
+    if (!lineSounds(line)) return;
+    putOnClock(item.due, line, soundOf(ev, line), line === CLICKS
+      ? () => playClick(ev.beat % beatsPerMeasure() === 0)
+      : () => playInstrument(line.instrument, ev.gapTicks * tickMs(), trackVolume(line), ev));
   }
 
   /* One section's timeline and length, read whether or not it is the
@@ -2722,37 +3557,93 @@
     return withSection(section, () => ({ events: buildTimeline(), ticks: totalTicks() }));
   }
 
-  /* `notBefore` is only passed when picking the music up where it is:
-     everything already handed over is skipped and the rest keeps its
-     place. It is an absolute time, so it rides along to the next pass
-     too — an edit made in the last moment of a pass may already have
-     handed over the start of the next. */
-  function schedulePass(p, events, notBefore) {
-    const now = audioNow();
-    const lead = p.section !== song.section ? SWITCH_LEAD : 0;
-
-    events.forEach(ev => {
-      const due = p.start + ev.tick * liveTickSec;
-      if (ev.kind === 'beat' && due >= now) whenHeard(playTimers, due, () => lightPass(p, ev.beat));
-      if (notBefore != null && due <= notBefore) return;
-      handOver(playTimers, due < p.start + lead ? due - lead : due, () => fireEvent(ev, due));
+  /* A pass goes on the books, from `after` on: what is due by then has been
+     seen to. → false when there is nothing in it to play. */
+  function layPass(p, after) {
+    const music = passMusic(p.section);
+    if (!music.ticks) return false;
+    const tick = tickMs() / 1000;
+    p.ticks = music.ticks;
+    /* A section that has just got shorter wraps into itself rather than
+       running off its end. */
+    while (p.start + p.ticks * tick <= after) p.start += p.ticks * tick;
+    p.end = p.start + p.ticks * tick;
+    p.over = false;
+    laid.push(p);
+    music.events.forEach(ev => {
+      const due = p.start + ev.tick * tick;
+      if (due <= after) return;
+      if (ev.kind === 'beat') lights.push({ due: due, p: p, beat: ev.beat });
+      queue.push({ due: due, line: lineOf(ev), ev: ev });
     });
-
-    // decide on the next pass, and lay it down, well before it is due
-    const end = p.start + p.ticks * liveTickSec;
-    handOver(playTimers, end - 0.2, () => { if (isPlaying) layNextPass(p, end, notBefore); });
+    return true;
   }
 
-  function layNextPass(p, end, notBefore) {
-    const next = followingPass(p);
-    if (!next) {
-      // the end of the piece, with Stop chosen for it
-      whenHeard(playTimers, end, () => { if (isPlaying) stopPlayback(); });
-      return;
+  // The passes after the last one laid, as far as `until`.
+  function layAhead(until) {
+    for (;;) {
+      const last = laid[laid.length - 1];
+      if (!last || last.over || until < last.end - DECIDE) return;
+      // a section chosen by hand comes in once
+      const chosen = laid.some(p => p.chosen) ? -1 : queuedSection;
+      const next = followingPass(last, chosen);
+      if (!next || !layPass(Object.assign(next, { start: last.end, chosen: chosen >= 0 }), last.end - 0.001)) {
+        // the end of the piece, with Stop chosen for it
+        last.over = true;
+        lights.push({ due: last.end, over: true });
+      }
     }
-    const music = passMusic(next.section);
-    nextPass = Object.assign(next, { start: end, ticks: music.ticks });
-    schedulePass(nextPass, music.events, notBefore);
+  }
+
+  /* Hand over everything due up to `until`, and set the timer for the next.
+     (A little further than the timer was set for: it may fire early.) */
+  function handOverUntil(until) {
+    layAhead(until);
+    let n = 0;
+    while (n < queue.length && queue[n].due <= until) n++;
+    queue.splice(0, n).forEach(sound);
+    const now = audioNow();
+    onClock = onClock.filter(s => s.due > now - 0.1);
+    clearTimeout(soundTimer);
+    const last = laid[laid.length - 1];
+    const next = Math.min(queue.length ? queue[0].due : Infinity, last && !last.over ? last.end - DECIDE : Infinity);
+    if (next < Infinity) soundTimer = setTimeout(keepGoing, Math.max(0, (next - LOOKAHEAD - now) * 1000));
+    setLightTimer();
+  }
+  function keepGoing() { if (isPlaying && started) handOverUntil(audioNow() + LOOKAHEAD + 0.005); }
+
+  function setLightTimer() {
+    clearTimeout(lightTimer);
+    if (lights.length) lightTimer = setTimeout(lightUp, Math.max(0, heard(lights[0].due) - performance.now()));
+  }
+  function lightUp() {
+    let now = null;
+    while (lights.length && heard(lights[0].due) - performance.now() < 1) now = lights.shift();
+    if (now && now.over) { stopPlayback(true); return; }   // the piece came to its end: the last drums ring out
+    if (now) lightPass(now.p, now.beat);
+    if (isPlaying && started) setLightTimer();
+  }
+
+  /* Before the page is redrawn while the music plays: enough of the music
+     is handed over to last until it is done. How long that is, is read off
+     the last redraws of the same kind on this computer, up to the page being
+     there to be used again; the first guess is on the long side. */
+  const redrawTook = { score: 0.3, line: 0.15 };
+  function aheadOfRedraw(kind) {
+    if (isPlaying && started && timed) {
+      handOverUntil(audioNow() + Math.min(1.5, LOOKAHEAD + 0.05 + 2 * redrawTook[kind]));
+    }
+    const from = performance.now();
+    requestAnimationFrame(() => setTimeout(() => {
+      const took = (performance.now() - from) / 1000;
+      if (took < 3) redrawTook[kind] = Math.max(took, redrawTook[kind] * 0.8);
+    }, 0));
+  }
+
+  // Is what follows this pass decided, with time left to change it?
+  function nextPassToCome() {
+    const last = laid[laid.length - 1];
+    return !!last && (last.over || last.start > audioNow() + 0.03);
   }
 
   /* A beat is heard. The first one heard of a new pass makes it the pass
@@ -2761,8 +3652,9 @@
     if (!isPlaying) return;
     if (p !== pass) {
       pass = p;
-      if (nextPass === p) nextPass = null;
-      if (queuedSection === p.section) queuedSection = -1;
+      while (laid.length > 1 && laid[0] !== p) laid.shift();
+      if (p.chosen || queuedSection === p.section) queuedSection = -1;
+      p.chosen = false;
     }
     if (p.section !== song.section) {
       clearHighlights();
@@ -2781,11 +3673,11 @@
   /* What plays after pass `p` — null when the piece is over. Read a
      moment before `p` ends, so a section chosen, a mode changed or an
      order edited while it plays is taken up at the next bar line that
-     ends a section. */
-  function followingPass(p) {
+     ends a section. `chosen`: that section, or -1. */
+  function followingPass(p, chosen) {
     const n = sectionCount();
     const mode = playMode();
-    const q = queuedSection >= 0 && queuedSection < n ? queuedSection : -1;
+    const q = chosen >= 0 && chosen < n ? chosen : -1;
 
     if (mode === 'loop') return { section: q >= 0 ? q : Math.min(p.section, n - 1), step: null, rep: 1 };
 
@@ -2855,16 +3747,15 @@
 
     /* Built now rather than before the wait, so an edit made while it
        was getting ready is in it. */
-    const music = passMusic(song.section);
-    liveTickSec = tickMs() / 1000;
+    liveBeatSec = 60 / song.bpm;
     let t = audioNow() + START_GAP;
-    if (count) t = scheduleCountIn(t, beatTicks() * liveTickSec, count);
-    handedUntil = 0;
+    if (count) t = scheduleCountIn(t, liveBeatSec, count);
+    settled = 0;
     started = true;
     queuedSection = -1;
-    pass = Object.assign(first, { section: song.section, start: t, ticks: music.ticks });
-    nextPass = null;
-    schedulePass(pass, music.events);
+    pass = Object.assign(first, { section: song.section, start: t });
+    layPass(pass, 0);
+    keepGoing();
     updateSectionPicker();
   }
 
@@ -2879,7 +3770,7 @@
     const times = [];
     for (let i = 0; i < n; i++) {
       const time = from + i * beatSec;
-      handOver(countTimers, time, () => soundAt(time, () => playClick(i % per === 0)));
+      handOver(countTimers, time, () => putOnClock(time, null, '', () => playClick(i % per === 0)));
       times.push(heard(time));
     }
     const end = from + n * beatSec;
@@ -2889,73 +3780,104 @@
 
   /* ---- an edit made while it is playing ----
 
-     Every edit used to call startPlayback(), which threw the schedule away
+     Every edit used to call startPlayback(), which threw everything away
      and began again at bar 1 — so tapping one dot in bar three sent the
-     class back to the beginning. This keeps the place instead: it works out
-     how far into the pass the music has got, cancels only what has not
-     been handed over yet, and lays the rebuilt loop back down on the same
-     clock.
+     class back to the beginning. This keeps the place instead: the pass
+     sounding now stays where it stands on the clock, its music is written
+     down again from the changed piece, and that is compared with what has
+     been handed over already.
 
-     The position is read in ticks rather than seconds, which is what
-     lets a tempo change take effect from where the music is rather than
-     dragging the beat sideways, and lets a piece that just got shorter wrap
-     into itself rather than run off the end.
+     A new tempo starts from where the music has got to. The next few
+     hundredths of a second (LOOKAHEAD) are on the clock at the old one;
+     they stay, and the new one carries on from there (`settled`), so no
+     two notes are pushed together or pulled apart by the change.
 
-     Only the pass sounding now is laid again; the one after it is decided
-     afresh a moment before it is due, as it always is. */
+     The pass after this one is decided afresh, here if it is that close,
+     or else a moment before it is due, as it always is.
+
+     Called for every edit, and for whatever else changes what is heard: a
+     switch or a volume in Sound, a section chosen to come next. */
   function resyncPlayback() {
     if (!isPlaying || !started || !pass) return;   // still getting ready: the start reads the song afresh
+    if (!totalTicks() || !tickMs()) { stopPlayback(); return; }
 
+    // anything the page was too busy to hand over in time sounds now, before the books are written again
     const now = audioNow();
-    const newTickSec = tickMs() / 1000;
-    if (!totalTicks() || !newTickSec) { stopPlayback(); return; }
+    handOverUntil(now);
+    let from = Math.max(now, settled);
 
-    playTimers.forEach(clearTimeout);
-    playTimers = [];
-
-    // the next pass, if it has begun on the clock but not yet been heard
-    const cur = (nextPass && now >= nextPass.start) ? nextPass : pass;
-    cur.section = Math.min(cur.section, sectionCount() - 1);
-    pass = cur;
-    nextPass = null;
-    const music = passMusic(cur.section);
-    if (!music.ticks) { stopPlayback(); return; }
-
-    /* Still counting in: bar 1 has not begun, so there is no place to
-       keep — the pass is laid again from where it was always going to
-       start, and the count carries on. */
-    if (now < cur.start) {
-      liveTickSec = newTickSec;
-      cur.ticks = music.ticks;
-      schedulePass(cur, music.events, handedUntil);
-      return;
+    const beatSec = 60 / song.bpm;
+    if (beatSec !== liveBeatSec) {
+      from = settled = Math.max(from, now + LOOKAHEAD);
+      handOverUntil(from);
     }
 
-    /* where we are, measured against the tempo the running schedule used */
-    let tick = liveTickSec > 0 ? (now - cur.start) / liveTickSec : 0;
-    if (!isFinite(tick) || tick < 0) tick = 0;
-    tick = tick % music.ticks;           // the section may have changed length
+    // the pass the clock is in, or will be by then; what follows it is decided afresh
+    let i = laid.length - 1;
+    if (laid[i].over && from >= laid[i].end) return;      // the last note has gone: only the Stop is still to come
+    while (i > 0 && laid[i].start > from) i--;
+    const cur = laid[i];
+    laid = laid.slice(0, i);
+    if (beatSec !== liveBeatSec) {
+      cur.before = { start: cur.start, beatSec: liveBeatSec };
+      if (from > cur.start) cur.start = from - (from - cur.start) * beatSec / liveBeatSec;
+      liveBeatSec = beatSec;
+    }
+    cur.section = Math.min(cur.section, sectionCount() - 1);
 
-    liveTickSec = newTickSec;
-    cur.start = now - tick * newTickSec; // tick 0 of the pass we are inside
-    cur.ticks = music.ticks;
+    queue = [];
+    lights = lights.filter(l => l.due <= from && !l.over);
+    if (!layPass(cur, from)) { stopPlayback(); return; }
+    layAhead(onClock.reduce((t, s) => Math.max(t, s.due), from));
+    /* A new tempo begins at `from`: what is due before that goes by the old
+       one, and an edit made in that moment counts there too. */
+    const old = from > now ? cur.before : null;
+    if (old) {
+      const bt = beatTicks();
+      queue = passMusic(cur.section).events
+        .map(ev => ({ due: old.start + ev.tick / bt * old.beatSec, line: lineOf(ev), ev: ev }))
+        .filter(q => q.due > now && q.due <= from).concat(queue);
+    }
 
-    schedulePass(cur, music.events, handedUntil);
+    /* What is on the clock and still in the music stays, and is not handed
+       over again; what is not is taken back. A sound that only changed (its
+       volume, its instrument) is handed over again unless it is about to be
+       heard. The count-in's clicks have no line, and are left be. */
+    onClock = onClock.filter(s => {
+      if (!s.line) return true;
+      const begun = s.due <= now + 0.003;
+      // the pass before this one, in its last moment
+      if (!begun && s.due < (old || cur).start - 0.002 && lineSounds(s.line)) return true;
+      // (two new tempos close together: a note may stand a hair from where the last one says)
+      const near = old && s.due <= from ? 0.012 : 0.002;
+      const k = queue.findIndex(q => q.line === s.line && Math.abs(q.due - s.due) < near);
+      const right = k !== -1 && lineSounds(s.line)
+        && (s.due <= now + LOOKAHEAD || s.what === soundOf(queue[k].ev, s.line));
+      if (k !== -1 && (begun || right)) queue.splice(k, 1);
+      if (begun || right) return true;
+      takeBack(s);
+      return false;
+    });
+    keepGoing();
   }
 
-  function stopPlayback() {
-    if (kit.hush) kit.hush();            // a tambourine's tremolo is booked to the end of its note
+  function stopPlayback(ended) {
+    if (kit.hush) kit.hush(ended === true);   // a tambourine's tremolo is booked to the end of its note, and recorded drums ring on
     playToken++;
-    playTimers.forEach(clearTimeout);
-    playTimers = [];
+    clearTimeout(soundTimer);
+    clearTimeout(lightTimer);
     countTimers.forEach(clearTimeout);
     countTimers = [];
+    const now = audioNow();
+    onClock.forEach(s => { if (s.due > now) takeBack(s); });   // Stop is now, not when the last note handed over has sounded
+    onClock = [];
+    queue = [];
+    lights = [];
+    laid = [];
     started = false;
     EVMCountIn.close();
     isPlaying = false;
-    liveTickSec = 0;
     pass = null;
-    nextPass = null;
     queuedSection = -1;
     clearHighlights();
     setPlayGlyph('▶', false);
@@ -2963,6 +3885,7 @@
   }
 
   function togglePlayback() {
+    finishTempo();
     if (isPlaying) stopPlayback(); else startPlayback();
   }
 
@@ -3067,10 +3990,13 @@
   }
 
   /* A single tap on a dot should sound the instrument it belongs to, so
-     building a rhythm is audible without pressing play. */
-  function auditionTrack(track) {
+     building a rhythm is audible without pressing play. `cell`: which of
+     its sounds (left out, the plain one). */
+  function auditionTrack(track, cell) {
     unlockAudio();
-    if (!track.muted && trackSounds(track)) playInstrument(track.instrument, 0, trackVolume(track));
+    if (!track.muted && trackSounds(track)) {
+      playInstrument(track.instrument, 0, trackVolume(track), { tone: toneOf(track.instrument, cell || true).key });
+    }
   }
 
 
@@ -3157,6 +4083,7 @@
        that is sounding has to be lit again afterwards or the marker blinks
        out until the next beat comes round. */
     const wasLit = isPlaying ? litBeat : -1;
+    aheadOfRedraw('score');
 
     grid.innerHTML = '';
     pendingNotation = [];
@@ -3166,6 +4093,11 @@
     conformAllTracks();
 
     emptyNote.hidden = song.tracks.length > 0;
+    if (!emptyNote.hidden) {
+      emptyNote.innerHTML = canAddTracks()
+        ? 'No instruments yet — press <b>Add</b> below to start building.'
+        : 'No instruments left.' + (libraryMode() !== 'none' ? ' <b>Start again</b> in the Library brings them back.' : '');
+    }
 
     /* Systems are the whole score over again, a few bars at a time, the
        way a printed score runs a line across the page and starts another
@@ -3191,7 +4123,7 @@
     /* Room for another instrument is a question about the score, so it is
        asked again every time the score is rebuilt rather than only when
        the policy changes. */
-    if (instrumentsEditable() && song.tracks.length < maxTracksAllowed()) {
+    if (canAddTracks() && song.tracks.length < maxTracksAllowed()) {
       grid.appendChild(buildAddTrackRow());
     }
 
@@ -3200,6 +4132,57 @@
     applyFit();
     if (wasLit >= 0 && wasLit < totalBeats()) highlightBeat(wasLit);
     // a note being written keeps its box through the redraw (EDITING A SYLLABLE)
+    if (wordEdit && !mountWordInput()) dismissWordEdit();
+    scheduleAutosave();
+    if (standAfterRender) standAfterRender();
+  }
+
+  /* One line drawn again, the rest of the page left standing (2026-12-27,
+     bug 22): for an edit to the beats, joins or words of one track and
+     nothing else. A tap used to draw all of it again, and on a slow computer
+     the music had to wait for that.
+
+     What comes out is what render() would have made. Whatever reaches past
+     the line is looked at first, and anything unusual goes to render():
+     • a beat is as wide as the hungriest track needs, so where a width has
+       changed, that beat is widened in every line and the notes over it are
+       engraved again (layoutAndEngrave);
+     • a tuplet number coming or going makes every line taller or lower, and
+       a line that starts or stops speaking gets a row of words: render(). */
+  function renderLine(track) {
+    const index = song.tracks.indexOf(track);
+    const rows = index === -1 ? [] : [...grid.querySelectorAll('.track[data-track="' + index + '"]')];
+    const blocks = isSystems() ? blockRanges() : [[0, song.measures]];
+    if (!drawn || (wordEdit && wordEdit.track !== track) || rows.length !== blocks.length
+        || drawn.beats !== totalBeats() || drawn.tracks.length !== song.tracks.length
+        || drawn.tracks.some((t, i) => t !== song.tracks[i])
+        || rows[0].classList.contains('speaks') !== speechFor(track)
+        || drawn.sizeH !== noteBoxHeight()) {        // (a small screen has smaller notes: it may have been turned since)
+      render();
+      return;
+    }
+    conformTrack(track);
+    aheadOfRedraw('line');
+    pendingNotation = [];
+    pendingBarMarks = [];
+    pendingEndMarks = [];
+    const bodies = blocks.map(([from, to]) => buildTrackBody(track, index, from, to));
+    if (notesRoom(boxesNow(index)) !== drawn.extra) {
+      render();
+      return;
+    }
+    rows.forEach((row, i) => {
+      const was = row.querySelector('.track-body'), body = bodies[i];
+      // the page it is turned to (applyLayout)
+      body.style.width = was.style.width;
+      body.firstElementChild.style.transform = was.firstElementChild.style.transform;
+      was.replaceWith(body);
+      if (litBeat >= 0) {        // (in the Music Stand too, which lights the beats itself)
+        body.querySelectorAll('.group[data-beat="' + litBeat + '"] > .dots, .group[data-beat="' + litBeat + '"] > .notes-box')
+          .forEach(el => el.classList.add('playing'));
+      }
+    });
+    if (layoutAndEngrave(index)) applyFit();
     if (wordEdit && !mountWordInput()) dismissWordEdit();
     scheduleAutosave();
     if (standAfterRender) standAfterRender();
@@ -3283,13 +4266,18 @@
     from = from || 0;
     if (to == null) to = song.measures;
     const row = document.createElement('div');
-    const speech = speechFor(track);
     row.className = 'track' + (trackMuted(track, trackIndex) ? ' muted' : '')
-      + (speech ? ' speaks' : '');
+      + (speechFor(track) ? ' speaks' : '');
     row.dataset.track = String(trackIndex);
 
     row.appendChild(buildTrackHead(track, trackIndex));
+    row.appendChild(buildTrackBody(track, trackIndex, from, to));
+    return row;
+  }
 
+  // the bars of one line, from bar `from` up to bar `to`
+  function buildTrackBody(track, trackIndex, from, to) {
+    const speech = speechFor(track);
     const body = document.createElement('div');
     body.className = 'track-body';
     const inner = document.createElement('div');
@@ -3375,9 +4363,7 @@
         pendingBarMarks.push({ btn: btn, divider: divider, measure: emptyBar });
       }
     }
-
-    row.appendChild(body);
-    return row;
+    return body;
   }
 
   function buildTrackHead(track, trackIndex) {
@@ -3422,13 +4408,13 @@
     mute.addEventListener('click', () => {
       if (EMBEDDED) {
         hostMutes[trackIndex] = !muted;
-        render();
+        showMuted(track, trackIndex);
         if (typeof standVoiceMuted === 'function') standVoiceMuted(trackIndex, !muted);
         return;
       }
       track.muted = !track.muted;
       if (isPlaying) resyncPlayback();   // rebuild the loop without it, in place
-      render();
+      showMuted(track, trackIndex);
     });
 
     slot.appendChild(pick);
@@ -3461,6 +4447,18 @@
     head.appendChild(slot);
     head.appendChild(name);
     return head;
+  }
+
+  /* Muted or not is the line greyed out and the badge on its picture: the
+     notes stay as they are drawn, in every block. */
+  function showMuted(track, trackIndex) {
+    aheadOfRedraw('line');
+    grid.querySelectorAll('.track[data-track="' + trackIndex + '"]').forEach(row => {
+      row.classList.toggle('muted', trackMuted(track, trackIndex));
+      row.querySelector('.track-head').replaceWith(buildTrackHead(track, trackIndex));
+    });
+    scheduleAutosave();
+    if (standAfterRender) standAfterRender();
   }
 
   /* Moving an instrument up or down the score.
@@ -3550,6 +4548,12 @@
     for (let i = 0; i < beat.slots; i++) {
       const dot = document.createElement('div');
       dot.className = 'dot ' + mine[i];
+      if (mine[i] === 'active') {
+        const tone = toneOf(track.instrument, beat.cells[i]);
+        if (tone.key.indexOf('q') !== -1) dot.classList.add('soft');       // a smaller dot: a softer sound
+        if (tone.key.indexOf('c') !== -1) dot.classList.add('other');      // another colour: another sound as strong
+        if (tone.name) dot.title = tone.name;
+      }
       if (rhythmEditable() && !easy) {
         dot.addEventListener('click', () => tapDot(track, beatIndex, i));
       } else {
@@ -3601,21 +4605,37 @@
      Everywhere else the vocabulary decides, and a shape it does not hold
      moves on to the next one it does. A tap that visibly does nothing is
      the one thing that would make a narrowed app feel broken rather than
-     simple. */
+     simple.
+
+     A dot that already sounds goes through the instrument's other sounds
+     first, and only then goes silent: hard, soft, off, and on the tabla
+     Ghe, Na, Te, Tun, off, the order of the Virtual Drum Rack's lines
+     (HARD AND SOFT). That never changes the beat's shape, so the
+     vocabulary has nothing to say about it. */
   function tapDot(track, beatIndex, slot) {
     const beat = track.beats[beatIndex];
+    const was = Number(beat.cells[slot]);          // 0 silent, 1 hard, 2 soft …
+
+    if (was && layout.tones !== false && was < tonesFor(track.instrument).length) {
+      beat.cells[slot] = was + 1;
+      auditionTrack(track, beat.cells[slot]);
+      if (isPlaying) resyncPlayback();
+      renderLine(track);
+      return;
+    }
+
     const before = flagsToPattern(beat.cells);
 
     const proposed = beat.cells.slice();
     proposed[slot] = !proposed[slot];
 
     const inRun = linkGroup(track, beatIndex).span > 1;
-    beat.cells = inRun ? proposed : resolveCell(beat.cells, proposed, beat.slots);
+    beat.cells = inRun ? proposed : keepTones(resolveCell(beat.cells, proposed, beat.slots), beat.cells);
 
     const changed = flagsToPattern(beat.cells) !== before;
-    if (changed && beat.cells.some(Boolean)) auditionTrack(track);
+    if (changed && beat.cells.some(Boolean)) auditionTrack(track, beat.cells[slot]);
     if (isPlaying) resyncPlayback();
-    render();
+    renderLine(track);
   }
 
   /* ---- EASY ----------------------------------------------------------
@@ -3701,7 +4721,7 @@
     }
 
     if (isPlaying) resyncPlayback();
-    render();
+    renderLine(track);
   }
 
   /* The circles a beat offers. Every track offers the same ones at the
@@ -3938,7 +4958,7 @@
     btn.addEventListener('click', () => {
       toggleLink(track, leftBeatIndex);
       if (isPlaying) resyncPlayback();
-      render();
+      renderLine(track);
     });
     return btn;
   }
@@ -4032,7 +5052,7 @@
 
     auditionTrack(track);
     if (isPlaying) resyncPlayback();
-    render();
+    renderLine(track);
   }
 
   /* The same idea a bar at a time. A copyist writes the mark on the bar
@@ -4093,7 +5113,7 @@
 
     auditionTrack(track);
     if (isPlaying) resyncPlayback();
-    render();
+    renderLine(track);
   }
 
   /* The mark rides on the bar line itself, hidden until the line is
@@ -4162,7 +5182,7 @@
     pendingEndMarks.forEach(mark => {
       const box = mark.measure.querySelector('.notes-box');
       if (!box) return;
-      const line = (absOffsetY(box) - absOffsetY(mark.divider)) + boxH - SS * 1.70;
+      const line = (absOffsetY(box) - absOffsetY(mark.divider)) + RN.staffLineY(boxH, sizeH);
       mark.btn.style.left = Math.round(mark.divider.offsetWidth / 2) + 'px';
       mark.btn.style.top = Math.round(mark.row === 'add' ? line : line + size + SS * 0.3) + 'px';
       mark.btn.style.width = size + 'px';
@@ -4261,11 +5281,11 @@
 
     const beat = track.beats[beatIndex];
     if (linkGroup(track, beatIndex).span === 1 && !cellAllowed(beat.cells, beat.slots)) {
-      beat.cells = resolveCell(beat.cells, beat.cells, beat.slots);
+      beat.cells = keepTones(resolveCell(beat.cells, beat.cells, beat.slots), beat.cells);
     }
 
     if (isPlaying) resyncPlayback();
-    render();
+    renderLine(track);
   }
 
 
@@ -4317,13 +5337,18 @@
   function placeBarMarks(sizeH, boxH) {
     if (!pendingBarMarks.length) return;
     const SS = RN.staffSpace(sizeH);
-    for (const mark of pendingBarMarks) {
+    /* the line the rests are on, measured from the bar line's own top —
+       all of them read before any is moved, or the page is laid out again
+       for each one */
+    const places = pendingBarMarks.map(mark => {
       const box = mark.measure.querySelector('.notes-box');
-      if (!box) continue;
-      /* the line the rests sit on, measured from the bar line's own top */
-      const top = (absOffsetY(box) - absOffsetY(mark.divider)) + boxH - SS * 1.70;
-      mark.btn.style.left = Math.round(mark.divider.offsetWidth / 2) + 'px';
-      mark.btn.style.top = Math.round(top) + 'px';
+      return box && { left: mark.divider.offsetWidth / 2, top: (absOffsetY(box) - absOffsetY(mark.divider)) + RN.staffLineY(boxH, sizeH) };
+    });
+    for (let i = 0; i < places.length; i++) {
+      const mark = pendingBarMarks[i];
+      if (!places[i]) continue;
+      mark.btn.style.left = Math.round(places[i].left) + 'px';
+      mark.btn.style.top = Math.round(places[i].top) + 'px';
       /* sized in staff spaces, like the beat mark, so it grows with the
          notes; the hit area is wider than the line is thin */
       mark.btn.style.width = Math.round(SS * 3.6) + 'px';
@@ -4336,40 +5361,42 @@
     }
   }
 
-  function layoutAndEngrave() {
-    if (!pendingNotation.length) return;
-    const sizeH = noteBoxHeight();
+  /* What the notes' boxes need over the height the notes are drawn from:
+     the staff's room, for rests below the line and the highest sound above
+     it, and the room for a tuplet's number, where one of these boxes has one. */
+  function notesRoom(boxes) {
+    const sizeH = noteBoxHeight(), staff = RN.staffRoom(sizeH, highestPlace());
+    return staff.above + staff.below
+      + (boxes.some(box => box._slotMap && box._slotMap.tuplets && box._slotMap.tuplets.length)
+        ? RN.notationHeadroom(sizeH) : 0);
+  }
+  // the notes boxes with notation in them: all on the page, but for the line being drawn again its new ones
+  function boxesNow(line) {
+    const there = [...grid.querySelectorAll('.notes-box')].filter(box => box._slotMap);
+    return line == null ? there
+      : there.filter(box => box.closest('.track').dataset.track !== String(line)).concat(pendingNotation);
+  }
 
-    /* If any beat anywhere carries a tuplet number, every note box on the
-       page grows by the same amount. The notes keep their size — the room
-       is added above them, where the numeral goes — and giving every box
-       the same height keeps the tracks evenly spaced. */
-    let extra = 0;
-    for (const box of pendingNotation) {
-      const map = box._slotMap;
-      if (map && map.tuplets && map.tuplets.length) { extra = RN.notationHeadroom(sizeH); break; }
-    }
-    grid.style.setProperty('--note-extra', extra + 'px');
-    const boxH = sizeH + extra;
+  /* How the score was last laid out, for renderLine: { sizeH, extra,
+     tracks, beats, widths: [per track: the width it needs of each beat],
+     need: [per beat: what it got] }. */
+  let drawn = null;
 
-    /* ---- read: how wide does each beat need to be? ----
-       A column is as wide as the widest thing that has to sit in it: the
-       dot, the syllable spoken on it, or the room the notation asks for —
-       a lone eighth needs space for its flag to curl into before the next
-       notehead. A beat is then as wide as the hungriest track needs it. */
-    const need = Array.from({ length: totalBeats() }, () => 0);
-
+  /* The width each beat needs for the runs in these boxes. By the size the
+     notes are drawn at (`sizeH`), not the height of the box, which has the
+     staff's and a tuplet number's room in it and nothing to do with width. */
+  function widthsNeeded(boxes, sizeH, widths) {
     /* A joined run is one piece of notation spread over several beats, so
        its slot width has to come from the run as a whole and then be shared
        out; asking each beat separately would let the run's own beats
        disagree about how wide a slot is, and the beam would not line up. */
-    for (const box of pendingNotation) {
+    for (const box of boxes) {
       const el = box.closest('.group');
       if (!el) continue;
       const startBeat = Number(el.dataset.beat);
       const span = Number(box.dataset.span || 1);
 
-      let slotW = Math.max(COLUMN_MIN, RN.minSlotWidth(box._slotMap, boxH));
+      let slotW = Math.max(COLUMN_MIN, RN.minSlotWidth(box._slotMap, sizeH));
 
       /* every syllable under this run, beat by beat — a line's own word
          shares out over the slots its note holds (buildSpeech) */
@@ -4387,10 +5414,51 @@
         const slots = Number(target.style.getPropertyValue('--slots')) || 1;
         const width = slots * slotW + GUTTER_L + GUTTER_R + BORDER_PAD;
         const b = startBeat + k;
-        if (width > need[b]) need[b] = width;
+        if (width > widths[b]) widths[b] = width;
         target = nextGroupEl(target);
       }
     }
+    return widths;
+  }
+
+  /* `line`: only that track is new, the rest is as it was drawn
+     (renderLine). → true when a beat came out another width. */
+  function layoutAndEngrave(line) {
+    const one = line != null;
+    if (!pendingNotation.length) { if (!one) drawn = null; return false; }
+    const sizeH = one ? drawn.sizeH : noteBoxHeight();
+
+    /* If any beat anywhere carries a tuplet number, every note box on the
+       page grows by the same amount. The notes keep their size — the room
+       is added above them, where the numeral goes — and giving every box
+       the same height keeps the tracks evenly spaced. The staff's own room
+       is in it too (notesRoom). */
+    const extra = one ? drawn.extra : notesRoom(pendingNotation);
+    const boxH = sizeH + extra;
+    if (!one) {
+      grid.style.setProperty('--note-extra', extra + 'px');
+      /* the staff line runs the length of the music, gaps and all, so the
+         stylesheet draws it (.notes-box::before): here is how high */
+      const thick = Math.max(1.5, RN.staffSpace(sizeH) * 0.1);
+      grid.style.setProperty('--staff-w', thick.toFixed(2) + 'px');
+      grid.style.setProperty('--staff-y', (RN.staffLineY(boxH, sizeH) - thick / 2).toFixed(2) + 'px');
+    }
+
+    /* ---- read: how wide does each beat need to be? ----
+       A column is as wide as the widest thing that has to sit in it: the
+       dot, the syllable spoken on it, or the room the notation asks for —
+       a lone eighth needs space for its flag to curl into before the next
+       notehead. A beat is then as wide as the hungriest track needs it. */
+    const none = () => Array.from({ length: totalBeats() }, () => 0);
+    if (one) {
+      drawn.widths[line] = widthsNeeded(pendingNotation, sizeH, none());
+    } else {
+      const byTrack = song.tracks.map(() => []);
+      pendingNotation.forEach(box => byTrack[Number(box.closest('.track').dataset.track)].push(box));
+      drawn = { sizeH: sizeH, extra: extra, tracks: song.tracks.slice(), beats: totalBeats(),
+                widths: byTrack.map(boxes => widthsNeeded(boxes, sizeH, none())), need: null };
+    }
+    const need = none().map((zero, b) => drawn.widths.reduce((w, of) => Math.max(w, of[b]), 0));
 
     /* EASY's circles sit in a row, however few slots the beat has, and
        every track offers the same ones at a given beat. */
@@ -4400,18 +5468,49 @@
       }
     }
 
-    /* ---- write: commit them, the same width in every track ---- */
-    grid.querySelectorAll('.group').forEach(g => {
+    /* ---- write: commit them, the same width in every track ----
+       With one line new, that line's beats, and in the others the beats
+       that came out another width: their notes move with them. */
+    const other = need.map((w, b) => !one || w !== drawn.need[b]);
+    const moved = other.some(Boolean);
+    drawn.need = need;
+    const fresh = one ? new Set(pendingNotation) : null;
+    grid.querySelectorAll((moved ? '' : '.track[data-track="' + line + '"] ') + '.group').forEach(g => {
       g.style.setProperty('--beat-w', need[Number(g.dataset.beat)] + 'px');
     });
-    grid.querySelectorAll('.ruler-beat').forEach(cell => {
-      cell.style.width = need[Number(cell.dataset.beat)] + 'px';
+    // how long the staff line of each bar is: its beats, and the 3px either side of one (.group)
+    const per = beatsPerMeasure();
+    grid.querySelectorAll((moved ? '' : '.track[data-track="' + line + '"] ') + '.measure').forEach(m => {
+      const from = Number(m.dataset.measure) * per;
+      m.style.setProperty('--bar-w', need.slice(from, from + per).reduce((sum, w) => sum + w + 6, 0) + 'px');
+    });
+    if (moved) {
+      grid.querySelectorAll('.ruler-beat').forEach(cell => {
+        const b = Number(cell.dataset.beat);
+        if (other[b]) cell.style.width = need[b] + 'px';
+      });
+    }
+    const boxes = !one || !moved ? pendingNotation : boxesNow(line).filter(box => {
+      if (fresh.has(box)) return true;
+      const from = Number(box.closest('.group').dataset.beat);
+      if (!other.slice(from, from + Number(box.dataset.span || 1)).some(Boolean)) return false;
+      box.querySelectorAll('.rhythm-svg').forEach(svg => svg.remove());
+      return true;
     });
 
-    /* ---- read again, now the grid is final, and draw ---- */
-    for (const box of pendingNotation) {
+    /* ---- read again, now the grid is final: where the dots stand ----
+       All of it before anything is drawn. A drawing put in between two
+       readings has the browser lay the whole page out again for the second,
+       which was most of what a redraw cost. The way up from a dot is
+       walked once for each thing on it (offsetLeft, not a rect: absOffsetX). */
+    const known = new Map([[null, 0]]);
+    const edgeOf = el => {
+      if (!known.has(el)) known.set(el, el.offsetLeft + edgeOf(el.offsetParent));
+      return known.get(el);
+    };
+    const places = boxes.map(box => {
       const el = box.closest('.group');
-      if (!el) continue;
+      if (!el) return null;
       const span = Number(box.dataset.span || 1);
 
       /* the dots of every beat the run covers, in order */
@@ -4419,12 +5518,17 @@
       let target = el;
       for (let k = 0; k < span && target; k++) {
         target.querySelectorAll('.dots .dot').forEach(d => {
-          centres.push(absOffsetX(d) + d.offsetWidth / 2);
+          centres.push(d.offsetLeft + edgeOf(d.offsetParent) + d.offsetWidth / 2);
         });
         target = nextGroupEl(target);
       }
-      if (!centres.length) continue;
+      return centres.length ? { centres: centres, box: edgeOf(box) } : null;
+    });
 
+    /* ---- and draw ---- */
+    boxes.forEach((box, i) => {
+      if (!places[i]) return;
+      const centres = places[i].centres, boxX = places[i].box;
       const colW = centres.length > 1 ? centres[1] - centres[0] : COLUMN_MIN;
       const left = centres[0] - colW / 2;
       const width = (centres[centres.length - 1] + colW / 2) - left;
@@ -4436,22 +5540,24 @@
         slotBeat: map.slotBeat,
         slotSubGroup: map.slotSubGroup,
         tuplets: map.tuplets,
+        compound: map.compound,
+        staff: true,
+        places: map.places,
         slotCentres: centres.map(c => c - left),
         width: width,
         sizeHeight: sizeH,
         height: boxH
       }));
-      box.lastElementChild.style.left = (left - absOffsetX(box)) + 'px';
+      box.lastElementChild.style.left = (left - boxX) + 'px';
 
       /* The simile mark stands exactly where the rest it replaces stands:
-         on the rest's slot, at the quarter rest's own centre — noteY less
-         one staff space, which is REST_CENTRE.restQuarter in the engine. */
+         on the rest's slot, at the quarter rest's own centre, which is the
+         staff line. */
       const repeatBtn = box.querySelector('.beat-repeat-btn');
       if (repeatBtn) {
-        const cx = centres.length ? (centres[0] - absOffsetX(box)) : (box.offsetWidth / 2);
         const SS = RN.staffSpace(sizeH);
-        const cy = boxH - SS * 1.70;
-        repeatBtn.style.left = Math.round(cx) + 'px';
+        const cy = RN.staffLineY(boxH, sizeH);
+        repeatBtn.style.left = Math.round(centres[0] - boxX) + 'px';
         repeatBtn.style.top = Math.round(cy) + 'px';
         /* sized in staff spaces so the mark grows and shrinks with the notes;
            the hit area is wider than the mark so the rest is easy to hover */
@@ -4463,10 +5569,11 @@
           svg.style.height = (SS * 2.42) + 'px';
         }
       }
-    }
+    });
 
     placeBarMarks(sizeH, boxH);
     placeEndMarks(sizeH, boxH);
+    return moved;
   }
 
 
@@ -4776,7 +5883,7 @@
   const MAX_TRACKS = 10;
 
   function addTrack() {
-    if (!instrumentsEditable()) return;
+    if (!canAddTracks()) return;
     if (song.tracks.length >= maxTracksAllowed()) {
       const n = maxTracksAllowed();
       toast(n === 1 ? 'One instrument is the limit here'
@@ -4791,12 +5898,36 @@
     render();
   }
 
+  /* The × sits close to the picture that children tap, and there is no
+     Undo: a line with notes in it asks first, in any section (2026-12-27,
+     bug 7). An empty one goes at once. */
   function removeTrack(index) {
     if (!instrumentsEditable()) return;
+    const track = song.tracks[index];
+    stashSection();
+    if (track.parts.some(p => p.beats.some(b => b.cells.some(Boolean)))) {
+      const n = sectionCount();
+      if (!askOverMusic('Delete the ' + instrumentMeta(track.instrument).label + ' line and all the music in it'
+        + (n === 1 ? '' : n === 2 ? ', in both sections' : ', in all ' + n + ' sections') + '? This cannot be undone.')) return;
+    }
     song.tracks.splice(index, 1);
     reorderHostMutes(song.tracks.map((t, i) => i < index ? i : i + 1));
     if (isPlaying) resyncPlayback();
     render();
+  }
+
+  /* The page stands still while a question is open, but the music's clock
+     does not: every note that came due meanwhile would sound at once when it
+     is answered. So the music lets those go, and finds its place again. */
+  function askOverMusic(question) {
+    const yes = confirm(question);
+    if (isPlaying && started) {
+      const now = audioNow();
+      layAhead(now);                 // (it may have been open past the end of the bar)
+      queue = queue.filter(q => q.due > now);
+      resyncPlayback();
+    }
+    return yes;
   }
 
   /* In a pane the mutes are kept by position (see hostMutes), so a line
@@ -4894,10 +6025,16 @@
   playButton.addEventListener('click', togglePlayback);
 
   /* ---- tempo ----
-     The tempo is taken as it is typed rather than only when the field is
-     closed. Waiting for a blur loses the number whenever the field never
-     gets one — focus can fail to land at all in a background tab, and a
-     sheet opening over the toolbar takes focus with it. */
+     A typed tempo counts when it is finished: Enter, or leaving the box
+     (2026-12-27, bug 20). Until then it was taken at each key, so 400 went
+     by way of 40 and stayed there. Over the most gives the most, under the
+     least gives the least, and the app says so. The most and the least are
+     the app's own, or the lesson's when it sets a range.
+
+     Leaving is more than a blur, which may never come: a button tapped on
+     a tablet need not take the cursor, and the page can close with the box
+     open. So a press anywhere else, Play, the Library and closing the page
+     finish it as well (finishTempo). Esc leaves the tempo as it was. */
   const bpmButton = document.getElementById('bpm-button');
 
   function setBpm(value) {
@@ -4905,12 +6042,45 @@
     if (!isFinite(n) || n < BPM_MIN || n > BPM_MAX) return false;
     n = clampTempo(n);
     if (n === song.bpm) return true;
+    tempoUnsaid();
     song.bpm = n;
     if (isPlaying) resyncPlayback();
     scheduleAutosave();
     syncSetup();
     return true;
   }
+
+  function slowestTempo() { return Math.max(BPM_MIN, tempoMin()); }
+  function fastestTempo() { return Math.min(BPM_MAX, tempoMax()); }
+
+  /* “300 is the fastest.” is about the tempo just typed: it goes as soon as
+     another is chosen, typed or opened. */
+  let tempoSaid = '';
+  function tempoUnsaid() {
+    if (tempoSaid && toastEl.textContent === tempoSaid) toastEl.classList.remove('show');
+    tempoSaid = '';
+  }
+
+  // What was typed in the tempo box, taken. An empty box, or the number left as it was, changes nothing.
+  function takeTypedTempo(input) {
+    const typed = Math.round(Number(input.value));
+    if (input.value.trim() === '' || !isFinite(typed) || typed === song.bpm) return;
+    const lo = slowestTempo(), hi = fastestTempo();
+    setBpm(Math.max(lo, Math.min(hi, typed)));
+    if (typed >= lo && typed <= hi) return;
+    tempoSaid = (typed > hi ? hi + ' is the fastest' : lo + ' is the slowest')
+      + (policy && (lo > BPM_MIN || hi < BPM_MAX) ? ' in this lesson.' : '.');
+    toast(tempoSaid, 3500);
+  }
+
+  // The box is left, however that came about: the number counts, and the box goes.
+  function finishTempo() {
+    const input = bpmButton.querySelector('input');
+    if (!input || closingBpm) return;
+    takeTypedTempo(input);
+    closeBpmEditor();
+  }
+  document.addEventListener('pointerdown', e => { if (!bpmButton.contains(e.target)) finishTempo(); }, true);
 
   /* Closing happens once. Taking the field away blurs it, and the blur
      handler would otherwise close it again from inside the first close
@@ -4935,6 +6105,7 @@
        editor goes. */
     if (tempoLocked()) return;
     if (bpmButton.querySelector('input')) return;
+    tempoUnsaid();
     const input = document.createElement('input');
     input.type = 'number';
     input.className = 'inline-input';
@@ -4942,17 +6113,22 @@
     input.min = String(tempoMin());
     input.max = String(tempoMax());
 
-    const before = song.bpm;
     bpmButton.innerHTML = '';
     bpmButton.appendChild(input);
     input.focus();
     input.select();
 
-    input.addEventListener('input', () => setBpm(input.value));
-    input.addEventListener('blur', closeBpmEditor);
+    input.addEventListener('blur', finishTempo);
+    /* A board's on-screen keyboard can go away at its Done with the box still
+       open and no Enter sent (Rhythm Poetry met this): the number counts then too. */
+    input.addEventListener('change', () => {
+      if (closingBpm || !input.isConnected) return;
+      takeTypedTempo(input);
+      input.value = String(song.bpm);
+    });
     input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); setBpm(input.value); closeBpmEditor(); }
-      if (e.key === 'Escape') { e.preventDefault(); setBpm(before); closeBpmEditor(); }
+      if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); finishTempo(); }
+      if (e.key === 'Escape') closeBpmEditor();     // as it was; and Setup closes, like any window (the keyboard, below)
     });
   });
 
@@ -5103,21 +6279,48 @@
      is meant to be gone from view, and re-barring must not bring it back.
 
      A remainder is possible when the beat itself does not divide — eight
-     beats need three bars of 3/4, and the ninth comes up empty — but no
-     beat is ever cut, and the round trip that matters, 4/4 to 6/8 and
-     back, is exact.
+     beats need three bars of 3/4, and the ninth comes up empty — and a
+     long piece can need more bars than there may be. Either way the bars
+     on screen are no longer the length of the music, so the length it had
+     is remembered (rebarred): as long as nobody has changed the number of
+     bars since, the next meter is worked out from that, and going there
+     and back gives the piece you started with (2026-12-27, bug 19). A
+     note written in one of the added beats counts, and keeps its bar.
 
      Every section is re-barred the same way, the ones off screen too:
      the meter belongs to the whole piece (SECTIONS). */
+  let rebarred = null;     // { meter, bars: [as left], beats: [the music's own length] }, one of each per section
+  const meterName = () => song.timeSignatureNumerator + '/' + song.timeSignatureDenominator;
+
+  /* Section k's beats up to its last note, or the end of its last join,
+     among the first `shown`. */
+  function beatsWritten(k, shown) {
+    let last = 0;
+    song.tracks.forEach(t => {
+      const part = t.parts[k] || {};
+      (part.beats || []).slice(0, shown).forEach((b, i) => { if (b.cells.some(Boolean)) last = Math.max(last, i + 1); });
+      Object.keys(part.links || {}).forEach(i => {
+        if (part.links[i] && Number(i) + 1 < shown) last = Math.max(last, Number(i) + 2);
+      });
+    });
+    return last;
+  }
+
   function changeMeter(apply) {
     stashSection();
-    const held = song.sectionBars.map(bars => bars * beatsPerMeasure());
+    const was = rebarred && rebarred.meter === meterName()
+      && rebarred.bars.join() === song.sectionBars.join() ? rebarred.beats : null;
+    const held = song.sectionBars.map((bars, k) => {
+      const shown = bars * beatsPerMeasure();
+      return was ? Math.max(was[k], beatsWritten(k, shown)) : shown;
+    });
     const familyBefore = familyOf();
     apply();
     if (familyOf() !== familyBefore) replainEmptyBeats();
     const needs = held.map(beats => Math.ceil(beats / beatsPerMeasure()));
     song.sectionBars = needs.map(need => Math.max(1, Math.min(maxMeasuresAllowed(), need)));
     song.measures = song.sectionBars[song.section];
+    rebarred = { meter: meterName(), bars: song.sectionBars.slice(), beats: held };
     const need = Math.max.apply(null, needs);
 
     updateMeterDisplay();
@@ -5296,12 +6499,13 @@
     if (queuedSection === k) queuedSection = -1;                              // tapped again: never mind
     else if (k === song.section && playMode() === 'loop') queuedSection = -1; // it is going round already
     else queuedSection = k;
+    if (nextPassToCome()) resyncPlayback();      // what comes next may be on the books already
     updateSectionPicker();
   }
 
   function showSection(k) {
     if (k === song.section || k < 0 || k >= sectionCount()) return;
-    dismissWordEdit();
+    keepWordEdit();
     stashSection();
     loadSection(k);
     afterSectionChange();
@@ -5321,9 +6525,10 @@
     if (!canAddSections()) return;
     closeSectionMenu();
     if (isPlaying) stopPlayback();
-    dismissWordEdit();
+    keepWordEdit();
     stashSection();
     const copy = copyFrom != null;
+    rebarred = null;      // (the lengths it remembers are by section: changeMeter)
     song.sectionBars.push(song.sectionBars[copy ? copyFrom : song.section]);
     song.tracks.forEach(t => t.parts.push(copy ? copyPart(t.parts[copyFrom]) : emptyPart()));
     const k = sectionCount() - 1;
@@ -5358,6 +6563,7 @@
     if (isPlaying) stopPlayback();
     dismissWordEdit();
     stashSection();
+    rebarred = null;
     song.sectionBars.splice(k, 1);
     song.tracks.forEach(t => t.parts.splice(k, 1));
     // the order loses that section's steps, and the later sections move up one
@@ -5478,6 +6684,7 @@
       row.append(img, name, pill);
       row.addEventListener('click', () => {
         if (trackSounds(track)) silenced.add(track); else silenced.delete(track);
+        resyncPlayback();
         syncSound();
       });
       wrap.append(row, buildVolumeSlider(track, meta));
@@ -5487,8 +6694,8 @@
 
   /* How loud the line plays, under its switch. Saved with the piece
      (trackVolume) — unlike the switch above it, which is how today's
-     lesson is being played. Read as each note is handed over, so a
-     slider moved mid-playback is heard on the next note. */
+     lesson is being played. A slider moved mid-playback is heard on the
+     next note. */
   function buildVolumeSlider(track, meta) {
     const level = document.createElement('div');
     level.className = 'voice-level';
@@ -5507,6 +6714,7 @@
       const pct = Number(slider.value);
       if (pct === 100) delete track.volume; else track.volume = pct / 100;
       readout.textContent = pct + '%';
+      resyncPlayback();
       scheduleAutosave();
     });
     /* Let go, and hear where it landed — unless it is playing, when the
@@ -5518,16 +6726,19 @@
       delete track.volume;
       slider.value = '100';
       readout.textContent = '100%';
+      resyncPlayback();
       scheduleAutosave();
     });
     level.append(slider, readout);
     return level;
   }
 
-  /* Nothing here needs the loop rebuilding: each is read at the moment
-     it would sound, so a switch flipped mid-playback is heard at once. */
+  /* Each is read at the moment a sound is handed over; what has been
+     handed over already is looked at again (resyncPlayback), so a switch
+     flipped mid-playback is heard at once. */
   metronomeToggle.addEventListener('click', () => {
     metronomeOn = !metronomeOn;
+    resyncPlayback();
     syncSound();
   });
   countInToggle.addEventListener('click', () => {
@@ -5537,6 +6748,7 @@
   voicesToggle.addEventListener('click', () => {
     const on = voicesState() !== 'all';
     song.tracks.forEach(t => { if (on) silenced.delete(t); else silenced.add(t); });
+    resyncPlayback();
     syncSound();
   });
 
@@ -5546,7 +6758,8 @@
      EDITING A SYLLABLE
      ------------------------------------------------------------------
      Double-click what is written under a note and it becomes a little
-     box to type in (A LINE'S OWN WORDS). Space keeps it and moves on to
+     box to type in (A LINE'S OWN WORDS). Space keeps it — what was there,
+     when nothing was typed — and moves on to
      the line's next note, so "wet dogs sleep all day" is typed as it is
      said (pasted, it lands a word to a note); Enter keeps it and stops, Esc stops without keeping, and a
      click anywhere else keeps it. Leaving a box empty gives the note its
@@ -5557,7 +6770,7 @@
      render() puts a box back on it (mountWordInput).
      ================================================================== */
 
-  let wordEdit = null;    // { track, note, draft, shown, fresh } while a note is being written
+  let wordEdit = null;    // { track, note, draft, shown, fresh, typed } while a note is being written
   let wordInput = null;   // the box on screen for it
 
   function startWordEdit(track, note) {
@@ -5589,7 +6802,7 @@
       wordEdit.shown = shown && shown.textContent !== '-' ? shown.textContent : '';
       // words typed or pasted past the last note arrive here to carry on
       wordEdit.draft = wordEdit.carry ? wordEdit.carry : wordEdit.shown;
-      if (wordEdit.carry) wordEdit.fresh = false;
+      if (wordEdit.carry) { wordEdit.fresh = false; wordEdit.typed = true; }
     }
     const input = document.createElement('input');
     input.type = 'text';
@@ -5607,6 +6820,7 @@
     input.addEventListener('input', () => {
       if (input !== wordInput) return;
       if (!takeSpace(input)) {
+        wordEdit.typed = true;
         wordEdit.draft = cleanWord(input.value);
         sizeWordInput(input);
       }
@@ -5639,11 +6853,20 @@
      rather than from the key, because a tablet's keyboard does not
      always say which key it was, and a pasted "wet dogs sleep all day"
      should land one word to a note just as typing it would. Whatever
-     follows the space is carried on to the next note. */
+     follows the space is carried on to the next note.
+
+     A box opens with its word selected, so a Space pressed straight away
+     lands on top of it. Nothing was typed there: the word stays, and Space
+     only steps on (2026-12-27, bug 9). To clear a word, delete it first. */
   function takeSpace(input) {
     const parts = input.value.split(/\s+/);
     if (parts.length < 2) return false;
     const track = wordEdit.track, next = wordEdit.note + 1;
+    const left = input.value.trim();
+    if (!wordEdit.typed && (left === '' || left === wordEdit.draft)) {
+      moveWordEdit(track, next, '');
+      return true;
+    }
     wordEdit.draft = cleanWord(parts[0]);
     commitWordEdit();
     moveWordEdit(track, next, parts.slice(1).join(' ').trim());
@@ -5675,20 +6898,29 @@
     wordEdit = note < notesOnLine(track)
       ? { track: track, note: note, draft: null, shown: '', fresh: true, carry: carry || '' }
       : null;
-    render();                     // …and puts one on the next note
+    renderLine(track);            // …and puts one on the next note
   }
 
   function endWordEdit(changed) {
     const input = wordInput;
+    const track = wordEdit && wordEdit.track;
     wordInput = null;
     wordEdit = null;
-    if (changed) { render(); return; }
+    if (changed) { renderLine(track); return; }
     // nothing to redraw: just take the box away, so a click elsewhere still lands
     if (input) {
       const cell = input.closest('.word-container');
       if (cell) cell.classList.remove('editing');
       input.remove();
     }
+  }
+
+  /* Another section is coming on screen, often by itself as the music goes
+     on: what was typed is kept, as clicking away would keep it, in the
+     section it was typed in (2026-12-27, bug 10). Before stashSection(). */
+  function keepWordEdit() {
+    if (wordEdit) commitWordEdit();
+    dismissWordEdit();
   }
 
   // A different piece has come on screen: the note being written went with the old one.
@@ -5981,6 +7213,7 @@
     // Arranged with nothing set yet starts from every section once, written out to change
     if (changes.mode === 'arranged' && !song.play.order.length) changes.order = arrangement().map(st => st.slice());
     Object.assign(song.play, changes);
+    if (nextPassToCome()) resyncPlayback();
     syncSectionPlay();
     syncSetup();          // the Setup button's tooltip names the mode (Phase 4 fix, 2026-11-30)
     scheduleAutosave();
@@ -6225,6 +7458,7 @@
   const layoutKitGrid   = document.getElementById('layout-kit');
   const layoutKitNote   = document.getElementById('layout-kit-note');
   const layoutKitAll    = document.getElementById('layout-kit-all');
+  const layoutTonesList = document.getElementById('layout-tones');
   const layoutDivideList = document.getElementById('layout-divide');
   const layoutFamSeg    = document.getElementById('layout-fam-seg');
   const layoutVocabBox  = document.getElementById('layout-vocab');
@@ -6293,7 +7527,7 @@
     for (let i = 0; i < slots; i++) centres.push(CELL_SLOT_W / 2 + i * CELL_SLOT_W);
     return RN.engrave({
       roles: map.roles, slotTicks: map.slotTicks, slotBeat: map.slotBeat,
-      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets,
+      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets, compound: map.compound,
       slotCentres: centres,
       width: CELL_SLOT_W * slots,
       height: boxH,
@@ -6320,10 +7554,10 @@
     /* How much of the run the drawing actually uses, asked of the
        engraver rather than guessed. Most of these are one notehead with
        several silent slots trailing after it — a box padded out to four
-       beats would be mostly empty paper — but not all: a whole note is
-       the longest value there is, so three dotted-quarter beats joined
-       come out as two notes tied, and a box cut to one notehead would
-       drop the second one over the side. */
+       beats would be mostly empty paper — but not all: three
+       dotted-quarter beats joined are a dotted half tied to a dotted
+       quarter, and a box cut to one notehead would drop the second one
+       over the side. */
     let last = 0;
     RN.plan(map).forEach(it => { if (it.slot > last) last = it.slot; });
     const span = last + 1.5;
@@ -6333,7 +7567,7 @@
     for (let i = 0; i < flags.length; i++) centres.push(slotW / 2 + i * slotW);
     return RN.engrave({
       roles: map.roles, slotTicks: map.slotTicks, slotBeat: map.slotBeat,
-      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets,
+      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets, compound: map.compound,
       slotCentres: centres,
       width: span * slotW,
       height: CELL_SIZE_H,
@@ -6387,7 +7621,7 @@
     for (let i = 0; i < slots; i++) centres.push((i * per / beat) * SIG_W);
     return RN.engrave({
       roles: map.roles, slotTicks: map.slotTicks, slotBeat: map.slotBeat,
-      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets,
+      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets, compound: map.compound,
       slotCentres: centres,
       width: SIG_W,
       height: SIG_SIZE_H,
@@ -6561,7 +7795,25 @@
     refreshOptionPics();   // a time with no meter left fades its picture
   }
 
+  /* Built once and then only switched, as the rows above. */
+  function renderLayoutTones() {
+    if (!layoutTonesList) return;
+    if (!layoutTonesList.children.length) {
+      layoutTonesList.appendChild(switchRow('Hard and soft sounds',
+        'Tap a dot again for the soft sound', true, () => {
+          layout.tones = layout.tones === false;
+          saveLayout();
+          renderLayoutTones();
+          render();
+        }));
+    }
+    const on = layout.tones !== false;
+    layoutTonesList.firstChild.classList.toggle('active', on);
+    layoutTonesList.firstChild.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
   function renderLayoutKit() {
+    renderLayoutTones();
     if (!layoutKitGrid) return;
     const offered = instrumentsOffered();
     const narrowed = !!(layout.instruments && layout.instruments.length);
@@ -6760,7 +8012,7 @@
     for (let i = 0; i < flags.length; i++) centres.push(slotW / 2 + i * slotW);
     return RN.engrave({
       roles: map.roles, slotTicks: map.slotTicks, slotBeat: map.slotBeat,
-      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets,
+      slotSubGroup: map.slotSubGroup, tuplets: map.tuplets, compound: map.compound,
       slotCentres: centres,
       width: span * slotW,
       height: CELL_SIZE_H,
@@ -7049,13 +8301,29 @@
   presentExitBtn.addEventListener('click', () => setPresentMode(false));
   presentPlayBtn.addEventListener('click', e => { e.stopPropagation(); togglePlayback(); });
 
-  /* ---- keyboard ---- */
+  /* ---- keyboard ----
+     Is the cursor in something to type in? A slider, a tick box and a
+     button are not: a slider kept the Spacebar to itself after it had been
+     moved (2026-12-27, bug 26). */
+  function typesText(el) {
+    if (!el || !el.matches) return false;
+    if (el.isContentEditable || el.matches('textarea')) return true;
+    return el.matches('input') && !/^(range|checkbox|radio|button|submit|reset|file|color|image)$/.test(el.type);
+  }
+
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input, textarea')) return;
+    // a key that belongs to a word being put together (Chinese, Japanese…), not to the app
+    if (e.isComposing || e.keyCode === 229) return;
+    // Esc closes the window on top wherever the cursor is (bug 27); every other key is the box's own
+    if (e.key !== 'Escape' && typesText(e.target)) return;
     /* Not with a sheet open over the music (the Library, its Expand or
        Preview…): Space there started the piece hidden underneath. Rhythm
-       Poetry's rule (Phase 4 fix, 2026-11-30). */
-    if (e.code === 'Space' && !document.querySelector('.sheet-backdrop.open')) { e.preventDefault(); togglePlayback(); }
+       Poetry's rule (Phase 4 fix, 2026-11-30). One press is one start or
+       one stop: held down, the key repeats, and those are not presses. */
+    if (e.code === 'Space' && !document.querySelector('.sheet-backdrop.open')) {
+      e.preventDefault();
+      if (!e.repeat) { spaceTaken = true; togglePlayback(); }
+    }
     /* 1–4 pick a section, as tapping its number does — with the music
        going, the one that comes in next. Not with a sheet open over it. */
     if (/^[1-4]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && sectionCount() > 1
@@ -7065,7 +8333,11 @@
     }
     if (e.key === 'Escape') {
       /* Close the topmost thing that is open; only stop the music if
-         nothing was. */
+         nothing was. The Teacher Library's shelf lies over the Library and
+         closes itself. A box is left first, as pressing × would leave it: a
+         new name typed in Expand is kept. */
+      if (document.querySelector('.evm-shelf.show')) return;
+      if (typesText(e.target)) e.target.blur();
       const sheets = [document.getElementById('help-sheet'), pictureModal, titleModal,
                       backupSheet, lessonSetupSheet, boxSheet, librarySheet]
         .filter(el => el && el.classList.contains('open'));
@@ -7081,6 +8353,14 @@
       else if (presentMode) setPresentMode(false);
       else if (isPlaying) stopPlayback();
     }
+  });
+  /* A button that was clicked keeps the cursor, and some browsers press it
+     when the Spacebar is let go: Play would start and stop again. */
+  let spaceTaken = false;
+  document.addEventListener('keyup', e => {
+    if (e.code !== 'Space' || !spaceTaken) return;
+    spaceTaken = false;
+    e.preventDefault();
   });
 
 
@@ -7107,7 +8387,7 @@
   }
 
   function openLibrary() {
-    closeBpmEditor();
+    finishTempo();
     if (isPlaying) stopPlayback();
     flushAutosave();
     const find = document.getElementById('lib-find');
@@ -7180,6 +8460,7 @@
     } else if (!isCurrent) {
       open.addEventListener('click', () => {
         flushAutosave();
+        if (!okToLeave('opens the other ostinato')) return;
         openSong(id);
         closeSheet(librarySheet);
         toast('Opened “' + record.title + '”');
@@ -7320,19 +8601,41 @@
     });
   }
 
+  /* THE SHELF WRITES ONLY ITS OWN (2026-12-27, bug 2 — Song Writer's way):
+     a sync reads the library, waits on the network for the books' songs,
+     then writes the whole library it had read. A rename, a delete or a save
+     made in those seconds, here or in another tab, went back. So it is given
+     the library as it is when it writes, with only what the shelf did to the
+     books' songs put on it. The real library, during a preview too. */
+  const shelfReads = new WeakMap();        // a library the shelf read → { id: its record then, as JSON }
+  let shelfKept = true;
+  function shelfLoad() {
+    const lib = readLibrary();
+    const then = new Map();
+    Object.keys(lib).forEach(id => then.set(id, JSON.stringify(lib[id])));
+    shelfReads.set(lib, then);
+    return lib;
+  }
+  function shelfSave(lib) {
+    const then = shelfReads.get(lib) || new Map();
+    const now = readLibrary();
+    then.forEach((raw, id) => { if (!lib[id] && now[id] && isShelfSong(now[id])) delete now[id]; });
+    Object.keys(lib).forEach(id => {
+      if (isShelfSong(lib[id]) && JSON.stringify(lib[id]) !== then.get(id)) now[id] = lib[id];
+    });
+    shelfKept = storeLibrary(now);
+  }
+
   /* After the shelf filed or removed ostinatos: move off one that left
      (into the sandbox, as deleting it would), show a newer version of
-     the shared one on screen, and redraw. */
+     the shared one on screen — unless it has changes on it, which stay —
+     and redraw. */
   function shelfChanged(summary) {
-    const lib = getStoredLibrary();
-    if (song.id && !isSandbox(song.id) && !lib[song.id]) {
-      song.id = null;            // so the autosave cannot put it back
-      openSong(ensureSandbox());
-    } else if (song.id && openedReceived && summary.updated.indexOf(song.id) !== -1) {
-      openSong(song.id);
-    }
+    if (previewing) return;          // (leaving the preview catches up)
+    const told = catchUp('shelf');
     renderLibraryList();
     updateSongChip();
+    if (told || !shelfKept) return;  // (no room: storeLibrary has said so)
     const n = summary.added.length, up = summary.updated.length, gone = summary.removed.length;
     if (n) toast(n === 1 ? 'A song from your books is in your library' : n + ' songs from your books are in your library');
     else if (up) toast(up === 1 ? 'Your teacher updated a song in your books' : 'Your teacher updated ' + up + ' songs in your books');
@@ -7374,6 +8677,7 @@
     if (!isCurrent) {
       open.addEventListener('click', () => {
         flushAutosave();
+        if (!okToLeave('opens the sandbox')) return;
         openSong(ensureSandbox());
         closeSheet(librarySheet);
         toast('Opened the sandbox');
@@ -7582,9 +8886,11 @@
           for (let k = 0; k < roles.length && roles[k] === 'inactive'; k++) roles[k] = 'sustain';
         }
         const g = document.createElement('span');
-        roles.forEach(r => {
+        roles.forEach((r, k) => {
           const d = document.createElement('i');
-          d.className = r === 'active' ? 'sound' : r === 'sustain' ? 'hold' : 'rest';
+          const key = r === 'active' ? toneOf(t.instrument, cellFrom(b.cells[k])).key : '';
+          d.className = (r === 'active' ? 'sound' : r === 'sustain' ? 'hold' : 'rest')
+            + (key.indexOf('q') !== -1 ? ' soft' : '') + (key.indexOf('c') !== -1 ? ' other' : '');
           g.appendChild(d);
         });
         dots.appendChild(g);
@@ -7625,9 +8931,13 @@
 
   /* ---------------- the state ---------------- */
   function boxBlank() { return { v: 1, view: 'boxes', alpha: true, order: [], boxes: {} }; }
+  /* What could not be stored (a full browser) is kept for this page. Made
+     again at every look, each box would have a new id every time, and its
+     Open, Preview and Expand would find nothing (2026-12-27). */
+  let boxesHeld = null;
   function boxRead() {
     let st = null;
-    try { st = JSON.parse(localStorage.getItem(BOX_KEY) || 'null'); } catch (e) {}
+    try { st = JSON.parse(boxesHeld || localStorage.getItem(BOX_KEY) || 'null'); } catch (e) {}
     if (!st || typeof st !== 'object' || !st.boxes || typeof st.boxes !== 'object') return null;
     st.v = 1;
     st.view = st.view === 'list' ? 'list' : 'boxes';
@@ -7636,7 +8946,8 @@
     return st;
   }
   function boxWrite(st) {
-    try { localStorage.setItem(BOX_KEY, JSON.stringify(st)); } catch (e) { /* full or refused: made again next time */ }
+    const text = JSON.stringify(st);
+    try { localStorage.setItem(BOX_KEY, text); boxesHeld = null; } catch (e) { boxesHeld = text; }
   }
 
   function makeBox(lib, versions, title) {
@@ -8052,6 +9363,7 @@
     if (!lib[id]) return;
     if (id === song.id) { closeBoxWindows(); return; }
     flushAutosave();
+    if (!okToLeave('opens the other ostinato')) return;
     openSong(id);
     closeBoxWindows();
     toast('Opened “' + boxTitleOf(lib, id) + '”');
@@ -8391,16 +9703,24 @@
     if (!title) { $box('box-name').value = b.title; return; }
     if (title === b.title) return;
     const was = b.title;
-    b.title = title;
-    boxWrite(st);
     // the person's own versions named as the box was follow it
-    b.versions.forEach(id => {
-      if (keptAsSent(lib, id) || boxTitleOf(lib, id) !== was) return;
+    const follow = b.versions.filter(id => !keptAsSent(lib, id) && boxTitleOf(lib, id) === was);
+    const inStep = follow.indexOf(song.id) !== -1 && !changedElsewhere(storedCopy(lib, song.id));     // ANOTHER TAB
+    follow.forEach(id => {
       lib[id].title = title;
       lib[id].updatedAt = Date.now();
-      if (id === song.id) { song.title = title; updateSongChip(); }
     });
-    saveStoredLibrary(lib);
+    const kept = follow.length ? keepInLibrary(lib) : true;
+    if (!kept) {
+      $box('box-name').value = was;
+      notice(noRoomTo('save', 'the new name', 'It is still called ' + quoted(was) + '.'), 'refused');
+      return;
+    }
+    renameKept(kept, follow);
+    b.title = title;
+    boxWrite(st);
+    if (inStep) noteBase(lib[song.id]);
+    if (follow.indexOf(song.id) !== -1) { song.title = title; updateSongChip(); }
     renderLibraryList();
     renderBoxExpand();
   }
@@ -8547,7 +9867,18 @@
     $box('sp-loading').hidden = false;
     $box('sp-loading').textContent = 'Opening…';
     const f = pvFrame();
-    if (!f.getAttribute('src')) f.setAttribute('src', pvUrl());
+    if (!f.getAttribute('src')) { f.setAttribute('src', pvUrl()); awaitPreview(f); }
+  }
+  /* Asked again and again rather than told by the frame's load event, which
+     waits for the lettering too (see the fonts in index.html). */
+  function awaitPreview(f) {
+    let tries = 0;
+    (function wait() {
+      if (!f.getAttribute('src')) return;       // the Library has closed
+      if (pvApi()) { pv.ready = true; if (pv.id) showInPreview(pv.id); return; }
+      if (++tries < 300) setTimeout(wait, 50);
+      else $box('sp-loading').textContent = 'The preview did not open.';
+    })();
   }
   function showInPreview(id) {
     const api = pvApi();
@@ -8580,15 +9911,6 @@
   function wireBoxPreview() {
     const win = pvWin(), f = pvFrame();
     if (!win || !f) return;
-    f.addEventListener('load', () => {
-      if (!f.getAttribute('src')) return;
-      let tries = 0;
-      (function wait() {
-        if (pvApi()) { pv.ready = true; if (pv.id) showInPreview(pv.id); return; }
-        if (++tries < 80) setTimeout(wait, 50);
-        else $box('sp-loading').textContent = 'The preview did not open.';
-      })();
-    });
     $box('sp-close').addEventListener('click', closeBoxPreview);
     // moved by its title bar
     $box('sp-head').addEventListener('pointerdown', e => {
@@ -8769,6 +10091,10 @@
 
   function submitTitle() {
     const value = titleInput.value.trim();
+    if (titleIntent === 'new') {
+      flushAutosave();
+      if (!okToLeave(value ? 'makes the new ostinato' : 'opens a blank page in your sandbox')) return;
+    }
     if (!value && titleIntent === 'new' && !lessonMeta) {
       /* No name, so nothing goes in the library: a blank page in the
          sandbox instead, cleared without asking (the user's call). A
@@ -8776,7 +10102,6 @@
       closeSheet(titleModal);
       closeSheet(librarySheet);
       if (isPlaying) stopPlayback();
-      flushAutosave();
       clearSandbox();
       if (song.id !== SANDBOX_ID) openSong(ensureSandbox());
       toast('A blank page in your sandbox');
@@ -8798,13 +10123,29 @@
     if (titleIntent === 'new') createSong(value); else saveCopy(value);
   }
 
+  // a new name went in: nothing was refused after all, and where it is only held that is said
+  function renameKept(kept, ids) {
+    closeNotice('refused');
+    if (kept !== 'held') return;
+    ids.forEach(heldIsMine);
+    sayHeld(true);
+  }
+
   function renameSong(id, name) {
     const lib = getStoredLibrary();
     if (!lib[id]) return;
-    boxesRecordRenamed(id, lib[id].title, name);   // a box named as it was follows it (SONG BOXES)
+    const was = lib[id].title;
+    const inStep = id === song.id && !changedElsewhere(storedCopy(lib, id));     // ANOTHER TAB
     lib[id].title = name;
     lib[id].updatedAt = Date.now();
-    saveStoredLibrary(lib);
+    const kept = keepInLibrary(lib);
+    if (!kept) {
+      notice(noRoomTo('save', 'the new name', 'It is still called ' + quoted(was || 'Untitled ostinato') + '.'), 'refused');
+      return;
+    }
+    renameKept(kept, [id]);
+    if (inStep) noteBase(lib[id]);
+    boxesRecordRenamed(id, was, name);   // a box named as it was follows it (SONG BOXES)
     if (id === song.id) { song.title = name; updateSongChip(); }
     renderLibraryList();
   }
@@ -9122,9 +10463,28 @@
   }
 
   document.getElementById('export-btn').addEventListener('click', () => {
+    /* A backup is made from the library, so changes that are only on screen
+       would be left out of it, unsaid (2026-12-27, bug 12). */
+    let leftOut = '', copied = '';
+    const onScreen = [...exportList.querySelectorAll('input:checked')].some(b => b.value === song.id);
+    if (onScreen && changedOnScreen(getStoredLibrary())) {
+      const name = '\u201c' + (song.title || 'This ostinato') + '\u201d';
+      if (openedReceived) {
+        leftOut = 'Backup saved. ' + name + ' is in it as it was sent to you, without your changes';
+      } else if (confirm(name + ' has changes that are not saved. Save them now, so the backup has them?\n\n'
+        + 'OK saves them.\nCancel makes the backup with ' + name + ' as it was last saved.')) {
+        const was = song.id;
+        const saved = saveCurrentSong(true);
+        if (saved === 'copied') copied = song.id === was ? '' : song.id;      // (into a copy: ANOTHER TAB)
+        else if (saved === false) leftOut = 'Backup saved. ' + name + ' is in it as it was last saved, without your changes';
+      } else {
+        leftOut = 'Backup saved. ' + name + ' is in it as it was last saved, without your changes';
+      }
+    }
+
     const lib = getStoredLibrary();
-    const chosen = [...exportList.querySelectorAll('input:checked')]
-      .map(b => lib[b.value]).filter(Boolean);
+    const chosen = [...exportList.querySelectorAll('input:checked')].map(b => b.value).concat(copied || [])
+      .map(id => lib[id]).filter(Boolean);
 
     if (!chosen.length) {
       importStatus.textContent = '';
@@ -9148,7 +10508,7 @@
     if (boxes.length) backup.boxes = boxes;
     downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), name);
 
-    toast('Backup saved to your downloads');
+    if (!copied) toast(leftOut || 'Backup saved to your downloads', leftOut ? 6000 : 0);
   });
 
   document.getElementById('import-btn').addEventListener('click', () => importFile.click());
@@ -9209,14 +10569,29 @@
       if (counts.same + counts.matched) parts.push((counts.same + counts.matched) + ' already here');
       if (counts.kept) parts.push('kept your newer copy of ' + counts.kept);
       if (counts.blank) parts.push('skipped ' + counts.blank + ' blank');
-      saveStoredLibrary(lib);
+      // all of it or none (NOT SAVED): a file half restored would be hard to put right
+      const something = counts.added || counts.updated;
+      const kept = something ? keepInLibrary(lib) : true;
+      if (!kept) {
+        importStatus.textContent = 'There was no room for these ostinatos \u2014 the browser storage is full. Nothing was added. To make room, delete something from your library.';
+        importStatus.className = 'status-msg error';
+        importFile.value = '';
+        return;
+      }
+      if (something) closeNotice('refused');
       if (parsed && Array.isArray(parsed.boxes)) boxesImportFrom(parsed.boxes, where);
+      /* A newer version of the ostinato on screen: show it, or the next save
+         would put the old one back (bug 8). With changes on the screen they
+         stay, and saving them makes a copy (ANOTHER TAB). */
+      catchUp('backup');
       renderExportList();
       renderLibraryList();
 
       const said = parts.join(', ');
-      importStatus.textContent = said.charAt(0).toUpperCase() + said.slice(1) + '.';
-      importStatus.className = (counts.added || counts.updated) ? 'status-msg good' : 'status-msg';
+      importStatus.textContent = said.charAt(0).toUpperCase() + said.slice(1) + '.'
+        + (kept === 'held' ? ' ' + notKeptWords() : '');
+      importStatus.className = something && kept === true ? 'status-msg good' : 'status-msg';
+      if (kept === 'held') sayHeld(true);     // (this window's line goes with the window)
       importFile.value = '';
     };
     reader.readAsText(file);
@@ -9235,6 +10610,9 @@
       localStorage.removeItem(LESSON_SOURCE_KEY);
       localStorage.removeItem(BOX_KEY);      // the boxes are made again from the starters
     } catch (e) {}
+    held = { lib: {}, sources: {}, mine: {} };
+    keepHeldWork();
+    boxesHeld = null;
     policy = null;
     lessonMeta = null;
     loadLayout();
@@ -9526,10 +10904,49 @@
     }, 40);
   }
 
+  /* THE PICTURE TOOL (html2canvas) comes from cdnjs. It used to be a script
+     tag ahead of the app's own, so on a school network that neither answers
+     nor refuses that address the page stayed blank for over two minutes
+     (2026-12-27, bug 14). Now it is asked for once the app is open, and
+     again by Save picture if it is not here yet: only Save picture ever
+     waits for it. → a promise, refused when it does not come */
+  const PICTURE_TOOL_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+  const PICTURE_TOOL_WAIT = 15000;
+  let pictureToolComing = null;
+
+  function pictureTool() {
+    if (typeof html2canvas === 'function') return Promise.resolve();
+    if (!pictureToolComing) {
+      pictureToolComing = new Promise((here, failed) => {
+        const tag = document.createElement('script');
+        const stop = () => { pictureToolComing = null; tag.remove(); failed(new Error('the picture tool did not load')); };
+        const timer = setTimeout(stop, PICTURE_TOOL_WAIT);
+        tag.onload = () => { clearTimeout(timer); if (typeof html2canvas === 'function') here(); else stop(); };
+        tag.onerror = () => { clearTimeout(timer); stop(); };
+        tag.src = PICTURE_TOOL_URL;
+        document.head.appendChild(tag);
+      });
+    }
+    return pictureToolComing;
+  }
+  if (!EMBEDDED) window.addEventListener('load', () => { pictureTool().catch(() => {}); });
+
   async function executePictureExport() {
+    if (pictureConfirm.disabled) return;      // one is being made
     if (typeof html2canvas !== 'function') {
-      toast('The picture tool did not load — check the connection');
-      return;
+      pictureConfirm.disabled = true;
+      pictureStatus.textContent = 'Getting the picture tool…';
+      pictureStatus.className = 'status-msg';
+      try {
+        await pictureTool();
+      } catch (e) {
+        pictureStatus.textContent = 'The picture tool did not load. Check the connection, then try again.';
+        pictureStatus.className = 'status-msg error';
+        return;
+      } finally {
+        pictureConfirm.disabled = false;
+      }
+      if (!pictureModal.classList.contains('open')) return;      // closed while it was coming
     }
     if (isPlaying) stopPlayback();
 
@@ -9715,10 +11132,7 @@
   }
 
   savePictureBtn.addEventListener('click', () => {
-    if (typeof html2canvas !== 'function') {
-      toast('The picture tool did not load — check the connection');
-      return;
-    }
+    pictureTool().catch(() => {});      // on its way while the name is typed
     closeSheet(librarySheet);
     openPictureModal();
   });
@@ -9829,6 +11243,7 @@
         taskStripNote.textContent = taskBlurb();
       }
     }
+    updateNotKept();
 
     updateMeterDisplay();
     updateMeasureDisplay();
@@ -9844,32 +11259,125 @@
       .replace(/^-+|-+$/g, '').slice(0, 32) || 'lesson';
   }
 
+  /* Null when the address holds no lesson. One that cannot be read — cut
+     short by an email, most often — is still a lesson link: it answers an
+     empty one, which openLesson() refuses and the student is told about,
+     rather than the plain app with nothing said (2026-12-27, bug 16). */
   function checkUrlForLesson() {
     let raw = null;
-    if (window.location.hash) {
-      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-      if (params.has('lesson')) raw = params.get('lesson');
-    }
-    if (!raw) {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('lesson')) raw = params.get('lesson');
-    }
-    if (!raw) return null;
-    const payload = decodeSong(raw);
-    return (payload && payload.lesson) ? payload : null;
+    [window.location.hash, window.location.search].forEach(part => {
+      const params = new URLSearchParams(part.replace(/^[#?]/, ''));
+      if (!raw && params.has('lesson')) raw = params.get('lesson') || '';
+    });
+    if (raw === null) return null;
+    const payload = raw ? decodeSong(raw) : null;
+    return (payload && payload.lesson) ? payload : {};
   }
 
   function readLessonSources() {
-    try { return JSON.parse(localStorage.getItem(LESSON_SOURCE_KEY) || '{}') || {}; }
-    catch (e) { return {}; }
+    if (previewSources) return JSON.parse(JSON.stringify(previewSources));
+    let map = null;
+    try { map = JSON.parse(localStorage.getItem(LESSON_SOURCE_KEY) || '{}'); } catch (e) {}
+    return Object.assign({}, map, heldWork().sources);
   }
 
   function writeLessonSources(map) {
-    try { localStorage.setItem(LESSON_SOURCE_KEY, JSON.stringify(map)); } catch (e) {}
+    const h = heldWork();
+    let there = {};
+    try {
+      localStorage.setItem(LESSON_SOURCE_KEY, JSON.stringify(map));
+      if (!Object.keys(h.sources).length) return;
+      h.sources = {};
+    } catch (e) {        // no room: held for this tab (WHEN THE BROWSER CANNOT KEEP IT)
+      try { there = JSON.parse(localStorage.getItem(LESSON_SOURCE_KEY) || '{}') || {}; } catch (e2) {}
+      Object.keys(map).forEach(id => {
+        if (JSON.stringify(map[id]) !== JSON.stringify(there[id])) h.sources[id] = map[id];
+      });
+    }
+    keepHeldWork();
+  }
+
+  /* WHICH EXERCISE IS THIS (2026-12-27, bug 13). An exercise used to be
+     filed under the lesson's name and its place in the list, and anything
+     already there was kept. So a second lesson called "Warm-up", or a
+     corrected one, or any two named in Chinese (the name kept only a–z and
+     0–9), opened the first one's music.
+
+     Now the id comes from the whole name of the lesson, the ostinato's
+     name and its music. The same link finds the student's work again; a
+     lesson sent again with one ostinato put right brings that one new and
+     keeps their work in the others.
+
+     The untouched originals are searched first: they say which exercise a
+     record really is, and one filed the old way before this keeps the id
+     it has, and the work in it. */
+  function lessonSongId(title, fresh, place, lib, sources, taken) {
+    const music = rawSongKey(fresh);
+    const old = 'lesson_' + lessonSlug(title) + '_' + place;
+    const known = Object.keys(sources).find(id => {
+      const src = sources[id];
+      if (!src || !lib[id] || taken.indexOf(id) !== -1 || src.title !== fresh.title) return false;
+      /* (An old-style original was written over by the next lesson of that
+         name while the first one's music stayed on the page. Under another
+         ostinato's name, that is not this student's work on this one.) */
+      if (src.lesson !== undefined ? src.lesson !== title : (id !== old || lib[id].title !== fresh.title)) return false;
+      return rawSongKey(src) === music;
+    });
+    if (known) return known;
+    const stem = 'lesson_' + lessonSlug(title) + '_' + shortHash([title, fresh.title, music].join('\n'));
+    let id = stem;
+    for (let n = 2; taken.indexOf(id) !== -1; n++) id = stem + '_' + n;     // the same ostinato twice in one lesson
+    return id;
+  }
+
+  // 53 bits of a text, in letters and digits (cyrb53)
+  function shortHash(text) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 2654435761);
+      b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+
+  /* An earlier version of this lesson that was opened and never touched
+     has nothing of anyone's in it. It goes, or a teacher trying out their
+     own link after every change would fill their Library with copies. */
+  function dropUntouched(title, lib, sources, keep) {
+    Object.keys(sources).forEach(id => {
+      const src = sources[id], rec = lib[id];
+      if (!src || src.lesson !== title || keep.indexOf(id) !== -1) return;
+      if (rec && (rec.title !== src.title || rawSongKey(rec) !== rawSongKey(src))) return;
+      delete lib[id];
+      delete sources[id];
+    });
+  }
+
+  /* One ostinato of a lesson, as a student gets it; null if there is nothing in it. */
+  function lessonExercise(record, i) {
+    const fresh = normalizeSong(Object.assign({}, record, {
+      id: 'lesson_', isCustom: true, createdAt: Date.now() + i
+    }));
+    if (!fresh.tracks.length) return null;
+    /* An exercise is the student's own work, whatever the teacher's
+       copy was: never filed read-only, or nothing they did would save. */
+    delete fresh.received;
+    delete fresh.receivedAt;
+    // the lesson's layout rules, not the piece's (A PIECE'S OWN LAYOUT)
+    delete fresh.layout;
+    return fresh;
+  }
+
+  // (keepBoth names a copy after its exercise and the moment it was made)
+  function lessonCopiesOf(id, lib) {
+    return Object.keys(lib).filter(k => k.indexOf(id + '_') === 0 && /^[a-z0-9]{8,}$/.test(k.slice(id.length + 1)));
   }
 
   /* The exercises land in the student's own library under ids derived
-     from the lesson, so opening the same link twice is not two copies —
+     from the lesson (lessonSongId), so opening the same link twice is not two copies —
      and, more to the point, a student who comes back tomorrow finds
      yesterday's work rather than a blank page. The teacher's untouched
      original is kept alongside under its own key, which is what "Start
@@ -9879,31 +11387,25 @@
     if (!p) return null;
 
     const title = (payload.title && String(payload.title).trim()) || 'Lesson';
-    const stem = 'lesson_' + lessonSlug(title) + '_';
     const lib = getStoredLibrary();
     const sources = readLessonSources();
     const ids = [];
 
-    (payload.songs || []).forEach((record, i) => {
-      const id = stem + i;
-      const fresh = normalizeSong(Object.assign({}, record, {
-        id: id, isCustom: true, createdAt: Date.now() + i
-      }));
-      if (!fresh.tracks.length) return;
-      /* An exercise is the student's own work, whatever the teacher's
-         copy was: never filed read-only, or nothing they did would save. */
-      delete fresh.received;
-      delete fresh.receivedAt;
-      // the lesson's layout rules, not the piece's (A PIECE'S OWN LAYOUT)
-      delete fresh.layout;
-      sources[id] = fresh;                                     // always pristine
+    (Array.isArray(payload.songs) ? payload.songs : []).forEach((record, i) => {
+      const fresh = lessonExercise(record, i);
+      if (!fresh) return;
+      const id = fresh.id = lessonSongId(title, fresh, i, lib, sources, ids);
       if (!lib[id]) lib[id] = JSON.parse(JSON.stringify(fresh)); // seeded once only
+      sources[id] = Object.assign(fresh, { lesson: title });     // always pristine
       ids.push(id);
     });
 
     if (!ids.length) return null;
+    dropUntouched(title, lib, sources, ids);
+    // the copies made when two tabs changed the same exercise (keepBoth) belong to the lesson too
+    ids.slice().forEach(id => ids.push.apply(ids, lessonCopiesOf(id, lib)));
 
-    saveStoredLibrary(lib);
+    if (!saveStoredLibrary(lib, STORAGE_BLOCKED) && STORAGE_BLOCKED) sayHeld(false, true);
     writeLessonSources(sources);
 
     const layoutSnap = payload.layout && typeof payload.layout === 'object' ? payload.layout : null;
@@ -9941,12 +11443,15 @@
 
   function rememberOpenLesson(current) {
     if (previewing || !lessonMeta || !policy || EMBEDDED) return;
+    /* Nothing would be there to come back to (this browser keeps nothing at
+       all): the link stays in the address, so a reload opens it afresh. */
+    if (!heldSafe) return;
     try {
       sessionStorage.setItem(OPEN_LESSON_KEY, JSON.stringify({
         title: lessonMeta.title, songIds: lessonMeta.songIds, policy: policy,
         layout: lessonMeta.layout || null, current: current || null
       }));
-    } catch (e) {}
+    } catch (e) { return; }
     try {
       if (window.location.hash !== IN_LESSON_HASH || window.location.search) {
         window.history.replaceState(null, document.title, window.location.pathname + IN_LESSON_HASH);
@@ -9979,12 +11484,25 @@
     return ids.indexOf(saved.current) !== -1 ? saved.current : ids[0];
   }
 
+  /* A lesson that did not open after all takes its rules with it. */
+  function dropLesson() {
+    policy = null;
+    lessonMeta = null;
+    leavePieceLayout();
+    try { sessionStorage.removeItem(OPEN_LESSON_KEY); } catch (e) {}
+    if (window.location.hash === IN_LESSON_HASH) {
+      try { window.history.replaceState(null, document.title, window.location.pathname); } catch (e) {}
+    }
+  }
+
   /* Put one exercise back the way the teacher sent it. */
   function restoreLessonSong(id) {
     const sources = readLessonSources();
     if (!sources[id]) return false;
     const lib = getStoredLibrary();
     lib[id] = JSON.parse(JSON.stringify(sources[id]));
+    delete lib[id].lesson;
+    delete heldWork().mine[id];           // nobody's work is in it now
     saveStoredLibrary(lib);
     if (id === song.id) { clearTimeout(autosaveTimer); openSong(id); }
     return true;
@@ -10006,7 +11524,21 @@
     const sources = readLessonSources();
     const ids = (lessonMeta.songIds || []).filter(id => sources[id]);
     if (!ids.length) return null;
-    ids.forEach(id => restoreLessonSong(id));
+    /* In one write, so another tab with this lesson open never sees it half
+       done. A copy made because two tabs changed the same exercise (keepBoth)
+       is not something the teacher sent, so it goes. */
+    const lib = getStoredLibrary();
+    lessonMeta.songIds.forEach(id => {
+      if (sources[id]) {
+        lib[id] = JSON.parse(JSON.stringify(sources[id]));
+        delete lib[id].lesson;
+      } else delete lib[id];
+      delete heldWork().mine[id];
+    });
+    saveStoredLibrary(lib);
+    lessonMeta.songIds = ids;
+    clearTimeout(autosaveTimer);
+    openSong(ids.indexOf(song.id) !== -1 ? song.id : ids[0]);
     return { ok: true, count: ids.length };
   }
   /* ---- STUDENT WORK FOR THE CLASSROOM  (window.OstinatoBuilderWork) ----
@@ -10149,6 +11681,7 @@
     bits.push(kit.length === VI.INSTRUMENT_IDS.length
       ? 'every instrument'
       : kit.length + ' of ' + VI.INSTRUMENT_IDS.length + ' instruments');
+    bits.push(layout.tones !== false ? 'hard and soft sounds' : 'one sound on each instrument');
 
     const narrowed = [];
     ['simple', 'compound'].forEach(fam => {
@@ -10305,6 +11838,19 @@
     shellList.appendChild(row);
   }
 
+  /* The ostinato on screen, with changes its saved copy does not have? */
+  function changedOnScreen(lib) {
+    return !!song.id && !!lib[song.id] && rawSongKey(snapshot()) !== rawSongKey(lib[song.id]);
+  }
+
+  /* What a lesson sends of an ostinato: what is on screen, for the one that
+     is — as a song link does. It used to be the saved copy, so changes made
+     while Auto-save was off stayed behind, unsaid (2026-12-27, bug 12). */
+  function lessonRecord(id, lib) {
+    return normalizeSong(JSON.parse(JSON.stringify(
+      id === song.id && changedOnScreen(lib) ? Object.assign({}, lib[id], { sections: undefined }, snapshot()) : lib[id])));
+  }
+
   function renderLessonSongs() {
     if (!lessonSongList) return;
     const lib = getStoredLibrary();
@@ -10319,8 +11865,9 @@
       return;
     }
 
+    const changed = changedOnScreen(lib);
     ids.forEach(id => {
-      const record = normalizeSong(lib[id]);
+      const record = lessonRecord(id, lib);
       const label = document.createElement('label');
       label.className = 'inline-check';
       const box = document.createElement('input');
@@ -10338,13 +11885,27 @@
       text.querySelector('b').textContent = record.title;
       text.querySelector('em').textContent =
         record.timeSignatureNumerator + '/' + record.timeSignatureDenominator
-        + ' · ' + describeSong(record);
+        + ' · ' + describeSong(record)
+        + (changed && id === song.id ? ' · with the changes on your screen' : '');
       label.appendChild(box);
       label.appendChild(text);
       lessonSongList.appendChild(label);
     });
 
+    renderSandboxNote();
     renderLessonMismatch(lib);
+  }
+
+  /* The sandbox is in no list, so it is in no lesson either. It used to be
+     ticked, unseen, when Set up was opened from it, and students landed on
+     it (2026-12-27, bug 11). Someone who has written something there is told
+     how to send it. */
+  function renderSandboxNote() {
+    if (!isSandbox(song.id) || isBlankSong(snapshot())) return;
+    const note = document.createElement('p');
+    note.className = 'card-desc';
+    note.textContent = 'Your Sandbox is not sent. To use what is in it, save it first: Library → Save as…';
+    lessonSongList.appendChild(note);
   }
 
   /* An ostinato keeps the meter and the instruments it was written with,
@@ -10359,9 +11920,8 @@
     const strayMeter = [], strayKit = [];
 
     draft.songIds.forEach(id => {
-      const raw = lib[id];
-      if (!raw) return;
-      const record = normalizeSong(raw);
+      if (!lib[id]) return;
+      const record = lessonRecord(id, lib);
       const key = record.timeSignatureNumerator + '/' + record.timeSignatureDenominator;
       if (meters.indexOf(key) === -1) strayMeter.push(record.title);
       if (record.tracks.some(t => kit.indexOf(t.instrument) === -1)) strayKit.push(record.title);
@@ -10450,7 +12010,7 @@
      entry in the link. */
   function pruneDraftSongs() {
     const lib = getStoredLibrary();
-    draft.songIds = draft.songIds.filter(id => lib[id]);
+    draft.songIds = draft.songIds.filter(id => lib[id] && !isSandbox(id));   // (a lesson saved before 2026-12-27 may hold the sandbox)
   }
 
   function renderSetupSheet() {
@@ -10485,8 +12045,8 @@
 
   function buildLessonPayload() {
     const lib = getStoredLibrary();
-    const songs = draft.songIds.filter(id => lib[id]).map(id => {
-      const record = normalizeSong(JSON.parse(JSON.stringify(lib[id])));
+    const songs = draft.songIds.filter(id => lib[id] && !isSandbox(id)).map(id => {
+      const record = lessonRecord(id, lib);
       delete record.id;
       delete record.createdAt;
       // where the teacher's copy came from is not the student's business
@@ -10505,38 +12065,144 @@
     };
   }
 
-  /* ---- preview ----------------------------------------------------- */
+  /* ---- PREVIEW AS A STUDENT (2026-12-27, bugs 4 and 5) ---------------
+     The lesson as the link would carry it, changes on the screen included
+     (buildLessonPayload), opened on copies: while it is up, the library and
+     the originals are those copies, in memory (previewLib, previewSources),
+     so whatever is tapped in it is kept from one exercise to the next, as
+     it is for a student, and never stored. It used to open the teacher's
+     own ostinatos, and in a lesson every change is saved.
+
+     What was on the screen waits in previewBack — its unsaved changes, its
+     section, its Auto-save, its settings — and comes back exactly as it was
+     (endPreview). BEFORE THE PREVIEW: the same is noted for this tab, for a
+     reload in the middle of a preview (backFromReloadedPreview). */
+  let previewSources = null;
+  let previewBack = null;     // { song, rebarred, screen, unsaved }
+  const BEFORE_PREVIEW_KEY = 'ostinato_builder_before_preview_v1';
+
+  // everything about the screen that opening another ostinato changes, but the music
+  function screenAsItIs() {
+    return JSON.parse(JSON.stringify({
+      autoSave: autoSave, saveFailed: saveFailed, openedReceived: openedReceived, openedBook: openedBook,
+      savedFingerprint: savedFingerprint, savedShow: savedShow, base: baseRaw,
+      layout: layout, layoutLocked: layoutLocked, pieceLayoutInMemory: pieceLayoutInMemory, pieceOwnShow: pieceOwnShow,
+      view: view, metronomeOn: metronomeOn, countInOn: countInOn, section: song.section, page: currentPage
+    }));
+  }
+  function screenAsItWas(was) {
+    forgetDivisionOffers();
+    layout = JSON.parse(JSON.stringify(was.layout));
+    layoutLocked = !!was.layoutLocked;
+    pieceLayoutInMemory = !!was.pieceLayoutInMemory;
+    pieceOwnShow = was.pieceOwnShow || null;
+    Object.assign(view, was.view);
+    metronomeOn = !!was.metronomeOn;
+    countInOn = !!was.countInOn;
+    openedReceived = !!was.openedReceived;
+    openedBook = was.openedBook || '';
+    autoSave = !!was.autoSave;
+    saveFailed = !!was.saveFailed;
+    savedFingerprint = was.savedFingerprint;
+    savedShow = was.savedShow || '';
+    baseRaw = was.base;
+    toldRaw = undefined;
+  }
 
   function startPreview() {
     if (!draft.songIds.length) { toast('Tick at least one ostinato first'); return; }
+    if (isPlaying) stopPlayback();
     flushAutosave();
-    policy = normalizePolicy(draft.policy);
-    lessonMeta = { title: draft.title || 'Lesson preview', songIds: draft.songIds.slice() };
+    clearTimeout(autosaveTimer);
+    const payload = JSON.parse(JSON.stringify(buildLessonPayload()));
+    const copies = {}, ids = [];
+    payload.songs.forEach((record, i) => {
+      const rec = lessonExercise(record, i);
+      if (!rec) return;
+      rec.id = 'lesson_preview_' + i;
+      copies[rec.id] = rec;
+      ids.push(rec.id);
+    });
+    if (!ids.length) { toast('There is nothing in that ostinato to preview'); return; }
+
+    stashSection();
+    previewBack = { song: Object.assign({}, song), rebarred: rebarred, screen: screenAsItIs(), unsaved: hasUnsavedChanges() };
+    try {
+      sessionStorage.setItem(BEFORE_PREVIEW_KEY, JSON.stringify({
+        id: song.id, work: previewBack.unsaved ? snapshot() : null, screen: previewBack.screen, draft: draft
+      }));
+    } catch (e) { /* no room for the note: a reload opens the saved version, and asks first */ }
+
+    policy = normalizePolicy(payload.policy);
+    lessonMeta = { title: draft.title || 'Lesson preview', songIds: ids, layout: payload.layout };
     previewing = true;
-    /* The preview is the teacher's own room — not a shared piece's
-       settings that were on screen (A PIECE'S OWN LAYOUT). */
-    leavePieceLayout();
-    holdLayout(layoutSnapshot());   // your own settings, locked as a student's would be — and never stored
+    previewLib = copies;
+    previewSources = JSON.parse(JSON.stringify(copies));
+    holdLayout(payload.layout);   // locked as a student's would be — and never stored
     if (previewBar) previewBar.hidden = false;
     closeSheet(lessonSetupSheet);
     closeSheet(librarySheet);
 
     applyPolicyToShell();
-    openSong(draft.songIds[0]);   // its afterSongChange sweeps the shell again
+    openSong(ids[0]);   // its afterSongChange sweeps the shell again
   }
 
   function endPreview() {
     if (!previewing) return;
+    if (isPlaying) stopPlayback();
+    clearTimeout(autosaveTimer);
+    const back = previewBack;
     previewing = false;
-    flushAutosave();
+    previewLib = null;
+    previewSources = null;
+    previewBack = null;
     policy = null;
     lessonMeta = null;
-    leavePieceLayout();
     if (previewBar) previewBar.hidden = true;
-    applyPolicyToShell();
-    render();
+    forgetBeforePreview();
+
+    Object.assign(song, back.song);
+    rebarred = back.rebarred;
+    queuedSection = -1;
+    screenAsItWas(back.screen);
+    afterSongChange(true);
+    if (back.screen.page) goToPage(back.screen.page);
+    syncSound();
     openSheet(lessonSetupSheet);
     renderSetupSheet();
+    catchUp();                // (another tab's changes waited too)
+  }
+
+  function forgetBeforePreview() {
+    if (EMBEDDED) return;        // (a guest shares the tab's sessionStorage)
+    try { sessionStorage.removeItem(BEFORE_PREVIEW_KEY); } catch (e) {}
+  }
+
+  // the note, if this is that reload; it is good for one only
+  const beforePreview = (() => {
+    let was = null;
+    try { was = EMBEDDED ? null : JSON.parse(sessionStorage.getItem(BEFORE_PREVIEW_KEY) || 'null'); } catch (e) {}
+    forgetBeforePreview();
+    return was && was.screen && tabReloaded ? was : null;
+  })();
+
+  /* The page was reloaded in the middle of a preview, which ends it: what
+     was on the screen before it is back, with the changes nobody had saved,
+     and the lesson being set up is as it was. → true when it is. */
+  function backFromReloadedPreview(lib) {
+    const was = beforePreview;
+    if (!was) return false;
+    draft = was.draft && was.draft.policy ? was.draft : null;
+    if (was.work) {
+      if (lib[was.id]) openSong(was.id);
+      adoptSong(normalizeSong(was.work));
+      screenAsItWas(was.screen);
+      rememberActiveSong();
+      afterSongChange(true);
+    } else if (!lib[was.id] || !openSong(was.id, { autoSave: was.screen.autoSave })) return false;
+    if (was.screen.section < sectionCount()) showSection(was.screen.section);
+    catchUp();
+    return true;
   }
 
   if (previewExitBtn) previewExitBtn.addEventListener('click', endPreview);
@@ -10549,10 +12215,12 @@
     lessonSetupBtn.addEventListener('click', () => {
       flushAutosave();
       closeSettings();
-      if (!draft) {
-        draft = newDraft();
-        if (song.id) draft.songIds = [song.id];
-        draft.title = song.title || '';
+      if (!draft) draft = newDraft();
+      pruneDraftSongs();
+      // starts with what is on screen, unless that is the sandbox (renderSandboxNote)
+      if (!draft.songIds.length && song.id && !isSandbox(song.id)) {
+        draft.songIds = [song.id];
+        if (!draft.title) draft.title = song.title || '';
       }
       closeSheet(librarySheet);
       openSheet(lessonSetupSheet);
@@ -10678,7 +12346,10 @@
   if (lessonLinkBtn) {
     lessonLinkBtn.addEventListener('click', () => {
       if (!draft.songIds.length) { toast('Tick at least one ostinato first'); return; }
-      if (!draft.title.trim()) draft.title = song.title || 'Lesson';
+      if (!draft.title.trim()) {
+        const first = draft.songIds.indexOf(song.id) !== -1 ? song : getStoredLibrary()[draft.songIds[0]];
+        draft.title = (first && first.title) || 'Lesson';
+      }
       if (lessonTitleInput) lessonTitleInput.value = draft.title;
 
       storeLesson();
@@ -10712,6 +12383,13 @@
   /* ==================================================================
      A SHARED LINK
      ================================================================== */
+
+  // a link opened, and only this tab has it
+  function sayOpenedHeld(opened) {
+    if (!STORAGE_BLOCKED) { toast(opened + notKeptWords(), 7000); return; }
+    saidNotKept = true;
+    notice(opened + notKeptWords(), 'held');
+  }
 
   function offerSharedSong() {
     // #song= (links since 2026-09-28), or ?song= (links made before)
@@ -10752,7 +12430,7 @@
       record.createdAt = Date.now();
       ['updatedAt', 'received', 'receivedAt', 'derivedFrom', 'book', 'layout'].forEach(k => { delete record[k]; });
       lib[SANDBOX_ID] = record;
-      saveStoredLibrary(lib);
+      const kept = saveStoredLibrary(lib, STORAGE_BLOCKED);
 
       /* The sandbox is this person's own, so the sender's syllables become
          theirs. */
@@ -10768,8 +12446,10 @@
       autoSave = true;            // the sandbox keeps itself, as it always does
       rememberActiveSong();
       usePieceLayout(record);
+      noteBase(storedCopy(getStoredLibrary(), SANDBOX_ID));
       afterSongChange();
-      toast('Opened in your sandbox');
+      if (kept) toast('Opened in your sandbox');
+      else sayOpenedHeld('Opened in your sandbox. ');
       return true;
     }
 
@@ -10793,7 +12473,7 @@
     }
     const filed = result.id ? lib[result.id] : null;
     if (sentLayout && filed && filed.received) filed.layout = JSON.parse(JSON.stringify(sentLayout));
-    saveStoredLibrary(lib);
+    const kept = saveStoredLibrary(lib, STORAGE_BLOCKED);
 
     /* Opened the way the library opens anything: a shared ostinato never
        auto-saves (Save my copy keeps changes), and one of this person's
@@ -10807,7 +12487,8 @@
       updated: 'Updated \u201c' + t + '\u201d to the newest version',
       kept: 'Opened \u201c' + t + '\u201d \u2014 you already have a newer version'
     }[result.action];
-    if (said) toast(said);
+    if (!kept) sayOpenedHeld('Opened \u201c' + t + '\u201d. ');
+    else if (said) toast(said);
     return true;
   }
 
@@ -10819,11 +12500,51 @@
   const toastEl = document.getElementById('toast');
   let toastTimer = null;
 
-  function toast(message) {
+  /* A message that must be read: it stays until it is closed (NOT SAVED).
+     The latest is the one shown, and the one before it is back when that
+     goes; the short ones come and go above it. When it is no longer true it
+     goes by itself (closeNotice(about)). `about`:
+       an ostinato's id   its changes are not saved: until they are, or it
+                          has been left (the sandbox's stay in this tab, and
+                          so does its message)
+       'refused'          New, Save as… or Rename had no room: until one of
+                          them, or Restore, has — or something else is opened
+                          ("You are still in…")
+       'held'             a browser that stores nothing (sayHeld): always true */
+  const noticeEl = document.getElementById('notice');
+  let notices = [];          // { text, about }, the latest last
+  function notice(message, about) {
+    closeNotice(about);
+    notices.push({ text: message, about: about });
+    showNotice();
+  }
+  // nothing given: the one on the screen, by its ×
+  function closeNotice(about) {
+    if (about === undefined) notices.pop();
+    else notices = notices.filter(n => n.about !== about);
+    showNotice();
+  }
+  function showNotice() {
+    const last = notices[notices.length - 1];
+    noticeEl.hidden = !last;
+    if (!last) { document.body.style.removeProperty('--notice-h'); return; }
+    document.getElementById('notice-text').textContent = last.text;
+    document.body.style.setProperty('--notice-h', (noticeEl.offsetHeight + 10) + 'px');
+  }
+  // something else is on the screen. (In a preview, what waits behind it is still unsaved.)
+  function noticesLeftBehind() {
+    notices = notices.filter(n => n.about === 'held' || n.about === song.id || isSandbox(n.about)
+      || (previewing && n.about !== 'refused'));
+    showNotice();
+  }
+  document.getElementById('notice-close').addEventListener('click', () => closeNotice());
+
+  // `ms`: longer for a message that must not be missed
+  function toast(message, ms) {
     toastEl.textContent = message;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 2200);
   }
 
 
@@ -10944,7 +12665,10 @@
         if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''))) return;
       }
       e.stopImmediatePropagation();
-      if (e.code === 'Space' || e.key === ' ') e.preventDefault();
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (e.repeat) return;              // held down: the stand has had this press already
+      }
       if (typeof bridge.onHostKey === 'function') {
         bridge.onHostKey({ key: e.key, code: e.code, shiftKey: e.shiftKey,
                            metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey });
@@ -11128,7 +12852,8 @@
       /* Every hit in one time through the piece, in ticks from the first
          beat, muted tracks included — the Music Stand owns the mutes.
          `gapTicks` is how long until that track's next hit, which the kit
-         needs to shape fast repeats.
+         needs to shape fast repeats; `tone` which of the instrument's
+         sounds it is, as kit.play(id, { tone }) wants it (HARD AND SOFT).
 
          Once through is the piece as it is set to play (SECTIONS):
          Continuous is every section in turn from the first, Arranged is
@@ -11154,7 +12879,7 @@
           const one = withSection(section, () => {
             const list = [];
             song.tracks.forEach((track, ti) => {
-              trackOnsets(track).forEach(o => list.push(Object.assign({}, o, { voice: ti })));
+              trackOnsets(track).forEach(o => list.push(Object.assign({}, o, { voice: ti, tone: toneToPlay(track.instrument, o) })));
             });
             return { list: list, beats: totalBeats() };
           });
@@ -11201,7 +12926,7 @@
         if (!song.tracks[i]) return;
         if (!!hostMutes[i] === !!muted) return;
         hostMutes[i] = !!muted;
-        render();
+        showMuted(song.tracks[i], i);
       },
       onVoiceMute: null,
       /* An instrument picture pressed in the pane: `(voice)`. The stand
@@ -11399,6 +13124,7 @@
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (e.repeat) return;              // (one press, one start or stop)
         unlockAudio();
         togglePlayback();
         return;
@@ -11485,7 +13211,10 @@
     if (lessonPayload) {
       const landing = openLesson(lessonPayload);
       if (landing) openedFromLesson = openSong(landing);
-      if (!openedFromLesson) toast('That lesson link could not be read');
+      if (!openedFromLesson) {
+        dropLesson();
+        toast('That lesson link could not be read. Ask for it to be sent again.', 8000);
+      }
     } else if (!EMBEDDED) {
       // the lesson already open in this tab, on a reload (OPEN IN THIS TAB)
       const landing = reopenLessonFromSession();
@@ -11494,9 +13223,18 @@
     if (!openedFromLesson && (EMBEDDED || !offerSharedSong())) restoreLastSong();
     /* A song or lesson link pasted into the address bar of the app already
        open changes only the hash, which loads nothing: start again, so it is
-       read (leaving saves the work, as it always does). */
-    if (!EMBEDDED) window.addEventListener('hashchange', () => {
-      if (/[#&](song|lesson)=/.test(window.location.hash)) window.location.reload();
+       read. Leaving saves the work, or asks first if nothing is saving it;
+       and if the answer is to stay, the address goes back to what it was. */
+    if (!EMBEDDED) window.addEventListener('hashchange', e => {
+      if (!/[#&](song|lesson)=/.test(window.location.hash)) return;
+      flushAutosave();
+      if (!okToLeave('opens the link', true)) {
+        try { window.history.replaceState(null, document.title, e.oldURL); } catch (err) {}
+        return;
+      }
+      leavingAnyway = heldSafe;        // (what only this tab holds comes through a reload; if it cannot, the browser asks)
+      forgetBeforePreview();
+      window.location.reload();
     });
 
     applyPolicyToShell();
@@ -11509,13 +13247,14 @@
       EVMShelf.init({
         app: 'ostinato-builder',
         disabled: EMBEDDED || !!lessonMeta,
-        load: getStoredLibrary,
-        save: saveStoredLibrary,
+        load: shelfLoad,
+        save: shelfSave,
         incoming: rec => normalizeSong(Object.assign({}, rec, { id: rec.id || 'incoming' })),
         key: songKey,
         changed: shelfChanged,
         openSong: id => {
           flushAutosave();
+          if (!okToLeave('opens the other ostinato')) return;
           openSong(id);
           closeSheet(librarySheet);
         }
@@ -11532,6 +13271,16 @@
   /* The artwork loads after the first layout; a beat's width does not
      depend on it, but the fit does, so settle again once it is in. */
   window.addEventListener('load', applyFit);
+  /* The lettering comes in its own time (index.html), after the load event
+     or long before it: the names beside the lines may be wider in it. */
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener('loadingdone', () => {
+      syncHeadColumn();
+      applyFit();
+      // any words were measured in another font: the next edit draws every line
+      if (grid.querySelector('.words')) drawn = null;
+    });
+  }
 
   /* ---- PICTURES BESIDE THE OPTIONS (2026-12-20, the user: as in Song Writer) ----
      A small drawing to the right of each option's name in Sound/Look, that
