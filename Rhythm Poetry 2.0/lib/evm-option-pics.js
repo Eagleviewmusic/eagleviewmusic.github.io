@@ -509,7 +509,66 @@
     return svg(s);
   }
 
-  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, beatDots, words, lineTools, beatOf, pickup, divide, tie, easy };
+  /* ================= THE SECTIONS (Ostinato Builder's Look → Style, 2026-12-21) ================= */
+
+  /* How the sections follow one another. state: one (a single section, and
+     the way to a second) · continuous (1 → 2 → 3) · loop (the one on screen
+     goes round and round) · arranged (an order: 1 ×2 → 2 → 1). ctx.n = how
+     many sections (2–4); ctx.end 'repeat' | 'stop' (continuous, arranged);
+     ctx.order = [[section, times], …] (arranged; at most four are drawn) */
+  function sections(state, ctx) {
+    const P = pal();
+    ctx = ctx || {};
+    const Y = 13, BH = 16, cy = Y + BH / 2, yb = Y + BH;
+    const draw1 = (x, w, label, on, times) => {
+      let s = rect(x, Y, w, BH, 4.5, on
+        ? 'fill="' + P.soft + '" stroke="' + P.sound + '" stroke-width="1.5"'
+        : 'fill="#fff" stroke="' + P.hair + '" stroke-width="1.1"');
+      s += text(x + w / 2, Y + 11.8, label, 10, on ? P.accent : P.ink2);
+      if (times > 1) s += text(x + w / 2, Y - 3, '×' + times, 7.5, P.accent);
+      return s;
+    };
+    if (state === 'one') {
+      return svg(draw1(24, 16, '1', true)
+        + rect(56, Y, 16, BH, 4.5, 'fill="none" stroke="' + P.ink3 + '" stroke-width="1.2" stroke-dasharray="3 2.4"')
+        + text(64, Y + 12.2, '+', 11, P.ink3));
+    }
+    let steps;                                       // [label, times]
+    if (state === 'arranged' && ctx.order && ctx.order.length) {
+      steps = ctx.order.slice(0, 4).map(st => [String(st[0] + 1), st[1]]);
+      if (ctx.order.length > 4) steps[3] = ['…', 1];
+    } else {
+      steps = Array.from({ length: Math.max(2, Math.min(4, ctx.n || 2)) }, (_, i) => [String(i + 1), 1]);
+    }
+    const BW = steps.length > 3 ? 14 : 16, GAP = steps.length > 3 ? 7 : 9;
+    const total = steps.length * BW + (steps.length - 1) * GAP;
+    const stops = state !== 'loop' && ctx.end === 'stop';
+    const x0 = (W - total - (stops ? 10 : 0)) / 2;       // (room for the stop square after the last one)
+    let s = '';
+    steps.forEach((st, i) => {
+      const x = x0 + i * (BW + GAP);
+      s += draw1(x, BW, st[0], state === 'loop' ? i === 0 : true, st[1]);
+      if (state !== 'loop' && i < steps.length - 1) {
+        s += line(x + BW + 1.5, cy, x + BW + GAP - 4.5, cy, P.accent, 1.4, ' stroke-linecap="round"') + arrowHead(x + BW + GAP - 1, cy, 'right', P.accent);
+      }
+    });
+    const curve = d => '<path d="' + d + '" fill="none" stroke="' + P.accent + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    if (state === 'loop') {
+      // the section on screen comes back round to its own start
+      const cx = x0 + BW / 2;
+      s += curve('M' + n2(cx + 6) + ' ' + (yb + 2.5) + 'v2a6 6 0 0 1 -12 0v-.5') + arrowHead(cx - 6, yb + 1.5, 'up', P.accent);
+    } else if (stops) {
+      s += rect(x0 + total + 3, cy - 3.5, 7, 7, 1.6, 'fill="' + P.accent + '"');
+    } else {
+      // round again: from the last one's end back under the row to the first
+      const xl = x0, xr = x0 + total;
+      s += curve('M' + n2(xr + 1.5) + ' ' + cy + 'h2.5q3.5 0 3.5 3.5v9q0 3.5 -3.5 3.5H' + n2(xl - 4) + 'q-3.5 0 -3.5 -3.5v-9q0 -3.5 3.5 -3.5h.5')
+        + arrowHead(xl - 0.5, cy, 'right', P.accent);
+    }
+    return svg(s);
+  }
+
+  const DRAW = { light, follow, scale, counting, perLine, overflow, beat, rhythm, rhythmSound, strength, voices, layout, barNumbers, beatNumbers, beatDots, words, lineTools, beatOf, pickup, divide, tie, easy, sections };
 
   function draw(kind, state, ctx) { return DRAW[kind] ? DRAW[kind](state, ctx || {}) : ''; }
 

@@ -9,8 +9,10 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Noto+Serif:wght@700;900&family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2026-12-21-bar-tie">
+  <!-- The lettering comes from Google. Asked for as a print style and switched on once it is here, so the page
+       never waits for it: a school network that swallows the address left the app blank for over two minutes. -->
+  <link id="lettering" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Noto+Serif:wght@700;900&family=Andika:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="style.css?v=2026-12-27-setup">
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
   <link rel="stylesheet" href="lib/evm-option-pics.css?v=2026-12-20-pics">
@@ -103,6 +105,7 @@
 <div class="task-strip" id="task-strip" hidden>
   <span class="task-strip-title" id="task-strip-title"></span>
   <span class="task-strip-note" id="task-strip-note"></span>
+  <span class="task-strip-warn" id="task-strip-warn" role="status" hidden></span>
 </div>
 
 <!-- ============ PREVIEW BAR (teacher only) ============ -->
@@ -355,13 +358,14 @@
         <button class="text-tool" id="zoom-reset-btn">Reset</button>
       </div>
 
-      <div class="popover-title look-view">Text size</div>
-      <div class="zoom-row look-view">
+      <!-- (.for-text, .for-syllables: not on the Rhythm side while there is nothing for them to change, SYLLABLES) -->
+      <div class="popover-title look-view for-text">Text size</div>
+      <div class="zoom-row look-view for-text">
         <button class="zoom-btn" id="text-smaller-btn" title="Smaller words" aria-label="Smaller words">−</button>
         <input type="range" class="zoom-slider" id="text-size-slider" min="60" max="250" step="5" value="100" aria-label="Text size">
         <button class="zoom-btn" id="text-bigger-btn" title="Bigger words" aria-label="Bigger words">+</button>
       </div>
-      <div class="zoom-readout look-view">
+      <div class="zoom-readout look-view for-text">
         <span id="text-size-value">100%</span>
         <button class="text-tool" id="text-size-reset-btn">Reset</button>
       </div>
@@ -393,14 +397,13 @@
 
     <!-- STYLE: the words and the lights | On the page -->
     <div class="sl-pane" id="look-style" role="tabpanel" aria-label="Style">
-      <div class="popover-title look-view">Lyric font</div>
-      <div class="chip-row look-view" id="lyric-font-row" role="group" aria-label="Lyric font">
-        <button class="chip font-chip active" data-font="rounded" title="Friendly and round — the app’s own font">Rounded</button>
-        <button class="chip font-chip" data-font="reader" title="Made for beginning readers: the a and g children learn to write">Early reader</button>
-        <button class="chip font-chip" data-font="clear" title="Every letter stays distinct from across the room — good on a projector">Big &amp; clear</button>
-        <button class="chip font-chip" data-font="story" title="A storybook serif, for words that should read like a poem on the page">Storybook</button>
+      <!-- 2026-12-27, as in Ostinato Builder. Off, the counting system goes too (SYLLABLES) -->
+      <div class="switch-list rhythm-only" id="syllables-row">
+        <button class="switch-row active" id="syllables-toggle" title="The counting syllables under the notes">
+          <span class="switch-name">Syllables</span>
+          <span class="switch-pill"></span>
+        </button>
       </div>
-
       <!-- the toolbar's dropdown until 2026-11-30: saved with the rhythm, as it always was -->
       <div class="seg-block rhythm-only" id="counting-row">
         <span class="size-row-name">Counting system</span>
@@ -411,6 +414,13 @@
           <option>Takadimi System</option>
           <option>Fruit Rhythms</option>
         </select>
+      </div>
+      <div class="popover-title look-view for-syllables">Lyric font</div>
+      <div class="chip-row look-view for-syllables" id="lyric-font-row" role="group" aria-label="Lyric font">
+        <button class="chip font-chip active" data-font="rounded" title="Friendly and round — the app’s own font">Rounded</button>
+        <button class="chip font-chip" data-font="reader" title="Made for beginning readers: the a and g children learn to write">Early reader</button>
+        <button class="chip font-chip" data-font="clear" title="Every letter stays distinct from across the room — good on a projector">Big &amp; clear</button>
+        <button class="chip font-chip" data-font="story" title="A storybook serif, for words that should read like a poem on the page">Storybook</button>
       </div>
       <!-- the two light switches until 2026-11-30, as one choice; still the same two
            view prefs (lightNotes, lightBeats), so the Music Stand's View is untouched -->
@@ -790,6 +800,7 @@
         <span class="lesson-unit">BPM</span>
       </div>
       <p class="card-desc lesson-hint" id="lesson-tempo-note"></p>
+      <p class="card-desc lesson-warn" id="lesson-tempo-warn" hidden></p>
 
       <div class="lesson-sub">Length</div>
       <div class="switch-list" id="lesson-length"></div>
@@ -827,7 +838,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
         The link
       </div>
-      <input type="text" id="lesson-title-input" class="text-field" maxlength="60" autocomplete="off" placeholder="Name this lesson &mdash; e.g. Ta and Ti-Ti, Monday" />
+      <div class="lesson-name-row">
+        <input type="text" id="lesson-title-input" class="text-field" maxlength="60" autocomplete="off" placeholder="Name this lesson &mdash; e.g. Ta and Ti-Ti, Monday" />
+        <button class="btn" id="lesson-new-btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          New lesson
+        </button>
+      </div>
       <p class="card-desc">
         The link is one-way: it opens the lesson and stays there. Keep working
         in your own copy here &mdash; nothing you send changes it.
@@ -903,13 +920,18 @@
 
 <!-- ============ TOAST ============ -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<!-- what could not be saved: it stays until it is closed, or no longer true (script.js, notice) -->
+<div class="notice" id="notice" role="alert" hidden>
+  <span id="notice-text"></span>
+  <button type="button" id="notice-close" title="Close this message" aria-label="Close this message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+</div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="lib/instruments/js/virtual-instruments.js?v=2026-12-23-jingles"></script>
+<!-- html2canvas, for Save picture, is fetched by script.js once the app is open (THE PICTURE TOOL): the app never waits for it. -->
+<script src="lib/instruments/js/virtual-instruments.js?v=2026-12-29-tones" data-recordings="../virtual-drum-kit/drum-recordings.js?v=1228all"></script>
 <script src="lib/evm-library.js"></script>
 <script src="lib/evm-shelf.js"></script>
 <script src="lib/evm-count-in.js"></script>
-<script src="lib/evm-option-pics.js?v=2026-12-21-detail"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20) -->
-<script src="script.js?v=2026-12-21-bar-tie"></script>
+<script src="lib/evm-option-pics.js?v=2026-12-21-looktabs"></script>   <!-- the pictures beside the Sound/Look choices (2026-12-20) -->
+<script src="script.js?v=2026-12-28-recorded"></script>
 </body>
 </html>

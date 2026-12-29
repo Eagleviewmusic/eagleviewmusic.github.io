@@ -196,6 +196,9 @@ body[data-side="poetry"] #poetry-mode-btn.active { color: var(--poetry); }
   gap: 7px;
   min-width: 0;
 }
+/* A lesson with one side has no tabs, and the Library stays in its corner
+   (it slid into the place the tabs left). */
+.side-switch.policy-off + .chip-cluster { grid-column: 3; }
 
 /* --- auto-save ---
    On, it is quiet: this is the ordinary state and it should not shout.
@@ -726,6 +729,8 @@ body.light-notes .notes-box.playing {
 .word:hover,
 .word:active { background: var(--accent-soft); }
 .word.rest { color: var(--ink-3); opacity: .5; font-weight: 400; }
+/* a note without a word: nothing to see, but as much to tap as a word (it was 4 pixels high) */
+body[data-side="poetry"] .word:empty { min-width: 24px; min-height: calc(1.2em + 2px); }
 
 /* the rhythm side prints syllables, not words — no edit affordance */
 body[data-side="rhythm"] .word { cursor: default; font-weight: 700; }
@@ -782,6 +787,12 @@ body[data-side="rhythm"] .word:active { background: transparent; }
   align-self: stretch;
   min-height: calc(var(--note-h) + var(--note-extra, 0px) + var(--dot) + 66px);
   margin: 0 9px;
+}
+
+/* no syllables under the notes: the bar lines end with them (the words' 37px less) */
+body[data-side="rhythm"].no-syllables .measure-divider,
+body[data-side="rhythm"].no-syllables .final-measure-divider {
+  min-height: calc(var(--note-h) + var(--note-extra, 0px) + var(--dot) + 29px);
 }
 
 .measure-divider {
@@ -1036,6 +1047,9 @@ body.hide-line-tools .line-tool { display: none; }
 /* side-specific controls */
 body[data-side="poetry"] .rhythm-only { display: none; }
 body[data-side="rhythm"] .poetry-only { display: none; }
+/* Syllables off: nothing for these to change (SYLLABLES in script.js) */
+body[data-side="rhythm"].no-syllables .for-syllables,
+body[data-side="rhythm"].no-syllables.no-beat-numbers .for-text { display: none; }
 
 
 /* ============================================================
@@ -1314,6 +1328,8 @@ body[data-side="rhythm"] .poetry-only { display: none; }
 .look-tabs .seg-btn[hidden] { display: none; }
 .sl-pane[hidden] { display: none; }
 .sl-pane > .popover-title:first-child { margin-top: 10px; }
+/* Style on the Poetry side, where the two rows above the lyric font are not there */
+body[data-side="poetry"] #counting-row + .popover-title { margin-top: 10px; }
 /* A name over its choice (Look's rows) */
 .size-row-name { font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .seg-block { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px 6px; }
@@ -2099,6 +2115,7 @@ body.box-dragging, body.box-dragging * { cursor: grabbing !important; user-selec
 .filename-ext { font-size: 14px; font-weight: 700; color: var(--ink-3); }
 
 .share-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.share-row[hidden] { display: none; }       /* no link yet, or not the one for what the window shows */
 .share-row .text-field { flex: 1; min-width: 200px; font-size: 12.5px; font-weight: 400; }
 
 .status-msg { font-size: 13px; font-weight: 700; color: var(--poetry); }
@@ -2157,11 +2174,15 @@ body.box-dragging, body.box-dragging * { cursor: grabbing !important; user-selec
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--toolbar-h) + 22px);
+  bottom: calc(var(--toolbar-h) + 22px + var(--notice-h, 0px));
   transform: translate(-50%, 14px);
   z-index: 100;
+  /* a short message is a pill; a long one is wider than the half a page that
+     left: 50% would give it, and its corners keep off the words */
+  width: max-content;
+  max-width: min(640px, calc(100vw - 24px));
   padding: 11px 20px;
-  border-radius: 999px;
+  border-radius: 22px;
   background: var(--ink);
   color: #fff;
   font-size: 14px;
@@ -2172,6 +2193,47 @@ body.box-dragging, body.box-dragging * { cursor: grabbing !important; user-selec
   transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* What could not be saved (script.js, notice): it stays until it is closed,
+   or no longer true. The toast makes room above it while both are up
+   (--notice-h). As in Ostinato Builder, in this app's own danger colour. */
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--toolbar-h) + 22px);
+  transform: translateX(-50%);
+  z-index: 99;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 13px 10px 13px 18px;
+  border-radius: 16px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: var(--shadow-2);
+}
+.notice[hidden] { display: none; }
+.notice button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -4px 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+  cursor: pointer;
+}
+.notice button:hover,
+.notice button:active { background: rgba(255, 255, 255, .32); }
+.notice button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 
 /* ============================================================
@@ -2342,7 +2404,8 @@ body.present-mode .word:active { background: transparent; }
   .sheet-foot-right { flex: 1; }
   .sheet-foot-right .btn { flex: 1; justify-content: center; }
 
-  .toast { bottom: calc(var(--toolbar-h) + 14px); }
+  .notice { bottom: calc(var(--toolbar-h) + 14px); }
+  .toast { bottom: calc(var(--toolbar-h) + 14px + var(--notice-h, 0px)); }
 }
 
 /* On a phone the Your words panel is the way to write (it hides on a short
@@ -2548,6 +2611,9 @@ body.capturing.capture-color .circles { background: #fff; }
   flex: none;
 }
 .task-strip-note { color: var(--ink-2); }
+/* the browser cannot keep the student's work (updateNotKept) */
+.task-strip-warn { font-weight: 800; color: var(--danger); }
+.task-strip-warn[hidden] { display: none; }
 
 @media (max-width: 720px) {
   .task-strip { flex-direction: column; gap: 1px; padding: 6px 14px; font-size: 13px; }
@@ -2573,6 +2639,9 @@ body.present-mode .task-strip { display: none; }
   font-weight: 600;
 }
 .preview-bar[hidden] { display: none; }
+/* a message stands above it: Leave preview is never covered */
+.preview-bar:not([hidden]) ~ .notice { bottom: calc(var(--toolbar-h) + 76px); }
+.preview-bar:not([hidden]) ~ .toast { bottom: calc(var(--toolbar-h) + 76px + var(--notice-h, 0px)); }
 .preview-bar .btn { padding: 6px 13px; font-size: 13px; }
 
 /* ---- what a frozen part of the piece looks like ----
@@ -2623,6 +2692,10 @@ body.present-mode .task-strip { display: none; }
 .lesson-range label { display: flex; align-items: center; gap: 6px; }
 .lesson-range .text-field { width: 84px; padding: 7px 9px; }
 .lesson-unit { color: var(--ink-3); }
+
+/* the lesson's name, and New lesson beside it */
+.lesson-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-bottom: 12px; }
+.lesson-name-row .text-field { flex: 1; min-width: 200px; }
 
 .lesson-foot {
   display: flex;
@@ -2905,7 +2978,8 @@ body.present-mode .task-strip { display: none; }
 body.embedded:not(.preview-embed) .present-bar,
 body.embedded .task-strip,
 body.embedded .preview-bar,
-body.embedded .toast { display: none !important; }
+body.embedded .toast,
+body.embedded .notice { display: none !important; }
 /* Narrow screens start the stage at the left so an over-wide staff can
    be scrolled to; in a pane the poem is fitted, so it can sit centred. */
 body.embedded .stage { padding: 14px 12px 10px; align-items: safe center; }
