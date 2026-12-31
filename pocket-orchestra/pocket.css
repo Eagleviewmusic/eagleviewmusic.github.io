@@ -1,0 +1,84 @@
+/* Pocket Orchestra. The look is the Orchestra Pit's, made small: red velvet, brass thread. The bar of notes is a pocket
+   sewn onto the page, and the button is a tab of the same cloth. */
+:root { --velvet: #7b1526; --velvet-deep: #560c19; --thread: #e6bf6a; --paper: #fbf8f4; --ink: #2b1a1c; --bar: clamp(64px, 15vh, 104px); }
+html.pocket, html.pocket body { margin: 0; padding: 0; height: 100%; overflow: hidden !important; background: var(--paper) !important; overscroll-behavior: none; }
+/* the instrument's own page is all there and working, only out of sight */
+html.pocket body > *:not(.pk):not(.pk-panel) { visibility: hidden !important; pointer-events: none !important; position: fixed !important; left: 0; top: 0; z-index: -1 !important; }
+.pk, .pk *, .pk-panel, .pk-panel * { box-sizing: border-box; }
+.pk, .pk-panel { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.pk { position: fixed; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 38%, #fff 40%, #f3ebe2 100%); z-index: 1; user-select: none; -webkit-user-select: none; }
+
+/* ----- the model ----- */
+.pk-stage { position: absolute; inset: 0 0 var(--bar) 0; }
+.pk-stage.under { top: 34px; }
+.pk-stage > div { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-width: none !important; margin: 0 !important; display: block !important; visibility: visible !important; opacity: 1 !important; transform: none !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+.pk-stage > .pk-flat { position: absolute; inset: 60px 12px 12px; width: calc(100% - 24px); height: calc(100% - 72px); }
+.pk-sorry { position: absolute; left: 12px; right: 12px; top: 56px; margin: 0; text-align: center; font-size: 13px; color: #7a6a66; }
+.pk-wait { position: absolute; inset: 0 0 var(--bar) 0; display: grid; place-content: center; justify-items: center; background: inherit; transition: opacity .35s; pointer-events: none; }
+.pk-wait img { width: min(46vw, 200px); height: auto; opacity: .35; animation: pk-breathe 1.6s ease-in-out infinite alternate; }
+.pk-wait p { margin: 4px 0 0; font-size: 15px; color: #7a6a66; }
+.pk.ready .pk-wait { opacity: 0; }
+@keyframes pk-breathe { to { opacity: .6; } }
+
+/* ----- the pocket: the notes ----- */
+.pk-bar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bar); display: flex; align-items: stretch; gap: 4px; padding: 13px 6px 8px; background: linear-gradient(#8a1a2d, var(--velvet) 30%, var(--velvet-deep)); }
+.pk-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; border-top: 2px dashed var(--thread); opacity: .85; pointer-events: none; }
+.pk-notes { flex: 1; min-width: 0; position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-auto-rows: 100%; gap: 4px; touch-action: none; }
+.pk-note { grid-row: 1; appearance: none; border: 0; padding: 0; margin: 0; min-width: 0; border-radius: 9px; background: var(--note); color: var(--ink); font: 700 clamp(16px, 5vw, 24px)/1 system-ui, -apple-system, sans-serif; cursor: pointer; touch-action: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16), inset 0 -5px 0 rgba(0,0,0,.17); transition: transform .06s, filter .06s; }
+.pk-note b { pointer-events: none; font-weight: 700; white-space: nowrap; }
+.pk-note i, .pk-key i, .pk-tag i { font-style: normal; font-size: .82em; margin-left: -.06em; }
+.pk-note.on { transform: translateY(2px); filter: brightness(1.12) saturate(1.1); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0,0,0,.3); }
+.pk-note:disabled { background: none; color: rgba(255,255,255,.4); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.24); cursor: default; }
+/* Chromatic: laid out like a piano */
+.pk-notes.chromatic .pk-note:not(.black) { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 9px; font-size: clamp(14px, 4.4vw, 21px); }
+.pk-note.black { position: absolute; top: -3px; height: 56%; width: calc((100% - 28px) / 8 * .74); left: calc((100% + 4px) / 8 * var(--at) - 2px); transform: translateX(-50%); display: grid; align-content: center; gap: 2px; font-size: clamp(9.5px, 2.7vw, 13.5px); border-radius: 7px; box-shadow: 0 0 0 2px var(--velvet), inset 0 -4px 0 rgba(0,0,0,.2); }
+.pk-note.black.on { transform: translate(-50%, 2px); box-shadow: 0 0 0 2px var(--velvet), inset 0 0 0 3px #fff; }
+.pk-note.black:disabled { background: var(--velvet); box-shadow: 0 0 0 2px var(--velvet), inset 0 0 0 1.5px rgba(255,255,255,.24); }
+.pk-oct { flex: none; width: clamp(24px, 6.5vw, 34px); border: 0; padding: 0; border-radius: 9px; background: rgba(0,0,0,.2); cursor: pointer; touch-action: manipulation; }
+.pk-oct svg { width: 10px; height: 17px; fill: none; stroke: var(--thread); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.pk-oct:hover:not(:disabled) { background: rgba(0,0,0,.34); }
+.pk-oct:disabled { opacity: .28; cursor: default; }
+/* the percussion's own buttons, one for each way to play it */
+.pk-bar .pk-pads { flex: 1; min-width: 0; display: flex !important; flex-wrap: nowrap; gap: 5px; margin: 0; padding: 0; width: auto; max-width: none; position: static; visibility: visible; }
+.pk-bar .pk-pads .pad-btn { flex: 1 1 0; display: grid; place-items: center; text-align: center; min-width: 0; width: auto; height: auto; margin: 0; padding: 0 2px; border: 0; border-radius: 9px; background: #f8ecd6; color: #4b111c; font: 700 clamp(12px, 3.6vw, 18px)/1.1 system-ui, -apple-system, sans-serif; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16), inset 0 -5px 0 rgba(120,60,10,.24); cursor: pointer; touch-action: none; }
+.pk-bar .pk-pads .pad-btn[hidden] { display: none; }
+.pk-bar .pk-pads .pad-btn .key { display: none; }
+.pk-bar .pk-pads .pad-btn.active { transform: translateY(2px); background: #fff; }
+
+/* ----- the one button ----- */
+.pk-tag { position: absolute; top: 0; right: 10px; z-index: 3; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 20px); height: 40px; padding: 2px 13px 4px 14px; border: 0; border-radius: 0 0 12px 12px; background: linear-gradient(var(--velvet), #8a1a2d); color: #fff; font: 650 15px/1 system-ui, -apple-system, sans-serif; cursor: pointer; box-shadow: 0 2px 7px rgba(60,10,15,.28); touch-action: manipulation; }
+.pk-tag::after { content: ""; position: absolute; inset: -4px 4px 4px; border: 1.5px dashed var(--thread); border-top: 0; border-radius: 0 0 9px 9px; opacity: .75; pointer-events: none; }
+.pk-tag span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-tag em { font-style: normal; font-weight: 500; color: #f7dfae; white-space: nowrap; }
+.pk-tag svg { width: 11px; height: 8px; flex: none; fill: none; stroke: var(--thread); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pk-tag:hover { background: #96203a; }
+.pk button:focus-visible, .pk-panel button:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+
+/* ----- the panel: key and instrument ----- */
+.pk-panel { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--paper); }
+.pk-panel[hidden] { display: none; }
+body > .pk-panel { position: fixed; }
+.pk-head { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 54px; padding-bottom: 6px; background: linear-gradient(var(--velvet-deep), #8a1a2d); }
+.pk-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 5px; border-bottom: 2px dashed var(--thread); opacity: .85; }
+.pk-head h1 { margin: 0; font: 700 clamp(18px, 5.4vw, 25px)/1 Cinzel, Georgia, "Times New Roman", serif; color: #f7dfae; letter-spacing: .01em; }
+.pk-close { position: absolute; right: 6px; top: 3px; width: 42px; height: 42px; border: 0; border-radius: 10px; background: none; color: #fff; font: 400 30px/1 system-ui, sans-serif; cursor: pointer; }
+.pk-close:hover { background: rgba(0,0,0,.25); }
+.pk-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px 20px; }
+.pk-body h2 { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+.pk-body h3 { margin: 12px 0 6px; font-size: 13.5px; font-weight: 600; color: #8a3340; }
+.asking h2 { text-align: center; }
+.pk-keys { margin-bottom: 18px; }
+.pk-keygrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.pk-key { height: 42px; border: 1.5px solid #dccfc3; border-radius: 10px; background: #fff; font: 700 18px/1 system-ui, -apple-system, sans-serif; color: var(--ink); cursor: pointer; }
+.pk-key.wide { grid-column: 1 / -1; font-size: 16px; }
+.pk-key:hover { border-color: var(--velvet); }
+.pk-key[aria-pressed="true"] { background: var(--velvet); border-color: var(--velvet); color: #fff; }
+.pk-says { margin: 8px 0 0; font-size: 13.5px; color: #6b5a57; }
+.pk-says:empty { display: none; }
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.pk-inst { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px 8px; border: 1.5px solid #e6dcd1; border-radius: 12px; background: #fff; font: 600 13.5px/1.15 system-ui, -apple-system, sans-serif; color: var(--ink); cursor: pointer; }
+.pk-inst img { width: 100%; max-width: 104px; height: auto; aspect-ratio: 1; object-fit: contain; pointer-events: none; }
+.pk-inst:hover { border-color: var(--velvet); }
+.pk-inst.going, .pk-inst[aria-current="true"] { border-color: var(--velvet); background: #fbeeee; box-shadow: inset 0 0 0 1px var(--velvet); }
+@media (max-height: 380px) { :root { --bar: 58px; } .pk-tag { height: 34px; font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { .pk-wait img { animation: none; } .pk-wait, .pk-note { transition: none; } }

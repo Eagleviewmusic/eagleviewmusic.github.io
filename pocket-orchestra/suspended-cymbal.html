@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex">
+<!-- Made by pocket-orchestra/_tools/build.mjs from virtual-orchestra/cymbals/index.html. Do not edit here: change that page or the pocket files, and run it again. -->
+<script>window.POCKET = {"id":"suspended-cymbal","seat":"cymbals","here":"../../pocket-orchestra/"}</script>
+<script src="pocket-early.js?v=2026-12-31"></script>
+<base href="../virtual-orchestra/cymbals/">
+<link rel="stylesheet" href="../../pocket-orchestra/pocket.css?v=2026-12-31">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suspended Cymbal · Pocket Orchestra</title>
+<link rel="icon" href="../../pocket-orchestra/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../pocket-orchestra/icon-180.png">
+  <!-- The picture in the browser tab (icon.svg), and on a tablet's home screen (icon-180.png). -->
+  <!--
+    VIRTUAL CYMBALS: the orchestra's cymbals, which are two instruments. The SUSPENDED CYMBAL is one cymbal on a
+    stand, played with a pair of soft yarn mallets (single strokes, and the long swelling roll). The CRASH CYMBALS
+    are a pair held by leather straps and clashed together. A switch under the picture goes from one to the other,
+    and each has its own ten rhythms (five in 4/4, five in 6/8, each one bar) and its own ways to strike.
+    Both come as a flat drawing and, behind the 3D button, as a model to turn round (percussion-3d.bundle.js, built
+    in percussion-3d/: see perc-cymbals.js there; sh percussion-3d/_tools/build-bundle.sh after any change to it).
+    This page is only the frame. cymbals.js is the instrument (its pictures, its sound, its rhythms);
+    orchestra-percussion.js and .css are shared with the orchestra's other percussion
+    (their master copies are in virtual-orchestra/_tools/: edit those, then run _tools/sync.mjs).
+  -->
+  <style>
+    /* this instrument's colours: the rest of the look is in orchestra-percussion.css */
+    :root { --accent: #1b7d54; --accent-ink: #0f5437; --accent-soft: #e2f4ea; }
+  </style>
+  <link rel="stylesheet" href="orchestra-percussion.css">
+  <style>
+    /* (after the shared look, so these win) */
+    /* a wide instrument with mallets reaching in from both sides: a larger picture than the small percussion */
+    .perc-col, .perc-side { width: 460px; }
+    #instrument { width: 460px; height: 400px; }
+    /* (the 3D model has a row of views under it: the two together are as tall as the drawing, so nothing else moves) */
+    .perc-3d, .tall .perc-3d { width: 460px; height: 363px; }
+    .tall .perc-col { width: 592px; flex-direction: column; gap: 0; }
+    .tall #instrument { width: 460px; height: 400px; }
+    .tall .perc-side { flex: none; width: 592px; }
+    .tip-area { min-height: 50px; }
+    /* (the shared engine writes an example's number, name and a line about it here while it plays: not on this page) */
+    .tip-area > div { display: none; }
+    /* under the picture: which of the two instruments */
+    .cy-row { display: flex; justify-content: center; margin: 2px 0 7px; }
+    .cy-row .view-bar { margin: 0; }
+    .cy-row .view-bar button { height: 30px; padding: 0 15px; font-size: 13px; }
+    .cy-row .view-bar .key { margin-left: 6px; font: 10.5px ui-monospace, Menlo, monospace; opacity: .6; text-transform: uppercase; }
+    @media (hover: none) and (pointer: coarse) { .cy-row .view-bar .key { display: none; } }
+    /* the picture: what can be pressed, and the parts that only come and go */
+    #instrument .cy-art { pointer-events: none; }
+  </style>
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#74B9FF}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<!-- Google Font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<!-- Header -->
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 9999; background-color: #1b7d54; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1 style="font-family: 'Lobster', cursive; margin: 0; font-size: clamp(16px, 5vw, 24px); white-space: nowrap; font-weight: normal;">
+          Virtual Cymbals
+        </h1>
+    </a>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="scaling-wrapper" id="scaling-wrapper">
+        <div class="perc-col">
+          <div class="perc-art">
+            <div class="tech-tag" id="techTag" aria-live="polite"></div>
+            <svg id="instrument" viewBox="0 0 460 400" role="img" aria-label="A suspended cymbal and two soft mallets"></svg>
+          </div>
+          <div class="perc-side">
+            <div class="pad-row" id="padRow"></div>
+            <div class="tip-area" id="tipArea" aria-live="polite"></div>
+            <div class="perc-controls" id="percControls"></div>
+          </div>
+        </div>
+        <div class="rhythm-pad" id="rhythmPad"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings"></aside>
+  <script src="orchestra-percussion.js?v=2026-12-24"></script>
+  <script src="cymbals.js?v=2026-12-24"></script>
+<script src="../../pocket-orchestra/instruments.js?v=2026-12-31"></script>
+<script src="../../pocket-orchestra/pocket.js?v=2026-12-31"></script>
+</body>
+</html>

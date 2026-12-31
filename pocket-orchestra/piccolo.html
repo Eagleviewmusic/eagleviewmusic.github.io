@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex">
+<!-- Made by pocket-orchestra/_tools/build.mjs from virtual-orchestra/piccolo/index.html. Do not edit here: change that page or the pocket files, and run it again. -->
+<script>window.POCKET = {"id":"piccolo","seat":"piccolo","here":"../../pocket-orchestra/"}</script>
+<script src="pocket-early.js?v=2026-12-31"></script>
+<base href="../virtual-orchestra/piccolo/">
+<link rel="stylesheet" href="../../pocket-orchestra/pocket.css?v=2026-12-31">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Piccolo · Pocket Orchestra</title>
+<link rel="icon" href="../../pocket-orchestra/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../pocket-orchestra/icon-180.png">
+  <!-- The picture in the browser tab (icon.svg), and on a tablet's home screen (icon-180.png). -->
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: sans-serif;
+      background: white;
+      width: 100vw;
+      min-height: 100vh;
+    }
+    body {
+      min-height: 100vh;
+      min-width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .app-center-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      min-width: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .scaling-outer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+    /* Three rows: the staff beside the printed chart's symbol, the piccolo, the notes. updateScale sets the gap between them. */
+    .scaling-wrapper {
+      width: 1100px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .top-row {
+      width: 1100px;
+      display: flex;
+      align-items: flex-start;
+    }
+    #staff {
+      width: 260px;
+      height: 170px;
+      display: block;
+      margin-left: 270px;
+    }
+    /* The chart is sized and placed by the staff: the tops of its five big circles (chart y 112) on the staff's top line,
+       the bottoms of the B♭ lever and trill keys (chart y 244) on its bottom line. Those 132 chart units = the 48 px
+       between the lines, so scale 4/11. */
+    #chart {
+      width: 276.36px;
+      height: 101.09px;
+      display: block;
+      margin-left: 23px;
+      margin-top: 56.36px;
+    }
+    #piccolo {
+      width: 1100px;
+      height: 243.4px;
+      display: block;
+    }
+    /* The piccolo: a 3D model you can turn (piccolo-3d.js), or the flat drawing (Settings → Piccolo picture).
+       In 3D, updateScale gives the box whatever height the window has to spare. */
+    #piccoloBox {
+      position: relative;
+      width: 1100px;
+      height: 240px;
+      border-radius: 14px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #piccolo3d { position: absolute; inset: 0; }
+    #piccoloBox #piccolo { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
+    #piccoloBox.drawing { height: 243.4px; touch-action: auto; }
+    #piccoloBox.drawing #piccolo3d, #piccoloBox.drawing .view-bar, #piccoloBox.drawing .f-hint, #piccoloBox.drawing .f-note { display: none; }
+    #piccoloBox:not(.drawing) #piccolo { display: none; }
+    .f-note {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      color: #6b7280;
+      pointer-events: none;
+    }
+    .f-hint {
+      position: absolute;
+      top: 6px;
+      left: 10px;
+      font-size: 12px;
+      color: #7b8794;
+      pointer-events: none;
+      transition: opacity 0.6s;
+    }
+    .f-hint.used, .parts .f-hint { opacity: 0; }
+    .f-apart {
+      position: absolute;
+      left: 10px;
+      top: 26px;
+      max-width: 380px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.86);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: #374151;
+      pointer-events: none;
+    }
+    .f-apart[hidden], #piccoloBox.drawing .f-apart, #piccoloBox.parts .f-apart { display: none; }   /* (Parts: the name tags need the top row) */
+    .view-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    .view-bar button {
+      height: 24px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 9999px;
+      background: transparent;
+      font: 600 12px/1 system-ui, -apple-system, sans-serif;
+      color: #4b5563;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .view-bar button:hover { background: rgba(68, 85, 168, 0.12); }
+    .view-bar button[aria-pressed="true"] { background: #4455a8; color: #ffffff; }
+    .view-bar .sep { width: 1px; margin: 3px 2px; background: #d1d5db; }
+    .view-bar[hidden], .f-hint[hidden] { display: none; }
+
+    /* The notes, laid out like a piano: low D at the left, sharps and flats on top between the letters */
+    .note-pad {
+      position: relative;
+      width: 964px;
+      height: 94px;
+      margin-top: 4px;
+    }
+    .note-btn {
+      position: absolute;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 0;
+      border: 1px solid rgba(0, 0, 0, 0.28);
+      border-radius: 7px;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+      font-family: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      transition: transform 0.08s ease, filter 0.08s ease;
+    }
+    .note-btn.natural {
+      top: 30px;
+      width: 44px;
+      height: 64px;
+      font-size: 19px;
+      justify-content: flex-end;
+      padding-bottom: 5px;
+    }
+    .note-btn.sharp {
+      top: 0;
+      width: 36px;
+      height: 44px;
+      z-index: 1;
+    }
+    .note-btn .names {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+    }
+    .note-btn.sharp .names b { font-size: 13px; }
+    .note-btn.sharp .names small { font-size: 9.5px; opacity: 0.8; margin-top: 1px; }
+    .note-btn .acc { margin-left: -0.1em; }
+    .note-btn .key {
+      font: 10.5px monospace;
+      opacity: 0.6;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .note-btn.natural .key { margin-top: 2px; }
+    .note-btn.selected {
+      outline: 3px solid #1f2937;
+      outline-offset: 1px;
+      z-index: 2;
+    }
+    .note-btn.active {
+      transform: scale(1.08);
+      filter: brightness(1.12);
+      z-index: 3;
+    }
+    .note-btn:focus { outline: none; }
+    .note-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+    .note-btn.selected:focus-visible { outline-color: #1f2937; }
+    @media (hover: none) and (pointer: coarse) {
+      .note-btn .key { display: none; }
+    }
+
+    /* First notes: eleven big buttons in one row */
+    .note-pad.first {
+      width: 1012px;
+      height: 70px;
+    }
+    .note-btn.scale-note {
+      top: 0;
+      width: 86px;
+      height: 70px;
+      font-size: 24px;
+      justify-content: center;
+      padding-bottom: 0;
+    }
+    .note-btn.scale-note .names b { font-size: 22px; }
+    .note-btn.scale-note .names small { font-size: 12px; }
+    /* The scale (Settings → Key and scale): every note of it the piccolo plays, in one row, narrower when there are many */
+    .note-pad.scale { width: 1012px; height: 70px; }
+    .note-btn.scale-note.narrow { font-size: 18px; }
+    .note-btn.scale-note.narrow .names b { font-size: 16px; }
+    .note-btn.scale-note.narrow .names small { font-size: 10px; }
+
+    .tip-area {
+      width: 1000px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+      font-size: 12.5px;
+      line-height: 1.3;
+      color: #374151;
+    }
+    .tip-area .hint { color: #6b7280; }
+    .alt-btn {
+      font: 700 12px/1 sans-serif;
+      padding: 6px 11px;
+      border-radius: 9999px;
+      border: 1.5px solid #4455a8;
+      background: #eceffa;
+      color: #2e3a80;
+      cursor: pointer;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .alt-btn:hover { background: #dbe1f5; }
+
+    /* ----- settings ----- */
+    #app-header { box-sizing: border-box; }
+    .gear-btn {
+      position: absolute;
+      top: 50%;
+      right: 10px;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88);
+      color: #f1f5f9;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .gear-btn:hover, .gear-btn[aria-expanded="true"] { background: #334155; color: #74B9FF; }
+    /* Cycles what the piccolo's keys say: Keys (nothing), Fingers, Names */
+    .labels-btn {
+      position: absolute;
+      top: 50%;
+      right: 52px;
+      transform: translateY(-50%);
+      min-width: 76px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(30, 41, 59, 0.88);
+      color: #f1f5f9;
+      font: 600 13px/1 Montserrat, system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    .labels-btn:hover { background: #334155; color: #74B9FF; }
+    @media (max-width: 360px) { .labels-btn { min-width: 62px; padding: 0 8px; right: 48px; } }
+    .gear-btn svg { width: 19px; height: 19px; }
+    /* Opens the whole fingering chart */
+    .chart-btn { right: 136px; min-width: 64px; }
+    @media (max-width: 560px) { .chart-btn { display: none; } }   /* it is in Settings too */
+    /* 3D on/off: lit = the turnable 3D piccolo, dark = the flat drawing (also in Settings → Piccolo picture) */
+    .d3-btn { right: 208px; min-width: 52px; padding: 0 12px; }
+    .d3-btn[aria-pressed="true"] { background: #74B9FF; border-color: #74B9FF; color: #0f172a; }
+    .d3-btn[aria-pressed="true"]:hover { background: #9ccbff; color: #0f172a; }
+    .d3-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    /* narrower, the title needs the middle: 3D moves to the left, beside the back button */
+    @media (max-width: 660px) { .d3-btn { right: auto; left: 172px; } }
+    @media (max-width: 640px) { .d3-btn { left: 56px; } }   /* the back button is just the arrow now */
+    @media (max-width: 360px) { .d3-btn { min-width: 44px; padding: 0 8px; } }
+
+    /* ----- the whole fingering chart, the page a band book prints ----- */
+    .chart-sheet {
+      position: fixed;
+      inset: 0;
+      z-index: 10001;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 56px 12px 16px;
+      box-sizing: border-box;
+      overflow-y: auto;
+      background: rgba(31, 41, 55, 0.55);
+    }
+    .chart-sheet.open { display: flex; }
+    .chart-card {
+      width: min(1120px, 100%);
+      box-sizing: border-box;
+      padding: 14px 18px 18px;
+      border-radius: 14px;
+      background: #ffffff;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+    }
+    .chart-head { display: flex; align-items: center; gap: 10px; }
+    .chart-head h2 { margin: 0; flex: 1; font: normal 26px 'Lobster', cursive; color: #4455a8; }
+    .chart-key { margin: 2px 0 10px; font-size: 12.5px; color: #4b5563; }
+    .chart-key svg { vertical-align: -3px; }
+    /* Columns --u chart units wide drawn at --cs px a unit. A note with --n fingerings is a cell as wide as --n cells
+       and the gaps between them, so the columns line up (buildChartSheet's CHART_GAP is that gap plus a cell's
+       padding and border, 15 px, in chart units) */
+    .chart-grid { display: flex; flex-wrap: wrap; --gap: 8px; gap: var(--gap); --cs: 0.9; }
+    .chart-cell {
+      flex: 0 0 auto;
+      width: calc(var(--n) * (var(--u) * var(--cs) * 1px + 7px) + (var(--n) - 1) * var(--gap));
+      max-width: 100%;
+      box-sizing: border-box;
+      display: flex;
+      justify-content: center;
+      padding: 4px 2px 6px;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 10px;
+      background: #ffffff;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      break-inside: avoid;
+    }
+    .chart-cell:hover, .chart-cell:focus-visible { border-color: #4455a8; background: #f4f6fc; outline: none; }
+    .chart-cell svg { display: block; width: 100%; height: auto; }
+    .chart-cell .hit { fill: transparent; }
+    .chart-cell.multi [data-f]:hover .hit { fill: rgba(68, 85, 168, 0.13); }   /* which of its fingerings a press plays */
+    @media print {
+      body > *:not(.chart-sheet) { display: none !important; }
+      html, body { background: #fff; overflow: visible; height: auto; display: block; }
+      .chart-sheet { position: static; display: block; padding: 0; background: none; overflow: visible; }
+      .chart-card { width: 100%; box-shadow: none; padding: 0; }
+      .chart-head button { display: none; }
+      .chart-grid { --gap: 1.3px; --cs: 0.5; }   /* 1.3 px = CHART_GAP × 0.5 − 7, so the wide cells draw at the same size; one Letter page */
+    }
+
+    .settings-panel {
+      position: fixed;
+      top: 44px;
+      right: 0;
+      bottom: 0;
+      width: min(360px, 100vw);
+      z-index: 9998;
+      box-sizing: border-box;
+      padding: 12px 16px 28px;
+      overflow-y: auto;
+      background: #ffffff;
+      border-left: 1px solid #e5e7eb;
+      box-shadow: -6px 0 24px rgba(0, 0, 0, 0.15);
+      font: 14px/1.4 system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+      visibility: hidden;
+      transform: translateX(105%);
+      transition: transform 0.2s ease, visibility 0s 0.2s;
+    }
+    .settings-panel.open {
+      visibility: visible;
+      transform: none;
+      transition: transform 0.2s ease;
+    }
+    .sp-head { display: flex; align-items: center; justify-content: space-between; }
+    .sp-head h2 { margin: 0; font: normal 24px 'Lobster', cursive; color: #4455a8; }
+    .sp-close { border: 0; background: none; padding: 2px 6px; font-size: 28px; line-height: 1; color: #6b7280; cursor: pointer; }
+    .sp-section { margin-top: 16px; }
+    .sp-section h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #6b7280;
+    }
+    .sp-group {
+      margin: 18px 0 4px;
+      padding-top: 10px;
+      border-top: 1px solid #f3f4f6;
+      font-weight: 800;
+      font-size: 13px;
+      color: #2e3a80;
+    }
+    .view-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .view-choice.three { grid-template-columns: 1fr; }
+    .view-choice button {
+      padding: 10px;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      background: #ffffff;
+      font: inherit;
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+    }
+    .view-choice button b { display: block; font-size: 15px; }
+    .view-choice button small { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; }
+    .view-choice button[aria-checked="true"] { border-color: #4455a8; background: #eceffa; }
+    .sp-row { margin: 12px 0; }
+    .sp-row.off { opacity: 0.45; }
+    .sp-label { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13.5px; }
+    .sp-value { font-weight: 600; color: #2e3a80; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .sp-row input[type="range"] { width: 100%; margin: 6px 0 1px; accent-color: #4455a8; }
+    .sp-ends { display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af; }
+    .sp-hint { margin-top: 3px; font-size: 11.5px; color: #6b7280; }
+    .seg { display: flex; margin-top: 6px; border: 1.5px solid #d1d5db; border-radius: 9px; overflow: hidden; }
+    .seg[hidden] { display: none; }
+    .seg button {
+      flex: 1;
+      padding: 7px 4px;
+      border: 0;
+      border-left: 1px solid #e5e7eb;
+      background: #ffffff;
+      font: 600 13px system-ui, -apple-system, sans-serif;
+      color: #374151;
+      cursor: pointer;
+    }
+    .seg button:first-child { border-left: 0; }
+    .seg button[aria-checked="true"] { background: #4455a8; color: #ffffff; }
+    .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .sp-btn {
+      padding: 7px 13px;
+      border-radius: 9999px;
+      border: 1.5px solid #4455a8;
+      background: #eceffa;
+      font: 700 13px system-ui, -apple-system, sans-serif;
+      color: #2e3a80;
+      cursor: pointer;
+    }
+    .sp-btn:hover { background: #dbe1f5; }
+    .sp-btn.primary { background: #4455a8; color: #ffffff; }
+    .sp-btn.primary:hover { background: #38478f; }
+  </style>
+
+<!-- Eagle View Music: the way back to the hub. Hidden when the app is embedded in a frame (a Google Site, an LMS). -->
+<style>
+  .back-home-btn{position:fixed;top:12px;left:12px;z-index:10000;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:9999px;background:rgba(30,41,59,.88);color:#f1f5f9;border:1px solid rgba(255,255,255,.22);font:600 13px/1 Montserrat,system-ui,-apple-system,sans-serif;text-decoration:none;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);backdrop-filter:blur(6px);transition:background .2s,color .2s}
+  .back-home-btn:hover{background:#334155;color:#74B9FF}
+  .back-home-btn.in-bar{position:absolute;top:50%;left:10px;transform:translateY(-50%);box-shadow:none}
+  @media (max-width:640px){.back-home-btn .back-label{display:none}}
+  /* The Virtual Orchestra: the back button leads to the Orchestra Pit, so it stays when framed */
+</style>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<!-- ===== App Header Start ===== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lobster&display=swap" rel="stylesheet">
+
+<div id="app-header" style="position: fixed; top: 0; left: 0; right: 0; width: 100%; z-index: 9999; background-color: #4455a8; padding: 5px 10px; display: flex; justify-content: center; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
+    <a href="../index.html" class="back-home-btn in-bar" title="Back to the Orchestra Pit" aria-label="Back to the Orchestra Pit"><span class="back-arrow">←</span><span class="back-label">Orchestra Pit</span></a>
+    <a href="../index.html" rel="noopener noreferrer" style="text-decoration: none; color: white;">
+        <h1 style="font-family: 'Lobster', cursive; margin: 0; font-size: clamp(16px, 5vw, 24px); white-space: nowrap; font-weight: normal;">
+          Virtual Piccolo
+        </h1>
+    </a>
+    <button type="button" class="labels-btn d3-btn" id="d3Btn" aria-pressed="false" aria-label="3D piccolo" title="3D on: the piccolo you can turn round. Off: the flat drawing">3D</button>
+    <button type="button" class="labels-btn chart-btn" id="chartBtn" title="The whole fingering chart">Chart</button>
+    <button type="button" class="labels-btn" id="labelsBtn" aria-label="Piccolo labels: Keys">Keys</button>
+    <button type="button" class="gear-btn" id="settingsBtn" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+</div>
+<!-- ===== App Header End ===== -->
+  <div class="app-center-container">
+    <div class="scaling-outer" id="scaling-outer">
+      <div class="scaling-wrapper" id="scaling-wrapper">
+        <div class="top-row">
+          <svg id="staff" viewBox="0 0 260 170" role="img" aria-label="Staff"></svg>
+          <svg id="chart" viewBox="50 36 760 278" role="img" aria-label="Fingering chart"></svg>
+        </div>
+        <div id="piccoloBox">
+          <div id="piccolo3d" role="img" aria-label="A piccolo you can turn around"></div>
+          <svg id="piccolo" viewBox="-51 -25.4 314.5 69.6" role="img" aria-label="Piccolo"></svg>
+          <div class="f-note" id="piccoloNote">Loading the piccolo…</div>
+          <div class="f-apart" id="apartHint" hidden>Twist gently as the head joint comes off. Putting it back, turn it until the blue lines meet: the embouchure hole in line with the keys.</div>
+          <div class="f-hint" id="piccoloHint">Drag to turn the piccolo · scroll or pinch to zoom · tap a key to see its name · double-click to put it back</div>
+          <div class="view-bar" id="viewBar" role="group" aria-label="Look at the piccolo from">
+            <button type="button" data-look="front" aria-pressed="true">Front</button>
+            <button type="button" data-look="player" aria-pressed="false">Player's view</button>
+            <button type="button" data-look="top" aria-pressed="false">Top</button>
+            <button type="button" data-look="under" aria-pressed="false">Under</button>
+            <button type="button" data-look="back" aria-pressed="false">Back</button>
+            <button type="button" data-look="foot" aria-pressed="false">Foot end</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" data-look="head" aria-pressed="false" title="Close-up: the head joint">Head</button>
+            <button type="button" data-look="left" aria-pressed="false" title="Close-up: the left hand's keys">Left hand</button>
+            <button type="button" data-look="right" aria-pressed="false" title="Close-up: the right hand's keys">Right hand</button>
+            <button type="button" data-look="thumb" aria-pressed="false" title="Close-up: the thumb's keys, on the back">Thumb keys</button>
+            <span class="sep" aria-hidden="true"></span>
+            <button type="button" id="spinBtn" aria-pressed="false" title="Turn slowly by itself">⟳ Spin</button>
+            <button type="button" id="apartBtn" aria-pressed="false" title="Take the piccolo apart: head joint and body">⇔ Apart</button>
+          </div>
+        </div>
+        <div class="note-pad" id="notePad"></div>
+        <div class="tip-area" id="tipArea" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+  <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings">
+    <div class="sp-head">
+      <h2>Settings</h2>
+      <button type="button" class="sp-close" id="settingsClose" aria-label="Close settings">×</button>
+    </div>
+    <div class="sp-section" id="keyScaleSection"></div>
+    <div class="sp-section">
+      <h3>Notes to show</h3>
+      <div class="view-choice three" role="radiogroup" aria-label="Notes to show">
+        <button type="button" role="radio" data-view="first"><b>First notes</b><small>F to high B♭, the B♭ scale, keys 1 to 0</small></button>
+        <button type="button" role="radio" data-view="scale"><b>The scale</b><small id="scaleViewHint">The notes of the key and scale above, low to high</small></button>
+        <button type="button" role="radio" data-view="chromatic"><b>Every note</b><small>Low D to top C, with every sharp and flat</small></button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Piccolo picture</h3>
+      <div class="seg" role="radiogroup" aria-label="Piccolo picture" id="pictureSeg">
+        <button type="button" role="radio" data-picture="3d">3D: turn it round</button>
+        <button type="button" role="radio" data-picture="drawing">Flat drawing</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="3D detail" id="detailSeg" style="margin-top: 8px">
+        <button type="button" role="radio" data-detail="high">Mirror reflections</button>
+        <button type="button" role="radio" data-detail="low">Simple (faster)</button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Fingering chart</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn" id="chartBtn2">Open the whole chart</button>
+      </div>
+    </div>
+    <div class="sp-section">
+      <h3>Sound</h3>
+      <div class="sp-actions">
+        <button type="button" class="sp-btn primary" id="tuneBtn">▶ Try it: Hot Cross Buns</button>
+        <button type="button" class="sp-btn" id="resetSoundBtn">Reset sound</button>
+      </div>
+      <div id="soundControls"></div>
+    </div>
+  </aside>
+  <div class="chart-sheet" id="chartSheet" role="dialog" aria-label="Piccolo fingering chart">
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Piccolo Fingering Chart</h2>
+        <button type="button" class="sp-btn" id="chartPrint">Print</button>
+        <button type="button" class="sp-close" id="chartClose" aria-label="Close the chart">×</button>
+      </div>
+      <div class="chart-key">
+        <svg width="34" height="16" viewBox="0 0 34 16"><circle cx="8" cy="8" r="6.2" fill="#1f2937" stroke="#1f2937" stroke-width="1.6"/><circle cx="25" cy="8" r="6.2" fill="#fff" stroke="#6b7280" stroke-width="1.6"/></svg>
+        Black means the key is down. The keys lie the way the piccolo does, head at the left: the left hand's three, with
+        the thumb keys under them and the G♯ key above; the B♭ lever; the right hand's three, with the trill keys under
+        them; the E♭ key. “or” shows another way to finger the same note. Notes are written as piccolo music is printed:
+        they sound an octave higher. Press a note to hear it and see it on the piccolo.
+      </div>
+      <div class="chart-grid" id="chartGrid"></div>
+    </div>
+  </div>
+  <script src="orchestra-keys.js"></script>
+  <!-- (change a file's date whenever the file changes, in every place it is named: the site keeps scripts longer than pages) -->
+  <script src="orchestra-excerpts.js?v=2026-12-27"></script>
+  <script src="piccolo-excerpts.js?v=2026-12-28"></script>
+  <script src="piccolo-synth.js?v=2026-12-28"></script>
+  <script src="piccolo-shape.js?v=2026-12-28c"></script>
+  <script src="piccolo-2d.js?v=2026-12-28c"></script>
+  <script>
+    // The fingerings live with the measurements, in piccolo-shape.js: written D4 to C7, from the Woodwind Fingering Guide's
+    // charts. Each one reads: thumb, left-hand fingers, right-hand fingers, then any other keys:
+    //   T   thumb on the B key        Tb  thumb on the B♭ key        -   thumb off
+    //   123 fingers 1 2 3 of that hand down, - up
+    //   G#  G♯ lever (left little finger)        Eb  E♭ key (right little finger)
+    //   D D#  the two trill keys (right hand)        BbL  the B♭ lever beside the right index finger
+    // A second fingering is another way to play the same note.
+    const CHART = PiccoloShape.chart;
+
+    // Computer keys (by position, so they work on any keyboard layout): the bottom row plays the
+    // first octave, the top row the second, and Shift moves either row up an octave.
+    const KEY_CODES = {
+      KeyX: 'D4', KeyD: 'D#4', KeyC: 'E4', KeyV: 'F4', KeyG: 'F#4',
+      KeyB: 'G4', KeyH: 'G#4', KeyN: 'A4', KeyJ: 'A#4', KeyM: 'B4',
+      KeyQ: 'C5', Digit2: 'C#5', KeyW: 'D5', Digit3: 'D#5', KeyE: 'E5', KeyR: 'F5', Digit5: 'F#5',
+      KeyT: 'G5', Digit6: 'G#5', KeyY: 'A5', Digit7: 'A#5', KeyU: 'B5',
+      KeyI: 'C6', Digit9: 'C#6', KeyO: 'D6', Digit0: 'D#6', KeyP: 'E6', BracketLeft: 'F6', Equal: 'F#6', BracketRight: 'G6',
+      Comma: 'C5', KeyL: 'C#5', Period: 'D5', Semicolon: 'D#5', Slash: 'E5',   // the bottom row carries on too
+    };
+    const KEY_LABELS = {
+      KeyA: 'a', KeyZ: 'z', KeyS: 's', KeyX: 'x', KeyD: 'd', KeyC: 'c', KeyV: 'v', KeyG: 'g', KeyB: 'b', KeyH: 'h',
+      KeyN: 'n', KeyJ: 'j', KeyM: 'm', Comma: ',', KeyL: 'l', Period: '.', Semicolon: ';', Slash: '/',
+      KeyQ: 'q', Digit2: '2', KeyW: 'w', Digit3: '3', KeyE: 'e', KeyR: 'r', Digit5: '5', KeyT: 't', Digit6: '6',
+      KeyY: 'y', Digit7: '7', KeyU: 'u', KeyI: 'i', Digit9: '9', KeyO: 'o', Digit0: '0', KeyP: 'p',
+      BracketLeft: '[', Equal: '=', BracketRight: ']',
+    };
+
+    const LETTER_COLORS = {
+      C: '#FF3B30', D: '#FF8A00', E: '#FFF200', F: '#34C759',
+      G: '#30C0C6', A: '#007AFF', B: '#AF52DE'
+    };
+    const LETTERS = 'CDEFGAB';
+    // Sharps and flats: the name most band music uses first, then the other name
+    const ACCIDENTAL_NAMES = {
+      C: ['C♯', 'D♭'], D: ['E♭', 'D♯'], F: ['F♯', 'G♭'], G: ['A♭', 'G♯'], A: ['B♭', 'A♯']
+    };
+
+    const notes = CHART.map(([pitch, ...fingerings]) => {
+      const letter = pitch[0];
+      const sharp = pitch[1] === '#';
+      const octave = Number(pitch.slice(-1));
+      const upper = LETTERS[(LETTERS.indexOf(letter) + 1) % 7];
+      const name = sharp ? ACCIDENTAL_NAMES[letter][0] : letter;
+      return {
+        pitch, fingerings: fingerings.map(parseFingering), codes: fingerings, sharp, octave,
+        name, otherName: sharp ? ACCIDENTAL_NAMES[letter][1] : '',
+        // Where it sits on the staff: the letter of its first name (E♭ on E's line), in steps from C4
+        step: (octave - 4) * 7 + LETTERS.indexOf(name[0]),
+        accidental: name[1] || '',
+        // A sharp's colour runs from the letter below it to the letter above it
+        color: LETTER_COLORS[letter],
+        upperColor: sharp ? LETTER_COLORS[upper] : LETTER_COLORS[letter],
+      };
+    });
+    const notesByPitch = Object.fromEntries(notes.map(n => [n.pitch, n]));
+
+    // The first-notes view: the B♭ scale and the notes just under it, on the number keys
+    const FIRST = ['F4', 'G4', 'A4', 'A#4', 'C5', 'D5', 'D#5', 'F5', 'G5', 'A5', 'A#5'];
+    const FIRST_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus'];
+    const FIRST_LABELS = '1234567890-';
+
+    function parseFingering(code) {
+      const [thumb, left, right, ...extra] = code.split(/\s+/);
+      const keys = new Set();
+      if (thumb === 'T') keys.add('T');
+      if (thumb === 'Tb') keys.add('Tb');
+      [...left].forEach(c => { if (c !== '-') keys.add('L' + c); });
+      [...right].forEach(c => { if (c !== '-') keys.add('R' + c); });
+      extra.forEach(k => keys.add({ 'G#': 'Gs', 'C#': 'Cs', 'D#': 'trDs', 'D': 'trD' }[k] || k));
+      return keys;
+    }
+
+    // ----- saved settings (this browser only) -----
+    const STORE_KEY = 'virtual-piccolo-settings';
+    function loadSettings() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+    }
+    function saveSettings() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, view, labels: labelView, picture, detail, sound: soundSettings, keyScale: keyScale.state() })); } catch (e) { /* private window */ }
+    }
+    const saved = loadSettings();
+    let view = ['first', 'scale'].includes(saved.view) ? saved.view : 'chromatic';
+    let labelView = ['fingers', 'names', 'parts'].includes(saved.labels) ? saved.labels : 'keys';   // what the piccolo's keys say (Parts: 3D only)
+    let picture = saved.picture === '3d' ? '3d' : 'drawing';   // the flat drawing first, or the 3D piccolo
+    let detail = saved.detail === 'low' ? 'low' : 'high';            // 3D: the piccolo mirrored in itself, or the studio only (slow computers)
+    let keyMap = {};   // e.code -> pitch, for the view on screen
+
+    // Settings → Key and scale (orchestra-keys.js, shared by the orchestra's instruments): a key, a scale and the
+    // Virtual Keyboard's Flex computer keys, which play only the scale's notes, the same keys in every key
+    const keyScale = OrchestraKeys.create({
+      mount: document.getElementById('keyScaleSection'),
+      low: OrchestraKeys.pitchToMidi(notes[0].pitch),
+      high: OrchestraKeys.pitchToMidi(notes[notes.length - 1].pitch),
+      saved: saved.keyScale,
+      defaults: { key: 10, scale: 'major', keys: 'flex' },   // B♭ major, the First notes' scale
+      instrument: 'the piccolo', firstNotes: 'First notes',
+      colors: LETTER_COLORS, accent: '#4455a8',
+      onChange: keyScaleChanged,
+    });
+    keyScale.respell(notes);
+    const flexKeys = () => view !== 'first' && keyScale.flex;   // First notes keeps its own keys, 1 to 0
+
+    // Which fingering each note shows, when it has more than one (kept while the page is open)
+    const chosenFingering = {};
+    let shownNote = null;
+
+    // ----- colours -----
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function rgbToHex(rgb) {
+      return '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    }
+    function mix(a, b, t) {
+      const ra = hexToRgb(a), rb = hexToRgb(b);
+      return rgbToHex(ra.map((v, i) => v + (rb[i] - v) * t));
+    }
+    function darken(hex, amount) {
+      return rgbToHex(hexToRgb(hex).map(v => v * (1 - amount)));
+    }
+    function luminance(hex) {
+      const [r, g, b] = hexToRgb(hex).map(v => {
+        v /= 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    function textColorOn(hex) {
+      return luminance(hex) > 0.3 ? '#1f2937' : '#ffffff';
+    }
+    function noteMid(note) {
+      return note.sharp ? mix(note.color, note.upperColor, 0.5) : note.color;
+    }
+
+    // ----- the note buttons -----
+    const notePad = document.getElementById('notePad');
+
+    // Pulls ♯ / ♭ in against the letter (their fallback font leaves a gap)
+    function accidentalHtml(name) {
+      return `${name[0]}<span class="acc">${name[1]}</span>`;
+    }
+    const COL = 46;   // one letter's width, gap included
+
+    function addNoteButton(note, label, kind, left) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'note-btn ' + kind;
+      btn.dataset.pitch = note.pitch;
+      btn.style.left = left + 'px';
+      btn.setAttribute('aria-label', note.sharp
+        ? `${note.name} / ${note.otherName} (${note.pitch.replace('#', '♯')})`
+        : note.pitch);
+      btn.title = label ? `Press ${label.toUpperCase()} to play ${note.sharp ? note.name + ' / ' + note.otherName : note.name}` : note.name;
+      if (note.sharp) {
+        btn.style.background = `linear-gradient(to right, ${note.color}, ${note.upperColor})`;
+        btn.style.color = textColorOn(noteMid(note));
+      } else {
+        btn.style.background = note.color;
+        btn.style.color = textColorOn(note.color);
+      }
+      const names = note.sharp
+        ? `<b>${accidentalHtml(note.name)}</b><small>${accidentalHtml(note.otherName)}</small>`
+        : note.name;
+      btn.innerHTML = `<span class="names">${names}</span>` + (label || !note.sharp ? `<span class="key">${label || '&nbsp;'}</span>` : '');   // (a letter with no computer key keeps the line's room, so all the names stand level)
+
+      btn.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        press(note);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(type =>
+        btn.addEventListener(type, () => release(note)));
+      // Enter or Space on a focused button plays a short note
+      btn.addEventListener('click', e => {
+        if (e.detail !== 0) return;
+        press(note);
+        setTimeout(() => release(note), 400);
+      });
+      btn.addEventListener('contextmenu', e => e.preventDefault());
+      notePad.appendChild(btn);
+    }
+
+    // The label shown on a note's button: its first key, or ⇧ plus the key an octave below
+    function chromaticLabel(pitch) {
+      const code = Object.keys(KEY_CODES).find(c => KEY_CODES[c] === pitch);
+      if (code) return KEY_LABELS[code];
+      const below = pitch.slice(0, -1) + (Number(pitch.slice(-1)) - 1);
+      const lower = Object.keys(KEY_CODES).find(c => KEY_CODES[c] === below);
+      return lower ? '⇧' + KEY_LABELS[lower] : '';
+    }
+
+    // A button's key: its Flex key (none when the note is not in the scale), or its Chromatic one
+    function padLabel(pitch) {
+      return flexKeys() ? keyScale.labelFor(OrchestraKeys.pitchToMidi(pitch)) : chromaticLabel(pitch);
+    }
+
+    function buildNotePad() {
+      notePad.innerHTML = '';
+      notePad.className = 'note-pad ' + view;
+      keyMap = {};
+      if (view === 'first') {
+        FIRST.forEach((pitch, i) => {
+          addNoteButton(notesByPitch[pitch], FIRST_LABELS[i], 'scale-note', i * 92);
+          keyMap[FIRST_CODES[i]] = pitch;
+        });
+      } else if (view === 'scale') {
+        // First notes' buttons, as many as fit: the row stays 1012 px however many notes the scale has
+        const pitches = keyScale.scaleMidis().map(OrchestraKeys.midiToPitch).filter(p => notesByPitch[p]);
+        const col = Math.min(92, Math.floor(1012 / pitches.length));
+        pitches.forEach((pitch, i) => {
+          addNoteButton(notesByPitch[pitch], padLabel(pitch), 'scale-note' + (col < 60 ? ' narrow' : ''), i * col);
+          notePad.lastChild.style.width = (col - 6) + 'px';
+        });
+        Object.assign(keyMap, KEY_CODES);
+      } else {
+        let naturalIndex = -1;
+        notes.forEach(note => {
+          if (note.sharp) {
+            // Sits over the line between the letter below and the letter above
+            addNoteButton(note, padLabel(note.pitch), 'sharp', (naturalIndex + 1) * COL - 18 - 1);
+          } else {
+            naturalIndex++;
+            addNoteButton(note, padLabel(note.pitch), 'natural', naturalIndex * COL);
+          }
+        });
+        Object.assign(keyMap, KEY_CODES);
+      }
+    }
+
+    // ----- drawing the piccolo -----
+    // piccolo-2d.js draws it from the measurements in piccolo-shape.js: the front, head at the left, and the stretch of the
+    // back with the thumb keys under the head joint. This page tells it which keys a fingering presses (it works out the
+    // cups they shut) and the note's colour.
+    const drawing = Piccolo2D.create(document.getElementById('piccolo'));
+    function drawPiccolo(note, keys) {
+      keys = keys || new Set();
+      drawing.setLabels(labelView === 'fingers' || labelView === 'names' ? labelView : 'keys');
+      drawing.setKeys(keys, note ? { color: note.color, upperColor: note.upperColor, text: textColorOn(noteMid(note)) } : null);
+      drawing.svg.setAttribute('aria-label', note ? `Fingering for ${note.name}` : 'Piccolo');
+      if (piccolo3d) piccolo3d.setKeys(keys, note ? note.color : null, note && note.sharp ? note.upperColor : null);
+    }
+
+    // ----- the 3D piccolo -----
+    // piccolo-3d.js draws the whole piccolo in 3D (three.js, kept in lib/ so nothing loads from another site). This page
+    // only tells it which keys a fingering presses (it works out the linked cups itself), the note's colour, and what
+    // to label. If it cannot start (no WebGL), the flat drawing above takes its place.
+    const piccoloBox = document.getElementById('piccoloBox');
+    const piccoloNote = document.getElementById('piccoloNote');
+    const viewBar = document.getElementById('viewBar');
+    const spinBtn = document.getElementById('spinBtn');
+    const LABEL_MODES = { keys: 'off', fingers: 'fingers', names: 'names', parts: 'parts' };
+    let piccolo3d = null, piccolo3dFailed = false, spinning = false;
+    function markLook(name) {
+      viewBar.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === name)));
+    }
+    // Two ways in. On a web address the page loads piccolo-3d.js itself (an ES module). A page opened by double-click
+    // (file://) is not allowed to load modules, so there, and anywhere the module fails, it loads piccolo-3d.bundle.js:
+    // the same code and three.js as ONE ordinary script. Rebuild it after every edit of piccolo-3d.js
+    // (sh _tools/build-bundle.sh).
+    function loadBundle() {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'piccolo-3d.bundle.js?v=2026-12-28c';
+        s.onload = () => (window.Piccolo3D && window.Piccolo3D.createPiccolo)
+          ? resolve(window.Piccolo3D) : reject(new Error('piccolo-3d.bundle.js loaded without createPiccolo'));
+        s.onerror = () => reject(new Error('piccolo-3d.bundle.js could not be loaded'));
+        document.head.appendChild(s);
+      });
+    }
+    let loading3d = null;
+    function start3d() {
+      if (piccolo3d || piccolo3dFailed || loading3d) return;
+      loading3d = (location.protocol === 'file:' ? loadBundle() : import('./piccolo-3d.js?v=2026-12-28c').catch(loadBundle)).then(m => {
+        piccolo3d = m.createPiccolo(document.getElementById('piccolo3d'), { labels: LABEL_MODES[labelView], view: 'front', reflections: detail });
+        piccoloNote.remove();
+        if (piccolo3d.onViewChange) piccolo3d.onViewChange(() => {
+          markLook(null);
+          document.getElementById('piccoloHint').classList.add('used');
+        });
+        window.piccolo3d = piccolo3d;
+        updateScale();
+        showNote(shownNote);
+      }).catch(err => {
+        console.warn('[Virtual Piccolo] the 3D piccolo could not start:', err);
+        piccolo3dFailed = true;
+        setPicture('drawing', true);
+      });
+    }
+    viewBar.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !piccolo3d) return;
+      if (b.id === 'apartBtn') {
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', String(on));
+        piccolo3d.setApart(on);
+        document.getElementById('apartHint').hidden = !on;
+        return;
+      }
+      if (b === spinBtn) {
+        spinning = !spinning;
+        spinBtn.setAttribute('aria-pressed', String(spinning));
+        piccolo3d.setAutoRotate(spinning);
+        if (spinning) markLook(null);
+        return;
+      }
+      piccolo3d.setView(b.dataset.look);
+      markLook(b.dataset.look);
+    });
+    // Double-click on the piccolo puts it back to the front view (piccolo-3d.js does the move)
+    piccoloBox.addEventListener('dblclick', e => { if (!e.target.closest('.view-bar')) markLook('front'); });
+    piccoloBox.addEventListener('keydown', e => { if (e.key === 'Home' && e.target.closest('#piccolo3d')) markLook('front'); });
+
+    // ----- the printed chart's symbol for the same fingering -----
+    // The common piccolo fingering chart, as the Virtual Piccolo draws it, without the keys a piccolo does not have (its body
+    // ends at the E♭ key). It lies the way the piccolo does, head at the left, so each key can be found straight below:
+    // left hand with the thumb keys under it, the G♯ flag, the B♭ lever, right hand with the trills under it, the E♭ key.
+    const CHART_CIRCLES = { L1: [119, 43], L2: [225, 43], L3: [325, 43], R1: [500, 43], R2: [607, 43], R3: [715, 43] };
+    const CHART_Y = 155;
+    const chartPill = (cx, cy, rx, ry) => `M${cx - rx} ${cy - ry + rx}A${rx} ${rx} 0 0 1 ${cx + rx} ${cy - ry + rx}L${cx + rx} ${cy + ry - rx}A${rx} ${rx} 0 0 1 ${cx - rx} ${cy + ry - rx}Z`;
+    const CHART_SHAPES = {
+      Tb: 'M57 226Q57 212 71 212L212 212A10 10 0 0 1 212 232L110 232L110 272A26.5 26.5 0 0 1 57 272Z',
+      T: 'M143 252L255 252A56 56 0 0 1 143 252Z',
+      Gs: 'M355 42L406 42L406 158L392 158L392 73L355 73A15.5 15.5 0 0 1 355 42Z',
+      BbL: 'M375 227L418 227C424 227 426 222 430 216C434 209 440 205 447 205C459 205 467 214 467 225C467 236 460 244 449 244L375 244Z',
+      trD: chartPill(553, 221, 14, 23),
+      trDs: chartPill(661, 221, 14, 23),
+      Eb: 'M785 158L803 158L803 285L789 285C771 285 757 268 757 247C757 229 768 214 785 204Z',
+    };
+    // The symbol in the chart's own units (x 50 to 810, y 36 to 314); the whole chart draws it smaller, with a thicker line
+    const CHART_W = 760;
+    function chartSymbol(keys, lineWidth = 3.6) {
+      const down = new Set(keys || []);
+      const paint = on => `fill="${on ? '#1f2937' : '#fff'}" stroke="${on ? '#1f2937' : '#6b7280'}" stroke-width="${lineWidth}" stroke-linejoin="round"`;
+      let out = '';
+      Object.entries(CHART_CIRCLES).forEach(([k, [cx, r]]) => { out += `<circle cx="${cx}" cy="${CHART_Y}" r="${r}" ${paint(down.has(k))} />`; });
+      Object.entries(CHART_SHAPES).forEach(([k, d]) => { out += `<path d="${d}" ${paint(down.has(k))} />`; });
+      return out;
+    }
+    function drawChart(note, keys) {
+      const svg = document.getElementById('chart');
+      svg.innerHTML = chartSymbol(keys);
+      svg.setAttribute('aria-label', note ? `Fingering chart for ${note.name}` : 'Fingering chart');
+    }
+
+    // ----- drawing the staff -----
+    // Leland music glyphs (SIL Open Font Licence), 360 units to a staff space
+    const GLYPHS = {
+      gClef: 'M 809 30 C 809 132 768 238 665 279 C 635 107 596 -122 586 -186 C 716 -186 809 -98 809 30 Z M 605 297 C 576 302 549 305 521 305 C 315 305 140 161 140 -56 C 140 -232 264 -389 390 -498 C 415 -520 438 -540 459 -562 C 472 -484 482 -416 492 -357 C 361 -318 272 -180 272 -45 C 272 56 351 194 467 194 C 478 194 491 189 491 176 C 491 163 477 156 459 144 C 403 109 372 72 372 1 C 372 -86 436 -157 521 -177 Z M 478 -1184 C 491 -1241 557 -1392 632 -1392 C 654 -1392 688 -1322 688 -1223 C 688 -1073 577 -960 478 -863 C 469 -920 462 -976 462 -1037 C 462 -1090 467 -1139 478 -1184 Z M 176 739 C 176 834 249 959 444 959 C 511 959 570 942 622 910 C 700 855 720 760 720 670 C 720 613 711 549 697 467 C 693 438 684 395 675 338 C 816 292 922 145 922 -3 C 922 -220 768 -367 557 -367 C 543 -454 528 -539 516 -619 C 668 -779 773 -959 773 -1188 C 773 -1319 733 -1426 710 -1477 C 675 -1551 634 -1601 608 -1601 C 598 -1601 553 -1584 505 -1528 C 413 -1418 387 -1234 387 -1113 C 387 -1035 395 -965 419 -804 C 418 -802 343 -726 312 -701 C 181 -579 0 -405 0 -117 C 0 153 235 364 503 364 C 544 364 583 360 616 354 C 644 492 660 593 660 670 C 660 819 583 899 438 899 C 403 899 373 891 370 891 C 369 890 366 888 366 887 C 366 884 369 883 373 881 C 441 871 508 814 508 721 C 508 644 449 562 341 562 C 240 562 176 644 176 739 Z',
+      noteheadBlack: 'M 0 60 C 0 122 45 192 161 192 C 311 192 468 69 468 -58 C 468 -143 396 -190 307 -190 C 167 -190 0 -72 0 60 Z',
+      sharp: 'M 336 -151 C 344 -153 351 -163 351 -171 L 351 -256 C 351 -268 343 -276 331 -276 C 330 -276 330 -276 328 -276 L 281 -266 L 281 -481 L 240 -481 L 240 -258 L 112 -232 L 112 -435 L 72 -435 L 72 -223 L 16 -212 C 7 -210 0 -200 0 -192 L 0 -189 L 0 -105 L 0 -108 C 0 -96 9 -88 20 -88 C 22 -88 23 -88 24 -88 L 72 -98 L 72 140 L 16 151 C 7 153 0 163 0 171 L 0 255 C 0 266 9 275 20 275 C 22 275 23 275 24 275 L 72 265 L 72 480 L 112 480 L 112 256 L 240 230 L 240 433 L 281 433 L 281 222 L 336 212 C 344 210 351 200 351 192 L 351 107 C 351 95 343 86 331 86 C 330 86 330 86 328 86 L 281 96 L 281 -141 Z M 112 -107 L 240 -132 L 240 105 L 112 132 Z',
+      flat: 'M 289 -114 C 281 -170 246 -223 173 -223 C 101 -223 59 -179 52 -170 L 58 -632 C 58 -644 49 -652 37 -652 L 20 -652 C 9 -652 0 -644 0 -632 L 7 233 C 7 245 16 253 27 253 C 30 253 36 252 39 251 C 45 248 138 202 216 114 C 271 52 292 -19 292 -78 C 292 -91 291 -102 289 -114 Z M 190 -58 C 190 -36 184 30 148 85 C 124 122 75 161 48 183 L 52 -98 C 55 -111 76 -153 134 -153 C 186 -153 190 -104 190 -73 C 190 -66 190 -62 190 -58 Z',
+    };
+    const SS = 12;                       // one staff space
+    const GS = SS / 360;                 // glyph units -> px
+    const STAFF_LEFT = 4, STAFF_RIGHT = 256;   // just room for the clef, one note with its accidental, and its name
+    const NOTE_X = STAFF_LEFT + 100;
+    const BOTTOM_LINE = 132;             // E4's line
+    const yOfStep = step => BOTTOM_LINE - (step - 2) * (SS / 2);   // step: C4 = 0, D4 = 1 ...
+
+    function drawStaff(note) {
+      const svg = document.getElementById('staff');
+      let out = '<g stroke="#1f2937" stroke-width="1.1">';
+      for (let i = 0; i < 5; i++) {
+        const y = BOTTOM_LINE - i * SS;
+        out += `<line x1="${STAFF_LEFT}" y1="${y}" x2="${STAFF_RIGHT}" y2="${y}" />`;
+      }
+      out += `<line x1="${STAFF_LEFT}" y1="${BOTTOM_LINE - 4 * SS}" x2="${STAFF_LEFT}" y2="${BOTTOM_LINE}" stroke-width="1.4" />`;
+      out += `<line x1="${STAFF_RIGHT}" y1="${BOTTOM_LINE - 4 * SS}" x2="${STAFF_RIGHT}" y2="${BOTTOM_LINE}" stroke-width="1.4" />`;
+      out += '</g>';
+      out += `<path fill="#1f2937" transform="translate(${STAFF_LEFT + 12} ${yOfStep(4)}) scale(${GS})" d="${GLYPHS.gClef}" />`;
+      if (note) {
+        const x = NOTE_X, y = yOfStep(note.step);
+        const headW = 468 * GS;
+        // Ledger lines, out from the staff as far as the note
+        out += '<g stroke="#1f2937" stroke-width="1.1">';
+        for (let s = 12; s <= note.step; s += 2) out += `<line x1="${x - headW / 2 - 6}" y1="${yOfStep(s)}" x2="${x + headW / 2 + 6}" y2="${yOfStep(s)}" />`;
+        for (let s = 0; s >= note.step; s -= 2) out += `<line x1="${x - headW / 2 - 6}" y1="${yOfStep(s)}" x2="${x + headW / 2 + 6}" y2="${yOfStep(s)}" />`;
+        out += '</g>';
+        const mid = noteMid(note);
+        const fill = note.sharp
+          ? `url(#staffFill)` : note.color;
+        if (note.sharp) {
+          out += `<defs><linearGradient id="staffFill" gradientUnits="userSpaceOnUse" x1="${x - headW / 2}" y1="0" x2="${x + headW / 2}" y2="0">
+            <stop offset="0" stop-color="${note.color}" /><stop offset="1" stop-color="${note.upperColor}" /></linearGradient></defs>`;
+        }
+        // Stem up below the middle line, down from it
+        const stemUp = note.step < 6;
+        const stemX = stemUp ? x + headW / 2 - 0.8 : x - headW / 2 + 0.8;
+        out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? Math.min(y - 3.5 * SS, yOfStep(6)) : Math.max(y + 3.5 * SS, yOfStep(6))}" stroke="#1f2937" stroke-width="1.5" />`;
+        out += `<path fill="${fill}" stroke="${darken(mid, 0.62)}" stroke-width="${1 / GS * 0.9}" transform="translate(${x - headW / 2} ${y}) scale(${GS})" d="${GLYPHS.noteheadBlack}" />`;
+        if (note.accidental) {
+          const g = note.accidental === '♯' ? 'sharp' : 'flat';
+          const w = (g === 'sharp' ? 351 : 292) * GS;
+          out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - w - 5} ${y}) scale(${GS})" d="${GLYPHS[g]}" />`;
+        }
+        // The note's name beside it
+        const label = note.sharp ? `${note.name}  ·  ${note.otherName}` : note.name;
+        const bw = note.sharp ? 86 : 40;
+        out += `<rect x="${x + 36}" y="${y - 13}" width="${bw}" height="26" rx="7" fill="${fill}" stroke="${darken(mid, 0.62)}" stroke-width="1.5" />
+          <text x="${x + 36 + bw / 2}" y="${y + 6}" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="16"
+          text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>`;
+      }
+      svg.innerHTML = out;
+    }
+
+    // ----- what's shown under the notes -----
+    const tipArea = document.getElementById('tipArea');
+
+    function showTips(note) {
+      if (!note) {
+        tipArea.innerHTML = '<span class="hint">Press a note to see how to play it. It sounds an octave higher than written. ' + (flexKeys()
+          ? 'Hold Shift and the Z row plays an octave lower, the 1 row an octave higher.'
+          : 'Hold Shift to play the computer keys an octave higher.') + '</span>';
+        return;
+      }
+      // A note with several fingerings shows the button and nothing else, the same button in the same place each
+      // time, so pressing it again and again changes only the fingers
+      if (note.fingerings.length > 1) {
+        const which = chosenFingering[note.pitch] || 0;
+        const label = `⇄ Other fingering (${which + 1} of ${note.fingerings.length})`;
+        const button = document.getElementById('altBtn');
+        if (button) button.textContent = label;
+        else tipArea.innerHTML = `<button type="button" class="alt-btn" id="altBtn">${label}</button>`;
+        return;
+      }
+      const keys = note.fingerings[0];
+      const tips = [];
+      if (keys.has('trD')) tips.push('<b>D trill key:</b> the right middle finger presses the small key between its key and the first.');
+      if (keys.has('trDs')) tips.push('<b>D♯ trill key:</b> the right ring finger presses the small key between its key and the middle finger\'s.');
+      if (/^D[45]$/.test(note.pitch)) tips.push('The E♭ key stays <b>up</b> for D.');
+      tipArea.innerHTML = tips.map(t => `<div>${t}</div>`).join('');
+    }
+
+    tipArea.addEventListener('click', e => {
+      if (!e.target.closest('#altBtn') || !shownNote) return;
+      const count = shownNote.fingerings.length;
+      chosenFingering[shownNote.pitch] = ((chosenFingering[shownNote.pitch] || 0) + 1) % count;
+      showNote(shownNote);
+    });
+
+    function showNote(note) {
+      shownNote = note;
+      const fingering = note ? note.fingerings[chosenFingering[note.pitch] || 0] : null;
+      drawPiccolo(note, fingering);
+      drawChart(note, fingering);
+      drawStaff(note);
+      showTips(note);
+      document.querySelectorAll('.note-btn.selected').forEach(b => b.classList.remove('selected'));
+      if (note) buttonFor(note.pitch)?.classList.add('selected');
+    }
+
+    function buttonFor(pitch) {
+      return notePad.querySelector(`.note-btn[data-pitch='${pitch}']`);
+    }
+
+    // ----- sound -----
+    // piccolo-synth.js: the Virtual Flute's synth (a physical model of an air jet and a pipe) with a piccolo added.
+    // The page names notes as they are written; they sound an octave higher (synthNote).
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioContext();
+    const SOUND_DEFAULTS = Object.assign({}, window.RecorderSynth ? RecorderSynth.DEFAULTS : {}, {
+      engine: 'waveguide',
+      timbre: 'grenadilla',
+      size: 'piccolo',
+      writtenPitch: false,   // (synthNote adds the octave)
+      mono: true,          // one note at a time; going from one note to the next slurs
+      breath: 0.7,
+      noise: 0.45,         // a piccolo is airier than a recorder
+      vibrato: 0.4,
+      vibratoDelay: 0.3,
+      glide: 0.04,
+    });
+
+    const pct = v => Math.round(v * 100) + '%';
+    const ms = v => Math.round(v * 1000) + ' ms';
+    const SOUND_CHOICES = [
+      { key: 'engine', label: 'Sound model', options: [
+        ['waveguide', 'Waveguide', 'A physical model of the air and the tube. The most natural.'],
+        ['spectral', 'Spectral', "Built from a piccolo's overtones."],
+        ['fm', 'FM', 'A bright, simple electronic sound.'],
+      ] },
+      { key: 'timbre', label: 'Piccolo', options: [
+        ['grenadilla', 'Wooden', 'Round and clear: a grenadilla body, like the one in the picture.'],
+        ['metal', 'Metal', 'Brighter and more piercing, like an all-metal marching piccolo.'],
+      ] },
+      { key: 'mono', label: 'One note at a time', options: [
+        [true, 'On', 'Like a real piccolo. Going from one held key to the next slurs.'],
+        [false, 'Off', 'Hold several keys to play several notes at once.'],
+      ] },
+    ];
+    const SOUND_SLIDERS = [
+      { group: 'Breath and tone' },
+      { key: 'volume', label: 'Volume', min: 0, max: 1.5, step: 0.05, show: pct },
+      { key: 'breath', label: 'Breath', min: 0.1, max: 1, step: 0.01, show: pct, ends: ['Gentle', 'Strong'],
+        hint: 'Like a real piccolo: gentle is softer and a little flat, strong is louder, brighter and a little sharp.' },
+      { key: 'attack', label: 'Tonguing', min: 0.005, max: 0.12, step: 0.005, show: ms, ends: ['"Tu" (crisp)', '"Du" (soft)'] },
+      { key: 'chiff', label: 'Chiff', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'The little puff of air at the start of each note.' },
+      { key: 'noise', label: 'Breath noise', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'Air you can hear along with the tone.' },
+      { group: 'Vibrato' },
+      { key: 'vibrato', label: 'Vibrato', min: 0, max: 1, step: 0.01, show: pct, ends: ['None', 'Lots'] },
+      { key: 'vibratoRate', label: 'Vibrato speed', min: 2, max: 9, step: 0.1, show: v => v.toFixed(1) + ' per second' },
+      { key: 'vibratoDelay', label: 'Vibrato starts after', min: 0, max: 1, step: 0.05, show: v => v.toFixed(2) + ' s' },
+      { group: 'Room and feel' },
+      { key: 'reverb', label: 'Room', min: 0, max: 1, step: 0.01, show: pct, ends: ['Dry', 'Big room'] },
+      { key: 'drift', label: 'Wobble', min: 0, max: 1, step: 0.01, show: pct,
+        hint: 'Slow, tiny changes in pitch, like a real player.' },
+      { key: 'release', label: 'Note ending', min: 0.02, max: 0.5, step: 0.01, show: ms, ends: ['Short', 'Long'] },
+      { key: 'glide', label: 'Slur speed', min: 0.005, max: 0.2, step: 0.005, show: ms, onlyIf: s => s.mono,
+        hint: 'How quickly one note slides into the next. Needs "One note at a time".' },
+      { key: 'pitchFollow', label: 'Pitch follows breath', min: 0, max: 1, step: 0.01, show: pct,
+        onlyIf: s => s.engine !== 'waveguide', hint: 'Stronger breath bends the pitch up. The Waveguide does this by itself.' },
+    ];
+
+    // Saved values are only used when they are still one of the choices or inside a slider's range
+    const soundSettings = Object.assign({}, SOUND_DEFAULTS);
+    const savedSound = Object.assign({}, saved.sound);
+    SOUND_CHOICES.forEach(c => {
+      if (c.options.some(o => o[0] === savedSound[c.key])) soundSettings[c.key] = savedSound[c.key];
+    });
+    SOUND_SLIDERS.forEach(s => {
+      const v = savedSound[s.key];
+      if (s.key && typeof v === 'number' && v >= s.min && v <= s.max) soundSettings[s.key] = v;
+    });
+
+    let synth = null;
+    const synthReady = window.RecorderSynth
+      ? RecorderSynth.create(audioCtx, soundSettings).then(s => { s.connect(audioCtx.destination); synth = s; })
+      : new Promise(() => console.warn('[Virtual Piccolo] piccolo-synth.js is missing, so there is no sound'));
+    const heldNotes = new Map();   // pitch -> the note number the synth was given for it
+
+    // 'C#4' -> 61
+    function pitchToMidi(pitch) {
+      const semitones = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const [, letter, sharp, octave] = pitch.match(/^([A-G])(#?)(\d)$/);
+      return (Number(octave) + 1) * 12 + semitones[letter] + (sharp ? 1 : 0);
+    }
+
+    // How sharp each sound plays at the default breath, in cents, measured at D4 F♯4 D5 F♯5 D6 A♯6 C7 (as written) with
+    // vibrato and wobble off (_tools/tune-check.html). Each note is sent that much lower. The numbers are the notes as
+    // they sound: an octave above the written ones.
+    const OCTAVE = 12;
+    const TUNING_AT = [74, 78, 86, 90, 98, 106, 108];
+    const TUNING = {
+      'waveguide/grenadilla': [1.5, 1.2, 0.7, 0.7, 0.7, 1.3, 1.5],
+      'waveguide/metal':      [-0.7, -1, -1.5, -1.5, -1.5, -1, -0.5],
+    };
+    const OTHER_MODELS_SHARP = 2;   // Spectral and FM: 2 cents everywhere
+
+    function synthNote(pitch) {
+      const midi = pitchToMidi(pitch) + OCTAVE;
+      const row = TUNING[`${soundSettings.engine}/${soundSettings.timbre}`];
+      let sharp = OTHER_MODELS_SHARP;
+      if (row) {
+        let i = TUNING_AT.findIndex((m, k) => k + 1 < TUNING_AT.length && midi <= TUNING_AT[k + 1]);
+        if (i < 0) i = TUNING_AT.length - 2;
+        const t = Math.min(1, Math.max(0, (midi - TUNING_AT[i]) / (TUNING_AT[i + 1] - TUNING_AT[i])));
+        sharp = row[i] + (row[i + 1] - row[i]) * t;
+      }
+      return midi - sharp / 100;
+    }
+
+    function startNote(pitch) {
+      if (heldNotes.has(pitch)) return;
+      const n = synthNote(pitch);
+      heldNotes.set(pitch, n);
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      synthReady.then(() => synth.noteOn(n));
+    }
+
+    function stopNote(pitch) {
+      if (!heldNotes.has(pitch)) return;
+      const n = heldNotes.get(pitch);
+      heldNotes.delete(pitch);
+      synthReady.then(() => synth.noteOff(n));
+    }
+
+    function press(note) {
+      startNote(note.pitch);
+      showNote(note);
+      buttonFor(note.pitch)?.classList.add('active');
+    }
+
+    function release(note) {
+      stopNote(note.pitch);
+      buttonFor(note.pitch)?.classList.remove('active');
+    }
+
+    // ----- keys -----
+    const codesDown = {};   // e.code -> the pitch it started, so Shift can change mid-hold without stranding a note
+
+    function pitchForCode(code, shift) {
+      if (flexKeys()) {
+        const midi = keyScale.midiForCode(code, shift);
+        const flexPitch = midi == null ? null : OrchestraKeys.midiToPitch(midi);
+        return notesByPitch[flexPitch] ? flexPitch : null;
+      }
+      let pitch = keyMap[code];
+      if (!pitch) return null;
+      if (shift && view !== 'first') {
+        const up = pitch.slice(0, -1) + (Number(pitch.slice(-1)) + 1);
+        if (notesByPitch[up]) pitch = up;
+      }
+      return pitch;
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { closeChartSheet(); return closeSettings(); }
+      if (e.target.closest && e.target.closest('input, textarea, select')) return;
+      const pitch = pitchForCode(e.code, e.shiftKey);
+      if (!pitch) return;
+      e.preventDefault();
+      codesDown[e.code] = pitch;
+      press(notesByPitch[pitch]);
+    });
+
+    window.addEventListener('keyup', e => {
+      const pitch = codesDown[e.code];
+      if (!pitch) return;
+      delete codesDown[e.code];
+      release(notesByPitch[pitch]);
+    });
+
+    function releaseAll() {
+      Object.keys(codesDown).forEach(c => delete codesDown[c]);
+      notes.forEach(release);
+    }
+
+    // Let go of every note if the page loses focus mid-note
+    window.addEventListener('blur', releaseAll);
+
+    // Clicking anywhere else puts the piccolo back to rest (and closes the settings)
+    document.body.addEventListener('pointerdown', e => {
+      if (e.target.closest('.settings-panel, #app-header, .chart-sheet')) return;
+      if (!e.target.closest('.note-btn')) closeSettings();
+      if (!e.target.closest('.note-btn, .alt-btn, #piccoloBox')) showNote(null);
+    });
+
+    // ----- the Keys / Fingers / Names button -----
+    const LABEL_VIEWS = { keys: 'Keys', fingers: 'Fingers', names: 'Names', parts: 'Parts' };   // Parts: the 3D piccolo's part names
+    const labelsBtn = document.getElementById('labelsBtn');
+    function showLabelButton() {
+      labelsBtn.textContent = LABEL_VIEWS[labelView];
+      labelsBtn.setAttribute('aria-label', `Piccolo labels: ${LABEL_VIEWS[labelView]}`);
+    }
+    labelsBtn.addEventListener('click', () => {
+      const order = picture === '3d' && !piccolo3dFailed ? Object.keys(LABEL_VIEWS) : ['keys', 'fingers', 'names'];
+      labelView = order[(order.indexOf(labelView) + 1) % order.length];
+      showLabelButton();
+      saveSettings();
+      piccoloBox.classList.toggle('parts', labelView === 'parts');   // the name tags need the hint's corner
+      if (piccolo3d) piccolo3d.setLabels(LABEL_MODES[labelView]);
+      showNote(shownNote);
+    });
+    piccoloBox.classList.toggle('parts', labelView === 'parts');
+    showLabelButton();
+
+    // ----- the whole fingering chart -----
+    // One cell a note: its name, the note on a small staff, and the chart's symbol for each way to finger it.
+    const chartSheet = document.getElementById('chartSheet');
+    const chartGrid = document.getElementById('chartGrid');
+    // The three B♭ fingerings have names every flutist knows
+    const FINGERING_NAMES = { 'T 1-- 1-- Eb': '1 and 1', 'Tb 1-- --- Eb': 'Thumb B♭', 'T 1-- --- BbL Eb': 'B♭ lever' };
+    const SYM_W = 142, SYM_SCALE = SYM_W / CHART_W, SYM_H = 278 * SYM_SCALE;
+    // The note on a small staff, 120 wide (wide) or 70: the clef, the note with its sharp or flat and any ledger lines
+    function miniStaff(note, wide) {
+      const ss = 7, gs = ss / 360, bottom = 66, left = wide ? 8 : 3, right = wide ? 112 : 67, x = wide ? 84 : 48;
+      const y = bottom - (note.step - 2) * (ss / 2), headW = 468 * gs;
+      let out = '<g stroke="#1f2937" stroke-width="0.8">';
+      for (let i = 0; i < 5; i++) out += `<line x1="${left}" y1="${bottom - i * ss}" x2="${right}" y2="${bottom - i * ss}" />`;
+      const ledger = s => `<line x1="${x - headW / 2 - 4}" y1="${bottom - (s - 2) * (ss / 2)}" x2="${x + headW / 2 + 4}" y2="${bottom - (s - 2) * (ss / 2)}" />`;
+      for (let s = 12; s <= note.step; s += 2) out += ledger(s);
+      for (let s = 0; s >= note.step; s -= 2) out += ledger(s);
+      out += '</g>';
+      out += `<path fill="#1f2937" transform="translate(${left + 5} ${bottom - ss}) scale(${gs})" d="${GLYPHS.gClef}" />`;
+      const stemUp = note.step < 6, stemX = stemUp ? x + headW / 2 - 0.5 : x - headW / 2 + 0.5;
+      out += `<line x1="${stemX}" y1="${y}" x2="${stemX}" y2="${stemUp ? Math.min(y - 3.5 * ss, bottom - 2 * ss) : Math.max(y + 3.5 * ss, bottom - 2 * ss)}" stroke="#1f2937" stroke-width="1" />`;
+      out += `<path fill="#1f2937" transform="translate(${x - headW / 2} ${y}) scale(${gs})" d="${GLYPHS.noteheadBlack}" />`;
+      if (note.accidental) {
+        const g = note.accidental === '♯' ? 'sharp' : 'flat';
+        out += `<path fill="#1f2937" transform="translate(${x - headW / 2 - (g === 'sharp' ? 351 : 292) * gs - 3} ${y}) scale(${gs})" d="${GLYPHS[g]}" />`;
+      }
+      return out;
+    }
+    // A cell: the note's name and the note on a small staff, then a column for each way to finger it, "or" between
+    // them and any names under them. A column is o.unit wide; the gap between two is what lies between two cells on the
+    // sheet, so a cell with three fingerings lines up with three cells.
+    // o: { unit, wideStaff, staffY (how far down the staff sits, 14), top, w, h (the symbol's size), draw(fingering), captions, captionRoom }
+    let CHART_GAP = 15;   // set from the sheet's --cs when it is built
+    function chartCell(note, o) {
+      const fs = note.fingerings, n = fs.length;
+      const W = n * o.unit + (n - 1) * CHART_GAP, H = o.top + o.h + (o.captionRoom || 0) + 6;
+      const staffW = o.wideStaff ? 120 : 70, sx = (W - staffW) / 2, bx = sx + (o.wideStaff ? 6 : 3);
+      const mid = noteMid(note), tight = t => t.replace(/([♭♯])/g, '<tspan dx="-1">$1</tspan>');
+      const label = note.sharp ? `${tight(note.name)} · ${tight(note.otherName)}` : note.name, bw = note.sharp ? 58 : 26;
+      let svg = `<rect x="${bx}" y="3" width="${bw}" height="17" rx="5" fill="${mid}" stroke="${darken(mid, 0.62)}" stroke-width="1" />
+        <text x="${bx + bw / 2}" y="16" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="${textColorOn(mid)}">${label}</text>
+        <g transform="translate(${sx} ${o.staffY || 14})">${miniStaff(note, o.wideStaff)}</g>`;
+      fs.forEach((f, i) => {
+        const x0 = i * (o.unit + CHART_GAP), x = x0 + (o.unit - o.w) / 2;
+        if (i) svg += `<text x="${x0 - CHART_GAP / 2}" y="${o.top + o.h / 2 + 3}" font-family="Arial, Helvetica, sans-serif" font-size="9" fill="#6b7280" text-anchor="middle">or</text>`;
+        const caption = o.captions && o.captions[i];
+        svg += `<g data-f="${i}"><rect class="hit" x="${x0 + 1}" y="${o.top - 5}" width="${o.unit - 2}" height="${o.h + (o.captionRoom || 0) + 9}" rx="6" />
+          <g transform="translate(${x} ${o.top})">${o.draw(f)}</g>
+          ${caption ? `<text x="${x0 + o.unit / 2}" y="${o.top + o.h + 12}" font-family="Arial, Helvetica, sans-serif" font-size="10" font-weight="bold" fill="#374151" text-anchor="middle">${tight(caption)}</text>` : ''}</g>`;
+      });
+      return { svg, W, H };
+    }
+    function buildChartSheet() {
+      chartGrid.innerHTML = '';
+      CHART_GAP = 15 / (parseFloat(getComputedStyle(chartGrid).getPropertyValue('--cs')) || 1);
+      const named = note => note.codes.some(c => FINGERING_NAMES[c]);
+      const captionRoom = notes.some(named) ? 14 : 0;
+      notes.forEach(note => {
+        const captions = named(note) ? note.codes.map(c => FINGERING_NAMES[c] || '') : null;
+        const { svg, W, H } = chartCell(note, {
+          unit: SYM_W + 12, wideStaff: true, top: 100, w: SYM_W, h: SYM_H, captions, captionRoom,
+          draw: keys => `<g transform="scale(${SYM_SCALE}) translate(-50 -36)">${chartSymbol(keys, 6.5)}</g>`,
+        });
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'chart-cell' + (note.fingerings.length > 1 ? ' multi' : '');
+        const label = note.sharp ? `${note.name} · ${note.otherName}` : note.name;
+        cell.style.cssText = `--n: ${note.fingerings.length}; --u: ${SYM_W + 12}`;
+        cell.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}${captions ? ': ' + captions.join(', or ') : ''}">${svg}</svg>`;
+        cell.addEventListener('click', e => {
+          const f = e.target.closest('[data-f]');
+          closeChartSheet();
+          chosenFingering[note.pitch] = f ? Number(f.dataset.f) : 0;
+          press(note);
+          setTimeout(() => release(note), 600);
+        });
+        chartGrid.appendChild(cell);
+      });
+    }
+    function openChartSheet() {
+      if (!chartGrid.children.length) buildChartSheet();
+      closeSettings();
+      chartSheet.classList.add('open');
+    }
+    function closeChartSheet() { chartSheet.classList.remove('open'); }
+    document.getElementById('chartBtn').addEventListener('click', openChartSheet);
+    document.getElementById('chartBtn2').addEventListener('click', openChartSheet);
+    document.getElementById('chartClose').addEventListener('click', closeChartSheet);
+    document.getElementById('chartPrint').addEventListener('click', () => window.print());
+    chartSheet.addEventListener('pointerdown', e => { if (e.target === chartSheet) closeChartSheet(); });
+
+    // ----- the settings panel -----
+    const settingsPanel = document.getElementById('settingsPanel');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const soundControls = document.getElementById('soundControls');
+
+    function openSettings() {
+      settingsPanel.classList.add('open');
+      settingsBtn.setAttribute('aria-expanded', 'true');
+    }
+    function closeSettings() {
+      settingsPanel.classList.remove('open');
+      settingsBtn.setAttribute('aria-expanded', 'false');
+    }
+    settingsBtn.addEventListener('click', () =>
+      settingsPanel.classList.contains('open') ? closeSettings() : openSettings());
+    document.getElementById('settingsClose').addEventListener('click', closeSettings);
+
+    function setView(v) {
+      if (v === view) return;
+      releaseAll();
+      view = v;
+      saveSettings();
+      buildNotePad();
+      showNote(shownNote && buttonFor(shownNote.pitch) ? shownNote : null);
+      refreshViewChoice();
+      updateScale();
+    }
+    function refreshViewChoice() {
+      settingsPanel.querySelectorAll('[data-view]').forEach(b =>
+        b.setAttribute('aria-checked', String(b.dataset.view === view)));
+      document.getElementById('scaleViewHint').textContent = `The notes of ${keyScale.title()}, low to high`;
+    }
+    // A new key, scale or computer keys (Settings → Key and scale)
+    function keyScaleChanged() {
+      releaseAll();
+      keyScale.respell(notes);
+      chartGrid.innerHTML = '';   // the chart sheet spells its sharps and flats again when it next opens
+      saveSettings();
+      buildNotePad();
+      showNote(shownNote && buttonFor(shownNote.pitch) ? shownNote : null);
+      refreshViewChoice();
+      updateScale();
+    }
+    settingsPanel.querySelectorAll('[data-view]').forEach(b =>
+      b.addEventListener('click', () => setView(b.dataset.view)));
+
+    // Piccolo picture: the 3D piccolo or the flat drawing (the 3D button at the top, or Settings → Piccolo picture)
+    const d3Btn = document.getElementById('d3Btn');
+    function setPicture(p, quiet) {
+      picture = p === 'drawing' ? 'drawing' : '3d';
+      if (picture === '3d' && piccolo3dFailed) picture = 'drawing';
+      piccoloBox.classList.toggle('drawing', picture === 'drawing');
+      if (picture === 'drawing' && labelView === 'parts') { labelView = 'keys'; showLabelButton(); if (piccolo3d) piccolo3d.setLabels('off'); piccoloBox.classList.remove('parts'); }
+      settingsPanel.querySelectorAll('[data-picture]').forEach(b => {
+        b.setAttribute('aria-checked', String(b.dataset.picture === picture));
+        if (b.dataset.picture === '3d') b.disabled = piccolo3dFailed;
+      });
+      d3Btn.setAttribute('aria-pressed', String(picture === '3d'));
+      d3Btn.disabled = piccolo3dFailed;
+      d3Btn.title = piccolo3dFailed ? 'The 3D piccolo cannot start on this computer, so the flat drawing is shown'
+        : picture === '3d' ? '3D is on: click for the flat drawing' : '3D is off: click for the piccolo you can turn round';
+      if (!quiet) saveSettings();
+      if (picture === '3d') start3d();
+      setDetail(detail);
+      if (spinning && piccolo3d) piccolo3d.setAutoRotate(picture === '3d');
+      updateScale();
+      showNote(shownNote);
+    }
+    settingsPanel.querySelectorAll('[data-picture]').forEach(b =>
+      b.addEventListener('click', () => setPicture(b.dataset.picture)));
+    d3Btn.addEventListener('click', () => setPicture(picture === '3d' ? 'drawing' : '3d'));
+    // 3D detail: the slower computers can turn the mirror reflections off (the 3D piccolo also does so by itself if it gets slow)
+    function setDetail(d) {
+      detail = d === 'low' ? 'low' : 'high';
+      settingsPanel.querySelectorAll('[data-detail]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.detail === detail)));
+      document.getElementById('detailSeg').hidden = picture !== '3d' || piccolo3dFailed;
+      if (piccolo3d) piccolo3d.setQuality(detail);
+    }
+    settingsPanel.querySelectorAll('[data-detail]').forEach(b =>
+      b.addEventListener('click', () => { setDetail(b.dataset.detail); saveSettings(); }));
+
+    function setSound(key, value) {
+      soundSettings[key] = value;
+      saveSettings();
+      if (synth) synth.set(key, value);   // takes effect on the next note (volume and room right away)
+      refreshSoundControls();
+    }
+
+    function buildSoundControls() {
+      let html = '';
+      SOUND_CHOICES.forEach(c => {
+        html += `<div class="sp-row" data-row="${c.key}"><div class="sp-label">${c.label}</div>
+          <div class="seg" role="radiogroup" aria-label="${c.label}">` +
+          c.options.map(([value, label], i) =>
+            `<button type="button" role="radio" data-choice="${c.key}" data-index="${i}">${label}</button>`).join('') +
+          `</div><div class="sp-hint" data-hint="${c.key}"></div></div>`;
+      });
+      SOUND_SLIDERS.forEach(s => {
+        if (s.group) { html += `<div class="sp-group">${s.group}</div>`; return; }
+        html += `<div class="sp-row" data-row="${s.key}">
+          <label class="sp-label" for="sl-${s.key}">${s.label}<span class="sp-value" data-value="${s.key}"></span></label>
+          <input type="range" id="sl-${s.key}" data-slider="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}">` +
+          (s.ends ? `<div class="sp-ends"><span>${s.ends[0]}</span><span>${s.ends[1]}</span></div>` : '') +
+          (s.hint ? `<div class="sp-hint">${s.hint}</div>` : '') + '</div>';
+      });
+      soundControls.innerHTML = html;
+
+      soundControls.querySelectorAll('[data-choice]').forEach(b => b.addEventListener('click', () => {
+        const c = SOUND_CHOICES.find(c => c.key === b.dataset.choice);
+        setSound(c.key, c.options[b.dataset.index][0]);
+      }));
+      soundControls.querySelectorAll('[data-slider]').forEach(input => input.addEventListener('input', () =>
+        setSound(input.dataset.slider, Number(input.value))));
+    }
+
+    function refreshSoundControls() {
+      SOUND_CHOICES.forEach(c => {
+        const current = c.options.find(o => o[0] === soundSettings[c.key]);
+        soundControls.querySelectorAll(`[data-choice="${c.key}"]`).forEach(b =>
+          b.setAttribute('aria-checked', String(c.options[b.dataset.index] === current)));
+        soundControls.querySelector(`[data-hint="${c.key}"]`).textContent = current ? current[2] : '';
+      });
+      SOUND_SLIDERS.forEach(s => {
+        if (s.group) return;
+        const v = soundSettings[s.key];
+        soundControls.querySelector(`[data-slider="${s.key}"]`).value = v;
+        soundControls.querySelector(`[data-value="${s.key}"]`).textContent = s.show(v);
+        soundControls.querySelector(`[data-row="${s.key}"]`).classList.toggle('off', !!s.onlyIf && !s.onlyIf(soundSettings));
+      });
+    }
+
+    document.getElementById('resetSoundBtn').addEventListener('click', () => {
+      Object.assign(soundSettings, SOUND_DEFAULTS);
+      saveSettings();
+      if (synth) Object.keys(SOUND_DEFAULTS).forEach(k => synth.set(k, SOUND_DEFAULTS[k]));
+      refreshSoundControls();
+    });
+
+    // A short tune to hear the settings: Hot Cross Buns in B♭, in beats
+    const TEST_TUNE = [
+      ['D5', 1], ['C5', 1], ['A#4', 2], ['D5', 1], ['C5', 1], ['A#4', 2],
+      ['A#4', 0.5], ['A#4', 0.5], ['A#4', 0.5], ['A#4', 0.5], ['C5', 0.5], ['C5', 0.5], ['C5', 0.5], ['C5', 0.5],
+      ['D5', 1], ['C5', 1], ['A#4', 2],
+    ];
+    const BEAT = 0.42;   // seconds
+    const tuneBtn = document.getElementById('tuneBtn');
+    const tuneLabel = tuneBtn.textContent;
+    let tuneTimers = [];
+
+    function stopTune() {
+      tuneTimers.forEach(clearTimeout);
+      tuneTimers = [];
+      releaseAll();
+      tuneBtn.textContent = tuneLabel;
+    }
+    function playTune() {
+      excerpts.stop();
+      stopTune();
+      tuneBtn.textContent = '■ Stop';
+      let at = 0;
+      TEST_TUNE.forEach(([pitch, beats]) => {
+        const note = notesByPitch[pitch];
+        const start = at * BEAT * 1000, end = (at + beats * 0.85) * BEAT * 1000;   // a little gap to re-tongue
+        tuneTimers.push(setTimeout(() => press(note), start), setTimeout(() => release(note), end));
+        at += beats;
+      });
+      tuneTimers.push(setTimeout(stopTune, at * BEAT * 1000 + 100));
+    }
+    tuneBtn.addEventListener('click', () => tuneTimers.length ? stopTune() : playTune());
+
+    buildSoundControls();
+    refreshSoundControls();
+    refreshViewChoice();
+    buildNotePad();
+    showNote(null);
+
+    // Responsive scaling: shrink (or grow) the whole app proportionally to fit the window.
+    // The rows close up when the window is short, so the instrument stays as big as it can be, and share out
+    // whatever height is left over when the width is what limits the size.
+    const ROW_GAP_MIN = 6, ROW_GAP_EXTRA = 22;
+    const F_MIN = 230;   // the 3D piccolo's box: at least this tall, and it takes whatever height is spare
+    function updateScale() {
+      const outer = document.getElementById('scaling-outer');
+      const wrapper = document.getElementById('scaling-wrapper');
+      const header = document.getElementById('app-header');
+      const container = document.querySelector('.app-center-container');
+      const headerHeight = header ? header.offsetHeight : 0;
+      if (container) container.style.paddingTop = headerHeight + 'px';
+      document.getElementById('settingsPanel').style.top = headerHeight + 'px';
+
+      wrapper.style.gap = ROW_GAP_MIN + 'px';
+      if (picture === '3d') {
+        piccoloBox.style.height = F_MIN + 'px';
+        const baseHeight = wrapper.offsetHeight || 640;
+        const designWidth = wrapper.offsetWidth || 1100;
+        const availableHeight = window.innerHeight - headerHeight - 14;
+        const availableWidth = window.innerWidth - 16;
+        const fMax = window.innerHeight > window.innerWidth ? 640 : 560;   // (a piccolo is long and thin: more height is only blank page)
+        const widthScale = availableWidth / designWidth;
+        const room = availableHeight / widthScale - (baseHeight - F_MIN);   // what the piccolo could have at full width
+        let scale = widthScale, height = Math.min(room, fMax);
+        if (room < F_MIN) { scale = availableHeight / baseHeight; height = F_MIN; }
+        piccoloBox.style.height = Math.round(height) + 'px';
+        outer.style.transform = `scale(${Math.max(0.1, scale)})`;
+        if (piccolo3d) piccolo3d.resize();
+        return;
+      }
+      piccoloBox.style.height = '';
+      const designHeight = wrapper.offsetHeight || 540;
+      const designWidth = wrapper.offsetWidth || 1100;
+      const availableHeight = window.innerHeight - headerHeight - 16;
+      const availableWidth = window.innerWidth - 16;
+      const scale = Math.min(availableHeight / designHeight, availableWidth / designWidth);
+      const spare = availableHeight / scale - designHeight;
+      wrapper.style.gap = ROW_GAP_MIN + Math.min(spare / (wrapper.children.length - 1), ROW_GAP_EXTRA) + 'px';
+      outer.style.transform = `scale(${Math.max(0.1, scale)})`;
+    }
+    // ----- the excerpts -----
+    // The note pad's second face (orchestra-excerpts.js, shared by the orchestra's instruments with notes): a switch over
+    // the pad, Notes | Excerpts, and well-known tunes for the piccolo (piccolo-excerpts.js). Every note of a tune goes through
+    // press() and release(), so the picture and the staff follow it like any note pressed by hand.
+    const excerpts = window.OrchestraExcerpts ? OrchestraExcerpts.start({
+      pad: notePad, list: window.ORCHESTRA_EXCERPTS, layout: 'row',
+      note: midi => notesByPitch[OrchestraKeys.midiToPitch(midi)],
+      press, release, releaseAll, rescale: updateScale, quiet: stopTune,
+    }) : { stop() {}, refresh() {} };
+    window.addEventListener('resize', updateScale);
+    window.addEventListener('load', updateScale);
+    setPicture(picture, true);   // the 3D piccolo (or the drawing), then the first layout
+  </script>
+<script src="../../pocket-orchestra/instruments.js?v=2026-12-31"></script>
+<script src="../../pocket-orchestra/pocket.js?v=2026-12-31"></script>
+</body>
+</html>

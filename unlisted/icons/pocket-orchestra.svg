@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset="1" stop-color="#bae6fd"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset=".55" stop-color="#cbd5e1"/><stop offset="1" stop-color="#94a3b8"/></linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d9b1"/><stop offset="1" stop-color="#d6a46b"/></linearGradient>
+    <linearGradient id="ebony" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#475569"/><stop offset=".45" stop-color="#1e293b"/><stop offset="1" stop-color="#0f172a"/></linearGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <circle cx="330" cy="70" r="90" fill="#fff" opacity=".35"/>
+  <circle cx="60" cy="350" r="70" fill="#fff" opacity=".25"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+
+    <g transform="rotate(-14 150 170)">
+      <rect x="132" y="52" width="36" height="230" rx="15" fill="url(#ebony)" stroke="#0c4a6e" stroke-width="7"/>
+      <path d="M128 104 h44 M128 164 h44" stroke="#e2e8f0" stroke-width="12"/>
+      <g fill="#e2e8f0"><circle cx="150" cy="122" r="8"/><circle cx="150" cy="143" r="8"/><circle cx="150" cy="186" r="8"/></g>
+    </g>
+    <g transform="rotate(14 250 160)">
+      <path d="M206 66 C212 118 234 132 236 170 V290 H268 V170 C270 132 292 118 298 66z" fill="#facc15" stroke="#0c4a6e" stroke-width="7"/>
+      <ellipse cx="252" cy="66" rx="46" ry="15" fill="#b45309" stroke="#0c4a6e" stroke-width="7"/>
+    </g>
+    <path d="M78 190 H322 V270 Q322 330 200 350 Q78 330 78 270z" fill="#b91c1c" stroke="#0c4a6e" stroke-width="8"/>
+    <path d="M78 190 H322 V226 H78z" fill="#991b1b" stroke="#0c4a6e" stroke-width="8"/>
+    <path d="M94 208 H306" stroke="#facc15" stroke-width="7" stroke-dasharray="17 12"/>
+    <path d="M98 244 V268 Q100 312 200 330 Q300 312 302 268 V244" fill="none" stroke="#facc15" stroke-width="6" stroke-dasharray="16 12"/>
+    <g transform="translate(192 298) scale(1.0)"><ellipse cx="0" cy="0" rx="15" ry="11" transform="rotate(-20)" fill="#fef3c7"/><path d="M13 -4 V-62 q18 8 24 26" fill="none" stroke="#fef3c7" stroke-width="7"/></g>
+  </g>
+</svg>
