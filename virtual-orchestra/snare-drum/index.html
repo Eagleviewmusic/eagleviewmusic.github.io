@@ -12,6 +12,8 @@
     faces you, with a second picture of the wires underneath. The drum can be set four ways (snares on or off, how
     tight the wires are, how tight the head is, a cloth to mute it) and struck six ways; the ten rhythms (five in
     4/4, five in 6/8, each one bar) show these off.
+    It comes as a flat drawing and, behind the 3D button, as a model to turn round (percussion-3d.bundle.js, built in
+    percussion-3d/: see perc-snare-drum.js there; sh percussion-3d/_tools/build-bundle.sh after any change to it).
     This page is only the frame. snare-drum.js is the instrument (its picture, its sound, its settings, its rhythms);
     orchestra-percussion.js and .css are shared with the orchestra's other percussion
     (their master copies are in virtual-orchestra/_tools/: edit those, then run _tools/sync.mjs).
@@ -28,6 +30,8 @@
     #instrument { width: 580px; height: 340px; }
     .tall .perc-col { width: 592px; flex-direction: column; gap: 0; }
     .tall #instrument { width: 592px; height: 347px; }
+    .perc-3d { width: 580px; height: 303px; }
+    .tall .perc-3d { width: 592px; height: 310px; }
     .tall .perc-side { flex: none; width: 592px; }
     #instrument [data-lever] { touch-action: manipulation; }
     /* under the picture: how the drum is set (sticks or brushes, snares, their tension, the head, the mute) */
@@ -115,7 +119,7 @@
     </div>
   </div>
   <aside class="settings-panel" id="settingsPanel" role="dialog" aria-label="Settings"></aside>
-  <script src="orchestra-percussion.js"></script>
-  <script src="snare-drum.js"></script>
+  <script src="orchestra-percussion.js?v=2026-12-31"></script>
+  <script src="snare-drum.js?v=2026-12-31"></script>
 </body>
 </html>

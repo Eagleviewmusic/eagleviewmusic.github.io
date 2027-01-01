@@ -508,7 +508,7 @@
     const art = { stroke: s => (solid && settings.picture === '3d' ? solid : flat).stroke(s), idle: () => { flat.idle(); if (solid) solid.idle(); } };
     const d3Btn = document.createElement('button');
     d3Btn.type = 'button'; d3Btn.className = 'd3-btn'; d3Btn.id = 'd3Btn'; d3Btn.textContent = '3D';
-    const has3d = !inst.no3d;              // (an instrument with no model yet, the snare drum: no 3D button, no picture setting)
+    const has3d = !inst.no3d;              // (an instrument with no model yet says no3d: no 3D button, no picture setting)
     if (has3d) $('app-header').insertBefore(d3Btn, $('settingsBtn'));
     const box3d = document.createElement('div'), viewBar = document.createElement('div'), modeBar = document.createElement('div');
     box3d.className = 'perc-3d'; box3d.id = 'instrument3d'; box3d.hidden = true;

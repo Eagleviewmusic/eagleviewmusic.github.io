@@ -1,7 +1,7 @@
 // Virtual Snare Drum: its picture, its sound, the ways it can be set up, and its ten rhythms.
 // The page's frame is index.html; what all the orchestra's percussion share (reading and drawing a rhythm, playing
 // it in time, the buttons and settings) is orchestra-percussion.js. How a rhythm is written is explained at the top
-// of that file.
+// of that file. The 3D model, behind the 3D button, is percussion-3d/perc-snare-drum.js.
 //
 // What is different here: the drum can be SET UP in different ways, and each changes its sound.
 //   snares   on or off: the lever on the shell (the strainer) pulls a band of curled wires against the bottom head,
@@ -652,7 +652,7 @@
   art.drawing = drawing;
 
   // ---------- setting the drum: the lever, the sliders, the keys ----------
-  let app = null;
+  let app = null, solid = null;          // (solid: the 3D model, once it has been asked for)
   // Only ever called for the player (a press, a slider, a key): no rhythm sets the drum. `say`: it is said over the
   // picture too (left out when a test sets the drum from the console).
   function setDrum(change, say) {
@@ -664,6 +664,7 @@
     if ('tune' in change) drum.tune = Math.min(TUNE_MAX, Math.max(TUNE_MIN, Math.round(change.tune)));
     if (drum.tension !== was.tension || drum.tune !== was.tune) saveDrum();
     if (artApi) artApi.set();
+    if (solid) { solid.model.set(drum); solid.kick(); }
     if (voiceApi) { voiceApi.set(); if (drum.tune !== was.tune) voiceApi.retune(); }
     refreshRow();
     if (!app) return;
@@ -671,7 +672,7 @@
       app.renotate();                    // (the words under the picture: what the same notes mean for a brush)
       // A bar already handed to the audio clock cannot change hands, so a rhythm that is going starts again with
       // what was picked up; otherwise the two in the picture go back to where they wait.
-      if (app.playing != null) app.play(app.playing); else if (artApi) artApi.idle();
+      if (app.playing != null) app.play(app.playing); else { if (artApi) artApi.idle(); if (solid) solid.idle(); }
     }
     if (!say) return;
     const said = drum.brushes !== was.brushes ? (drum.brushes ? 'Brushes' : 'Sticks')
@@ -749,7 +750,7 @@
   }
 
   OrchestraPercussion.start({
-    id: 'snare-drum', name: 'Snare drum', tempo: 96, no3d: true,
+    id: 'snare-drum', name: 'Snare drum', tempo: 96,
     rhythms: RHYTHMS, strokes, tech, voice, art, ready,
     tipText: r => drum.brushes && r.brush ? r.brush : r.tip,
     drum, setDrum,                       // (for the console, and for testing: OrchestraPercussion.app.inst.setDrum({ brushes: true }))
@@ -757,6 +758,10 @@
     marks: { rs: 'R.S.', op: 'open', bz: 'buzz', edge: 'edge', mid: 'centre' },
     rolls: ['roll', 'op'],
     hint: 'The lever on the front of the drum switches the snares on and off. Under the drum: sticks or brushes.',
+    // the 3D model is set as the drum is; a press on its lever, or on the wires under it, switches the snares
+    ready3d: view => { solid = view; view.model.set(drum, true); view.kick(); },
+    part3d: id => { if (id === 'lever') setDrum({ snares: !drum.snares }, true); },
+    hint3d: 'Drag to turn it round. Press the head or the rim to play it, the lever to switch the snares.',
     pads: [
       { id: 'centre', label: 'Centre', key: 'z', mods: [] },
       { id: 'edge', label: 'Edge', key: 'x', mods: ['ed'] },
@@ -767,7 +772,7 @@
     ],
     settingsHtml: `<div class="sp-section">
         <h3>The drum</h3>
-        <p class="sp-about"><b>Snares</b> (the lever on the front of the drum, or <b>S</b>): on, a band of curled wires is pulled against the bottom head and rattles with every stroke. Off, the wires hang clear and the drum is a plain drum, a little like a tom-tom. The round picture shows them from underneath.</p>
+        <p class="sp-about"><b>Snares</b> (the lever on the front of the drum, or <b>S</b>): on, a band of curled wires is pulled against the bottom head and rattles with every stroke. Off, the wires hang clear and the drum is a plain drum, a little like a tom-tom. The round picture shows them from underneath; in 3D, turn the drum over.</p>
         <p class="sp-about"><b>Snare wires</b> (<b>[</b> and <b>]</b>): how tightly the wires are pulled, the knob on top of the lever. Loose wires rattle on after the note, fat and dark. Tight wires are over at once, crisp and bright.</p>
         <p class="sp-about"><b>Head</b> (<b>-</b> and <b>=</b>): how tight the top head is, set with the rods round the hoop. Low is deep and fat, high is sharp and bright.</p>
         <p class="sp-about"><b>Mute</b> (<b>M</b>): a cloth laid on the head. It takes away the ring; easiest to hear with the snares off.</p>
