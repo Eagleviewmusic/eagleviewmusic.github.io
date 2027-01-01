@@ -309,7 +309,8 @@
   let view = null;
   function onModel(f) { view ? f(view) : waiting.push(f); }
   // The picture leans: a long instrument lies along the frame's diagonal and so is drawn bigger. Only the last step from
-  // the camera to the screen is turned, so the model, its shadow and its lights stay as their own page has them.
+  // the camera to the screen is turned, so the model, its shadow and its lights stay as their own page has them. (P.turn: a drag
+  // is turned back by as much, so the instrument still follows the finger.)
   let angle = 0;
   P.turn = (dx, dy) => { const c = Math.cos(angle), s = Math.sin(angle); return [c * dx - s * dy, s * dx + c * dy]; };
   function leanable(v) {
@@ -330,14 +331,6 @@
         cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       };
     }
-    // … and a drag is turned back by as much, so the instrument still follows the finger
-    const k = v.controls;
-    if (k && k._rotateLeft && k._rotateUp) {
-      const left = k._rotateLeft.bind(k), up = k._rotateUp.bind(k);
-      let dx = 0;
-      k._rotateLeft = d => { dx = d; };
-      k._rotateUp = dy => { const c = Math.cos(angle), s = Math.sin(angle); left(c * dx - s * dy); up(s * dx + c * dy); dx = 0; };
-    }
   }
   // how far the model reaches toward the picture's edges (1 = it touches one), from the boxes round its parts
   function reach(v, root) {
@@ -351,7 +344,7 @@
     });
     return most;
   }
-  function home(ms) {
+  function home() {
     const v = view; if (!v) return;
     const a = (stage.clientWidth || 1) / (stage.clientHeight || 1), L = info.look || [0, 0];
     if (info.lean) {
@@ -365,7 +358,7 @@
       v.camera.updateProjectionMatrix();
       let back = 1;
       for (let i = 0; i < 4 && root; i++) { v.setCamera(L[0], L[1], back, 0); const r = reach(v, root); if (!r) break; back *= Math.max(0.3, Math.min(3, r / 0.95)); }
-      v.setCamera(L[0], L[1], back, ms || 0);
+      v.setCamera(L[0], L[1], back, 0);
     } else if (info.lean && v.look) {
       const c = Math.cos(angle), s = Math.abs(Math.sin(angle));
       v.look(L[0], L[1], 0.93 * (info.lies ? Math.min(1 / c, 1 / (a * s || 1e-6)) : Math.min(1 / c, a / (s || 1e-6))));
@@ -376,12 +369,17 @@
     // (its page draws it inside a box that is scaled to fit; here it is always its own size)
     if (v.setScale) { try { v.setScale(1); } catch (e) { /* no such thing */ } v.setScale = () => {}; }
     if (info.lean) leanable(v);
-    if (info.lean || info.look) v.resetView = () => home(600);
     if (v.resize) v.resize();
-    home(0);
+    home();
+    // turned any way by hand, and the button that puts it back (pocket-turn.js)
+    const own = info.lean || info.look, first = v.view;
+    const turning = window.PocketTurn({ view: v, info, stage, lean: P.turn, onMoved: on => back.classList.toggle('on', on),
+      home: () => { if (own) return home(); v.setView(first); v.settle(); } });
+    back.addEventListener('click', () => { turning.reset(); back.blur(); });
+    P.facing = turning.facing; P.reset = turning.reset;
     waiting.splice(0).forEach(f => f(v));
     let t = 0;
-    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (info.lean || info.look) home(0); }, 30); }).observe(stage);
+    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (own) turning.reset(0); }, 30); }).observe(stage);
     requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.add('ready')));
     window.POCKET.ready = true;
   }
@@ -391,6 +389,12 @@
     stage.append(el('p', 'pk-sorry', 'This computer cannot show the 3D picture.'));
     shell.classList.add('ready');
   }
+
+  // ---------- the button that turns the instrument back (it comes once the instrument has been turned, moved or brought closer) ----------
+  const back = button('pk-back', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 8.2A8 8 0 1 1 4 12.6"/><path d="M4.6 3.4v5.2h5.2"/></svg>');
+  back.setAttribute('aria-label', 'Turn the instrument back to where it started'); back.title = 'Reset the view';
+  if (info.lies && info.lean > 0) back.classList.add('right');        // (the trombone's slide reaches into the left corner)
+  shell.append(back);
 
   // ---------- the one button, and the panel behind it ----------
   let open = false;

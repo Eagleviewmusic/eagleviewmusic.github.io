@@ -31,5 +31,11 @@
     if (P.onKey) P.onKey(e, type === 'keydown');
   }, true);
   keep('keydown'); keep('keyup');
+
+  // 3. The harp's 3D page keeps its camera to itself, and pocket-turn.js needs it. So its OrbitControls is caught as it is
+  //    made: the first object that is given a `minPolarAngle`. (Gone again the moment it has been used.)
+  if (seat === 'harp') Object.defineProperty(Object.prototype, 'minPolarAngle', { configurable: true, get: () => undefined, set(a) {
+    delete Object.prototype.minPolarAngle; this.minPolarAngle = a; P.controls = this;
+  } });
   document.documentElement.classList.add('pocket');
 })();

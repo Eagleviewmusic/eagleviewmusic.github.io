@@ -45,6 +45,14 @@ html.pocket body > *:not(.pk):not(.pk-panel) { visibility: hidden !important; po
 .pk-bar .pk-pads .pad-btn .key { display: none; }
 .pk-bar .pk-pads .pad-btn.active { transform: translateY(2px); background: #fff; }
 
+/* ----- back to the first view: there only while the instrument is turned away from it ----- */
+.pk-back { position: absolute; left: 8px; bottom: calc(var(--bar) + 8px); z-index: 2; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--velvet); cursor: pointer; box-shadow: 0 2px 7px rgba(60,10,15,.28); touch-action: manipulation; opacity: 0; visibility: hidden; transform: scale(.7); transition: opacity .16s, transform .16s, visibility .16s; }
+.pk-back.right { left: auto; right: 8px; }
+.pk-back::after { content: ""; position: absolute; inset: 3px; border: 1.5px dashed var(--thread); border-radius: 50%; opacity: .75; pointer-events: none; }
+.pk-back svg { display: block; width: 22px; height: 22px; margin: auto; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pk-back.on { opacity: 1; visibility: visible; transform: none; }
+.pk-back:hover { background: #96203a; }
+
 /* ----- the one button ----- */
 .pk-tag { position: absolute; top: 0; right: 10px; z-index: 3; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 20px); height: 40px; padding: 2px 13px 4px 14px; border: 0; border-radius: 0 0 12px 12px; background: linear-gradient(var(--velvet), #8a1a2d); color: #fff; font: 650 15px/1 system-ui, -apple-system, sans-serif; cursor: pointer; box-shadow: 0 2px 7px rgba(60,10,15,.28); touch-action: manipulation; }
 .pk-tag::after { content: ""; position: absolute; inset: -4px 4px 4px; border: 1.5px dashed var(--thread); border-top: 0; border-radius: 0 0 9px 9px; opacity: .75; pointer-events: none; }
@@ -81,4 +89,4 @@ body > .pk-panel { position: fixed; }
 .pk-inst:hover { border-color: var(--velvet); }
 .pk-inst.going, .pk-inst[aria-current="true"] { border-color: var(--velvet); background: #fbeeee; box-shadow: inset 0 0 0 1px var(--velvet); }
 @media (max-height: 380px) { :root { --bar: 58px; } .pk-tag { height: 34px; font-size: 14px; } }
-@media (prefers-reduced-motion: reduce) { .pk-wait img { animation: none; } .pk-wait, .pk-note { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pk-wait img { animation: none; } .pk-wait, .pk-note, .pk-back { transition: none; } }
