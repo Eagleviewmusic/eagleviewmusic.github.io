@@ -1923,7 +1923,13 @@ class SeatingChartApp {
         if (!confirm(warningMsg)) return;
 
         try {
-          localStorage.clear();
+          // Only ClassPlanner's own records: every app on the site shares one browser storage.
+          // The class lists go first, so a second open tab can't save them back from what is left.
+          const isClassList = key => /^(classPlanner_data|classPlannerData|seatingChartApp_classes)/.test(key);
+          Object.keys(localStorage)
+            .filter(key => /^(classPlanner|seatingApp_|seatingChartApp_)/.test(key))
+            .sort((a, b) => isClassList(b) - isClassList(a))
+            .forEach(key => localStorage.removeItem(key));
         } catch (e) {
           console.error('Error clearing localStorage:', e);
         }
