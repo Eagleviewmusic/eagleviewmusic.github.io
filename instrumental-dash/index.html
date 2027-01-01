@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#3aa6c9">
 <!-- Change the ?v= on style.css, pictures.js and instrumental-dash.js whenever they change (and in src/music.js for the music). -->
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
   <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
   <script>
     (function () {
@@ -32,6 +32,7 @@
       } catch (e) {}
     })();
   </script>
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
 </head>
 <body class="title shut">
 <canvas id="stage" aria-label="A road drawn as a music staff, with four pictures of instruments coming towards you"></canvas>
@@ -54,6 +55,7 @@
   <div class="row"><button id="mine" type="button">My progress</button><button id="meet" type="button">Hear the players</button><button class="names" type="button" aria-pressed="true">Names <i>On</i></button></div>
   <p id="best"></p>
 </main>
+<a id="hub" href="../index.html" title="Back to Eagle View Music" aria-label="Back to Eagle View Music"><span aria-hidden="true">←</span><span class="hub-name">Eagle View Music</span></a>
 <button id="tune" type="button" aria-label="Title music" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M3 9h4l5.500-4.500v15L7 15H3z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.300a8 8 0 0 1 0 11.400"/><path class="off" d="M15.600 8.800l6.400 6.400M22 8.800l-6.400 6.400"/></svg></button>
 
 <section id="players" class="sheet" hidden aria-label="Hear the players">

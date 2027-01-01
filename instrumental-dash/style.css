@@ -115,3 +115,10 @@ body.rehearsal #hearts, body:not(.rehearsal) #pace { display: none; }
 }
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) and (max-width: 760px) { #progress { width: 86vw; padding-block: 3px; } #tops :is(th, td) { padding-top: 1px; } #most .fam { margin-top: 5px; } }
 @media (prefers-reduced-motion: reduce) { #say.on, #plus b { animation-duration: .01s; } }
+/* back to the hub: on the title only, and never inside another page */
+#hub { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border: 3px solid var(--ink); border-radius: 12px; background: var(--paper); color: var(--ink); font: 700 16px/1.2 var(--text); text-decoration: none; box-shadow: 0 4px 0 var(--ink); }
+#hub:focus-visible { outline: 4px solid var(--gold); outline-offset: 2px; }
+body:not(.title) #hub, body.done #hub, .in-iframe #hub { display: none; }
+@media (min-aspect-ratio: 1/1) { #hub { left: auto; right: calc(max(14px, env(safe-area-inset-right)) + clamp(26px, 2.4vw, 38px) + 36px); } }   /* wide: beside the speaker, clear of the name */
+@media (max-width: 760px), (max-height: 460px) { #hub .hub-name { display: none; } }
+@media (max-width: 480px) and (max-aspect-ratio: 1/1) { #hub { top: calc(max(4.5vh, env(safe-area-inset-top)) + 17vw); } }
