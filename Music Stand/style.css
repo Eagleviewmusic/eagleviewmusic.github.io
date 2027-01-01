@@ -1340,7 +1340,7 @@ textarea:focus { border-color: var(--ink-2); }
 
 .toast {
   position: fixed;
-  left: 50%; bottom: 96px;
+  left: 50%; bottom: calc(96px + var(--notice-h, 0px));
   transform: translate(-50%, 12px);
   z-index: 60;
   max-width: calc(100vw - 32px);
@@ -1356,6 +1356,46 @@ textarea:focus { border-color: var(--ink-2); }
   transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* What must be read (script.js, notice): what could not be saved, a link
+   that could not be opened. It stays until it is closed. The toast makes
+   room above it while both are up (--notice-h). */
+.notice {
+  position: fixed;
+  left: 50%; bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 59;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 24px));
+  padding: 13px 10px 13px 18px;
+  border-radius: 16px;
+  background: var(--danger);
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.4;
+  box-shadow: var(--shadow-2);
+}
+.notice[hidden] { display: none; }
+/* over an open window it moves to the top: below, it covered the last rows of the
+   Library, where it says to make room */
+.sheet-backdrop.open ~ .notice { top: 12px; bottom: auto; }
+.sheet-backdrop.open ~ .toast { bottom: 96px; }
+.notice button {
+  flex: none;
+  width: 34px; height: 34px;
+  margin: -4px 0;
+  display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: rgba(255,255,255,.18);
+  color: #fff;
+  cursor: pointer;
+}
+.notice button:hover, .notice button:active { background: rgba(255,255,255,.32); }
+.notice button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 
 /* ============================================================

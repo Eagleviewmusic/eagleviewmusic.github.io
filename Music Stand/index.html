@@ -9,7 +9,9 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <!-- The lettering comes from Google. Asked for as a print style and switched on once it is here, so the page
+       never waits for it: a school network that swallows the address left the stand blank (2027-01-01). -->
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <script>
     /* THE INBOX'S VIEW (?embed=preview, 2026-12-03): the Classroom Inbox — and a
        student's 📁 My Work — open the stand in a frame to show work a student
@@ -39,10 +41,40 @@
         }
       } catch (e) { /* not a guest after all: no preview */ }
     })();
+
+    /* TRY IT AS A STUDENT (2027-01-01): the tab a teacher opens from Set up for
+       students (the link ends in &try=1). What the stand keeps (music_stand_…)
+       is swapped for a place of its own, in this tab alone: the stand starts as
+       empty as a student's, a reload still has the work, and nothing reaches the
+       teacher's library. */
+    (function () {
+      try {
+        var hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+        if (!hash.has('try') || window.MUSIC_STAND_PREVIEW) return;
+        var real = null, tab = null, mine = new Map(), PRE = 'music_stand_try:';
+        try { real = window.localStorage; } catch (e) {}
+        try { tab = window.sessionStorage; } catch (e) {}
+        var own = function (k) { return /^(music_stand_|pop_)/.test(k); };
+        if (tab) Object.keys(tab).forEach(function (k) {
+          if (k.indexOf(PRE) !== 0) return;
+          if (hash.has('pair')) tab.removeItem(k); else mine.set(k.slice(PRE.length), tab.getItem(k));   // tried afresh, or reloaded
+        });
+        var layer = {
+          getItem: function (k) { k = String(k); if (own(k) || mine.has(k)) return mine.has(k) ? mine.get(k) : null; try { return real ? real.getItem(k) : null; } catch (e) { return null; } },
+          setItem: function (k, v) { k = String(k); v = String(v); mine.set(k, v); try { tab.setItem(PRE + k, v); } catch (e) {} },
+          removeItem: function (k) { k = String(k); mine.set(k, null); try { tab.removeItem(PRE + k); } catch (e) {} },
+          clear: function () { mine.clear(); },
+          key: function (i) { return Array.from(mine.keys())[i] || null; },
+          get length() { return mine.size; }
+        };
+        Object.defineProperty(window, 'localStorage', { value: layer, configurable: true });
+        if (window.localStorage === layer) window.MUSIC_STAND_TRY = true;
+      } catch (e) { /* then it is opened as a student would open it */ }
+    })();
   </script>
   <link rel="stylesheet" href="lib/evm-shelf.css">
   <link rel="stylesheet" href="lib/evm-count-in.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2027-01-01-saving">
   <script>
     // inside a frame (the hub, a Google Site, an LMS): no back-to-hub link (style.css hides .home-link under html.in-iframe)
     try { if (window.self !== window.top) document.documentElement.classList.add('in-iframe'); }
@@ -938,6 +970,10 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="notice" id="notice" role="alert" hidden>
+  <span id="notice-text"></span>
+  <button type="button" id="notice-close" title="Close this message" aria-label="Close this message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+</div>
 
 <script src="lib/evm-library.js"></script>
 <!-- The Teacher Library shelf, shared with every app (EVM Library/). The
@@ -946,6 +982,6 @@
 <script src="lib/instruments/js/virtual-instruments.js?v=2026-12-29-tones" data-recordings="../virtual-drum-kit/drum-recordings.js?v=1228all, ../virtual-drum-kit/drum-recordings-more.js?v=1228gong"></script>
 <script src="lib/instruments/js/instrument-icons.js?v=2026-12-29-tones"></script>
 <script src="lib/evm-count-in.js"></script>
-<script src="script.js"></script>
+<script src="script.js?v=2027-01-01-saving"></script>
 </body>
 </html>

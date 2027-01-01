@@ -225,8 +225,10 @@ The sheet makes the lesson link for what is on the stand, with `lesson.rules`:
   the same lesson on a student's computer and their work is still there. Only
   different music on the stand makes a new id. Changing the rules alone never
   restarts a student (the lesson's key is its music, tempo, sound and view).
-- **Try it as a student** opens the link in a new tab. Lessons opened in a
-  browser are listed apart in the Library (*Lessons opened on this computer*).
+- **Try it as a student** opens the link in a new tab, with `&try=1` after it.
+  There `index.html` swaps what the stand stores (`music_stand_…`) for a place in
+  that tab alone (`MUSIC_STAND_TRY`), so nothing reaches the teacher's library and
+  a reload still has the work. Lessons opened in a browser are listed apart in the Library (*Lessons opened on this computer*).
 - **A reload is still the lesson**: the open lesson is kept for the tab
   (sessionStorage `music_stand_open_lessons_v1`, by lesson id — a Classroom
   chain holds two stands in one tab) and the address reads `#in-lesson=<id>`.
@@ -278,9 +280,42 @@ in Rhythm Poetry and Ostinato Builder:
   (`EVMLibrary.shareHeader`). A link made in the sandbox says so and lands in
   the other person's sandbox, as the apps' sandbox links do.
 - **Share & backup** — send by link; download a backup (an EVM bundle, one
-  envelope per arrangement, each saying whether it was shared); restore from one
+  envelope per arrangement, each saying whether it was shared, and the open one
+  as it is on the screen); restore from one
   (the same filing rule, so nothing is added twice); and Start over, which
   deletes every arrangement and clears the sandbox and touches neither app.
+
+### Nothing of yours gets lost (2027-01-01)
+
+Round 4 of `_Design Docs/RP and OB Fix Plan.md`, with the other two apps' rules
+and words. Each has its comment in `script.js`; `_Design Docs/Music Stand Bug
+Scan/tests/fix-tests-saving.mjs` checks them all.
+
+- **What counts as a change** (`savedPrint`, `hasNewMusic`): the pieces and the
+  settings, against a note of what was opened or saved. A piece its app has
+  tidied, or a linked one changed in its app, moves the note along (`loadInto`).
+  Views are saved but are not a change. **Never touch `pairingKey` for this**:
+  links and files already out there are matched by it.
+- **Leaving asks** (`okToLeave`) at every way out; choosing another piece asks when
+  the one it replaces is nowhere else (`okToSwap`). A lesson does not ask: what was
+  on the stand waits in the session.
+- **The last session** (`music_stand_session_v1`, v 3) is written only when
+  something was done, never by a lesson, and never over another page's unsaved
+  changes (`unsaved`, `page`, `screen`). A page whose changes find no place there
+  asks before it closes. A tab's own copy is in sessionStorage
+  (`music_stand_tab_v1`) for a reload, and only a reload keeps Auto-save on.
+- **Two tabs**: `noteBase` / `changedElsewhere` / `catchUp(by)` / `keepBoth`, and
+  `putBack` for two saves at the same moment. **Call `noteBase` wherever an
+  arrangement is put on the stand without `openPairingRecord`.** Restore and the
+  shelf go through `catchUp` too.
+- **No room**: `keep(lib, ids, hold)` → `true`, `'held'` or `false`. Whoever calls it
+  says which. Links, lessons and the sandbox are held for the tab
+  (`music_stand_held_v1`); the person's own arrangements are stored or refused.
+  `notice()` is the red message that stays, `toast()` the short one.
+- **A lesson changed in two tabs**: the second is filed as `lesson_<id>_<time>` with
+  `lessonOf`; the link opens the one changed last. `sentAs` is the fingerprint of
+  what the teacher sent.
+- **The lettering** never holds up the page (`media="print"` in `index.html`).
 
 ### The record
 
