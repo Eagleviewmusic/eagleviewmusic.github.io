@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Everything File</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="description" content="Music pictures for slides and worksheets: notes, rhythms, staffs, hand signs, instruments and more, as see-through PNG files.">
+<link rel="stylesheet" href="style.css?v=2027-01-01">
+<script>try{if(window.self!==window.top)document.documentElement.classList.add('in-iframe')}catch(e){document.documentElement.classList.add('in-iframe')}</script>
+  <!-- EVM visit counter: one anonymous count each time an app is opened. What is sent, and what never is: /what-we-count.html -->
+  <script>
+    (function () {
+      var off = false;
+      try { off = localStorage.getItem('skipgc') === 't'; } catch (e) {}
+      if (location.hash === '#toggle-goatcounter') {   // the teacher's own browsers opt out here (and back in)
+        try { off ? localStorage.removeItem('skipgc') : localStorage.setItem('skipgc', 't'); } catch (e) {}
+        alert(off ? 'Visits from this browser will be counted again.' : 'Visits from this browser will no longer be counted.');
+        return;
+      }
+      if (off || navigator.webdriver) return;
+      if (navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;   // the visitor asked not to be counted
+      if (!/(^|\.)eagleviewmusic\.com$/.test(location.hostname)) return;   // testing, or a copy on another site
+      try { if (window.top !== window && parent.location.host) return; } catch (e) {}   // framed by another of our apps (the Music Stand), which counts itself
+      try {
+        var p = decodeURIComponent(location.pathname).replace(/index\.html$/, '');
+        var r = document.referrer.split(/[?#]/)[0];   // where the visit came from, never the rest of a link
+        var u = 'https://eagleviewmusic.goatcounter.com/count?p=' + encodeURIComponent(p) +
+          (r ? '&r=' + encodeURIComponent(r) : '') + '&s=' + screen.width + '&rnd=' + Math.random().toString(36).slice(2, 7);
+        if (!(navigator.sendBeacon && navigator.sendBeacon(u))) new Image().src = u;
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+<header id="top">
+  <a href="../index.html" class="evm-home" title="Back to Eagle View Music" aria-label="Back to Eagle View Music"><span aria-hidden="true">←</span><span class="evm-home-label">Eagle View Music</span></a>
+  <button class="brand" data-at="start"><img src="icon.svg" alt="" width="30" height="30"><b>The Everything File</b></button>
+  <label class="find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.500" cy="8.500" r="5.500"/><path d="M12.600 12.600L17.500 17.500"/></svg><input id="find" type="search" placeholder="Find a picture" aria-label="Find a picture" autocomplete="off"></label>
+</header>
+<nav id="rail" aria-label="Kinds of pictures"></nav>
+<div id="mid">
+  <div id="look" aria-label="How the pictures look"></div>
+  <main id="main" tabindex="-1"></main>
+</div>
+<aside id="tray" aria-label="My file">
+  <button class="foldertab" data-do="tray"><b>My file</b> <span id="count">0</span></button>
+  <div class="folder">
+    <p class="nothing">Click a picture and it lands here. Change its file name right in the list.</p>
+    <ul id="mine"></ul>
+    <div class="out">
+      <div class="opt"><span id="sizesay">Medium, good for slides</span><div class="seg" id="size"></div></div>
+      <details><summary>More choices</summary>
+        <label class="tick"><input type="checkbox" id="match"> <span>Keep notes and staffs in scale, so a note fits the staff you lay it on</span></label>
+        <label class="tick"><input type="checkbox" id="folders"> <span>Sort the zip into folders</span></label>
+        <label class="tick"><input type="checkbox" id="svg"> <span>Add SVG copies, for posters and cutting machines</span></label>
+        <label class="zn"><span>Name of the zip</span><input id="zipname" placeholder="Everything File" spellcheck="false"></label>
+        <button class="link" data-do="clear">Empty My file</button>
+      </details>
+      <button id="get" class="main" data-do="get"><span>Download</span><i id="bar"></i></button>
+    </div>
+  </div>
+</aside>
+<dialog id="close" aria-label="Look closer"><button class="x" data-do="close" aria-label="Close">×</button><div id="closeup"></div></dialog>
+<dialog id="colors" aria-label="Note colors"><button class="x" data-do="closecolors" aria-label="Close">×</button><h2>Note colors</h2><p>Used for letters, bars, staffs, hand signs and every picture drawn in note colors. Click a letter to change its color.</p><div id="colorset"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="js/symbols-data.js?v=2027-01-01"></script>
+<script src="fonts/plain.js?v=2027-01-01"></script><script src="fonts/round.js?v=2027-01-01"></script><script src="fonts/serif.js?v=2027-01-01"></script><script src="fonts/italic.js?v=2027-01-01"></script><script src="fonts/poster.js?v=2027-01-01"></script><script src="fonts/hand.js?v=2027-01-01"></script><script src="fonts/fun.js?v=2027-01-01"></script>
+<script src="js/pic.js?v=2027-01-01"></script><script src="js/music.js?v=2027-01-01"></script><script src="pics3d/sizes.js?v=2027-01-01"></script><script src="js/kpics.js?v=2027-01-01"></script>
+<script src="js/cat-music.js?v=2027-01-01"></script><script src="js/art.js?v=2027-01-01"></script><script src="js/cat-pictures.js?v=2027-01-01"></script>
+<script src="js/export.js?v=2027-01-01"></script><script src="js/makers.js?v=2027-01-01"></script><script src="js/app.js?v=2027-01-01"></script>
+</body>
+</html>
